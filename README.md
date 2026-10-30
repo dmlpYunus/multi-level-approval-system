@@ -1,0 +1,417 @@
+<div align="center">
+
+# Multi-Level Approval System
+
+**A fast, secure, multi-party approval gate for critical requests, shown on a stock trading platform.**
+
+[English](README.md) · [Türkçe](README.tr.md)
+
+![Java](https://img.shields.io/badge/Java-25-007396?logo=openjdk&logoColor=white)
+![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.1-6DB33F?logo=springboot&logoColor=white)
+![Spring Modulith](https://img.shields.io/badge/Spring%20Modulith-6DB33F?logo=spring&logoColor=white)
+![Apache Kafka](https://img.shields.io/badge/Apache%20Kafka-KRaft-231F20?logo=apachekafka&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white)
+![Angular](https://img.shields.io/badge/Angular-DD0031?logo=angular&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker%20Compose-2496ED?logo=docker&logoColor=white)
+![License](https://img.shields.io/badge/license-MIT-blue)
+<!-- TODO: CI and coverage badges once the GitHub Actions workflow exists -->
+
+<!-- TODO: hero GIF: trader submits order → approvers notified → approved → executed -->
+<!-- ![Demo](docs/images/demo.gif) -->
+
+</div>
+
+> [!NOTE]
+> 🚧 **Under active development.** This README is written first and acts as the project's specification. Sections marked *planned* describe work that is not finished yet.
+
+---
+
+## What is this?
+
+Some actions are too dangerous for one person to trigger alone. Before they run, the right people, and the right *number* of them, have to approve them within a time limit.
+
+**Multi-Level Approval System** is that gate:
+
+- Every request carries a **severity level**. The scale is configurable (a national alert system might use 0–10); the demo uses **0–5**.
+- A **policy** per level decides who may approve, how many approvals are needed, how long approvers have, and what happens when time runs out.
+- The request runs only after the policy is satisfied. If it is not, the request is blocked. **Nothing is ever auto-approved on timeout.**
+
+The approval engine knows nothing about any particular business. This repository shows it on a **stock trading platform**: a buy or sell order gets a severity level from its amount, and large orders must be approved before they are sent to the (simulated) exchange. The same engine can protect payments, production deployments, access requests or public warning messages.
+
+### Motivation
+
+The idea comes from **national public warning systems** (cell broadcast). A message such as *"Earthquake in Istanbul"* can be pushed to every phone in the country within seconds. That leads to two hard requirements that pull against each other:
+
+| Requirement | Why it matters |
+|---|---|
+| **A false alert must be impossible** | One compromised or careless operator must not be able to reach millions of people. Every message needs approval from several authorised people. |
+| **A real alert must not be delayed** | During an emergency, minutes matter. Approvers must be reached instantly and decide quickly. |
+
+So the system is built around two goals: **speed** and **security**.
+
+---
+
+## Table of contents
+
+- [Quick start](#quick-start)
+- [Features](#features)
+- [Screenshots](#screenshots)
+- [How approval works](#how-approval-works)
+- [Architecture](#architecture)
+- [Tech stack](#tech-stack)
+- [Design decisions](#design-decisions)
+- [Security](#security)
+- [Using the engine in another domain](#using-the-engine-in-another-domain)
+- [API](#api)
+- [Testing](#testing)
+- [Project structure](#project-structure)
+- [Configuration](#configuration)
+- [Roadmap](#roadmap)
+- [License](#license)
+
+---
+
+## Quick start
+
+> *Planned.* The only requirement will be Docker.
+
+```bash
+git clone https://github.com/dmlpYunus/multi-level-approval-system.git
+cd multi-level-approval-system
+cp .env.example .env
+docker compose up
+```
+
+| Service | URL |
+|---|---|
+| Web app | http://localhost:4200 |
+| API docs (Swagger UI) | http://localhost:8080/swagger-ui.html |
+| Mail inbox (Mailpit) | http://localhost:8025 |
+
+**Demo users** (*planned*)
+
+| Role | Username | Password |
+|---|---|---|
+| Trader | `trader` | *TBD* |
+| Approver | `approver1` … `approver4` | *TBD* |
+| Admin | `admin` | *TBD* |
+
+---
+
+## Features
+
+**Trader**
+- Places buy/sell orders. Each order gets a severity level from its amount; the trader may raise it but never lower it.
+- Can cancel an order while it waits for approval.
+- Follows the order's status live: pending approval → approved → executed.
+- Gets notified at every step.
+
+**Approver**
+- Is notified the moment a request needs a decision.
+- Sees pending requests update live, with a countdown to each deadline.
+- Approves or rejects, in the web app or through a signed link in the email or SMS. High-severity decisions require a one-time code.
+
+**Admin**
+- Manages approvers, their approval levels and temporary assignments (for example during someone's leave).
+- Edits the policy for each severity level: quorum, timeout, one-time code, SMS.
+- Can approve a stuck request alone (bypass), protected by a one-time code, a mandatory reason and an instant alert to every other admin.
+- Browses the tamper-evident audit trail.
+
+**Platform**
+- Event-driven from end to end. No polling.
+- Decision latency (request → final decision) is measured and shown per severity level.
+
+---
+
+## Screenshots
+
+> *Planned.* Screenshots are generated automatically with Playwright from the same demo data, so they always match the current UI.
+
+<!--
+| Trader dashboard | Approver inbox |
+|---|---|
+| ![](docs/images/trader-dashboard.png) | ![](docs/images/approver-inbox.png) |
+
+| Approval detail | Admin: severity policies |
+|---|---|
+| ![](docs/images/approval-detail.png) | ![](docs/images/admin-policies.png) |
+
+| Audit trail | Notification email |
+|---|---|
+| ![](docs/images/audit-trail.png) | ![](docs/images/notification-email.png) |
+-->
+
+---
+
+## How approval works
+
+### Core concepts
+
+| Term | Meaning |
+|---|---|
+| **Request** | Something that needs approval before it may run, such as a trade order. |
+| **Severity level** | `0` to a configurable maximum (`5` in the demo). Decides which policy applies. Level `0` passes without approval. |
+| **Approval level** | Each approver has one. Approval is hierarchical: an approver may decide on any request whose level is less than or equal to theirs. |
+| **Policy** | The rules for one level: required approvals (quorum), timeout, one-time code, SMS. |
+| **Decision** | One approver's approve/reject on one request. |
+| **Outcome** | `APPROVED`, `REJECTED`, `EXPIRED` or `CANCELLED`. Expired requests never run; they can be resubmitted as a new request. |
+
+### Key rules
+
+The complete rules, with worked examples, are in [`docs/business-rules.md`](docs/business-rules.md). In short:
+
+- **Hierarchical approvers.** Everyone at or above the request's level is eligible, except the requester.
+- **Approved** the moment enough approvals arrive, and the request runs immediately.
+- **Rejected** the moment approval becomes mathematically impossible. There is no waiting for the deadline.
+- **Not enough approvers?** The quorum falls back to a majority of those available. If nobody is eligible, an admin decides. The requester is never blocked.
+- **Expired requests never run**, not even with an admin's approval. They can be resubmitted.
+- **Reminders** at 50% of the deadline, and by SMS at 90%.
+
+### Default policies (trading demo)
+
+> Starting values. The amounts will be tuned, and admins can change every value.
+
+| Level | Order amount (TL) | Required approvals | Timeout | One-time code | SMS |
+|---|---|---|---|---|---|
+| 0 | below 1,000 | none (passes automatically) | – | – | – |
+| 1 | 1,000+ | 1 | 60 min | – | – |
+| 2 | 10,000+ | 1 | 45 min | – | – |
+| 3 | 50,000+ | 2 | 30 min | – | – |
+| 4 | 250,000+ | majority of eligible approvers | 15 min | ✓ | ✓ |
+| 5 | 1,000,000+ | all eligible approvers | 10 min | ✓ | ✓ |
+
+### Request lifecycle
+
+```mermaid
+stateDiagram-v2
+    [*] --> PENDING_APPROVAL: submitted (level ≥ 1)
+    [*] --> APPROVED: submitted (level 0)
+    PENDING_APPROVAL --> APPROVED: quorum reached or admin bypass
+    PENDING_APPROVAL --> REJECTED: approval impossible
+    PENDING_APPROVAL --> EXPIRED: deadline passed
+    PENDING_APPROVAL --> CANCELLED: trader cancelled
+    APPROVED --> EXECUTING: sent to exchange
+    EXECUTING --> EXECUTED: exchange confirmed
+    EXECUTING --> FAILED: retries exhausted
+    REJECTED --> [*]
+    EXPIRED --> [*]
+    CANCELLED --> [*]
+    EXECUTED --> [*]
+    FAILED --> [*]
+```
+
+### End-to-end flow
+
+```mermaid
+sequenceDiagram
+    actor T as Trader
+    participant App as Backend
+    participant K as Kafka
+    actor A as Approvers
+    participant X as Exchange simulator
+
+    T->>App: Place order (amount → level 4)
+    App->>App: Save order + policy snapshot (one transaction)
+    App-->>K: OrderSubmitted
+    K-->>A: Email + SMS + live dashboard update
+    A->>App: Approve (with one-time code)
+    App->>App: Quorum reached → APPROVED
+    App-->>K: ApprovalGranted
+    K-->>X: Execute order
+    X-->>App: Confirmed
+    App-->>K: OrderExecuted
+    K-->>T: Notification
+```
+
+---
+
+## Architecture
+
+The backend is a **modular monolith** built with Spring Modulith: one deployable application split into modules with enforced boundaries. Modules talk to each other only through events. Events are stored in the database first (transactional outbox) and then published to Kafka.
+
+```mermaid
+flowchart LR
+    UI[Angular web app] -->|REST + SSE| API
+
+    subgraph Backend [Spring Boot backend]
+        API[REST API]
+        API --> trading
+        API --> approval
+        trading[trading<br/>orders · demo domain]
+        approval[approval<br/>generic engine]
+        rules[policy<br/>severity rules]
+        notification[notification]
+        execution[execution]
+        audit[audit]
+        identity[identity]
+        approval --> rules
+    end
+
+    Backend -->|outbox| DB[(PostgreSQL)]
+    Backend <-->|order-events| Kafka{{Kafka · KRaft}}
+    Kafka --> notification
+    Kafka --> execution
+    Kafka --> audit
+    execution <-->|TCP| SIM[Exchange simulator]
+    notification --> Channels[Email · SMS · Live updates]
+```
+
+| Module | Responsibility |
+|---|---|
+| `approval` | The generic engine: requests, decisions, quorum, expiry. Knows nothing about trading. |
+| `policy` | Severity levels and their policies. |
+| `trading` | Demo domain: orders and severity calculation from amount. |
+| `execution` | Sends approved orders to the exchange; retries with a dead-letter topic. |
+| `notification` | Email, SMS and live updates behind one interface. |
+| `audit` | Append-only, hash-chained event log. |
+| `identity` | Users, roles, authentication. |
+
+<!-- TODO: add the module diagram generated by Spring Modulith's Documenter -->
+
+---
+
+## Tech stack
+
+| Technology | Used for | Why |
+|---|---|---|
+| Java 25 | Language | Latest long-term support release: records, pattern matching, virtual threads |
+| Spring Boot | Backend framework | Mature ecosystem, security, transactions |
+| Spring Modulith | Module boundaries, events | Enforced boundaries and a built-in transactional outbox |
+| Apache Kafka (KRaft) | Event streaming | Ordered, replayable event log that doubles as an audit source |
+| PostgreSQL | Database | `timestamptz`, `numeric`, strong constraints |
+| Hibernate / JPA + Flyway | Persistence, schema migrations | Optimistic locking, versioned schema |
+| Angular + PrimeNG | Frontend | Structured framework, rich data tables |
+| springdoc-openapi | API documentation | Swagger UI generated from code |
+| JUnit 5 + Testcontainers | Testing | Real PostgreSQL and Kafka in tests |
+| Docker Compose | Local run | One command to start everything |
+| GitHub Actions | CI | Build and test on every push |
+
+---
+
+## Design decisions
+
+Each decision is recorded as an Architecture Decision Record in [`docs/adr`](docs/adr).
+
+| ADR | Decision |
+|---|---|
+| 0001 | *Planned:* Modular monolith instead of microservices |
+| 0002 | *Planned:* Kafka instead of RabbitMQ |
+| 0003 | *Planned:* Transactional outbox via Spring Modulith |
+| 0004 | *Planned:* Expired requests never run and cannot be revived |
+| 0005 | *Planned:* Hash-chained audit log |
+
+---
+
+## Security
+
+| Threat | Countermeasure |
+|---|---|
+| One person pushes a dangerous request through | Multi-party quorum. Requesters can never approve their own request. |
+| Stolen or forwarded approval link | Signed, single-use, short-lived tokens. Login is still required. |
+| Stolen approver password | One-time code for high-severity decisions. |
+| Two approvers decide at the same moment | Optimistic locking. Every decision is counted exactly once. |
+| Approvers are unreachable | The request expires and is blocked. It is never auto-approved, and an expired request cannot be revived. |
+| Admin bypass is abused | One-time code, mandatory reason, instant alert to every other admin, and a flagged audit entry. Admins cannot bypass their own requests. |
+| Too few approvers to reach the quorum | Quorum falls back to a majority of the eligible approvers; admins are notified. |
+| Someone edits history afterwards | Each audit entry stores the hash of the previous one, so any change breaks the chain. |
+| Message delivered twice | Idempotent consumers. |
+
+---
+
+## Using the engine in another domain
+
+> *API sketch, subject to change.*
+
+The trading module is only a client of the engine. Any other domain plugs in the same way:
+
+```java
+// 1. Ask for approval
+ApprovalRequest request = approvals.submit(
+        SubjectRef.of("expense-claim", claim.id()),
+        SeverityLevel.of(6),
+        requester);
+
+// 2. React to the outcome
+@ApplicationModuleListener
+void on(ApprovalGranted event) {
+    if (event.subject().type().equals("expense-claim")) {
+        payments.pay(event.subject().id());
+    }
+}
+```
+
+A build-time test (`ApplicationModules.verify()`) fails if the `approval` module ever depends on trading code.
+
+---
+
+## API
+
+> *Planned.* The full, always up-to-date API reference is served by Swagger UI at `/swagger-ui.html`.
+
+| Method | Endpoint | Description |
+|---|---|---|
+| `POST` | `/api/orders` | Place an order |
+| `GET` | `/api/orders/{id}` | Order details and status history |
+| `GET` | `/api/approvals/pending` | Requests waiting for my decision |
+| `POST` | `/api/approvals/{id}/approve` | Approve |
+| `POST` | `/api/approvals/{id}/reject` | Reject |
+| `PUT` | `/api/admin/policies/{level}` | Update a severity policy |
+
+---
+
+## Testing
+
+> *Planned.*
+
+- **Unit tests:** quorum, expiry and severity rules.
+- **Module tests:** each Spring Modulith module tested in isolation.
+- **Integration tests:** real PostgreSQL and Kafka via Testcontainers.
+- **Architecture test:** module boundaries verified on every build.
+
+```bash
+./mvnw verify
+```
+
+---
+
+## Project structure
+
+> *Planned.*
+
+```
+multi-level-approval-system/
+├── backend/              Spring Boot application (modular monolith)
+├── frontend/             Angular web app
+├── exchange-simulator/   Simulated stock exchange
+├── docs/
+│   ├── adr/              Architecture Decision Records
+│   └── images/           Screenshots and GIFs
+├── docker-compose.yml
+└── .env.example
+```
+
+---
+
+## Configuration
+
+> *Planned.* All settings come from environment variables. See `.env.example`.
+
+---
+
+## Roadmap
+
+- [ ] Approval engine with severity policies
+- [ ] Trading demo domain
+- [ ] Event flow with Kafka and outbox
+- [ ] Notifications (email, SMS, live updates)
+- [ ] Angular web app
+- [ ] Hash-chained audit trail
+- [ ] Live demo
+
+**Out of scope for now:** FIX protocol connectivity, partial fills, market data feeds, real brokerage integration.
+
+---
+
+## License
+
+[MIT](LICENSE) © 2026 Yunus Can Dumlupınar

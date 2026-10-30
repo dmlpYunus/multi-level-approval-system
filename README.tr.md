@@ -1,0 +1,328 @@
+<div align="center">
+
+# Multi-Level Approval System
+
+**Kritik istekler için hızlı ve güvenli, çok onaycılı bir onay kapısı. Bir borsa alım-satım platformu üzerinde gösteriliyor.**
+
+[English](README.md) · [Türkçe](README.tr.md)
+
+</div>
+
+> [!NOTE]
+> 🚧 **Aktif geliştirme aşamasında.** Bu README önce yazıldı ve projenin spesifikasyonu olarak kullanılıyor. *Planlandı* olarak işaretlenen bölümler henüz tamamlanmadı.
+
+---
+
+## Bu proje nedir?
+
+Bazı işlemler, tek bir kişinin başlatamayacağı kadar tehlikelidir. Çalışmadan önce doğru kişilerin, doğru *sayıda* ve belirli bir süre içinde onay vermesi gerekir.
+
+**Multi-Level Approval System** tam olarak bu kapıdır:
+
+- Her isteğin bir **önem seviyesi** vardır. Ölçek ayarlanabilir (ulusal bir uyarı sistemi 0–10 kullanabilir); demo **0–5** kullanır.
+- Her seviyenin bir **kuralı (policy)** vardır. Kural şunları belirler: kimler onaylayabilir, kaç onay gerekir, onaycıların ne kadar süresi var ve süre dolunca ne olur.
+- İstek ancak kural karşılandığında çalışır. Karşılanmazsa engellenir. **Süre dolduğunda hiçbir istek otomatik onaylanmaz.**
+
+Onay motoru belirli bir iş alanına bağlı değildir. Bu repoda bir **borsa alım-satım platformu** üzerinde gösteriliyor: alım veya satım emri tutarına göre bir önem seviyesi alır ve büyük emirler (simüle edilmiş) borsaya gönderilmeden önce onaylanmak zorundadır. Aynı motor ödemeleri, production deploy'larını, yetki taleplerini ya da kamuya yönelik uyarı mesajlarını da koruyabilir.
+
+### Motivasyon
+
+Fikir, **ulusal acil durum uyarı sistemlerinden** (cell broadcast) geliyor. *"İstanbul'da deprem"* gibi bir mesaj saniyeler içinde ülkedeki tüm telefonlara gönderilebilir. Bu da birbirine ters düşen iki zorunluluk doğurur:
+
+| Zorunluluk | Neden önemli |
+|---|---|
+| **Sahte bir uyarı imkânsız olmalı** | Hesabı ele geçirilmiş ya da dikkatsiz tek bir operatör milyonlarca kişiye ulaşamamalı. Her mesaj birden fazla yetkilinin onayından geçmeli. |
+| **Gerçek bir uyarı gecikmemeli** | Acil bir durumda dakikalar önemlidir. Onaycılara anında ulaşılmalı ve hızlı karar verebilmeliler. |
+
+Bu yüzden sistem iki hedef üzerine kurulu: **hız** ve **güvenlik**.
+
+---
+
+## İçindekiler
+
+- [Hızlı başlangıç](#hızlı-başlangıç)
+- [Özellikler](#özellikler)
+- [Ekran görüntüleri](#ekran-görüntüleri)
+- [Onay nasıl işler](#onay-nasıl-işler)
+- [Mimari](#mimari)
+- [Teknolojiler](#teknolojiler)
+- [Tasarım kararları](#tasarım-kararları)
+- [Güvenlik](#güvenlik)
+- [Motoru başka bir alanda kullanmak](#motoru-başka-bir-alanda-kullanmak)
+- [API](#api)
+- [Testler](#testler)
+- [Proje yapısı](#proje-yapısı)
+- [Yapılandırma](#yapılandırma)
+- [Yol haritası](#yol-haritası)
+- [Lisans](#lisans)
+
+---
+
+## Hızlı başlangıç
+
+> *Planlandı.* Tek gereksinim Docker olacak.
+
+```bash
+git clone https://github.com/dmlpYunus/multi-level-approval-system.git
+cd multi-level-approval-system
+cp .env.example .env
+docker compose up
+```
+
+| Servis | Adres |
+|---|---|
+| Web uygulaması | http://localhost:4200 |
+| API dokümanı (Swagger UI) | http://localhost:8080/swagger-ui.html |
+| Mail kutusu (Mailpit) | http://localhost:8025 |
+
+**Demo kullanıcıları** (*planlandı*)
+
+| Rol | Kullanıcı adı | Şifre |
+|---|---|---|
+| Trader | `trader` | *Belirlenecek* |
+| Onaycı | `approver1` … `approver4` | *Belirlenecek* |
+| Admin | `admin` | *Belirlenecek* |
+
+---
+
+## Özellikler
+
+**Trader**
+- Alım/satım emri verir. Her emir tutarına göre bir önem seviyesi alır; trader bu seviyeyi yükseltebilir ama asla düşüremez.
+- Onay bekleyen emrini iptal edebilir.
+- Emrin durumunu canlı izler: onay bekliyor → onaylandı → gerçekleşti.
+- Her adımda bildirim alır.
+
+**Onaycı**
+- Bir istek karar beklediği anda bildirim alır.
+- Bekleyen istekleri canlı güncellenen bir listede, her birinin son tarihine geri sayımla görür.
+- Web uygulamasından ya da mail veya SMS'teki imzalı linkten onaylar veya reddeder. Yüksek seviyeli kararlarda tek kullanımlık kod istenir.
+
+**Admin**
+- Onaycıları, onay seviyelerini ve geçici atamaları yönetir (örneğin bir onaycının izinli olduğu dönem için).
+- Her önem seviyesinin kuralını düzenler: gereken onay sayısı, süre, tek kullanımlık kod, SMS.
+- Takılan bir isteği tek başına onaylayabilir (bypass). Bu işlem tek kullanımlık kod, zorunlu gerekçe ve diğer tüm adminlere anında bildirimle korunur.
+- Değiştirilemez audit kaydını inceler.
+
+**Platform**
+- Baştan sona olay tabanlı. Polling yok.
+- Karar süresi (istek → nihai karar) ölçülür ve seviye bazında gösterilir.
+
+---
+
+## Ekran görüntüleri
+
+> *Planlandı.* Ekran görüntüleri aynı demo verisiyle Playwright tarafından otomatik üretilir, böylece her zaman güncel arayüzle eşleşir.
+
+<!--
+| Trader paneli | Onaycı gelen kutusu |
+|---|---|
+| ![](docs/images/trader-dashboard.png) | ![](docs/images/approver-inbox.png) |
+-->
+
+---
+
+## Onay nasıl işler
+
+### Temel kavramlar
+
+| Terim | Anlamı |
+|---|---|
+| **İstek (Request)** | Çalışmadan önce onay gereken şey, örneğin bir alım-satım emri. |
+| **Önem seviyesi** | `0`'dan ayarlanabilir bir üst sınıra kadar (demoda `5`). Hangi kuralın uygulanacağını belirler. Seviye `0` onaysız geçer. |
+| **Onay seviyesi** | Her onaycının bir onay seviyesi vardır. Onay hiyerarşiktir: onaycı, seviyesi kendi seviyesine eşit veya daha düşük olan her isteğe karar verebilir. |
+| **Kural (Policy)** | Bir seviyenin kuralları: gereken onay sayısı (quorum), süre, tek kullanımlık kod, SMS. |
+| **Karar (Decision)** | Bir onaycının bir istek için verdiği onay/red. |
+| **Sonuç** | `APPROVED`, `REJECTED`, `EXPIRED` veya `CANCELLED`. Süresi dolan istekler asla çalışmaz; yeni bir istek olarak yeniden gönderilebilir. |
+
+### Temel kurallar
+
+Kuralların tamamı, örnekleriyle birlikte [`docs/business-rules.md`](docs/business-rules.md) dosyasında. Kısaca:
+
+- **Hiyerarşik onaycılar.** İsteğin seviyesinde veya üstünde olan herkes, isteği oluşturan kişi hariç, onaylayabilir.
+- **Onay:** yeterli onay geldiği anda istek onaylanır ve hemen çalışır.
+- **Red:** onay matematiksel olarak imkânsız hale geldiği anda istek reddedilir. Sürenin dolması beklenmez.
+- **Yeterli onaycı yoksa** gereken onay sayısı, mevcut onaycıların çoğunluğuna düşer. Hiç uygun onaycı yoksa kararı admin verir. İsteği oluşturan kişi asla engellenmez.
+- **Süresi dolan istek asla çalışmaz**, admin onayıyla bile. Yeniden gönderilebilir.
+- **Hatırlatmalar** sürenin %50'sinde, %90'ında ise SMS ile gider.
+
+### Varsayılan kurallar (borsa demosu)
+
+> Başlangıç değerleri. Tutarlar ileride ayarlanacak; admin tüm değerleri değiştirebilir.
+
+| Seviye | Emir tutarı (TL) | Gereken onay | Süre | Tek kullanımlık kod | SMS |
+|---|---|---|---|---|---|
+| 0 | 1.000'in altı | yok (otomatik geçer) | – | – | – |
+| 1 | 1.000+ | 1 | 60 dk | – | – |
+| 2 | 10.000+ | 1 | 45 dk | – | – |
+| 3 | 50.000+ | 2 | 30 dk | – | – |
+| 4 | 250.000+ | uygun onaycıların çoğunluğu | 15 dk | ✓ | ✓ |
+| 5 | 1.000.000+ | tüm uygun onaycılar | 10 dk | ✓ | ✓ |
+
+Durum diyagramı ve uçtan uca akış için [İngilizce README](README.md#how-approval-works)'ye bakın.
+
+---
+
+## Mimari
+
+Backend, Spring Modulith ile kurulmuş bir **modüler monolith**: sınırları zorunlu kılınmış modüllere ayrılmış, tek parça deploy edilen bir uygulama. Modüller birbirleriyle sadece olaylar (events) üzerinden konuşur. Olaylar önce veritabanına yazılır (transactional outbox), ardından Kafka'ya yayınlanır.
+
+| Modül | Sorumluluk |
+|---|---|
+| `approval` | Genel onay motoru: istekler, kararlar, quorum, süre dolumu. Borsaya dair hiçbir şey bilmez. |
+| `policy` | Önem seviyeleri ve kuralları. |
+| `trading` | Demo alanı: emirler ve tutardan önem seviyesi hesaplama. |
+| `execution` | Onaylanan emirleri borsaya gönderir; dead-letter topic ile tekrar dener. |
+| `notification` | E-posta, SMS ve canlı güncellemeler, tek bir arayüzün arkasında. |
+| `audit` | Sadece eklenebilen, hash zincirli olay kaydı. |
+| `identity` | Kullanıcılar, roller, kimlik doğrulama. |
+
+Mimari diyagramı için [İngilizce README](README.md#architecture)'ye bakın.
+
+---
+
+## Teknolojiler
+
+| Teknoloji | Ne için | Neden |
+|---|---|---|
+| Java 25 | Dil | En güncel uzun süreli destek (LTS) sürümü: record'lar, pattern matching, virtual thread'ler |
+| Spring Boot | Backend framework'ü | Olgun ekosistem, güvenlik, transaction yönetimi |
+| Spring Modulith | Modül sınırları, olaylar | Zorunlu sınırlar ve hazır transactional outbox |
+| Apache Kafka (KRaft) | Olay akışı | Sıralı, tekrar okunabilir olay kaydı; audit kaynağı olarak da kullanılır |
+| PostgreSQL | Veritabanı | `timestamptz`, `numeric`, güçlü kısıtlar |
+| Hibernate / JPA + Flyway | Kalıcılık, şema migration'ları | Optimistic locking, versiyonlanmış şema |
+| Angular + PrimeNG | Frontend | Yapılandırılmış framework, zengin veri tabloları |
+| springdoc-openapi | API dokümanı | Koddan üretilen Swagger UI |
+| JUnit 5 + Testcontainers | Test | Testlerde gerçek PostgreSQL ve Kafka |
+| Docker Compose | Yerelde çalıştırma | Her şeyi tek komutla başlatma |
+| GitHub Actions | CI | Her push'ta build ve test |
+
+---
+
+## Tasarım kararları
+
+Her karar, [`docs/adr`](docs/adr) klasöründe bir Architecture Decision Record (ADR) olarak tutulur.
+
+| ADR | Karar |
+|---|---|
+| 0001 | *Planlandı:* Mikroservis yerine modüler monolith |
+| 0002 | *Planlandı:* RabbitMQ yerine Kafka |
+| 0003 | *Planlandı:* Spring Modulith ile transactional outbox |
+| 0004 | *Planlandı:* Süresi dolan istekler asla çalışmaz ve canlandırılamaz |
+| 0005 | *Planlandı:* Hash zincirli audit kaydı |
+
+---
+
+## Güvenlik
+
+| Tehdit | Önlem |
+|---|---|
+| Tek bir kişinin tehlikeli bir isteği geçirmesi | Çok onaycılı quorum. İsteği oluşturan kişi kendi isteğini asla onaylayamaz. |
+| Çalınan veya iletilen onay linki | İmzalı, tek kullanımlık, kısa ömürlü token'lar. Ayrıca giriş yapmak zorunlu. |
+| Çalınan onaycı şifresi | Yüksek seviyeli kararlarda tek kullanımlık kod. |
+| İki onaycının aynı anda karar vermesi | Optimistic locking. Her karar tam olarak bir kez sayılır. |
+| Onaycılara ulaşılamaması | İstek süresi dolunca engellenir. Asla otomatik onaylanmaz; süresi dolan istek sonradan canlandırılamaz. |
+| Admin bypass'ının kötüye kullanılması | Tek kullanımlık kod, zorunlu gerekçe, diğer tüm adminlere anında bildirim ve audit kaydında işaret. Admin kendi isteğini bypass edemez. |
+| Quorum için yeterli onaycı olmaması | Gereken onay sayısı, uygun onaycıların çoğunluğuna düşer; adminlere bildirim gider. |
+| Geçmişin sonradan değiştirilmesi | Her audit kaydı bir öncekinin hash'ini tutar; herhangi bir değişiklik zinciri bozar. |
+| Mesajın iki kez iletilmesi | Idempotent tüketiciler. |
+
+---
+
+## Motoru başka bir alanda kullanmak
+
+> *API taslağı, değişebilir.*
+
+`trading` modülü, motorun yalnızca bir istemcisi. Başka herhangi bir alan da aynı şekilde bağlanır:
+
+```java
+// 1. Onay iste
+ApprovalRequest request = approvals.submit(
+        SubjectRef.of("expense-claim", claim.id()),
+        SeverityLevel.of(6),
+        requester);
+
+// 2. Sonuca tepki ver
+@ApplicationModuleListener
+void on(ApprovalGranted event) {
+    if (event.subject().type().equals("expense-claim")) {
+        payments.pay(event.subject().id());
+    }
+}
+```
+
+`approval` modülü bir gün borsa koduna bağımlı hale gelirse, build sırasında çalışan bir test (`ApplicationModules.verify()`) kırılır.
+
+---
+
+## API
+
+> *Planlandı.* Tam ve her zaman güncel API referansı `/swagger-ui.html` adresinde Swagger UI ile sunulur.
+
+| Metot | Endpoint | Açıklama |
+|---|---|---|
+| `POST` | `/api/orders` | Emir ver |
+| `GET` | `/api/orders/{id}` | Emir detayı ve durum geçmişi |
+| `GET` | `/api/approvals/pending` | Kararımı bekleyen istekler |
+| `POST` | `/api/approvals/{id}/approve` | Onayla |
+| `POST` | `/api/approvals/{id}/reject` | Reddet |
+| `PUT` | `/api/admin/policies/{level}` | Bir önem seviyesi kuralını güncelle |
+
+---
+
+## Testler
+
+> *Planlandı.*
+
+- **Unit testler:** quorum, süre dolumu ve önem seviyesi kuralları.
+- **Modül testleri:** her Spring Modulith modülü izole şekilde test edilir.
+- **Entegrasyon testleri:** Testcontainers ile gerçek PostgreSQL ve Kafka.
+- **Mimari testi:** modül sınırları her build'de doğrulanır.
+
+```bash
+./mvnw verify
+```
+
+---
+
+## Proje yapısı
+
+> *Planlandı.*
+
+```
+multi-level-approval-system/
+├── backend/              Spring Boot uygulaması (modüler monolith)
+├── frontend/             Angular web uygulaması
+├── exchange-simulator/   Simüle edilmiş borsa
+├── docs/
+│   ├── adr/              Architecture Decision Record'lar
+│   └── images/           Ekran görüntüleri ve GIF'ler
+├── docker-compose.yml
+└── .env.example
+```
+
+---
+
+## Yapılandırma
+
+> *Planlandı.* Tüm ayarlar ortam değişkenlerinden okunur. `.env.example` dosyasına bakın.
+
+---
+
+## Yol haritası
+
+- [ ] Önem seviyesi kurallarıyla onay motoru
+- [ ] Borsa demo alanı
+- [ ] Kafka ve outbox ile olay akışı
+- [ ] Bildirimler (e-posta, SMS, canlı güncellemeler)
+- [ ] Angular web uygulaması
+- [ ] Hash zincirli audit kaydı
+- [ ] Canlı demo
+
+**Şimdilik kapsam dışı:** FIX protokolü bağlantısı, kısmi gerçekleşme, piyasa verisi akışı, gerçek aracı kurum entegrasyonu.
+
+---
+
+## Lisans
+
+[MIT](LICENSE) © 2026 Yunus Can Dumlupınar
