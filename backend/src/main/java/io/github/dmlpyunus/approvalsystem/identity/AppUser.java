@@ -33,6 +33,8 @@ class AppUser {
 
 	private boolean active;
 
+	private String passwordHash;
+
 	protected AppUser() {
 		// for JPA
 	}
@@ -76,5 +78,34 @@ class AppUser {
 
 	void deactivate() {
 		active = false;
+	}
+
+	/** @param encodedPassword an already encoded password, never a plain one */
+	void changePassword(String encodedPassword) {
+		this.passwordHash = Objects.requireNonNull(encodedPassword, "encodedPassword");
+	}
+
+	boolean canLogIn() {
+		return active && passwordHash != null;
+	}
+
+	String passwordHash() {
+		return passwordHash;
+	}
+
+	String username() {
+		return username;
+	}
+
+	String displayName() {
+		return displayName;
+	}
+
+	Role role() {
+		return role;
+	}
+
+	Integer approvalLevel() {
+		return approvalLevel;
 	}
 }

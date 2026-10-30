@@ -86,18 +86,18 @@ cd backend && ./mvnw spring-boot:run
 
 Then open **http://localhost:8080/swagger-ui.html**.
 
-Until login is added, the API identifies the caller by the `X-User-Id` header. Use one of the demo users:
+Log in with `POST /api/auth/login`, copy the `accessToken` into **Authorize**, and call the API as that user. Every demo user's password is `demo`:
 
-| Role | Name | `X-User-Id` |
+| Username | Name | Role |
 |---|---|---|
-| Trader | Deniz Yılmaz | `00000000-0000-0000-0000-000000000001` |
-| Approver, level 5 | Elif Demir | `00000000-0000-0000-0000-000000000015` |
-| Approver, level 4 | Mert Kaya | `00000000-0000-0000-0000-000000000014` |
-| Approver, level 3 | Zeynep Çelik | `00000000-0000-0000-0000-000000000013` |
-| Approver, level 2 | Can Öztürk | `00000000-0000-0000-0000-000000000012` |
-| Admin | Admin | `00000000-0000-0000-0000-000000000099` |
+| `trader`, `trader2` | Deniz Yılmaz, Selin Arslan | Trader |
+| `approver5` | Elif Demir | Approver, level 5 |
+| `approver4` | Mert Kaya | Approver, level 4 |
+| `approver3` | Zeynep Çelik | Approver, level 3 |
+| `approver2` | Can Öztürk | Approver, level 2 |
+| `admin` | Admin | Admin |
 
-Try it: as the trader, `POST /api/orders` with `{"symbol":"THYAO","side":"BUY","quantity":1000,"price":60.00}` (60,000 TL, level 3). Then approve the returned `approvalRequestId` as two approvers at level 3 or above, and `GET /api/orders/{id}` shows `APPROVED`.
+Try it: as `trader`, `POST /api/orders` with `{"symbol":"THYAO","side":"BUY","quantity":1000,"price":60.00}` (60,000 TL, level 3). Log in as two approvers at level 3 or above and approve the returned `approvalRequestId`. Back as `trader`, `GET /api/orders/{id}` shows `APPROVED`.
 
 ---
 
@@ -309,6 +309,7 @@ Each decision is recorded as an Architecture Decision Record in [`docs/adr`](doc
 
 | Threat | Countermeasure |
 |---|---|
+| Calls from someone who is not logged in, or in the wrong role | Short-lived signed JWTs (HS256). Each endpoint checks the caller's role: only traders place orders, only approvers decide, only admins bypass. Traders see only their own orders. |
 | One person pushes a dangerous request through | Multi-party quorum. Requesters can never approve their own request. |
 | Stolen or forwarded approval link | Signed, single-use, short-lived tokens. Login is still required. |
 | Stolen approver password | One-time code for high-severity decisions. |

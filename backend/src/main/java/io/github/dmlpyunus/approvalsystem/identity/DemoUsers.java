@@ -3,12 +3,15 @@ package io.github.dmlpyunus.approvalsystem.identity;
 import java.util.UUID;
 
 /**
- * Users created for the local demo, with fixed ids so they can be used from Swagger UI.
+ * Users created for the local demo. They all log in with {@link #PASSWORD}.
  * Approvers are at levels 5, 4, 3 and 2.
  */
 public final class DemoUsers {
 
+	public static final String PASSWORD = "demo";
+
 	public static final UUID TRADER = UUID.fromString("00000000-0000-0000-0000-000000000001");
+	public static final UUID TRADER_2 = UUID.fromString("00000000-0000-0000-0000-000000000002");
 	public static final UUID APPROVER_LEVEL_5 = UUID.fromString("00000000-0000-0000-0000-000000000015");
 	public static final UUID APPROVER_LEVEL_4 = UUID.fromString("00000000-0000-0000-0000-000000000014");
 	public static final UUID APPROVER_LEVEL_3 = UUID.fromString("00000000-0000-0000-0000-000000000013");

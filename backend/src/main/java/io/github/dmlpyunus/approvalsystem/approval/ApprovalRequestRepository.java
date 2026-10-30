@@ -11,6 +11,8 @@ interface ApprovalRequestRepository extends JpaRepository<ApprovalRequest, UUID>
 
 	List<ApprovalRequest> findByStatusAndDeadlineLessThanEqual(ApprovalStatus status, Instant now);
 
+	List<ApprovalRequest> findByStatusOrderByDeadline(ApprovalStatus status);
+
 	@Query("""
 			select r from ApprovalRequest r
 			where r.status = io.github.dmlpyunus.approvalsystem.approval.ApprovalStatus.PENDING_APPROVAL

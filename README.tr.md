@@ -73,18 +73,18 @@ cd backend && ./mvnw spring-boot:run
 
 Ardından **http://localhost:8080/swagger-ui.html** adresini aç.
 
-Giriş özelliği eklenene kadar API, isteği yapan kişiyi `X-User-Id` header'ından tanır. Demo kullanıcılardan birini kullan:
+`POST /api/auth/login` ile giriş yap, dönen `accessToken`'ı **Authorize** düğmesine yapıştır ve API'yi o kullanıcı olarak çağır. Tüm demo kullanıcıların şifresi `demo`:
 
-| Rol | İsim | `X-User-Id` |
+| Kullanıcı adı | İsim | Rol |
 |---|---|---|
-| Trader | Deniz Yılmaz | `00000000-0000-0000-0000-000000000001` |
-| Onaycı, seviye 5 | Elif Demir | `00000000-0000-0000-0000-000000000015` |
-| Onaycı, seviye 4 | Mert Kaya | `00000000-0000-0000-0000-000000000014` |
-| Onaycı, seviye 3 | Zeynep Çelik | `00000000-0000-0000-0000-000000000013` |
-| Onaycı, seviye 2 | Can Öztürk | `00000000-0000-0000-0000-000000000012` |
-| Admin | Admin | `00000000-0000-0000-0000-000000000099` |
+| `trader`, `trader2` | Deniz Yılmaz, Selin Arslan | Trader |
+| `approver5` | Elif Demir | Onaycı, seviye 5 |
+| `approver4` | Mert Kaya | Onaycı, seviye 4 |
+| `approver3` | Zeynep Çelik | Onaycı, seviye 3 |
+| `approver2` | Can Öztürk | Onaycı, seviye 2 |
+| `admin` | Admin | Admin |
 
-Dene: trader olarak `POST /api/orders` ile `{"symbol":"THYAO","side":"BUY","quantity":1000,"price":60.00}` gönder (60.000 TL, seviye 3). Dönen `approvalRequestId`'yi seviyesi 3 veya üstü olan iki onaycıyla onayla; ardından `GET /api/orders/{id}` emrin `APPROVED` olduğunu gösterir.
+Dene: `trader` olarak `POST /api/orders` ile `{"symbol":"THYAO","side":"BUY","quantity":1000,"price":60.00}` gönder (60.000 TL, seviye 3). Seviyesi 3 veya üstü olan iki onaycıyla giriş yapıp dönen `approvalRequestId`'yi onayla. Tekrar `trader` olarak `GET /api/orders/{id}` emrin `APPROVED` olduğunu gösterir.
 
 ---
 
@@ -220,6 +220,7 @@ Her karar, [`docs/adr`](docs/adr) klasöründe bir Architecture Decision Record 
 
 | Tehdit | Önlem |
 |---|---|
+| Giriş yapmamış veya yanlış rolde birinin çağrısı | Kısa ömürlü, imzalı JWT'ler (HS256). Her endpoint çağıranın rolünü kontrol eder: emri sadece trader verir, kararı sadece onaycı verir, bypass'ı sadece admin yapar. Trader sadece kendi emirlerini görür. |
 | Tek bir kişinin tehlikeli bir isteği geçirmesi | Çok onaycılı quorum. İsteği oluşturan kişi kendi isteğini asla onaylayamaz. |
 | Çalınan veya iletilen onay linki | İmzalı, tek kullanımlık, kısa ömürlü token'lar. Ayrıca giriş yapmak zorunlu. |
 | Çalınan onaycı şifresi | Yüksek seviyeli kararlarda tek kullanımlık kod. |

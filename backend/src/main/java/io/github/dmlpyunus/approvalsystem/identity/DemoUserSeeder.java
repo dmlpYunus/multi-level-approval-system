@@ -1,28 +1,35 @@
 package io.github.dmlpyunus.approvalsystem.identity;
 
-import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.UUID;
 
-/** Creates the demo users of {@link DemoUsers} when they do not exist yet. Turned off with app.demo.enabled=false. */
+/**
+ * Creates the demo users of {@link DemoUsers}, all with the password {@value DemoUsers#PASSWORD}.
+ * Turned off with app.demo.enabled=false.
+ */
 @Component
 @ConditionalOnBooleanProperty(name = "app.demo.enabled", matchIfMissing = true)
 class DemoUserSeeder {
 
 	private final AppUserRepository users;
+	private final PasswordEncoder passwords;
 
-	DemoUserSeeder(AppUserRepository users) {
+	DemoUserSeeder(AppUserRepository users, PasswordEncoder passwords) {
 		this.users = users;
+		this.passwords = passwords;
 	}
 
 	@EventListener(ApplicationReadyEvent.class)
 	@Transactional
 	void seed() {
 		create(DemoUsers.TRADER, AppUser.trader("trader", "Deniz Yılmaz", "trader@example.com", "+905550000001"));
+		create(DemoUsers.TRADER_2, AppUser.trader("trader2", "Selin Arslan", "trader2@example.com", "+905550000002"));
 		create(DemoUsers.APPROVER_LEVEL_5, AppUser.approver("approver5", "Elif Demir", "approver5@example.com", "+905550000015", 5));
 		create(DemoUsers.APPROVER_LEVEL_4, AppUser.approver("approver4", "Mert Kaya", "approver4@example.com", "+905550000014", 4));
 		create(DemoUsers.APPROVER_LEVEL_3, AppUser.approver("approver3", "Zeynep Çelik", "approver3@example.com", "+905550000013", 3));
@@ -31,8 +38,10 @@ class DemoUserSeeder {
 	}
 
 	private void create(UUID id, AppUser user) {
-		if (!users.existsById(id)) {
-			users.save(user.withId(id));
+		AppUser existing = users.findById(id).orElseGet(() -> user.withId(id));
+		if (existing.passwordHash() == null) {
+			existing.changePassword(passwords.encode(DemoUsers.PASSWORD));
 		}
+		users.save(existing);
 	}
 }

@@ -71,7 +71,7 @@ public class TradingService {
 
 	private static OrderView view(TradeOrder order) {
 		RequestId request = order.approvalRequest();
-		return new OrderView(order.id(), order.symbol(), order.side(), order.quantity(), order.price(), order.amount(),
+		return new OrderView(order.id(), order.trader().value(), order.symbol(), order.side(), order.quantity(), order.price(), order.amount(),
 				order.level(), request == null ? null : request.value(), order.status(), order.createdAt());
 	}
 }

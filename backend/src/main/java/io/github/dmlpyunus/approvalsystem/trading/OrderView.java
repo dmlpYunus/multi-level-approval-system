@@ -5,6 +5,6 @@ import java.time.Instant;
 import java.util.UUID;
 
 /** An order as shown to its trader and to approvers. */
-public record OrderView(UUID id, String symbol, OrderSide side, int quantity, BigDecimal price, BigDecimal amount,
+public record OrderView(UUID id, UUID traderId, String symbol, OrderSide side, int quantity, BigDecimal price, BigDecimal amount,
 		int level, UUID approvalRequestId, OrderStatus status, Instant createdAt) {
 }

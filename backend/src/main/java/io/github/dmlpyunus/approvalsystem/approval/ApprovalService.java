@@ -79,6 +79,12 @@ public class ApprovalService {
 			.toList();
 	}
 
+	/** Every request with {@code status}, the most urgent first. */
+	@Transactional(readOnly = true)
+	public List<ApprovalView> withStatus(ApprovalStatus status) {
+		return requests.findByStatusOrderByDeadline(status).stream().map(ApprovalService::view).toList();
+	}
+
 	@Transactional(readOnly = true)
 	public ApprovalView view(RequestId id) {
 		return view(load(id));

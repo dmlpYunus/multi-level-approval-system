@@ -1,0 +1,44 @@
+package io.github.dmlpyunus.approvalsystem;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.jayway.jsonpath.JsonPath;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.assertj.MockMvcTester;
+import org.springframework.test.web.servlet.assertj.MockMvcTester.MockMvcRequestBuilder;
+import org.springframework.test.web.servlet.assertj.MvcTestResult;
+
+import java.io.UnsupportedEncodingException;
+
+/** Logs in as a demo user and sends requests with their token. */
+record DemoLogin(MockMvcTester mvc) {
+
+	static final String DEMO_PASSWORD = "demo";
+
+	MvcTestResult login(String username, String password) {
+		return mvc.post().uri("/api/auth/login")
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"username\":\"" + username + "\",\"password\":\"" + password + "\"}")
+			.exchange();
+	}
+
+	String token(String username) {
+		MvcTestResult result = login(username, DEMO_PASSWORD);
+		assertThat(result).hasStatusOk();
+		return read(result, "$.accessToken");
+	}
+
+	MvcTestResult as(String username, MockMvcRequestBuilder request) {
+		return request.header(HttpHeaders.AUTHORIZATION, "Bearer " + token(username)).exchange();
+	}
+
+	static String read(MvcTestResult result, String path) {
+		try {
+			return JsonPath.read(result.getResponse().getContentAsString(), path).toString();
+		}
+		catch (UnsupportedEncodingException e) {
+			throw new IllegalStateException(e);
+		}
+	}
+}
