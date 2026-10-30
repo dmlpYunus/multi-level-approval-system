@@ -14,7 +14,7 @@
 ![Angular](https://img.shields.io/badge/Angular-DD0031?logo=angular&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker%20Compose-2496ED?logo=docker&logoColor=white)
 ![License](https://img.shields.io/badge/license-MIT-blue)
-<!-- TODO: CI and coverage badges once the GitHub Actions workflow exists -->
+[![Backend](https://github.com/dmlpYunus/multi-level-approval-system/actions/workflows/backend.yml/badge.svg)](https://github.com/dmlpYunus/multi-level-approval-system/actions/workflows/backend.yml)
 
 <!-- TODO: hero GIF: trader submits order → approvers notified → approved → executed -->
 <!-- ![Demo](docs/images/demo.gif) -->
