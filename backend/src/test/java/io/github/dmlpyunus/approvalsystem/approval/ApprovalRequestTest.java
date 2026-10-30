@@ -1,0 +1,393 @@
+package io.github.dmlpyunus.approvalsystem.approval;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import io.github.dmlpyunus.approvalsystem.approval.ApprovalEvents.ApprovalCancelled;
+import io.github.dmlpyunus.approvalsystem.approval.ApprovalEvents.ApprovalExpired;
+import io.github.dmlpyunus.approvalsystem.approval.ApprovalEvents.ApprovalGranted;
+import io.github.dmlpyunus.approvalsystem.approval.ApprovalEvents.ApprovalRejected;
+import io.github.dmlpyunus.approvalsystem.approval.ApprovalEvents.ApprovalRequested;
+import io.github.dmlpyunus.approvalsystem.approval.ApprovalRuleViolation.Violation;
+import io.github.dmlpyunus.approvalsystem.approval.QuorumRule.All;
+import io.github.dmlpyunus.approvalsystem.approval.QuorumRule.Auto;
+import io.github.dmlpyunus.approvalsystem.approval.QuorumRule.Count;
+import io.github.dmlpyunus.approvalsystem.approval.QuorumRule.Majority;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.IntStream;
+
+/** The rules of docs/business-rules.md, sections 2 to 6, including the worked examples of section 9. */
+class ApprovalRequestTest {
+
+	static final Instant NOW = Instant.parse("2026-01-01T10:00:00Z");
+	static final Duration ONE_HOUR = Duration.ofMinutes(60);
+	static final SubjectRef ORDER = SubjectRef.of("trade-order", "42");
+
+	final UserId requester = UserId.random();
+	final UserId admin = UserId.random();
+
+	static List<UserId> approvers(int count) {
+		return IntStream.range(0, count).mapToObj(i -> UserId.random()).toList();
+	}
+
+	ApprovalRequest submit(QuorumRule rule, List<UserId> candidates) {
+		ApprovalRequest request = ApprovalRequest.submit(ORDER, 3, requester,
+				new ApprovalPolicy(rule, ONE_HOUR, false, false), candidates, NOW);
+		request.pullEvents();
+		return request;
+	}
+
+	static void assertViolation(ThrowingCallable action, Violation violation) {
+		assertThatThrownBy(action).isInstanceOfSatisfying(ApprovalRuleViolation.class,
+				e -> assertThat(e.violation()).isEqualTo(violation));
+	}
+
+	@Nested
+	class Submission {
+
+		@Test
+		void automaticPolicyApprovesImmediately() {
+			ApprovalRequest request = ApprovalRequest.submit(ORDER, 0, requester,
+					new ApprovalPolicy(new Auto(), Duration.ZERO, false, false), approvers(3), NOW);
+
+			assertThat(request.status()).isEqualTo(ApprovalStatus.APPROVED);
+			assertThat(request.pullEvents()).singleElement().isInstanceOfSatisfying(ApprovalGranted.class, e -> {
+				assertThat(e.subject()).isEqualTo(ORDER);
+				assertThat(e.bypassedBy()).isNull();
+			});
+		}
+
+		@Test
+		void otherPoliciesWaitForApprovalUntilTheDeadline() {
+			List<UserId> candidates = approvers(5);
+			ApprovalRequest request = ApprovalRequest.submit(ORDER, 3, requester,
+					new ApprovalPolicy(new Count(2), ONE_HOUR, false, false), candidates, NOW);
+
+			assertThat(request.status()).isEqualTo(ApprovalStatus.PENDING_APPROVAL);
+			assertThat(request.deadline()).isEqualTo(Instant.parse("2026-01-01T11:00:00Z"));
+			assertThat(request.pullEvents()).singleElement().isInstanceOfSatisfying(ApprovalRequested.class, e -> {
+				assertThat(e.level()).isEqualTo(3);
+				assertThat(e.eligibleApprovers()).containsExactlyInAnyOrderElementsOf(candidates);
+				assertThat(e.quorum().required()).isEqualTo(2);
+				assertThat(e.deadline()).isEqualTo(Instant.parse("2026-01-01T11:00:00Z"));
+			});
+		}
+
+		@Test
+		void requesterIsNeverAnEligibleApprover() {
+			List<UserId> candidates = new ArrayList<>(approvers(2));
+			candidates.add(requester);
+
+			ApprovalRequest request = submit(new All(), candidates);
+
+			assertThat(request.quorum().eligible()).isEqualTo(2);
+			assertViolation(() -> request.approve(requester, NOW), Violation.OWN_REQUEST);
+		}
+
+		@Test
+		void duplicateCandidatesAreCountedOnce() {
+			UserId approver = UserId.random();
+
+			ApprovalRequest request = submit(new All(), List.of(approver, approver));
+
+			assertThat(request.quorum().eligible()).isEqualTo(1);
+		}
+	}
+
+	@Nested
+	class Decisions {
+
+		@Test
+		void staysPendingUntilEnoughApprovals() {
+			List<UserId> a = approvers(5);
+			ApprovalRequest request = submit(new Count(2), a);
+
+			request.approve(a.get(0), NOW);
+
+			assertThat(request.status()).isEqualTo(ApprovalStatus.PENDING_APPROVAL);
+			assertThat(request.pullEvents()).isEmpty();
+		}
+
+		@Test
+		void isApprovedTheMomentTheQuorumIsReached() {
+			List<UserId> a = approvers(5);
+			ApprovalRequest request = submit(new Count(2), a);
+
+			request.approve(a.get(0), NOW);
+			request.approve(a.get(1), NOW);
+
+			assertThat(request.status()).isEqualTo(ApprovalStatus.APPROVED);
+			assertThat(request.pullEvents()).singleElement().isInstanceOfSatisfying(ApprovalGranted.class,
+					e -> assertThat(e.bypassedBy()).isNull());
+		}
+
+		@Test
+		void rejectsOnlyWhenApprovalBecomesImpossible() {
+			// E = 5, R = 2: rejected once rejections > E - R = 3
+			List<UserId> a = approvers(5);
+			ApprovalRequest request = submit(new Count(2), a);
+
+			request.reject(a.get(0), NOW);
+			request.reject(a.get(1), NOW);
+			request.reject(a.get(2), NOW);
+			assertThat(request.status()).isEqualTo(ApprovalStatus.PENDING_APPROVAL);
+
+			request.reject(a.get(3), NOW);
+			assertThat(request.status()).isEqualTo(ApprovalStatus.REJECTED);
+			assertThat(request.pullEvents()).singleElement().isInstanceOfSatisfying(ApprovalRejected.class,
+					e -> assertThat(e.rejectedByAdmin()).isNull());
+		}
+
+		@Test
+		void majorityOfFourIsRejectedBySecondRejection() {
+			// E = 4, R = 3: rejected once rejections > 1
+			List<UserId> a = approvers(4);
+			ApprovalRequest request = submit(new Majority(), a);
+
+			request.reject(a.get(0), NOW);
+			assertThat(request.status()).isEqualTo(ApprovalStatus.PENDING_APPROVAL);
+
+			request.reject(a.get(1), NOW);
+			assertThat(request.status()).isEqualTo(ApprovalStatus.REJECTED);
+		}
+
+		@Test
+		void allMeansASingleRejectionRejects() {
+			List<UserId> a = approvers(3);
+			ApprovalRequest request = submit(new All(), a);
+
+			request.approve(a.get(0), NOW);
+			request.reject(a.get(1), NOW);
+
+			assertThat(request.status()).isEqualTo(ApprovalStatus.REJECTED);
+		}
+
+		@Test
+		void reducedQuorumIsReachedWithTheAvailableApprovers() {
+			// Policy asks for 3, only 2 eligible: R falls back to 2
+			List<UserId> a = approvers(2);
+			ApprovalRequest request = ApprovalRequest.submit(ORDER, 4, requester,
+					new ApprovalPolicy(new Count(3), ONE_HOUR, false, false), a, NOW);
+
+			assertThat(request.pullEvents()).singleElement().isInstanceOfSatisfying(ApprovalRequested.class,
+					e -> assertThat(e.quorum().reduced()).isTrue());
+
+			request.approve(a.get(0), NOW);
+			assertThat(request.status()).isEqualTo(ApprovalStatus.PENDING_APPROVAL);
+			request.approve(a.get(1), NOW);
+			assertThat(request.status()).isEqualTo(ApprovalStatus.APPROVED);
+		}
+
+		@Test
+		void onlyEligibleApproversMayDecide() {
+			ApprovalRequest request = submit(new Count(1), approvers(3));
+
+			assertViolation(() -> request.approve(UserId.random(), NOW), Violation.NOT_ELIGIBLE);
+			assertViolation(() -> request.reject(UserId.random(), NOW), Violation.NOT_ELIGIBLE);
+		}
+
+		@Test
+		void eachApproverDecidesOnce() {
+			List<UserId> a = approvers(3);
+			ApprovalRequest request = submit(new Count(2), a);
+
+			request.approve(a.get(0), NOW);
+
+			assertViolation(() -> request.approve(a.get(0), NOW), Violation.ALREADY_DECIDED);
+			assertViolation(() -> request.reject(a.get(0), NOW), Violation.ALREADY_DECIDED);
+		}
+
+		@Test
+		void decisionsAfterTheOutcomeAreRefused() {
+			List<UserId> a = approvers(3);
+			ApprovalRequest request = submit(new Count(1), a);
+			request.approve(a.get(0), NOW);
+
+			assertViolation(() -> request.approve(a.get(1), NOW), Violation.NOT_PENDING);
+			assertViolation(() -> request.reject(a.get(2), NOW), Violation.NOT_PENDING);
+		}
+
+		@Test
+		void decisionsAtOrAfterTheDeadlineAreRefused() {
+			List<UserId> a = approvers(3);
+			ApprovalRequest request = submit(new Count(1), a);
+
+			assertViolation(() -> request.approve(a.get(0), NOW.plus(ONE_HOUR)), Violation.DEADLINE_PASSED);
+			assertViolation(() -> request.reject(a.get(0), NOW.plus(ONE_HOUR)), Violation.DEADLINE_PASSED);
+			assertThat(request.status()).isEqualTo(ApprovalStatus.PENDING_APPROVAL);
+		}
+
+		@Test
+		void aDecisionJustBeforeTheDeadlineCounts() {
+			List<UserId> a = approvers(3);
+			ApprovalRequest request = submit(new Count(1), a);
+
+			request.approve(a.get(0), NOW.plus(ONE_HOUR).minusMillis(1));
+
+			assertThat(request.status()).isEqualTo(ApprovalStatus.APPROVED);
+		}
+	}
+
+	@Nested
+	class NoEligibleApprovers {
+
+		@Test
+		void onlyAnAdminCanDecide() {
+			ApprovalRequest request = submit(new Count(2), List.of());
+
+			assertThat(request.quorum().adminOnly()).isTrue();
+			assertThat(request.status()).isEqualTo(ApprovalStatus.PENDING_APPROVAL);
+			assertViolation(() -> request.approve(UserId.random(), NOW), Violation.NOT_ELIGIBLE);
+
+			request.bypass(admin, "No approver at level 5 this week", NOW);
+			assertThat(request.status()).isEqualTo(ApprovalStatus.APPROVED);
+		}
+	}
+
+	@Nested
+	class Expiry {
+
+		@Test
+		void staysPendingBeforeTheDeadline() {
+			ApprovalRequest request = submit(new Count(1), approvers(2));
+
+			assertThat(request.expireIfDue(NOW.plus(ONE_HOUR).minusMillis(1))).isFalse();
+			assertThat(request.status()).isEqualTo(ApprovalStatus.PENDING_APPROVAL);
+			assertThat(request.pullEvents()).isEmpty();
+		}
+
+		@Test
+		void expiresAtTheDeadline() {
+			ApprovalRequest request = submit(new Count(1), approvers(2));
+
+			assertThat(request.expireIfDue(NOW.plus(ONE_HOUR))).isTrue();
+			assertThat(request.status()).isEqualTo(ApprovalStatus.EXPIRED);
+			assertThat(request.pullEvents()).singleElement().isInstanceOf(ApprovalExpired.class);
+		}
+
+		@Test
+		void aDecidedRequestDoesNotExpire() {
+			List<UserId> a = approvers(2);
+			ApprovalRequest request = submit(new Count(1), a);
+			request.approve(a.get(0), NOW);
+			request.pullEvents();
+
+			assertThat(request.expireIfDue(NOW.plus(ONE_HOUR))).isFalse();
+			assertThat(request.status()).isEqualTo(ApprovalStatus.APPROVED);
+		}
+
+		@Test
+		void anExpiredRequestCannotBeApprovedByAnyone() {
+			List<UserId> a = approvers(2);
+			ApprovalRequest request = submit(new Count(1), a);
+			request.expireIfDue(NOW.plus(ONE_HOUR));
+
+			assertViolation(() -> request.approve(a.get(0), NOW.plus(ONE_HOUR)), Violation.NOT_PENDING);
+			assertViolation(() -> request.bypass(admin, "Too late", NOW.plus(ONE_HOUR)), Violation.NOT_PENDING);
+		}
+	}
+
+	@Nested
+	class Reminders {
+
+		@Test
+		void remindAtHalfAndNinetyPercentOfTheTimeout() {
+			ApprovalRequest request = submit(new Count(1), approvers(2));
+
+			assertThat(request.firstReminderAt()).isEqualTo(Instant.parse("2026-01-01T10:30:00Z"));
+			assertThat(request.secondReminderAt()).isEqualTo(Instant.parse("2026-01-01T10:54:00Z"));
+		}
+	}
+
+	@Nested
+	class AdminActions {
+
+		@Test
+		void bypassApprovesAloneAndRecordsWhoAndWhy() {
+			ApprovalRequest request = submit(new All(), approvers(4));
+
+			request.bypass(admin, "Market closes in 5 minutes", NOW);
+
+			assertThat(request.status()).isEqualTo(ApprovalStatus.APPROVED);
+			assertThat(request.pullEvents()).singleElement().isInstanceOfSatisfying(ApprovalGranted.class, e -> {
+				assertThat(e.bypassedBy()).isEqualTo(admin);
+				assertThat(e.reason()).isEqualTo("Market closes in 5 minutes");
+			});
+		}
+
+		@Test
+		void bypassNeedsAReason() {
+			ApprovalRequest request = submit(new All(), approvers(2));
+
+			assertViolation(() -> request.bypass(admin, " ", NOW), Violation.REASON_REQUIRED);
+			assertViolation(() -> request.bypass(admin, null, NOW), Violation.REASON_REQUIRED);
+			assertThat(request.status()).isEqualTo(ApprovalStatus.PENDING_APPROVAL);
+		}
+
+		@Test
+		void anAdminCannotBypassTheirOwnRequest() {
+			ApprovalRequest request = submit(new All(), approvers(2));
+
+			assertViolation(() -> request.bypass(requester, "I am also an admin", NOW), Violation.OWN_REQUEST);
+		}
+
+		@Test
+		void bypassAfterTheDeadlineIsRefused() {
+			ApprovalRequest request = submit(new All(), approvers(2));
+
+			assertViolation(() -> request.bypass(admin, "Late", NOW.plus(ONE_HOUR)), Violation.DEADLINE_PASSED);
+		}
+
+		@Test
+		void adminCanRejectAloneWithAReason() {
+			ApprovalRequest request = submit(new Count(1), approvers(3));
+
+			assertViolation(() -> request.rejectAsAdmin(admin, "", NOW), Violation.REASON_REQUIRED);
+
+			request.rejectAsAdmin(admin, "Suspicious order", NOW);
+
+			assertThat(request.status()).isEqualTo(ApprovalStatus.REJECTED);
+			assertThat(request.pullEvents()).singleElement().isInstanceOfSatisfying(ApprovalRejected.class, e -> {
+				assertThat(e.rejectedByAdmin()).isEqualTo(admin);
+				assertThat(e.reason()).isEqualTo("Suspicious order");
+			});
+		}
+	}
+
+	@Nested
+	class Cancellation {
+
+		@Test
+		void requesterCanCancelWhilePending() {
+			ApprovalRequest request = submit(new Count(1), approvers(2));
+
+			request.cancel(requester, NOW);
+
+			assertThat(request.status()).isEqualTo(ApprovalStatus.CANCELLED);
+			assertThat(request.pullEvents()).singleElement().isInstanceOf(ApprovalCancelled.class);
+		}
+
+		@Test
+		void nobodyElseCanCancel() {
+			ApprovalRequest request = submit(new Count(1), approvers(2));
+
+			assertViolation(() -> request.cancel(admin, NOW), Violation.NOT_REQUESTER);
+		}
+
+		@Test
+		void aDecidedRequestCannotBeCancelled() {
+			List<UserId> a = approvers(2);
+			ApprovalRequest request = submit(new Count(1), a);
+			request.approve(a.get(0), NOW);
+
+			assertViolation(() -> request.cancel(requester, NOW), Violation.NOT_PENDING);
+		}
+	}
+}

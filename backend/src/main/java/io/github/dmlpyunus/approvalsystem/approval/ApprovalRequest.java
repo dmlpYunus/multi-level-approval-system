@@ -1,0 +1,297 @@
+package io.github.dmlpyunus.approvalsystem.approval;
+
+import io.github.dmlpyunus.approvalsystem.approval.ApprovalEvents.ApprovalCancelled;
+import io.github.dmlpyunus.approvalsystem.approval.ApprovalEvents.ApprovalExpired;
+import io.github.dmlpyunus.approvalsystem.approval.ApprovalEvents.ApprovalGranted;
+import io.github.dmlpyunus.approvalsystem.approval.ApprovalEvents.ApprovalRejected;
+import io.github.dmlpyunus.approvalsystem.approval.ApprovalEvents.ApprovalRequested;
+import io.github.dmlpyunus.approvalsystem.approval.ApprovalRuleViolation.Violation;
+import io.github.dmlpyunus.approvalsystem.approval.Decision.Verdict;
+import jakarta.persistence.AttributeOverride;
+import jakarta.persistence.CollectionTable;
+import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
+import jakarta.persistence.Embedded;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.MapKeyColumn;
+import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
+import jakarta.persistence.Version;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
+
+/**
+ * One request waiting for approval, and the rules that decide its outcome.
+ * See docs/business-rules.md sections 2 to 6.
+ */
+@Entity
+@Table(name = "approval_request")
+public class ApprovalRequest {
+
+	enum RuleKind {
+		AUTO, COUNT, MAJORITY, ALL
+	}
+
+	@Id
+	private UUID id;
+
+	@Embedded
+	private SubjectRef subject;
+
+	private int level;
+
+	private UUID requesterId;
+
+	// Policy snapshot, taken at submission
+	@Enumerated(EnumType.STRING)
+	private RuleKind quorumRule;
+	private Integer quorumRuleCount;
+	private long timeoutSeconds;
+	private boolean otpRequired;
+	private boolean smsEnabled;
+
+	@Embedded
+	@AttributeOverride(name = "eligible", column = @Column(name = "quorum_eligible"))
+	@AttributeOverride(name = "required", column = @Column(name = "quorum_required"))
+	@AttributeOverride(name = "automatic", column = @Column(name = "quorum_automatic"))
+	@AttributeOverride(name = "reduced", column = @Column(name = "quorum_reduced"))
+	private Quorum quorum;
+
+	@ElementCollection(fetch = FetchType.EAGER)
+	@CollectionTable(name = "approval_eligible_approver", joinColumns = @JoinColumn(name = "request_id"))
+	@Column(name = "approver_id")
+	private Set<UUID> eligibleApprovers = new HashSet<>();
+
+	@ElementCollection(fetch = FetchType.EAGER)
+	@CollectionTable(name = "approval_decision", joinColumns = @JoinColumn(name = "request_id"))
+	@MapKeyColumn(name = "approver_id")
+	private Map<UUID, Decision> decisions = new HashMap<>();
+
+	private Instant submittedAt;
+
+	private Instant deadline;
+
+	@Enumerated(EnumType.STRING)
+	private ApprovalStatus status;
+
+	@Version
+	private Long version;
+
+	@Transient
+	private final List<Object> events = new ArrayList<>();
+
+	protected ApprovalRequest() {
+		// for JPA
+	}
+
+	private ApprovalRequest(SubjectRef subject, int level, UserId requester, ApprovalPolicy policy,
+			Set<UserId> eligibleApprovers, Instant submittedAt) {
+		this.id = UUID.randomUUID();
+		this.subject = subject;
+		this.level = level;
+		this.requesterId = requester.value();
+		this.quorumRule = kindOf(policy.quorum());
+		this.quorumRuleCount = policy.quorum() instanceof QuorumRule.Count count ? count.approvals() : null;
+		this.timeoutSeconds = policy.timeout().toSeconds();
+		this.otpRequired = policy.otpRequired();
+		this.smsEnabled = policy.smsEnabled();
+		this.eligibleApprovers = eligibleApprovers.stream().map(UserId::value).collect(Collectors.toSet());
+		this.quorum = Quorum.resolve(policy.quorum(), eligibleApprovers.size());
+		this.submittedAt = submittedAt;
+		this.deadline = submittedAt.plus(quorum.automatic() ? Duration.ZERO : policy.timeout());
+		this.status = ApprovalStatus.PENDING_APPROVAL;
+	}
+
+	/**
+	 * Opens a request. {@code candidateApprovers} are the approvers whose approval level is high enough;
+	 * the requester is removed from them.
+	 */
+	public static ApprovalRequest submit(SubjectRef subject, int level, UserId requester, ApprovalPolicy policy,
+			Collection<UserId> candidateApprovers, Instant now) {
+		Objects.requireNonNull(subject, "subject");
+		Objects.requireNonNull(requester, "requester");
+		Objects.requireNonNull(policy, "policy");
+		Objects.requireNonNull(now, "now");
+		if (level < 0) {
+			throw new IllegalArgumentException("level must not be negative");
+		}
+		Set<UserId> eligible = new LinkedHashSet<>(candidateApprovers);
+		eligible.remove(requester);
+
+		ApprovalRequest request = new ApprovalRequest(subject, level, requester, policy, eligible, now);
+		if (request.quorum.automatic()) {
+			request.grant(null, null);
+		}
+		else {
+			request.events.add(new ApprovalRequested(request.id(), subject, level, Set.copyOf(eligible),
+					request.quorum, policy, request.deadline));
+		}
+		return request;
+	}
+
+	public void approve(UserId approver, Instant now) {
+		decide(approver, Verdict.APPROVE, now);
+	}
+
+	public void reject(UserId approver, Instant now) {
+		decide(approver, Verdict.REJECT, now);
+	}
+
+	/** An admin approves alone, skipping the quorum. */
+	public void bypass(UserId admin, String reason, Instant now) {
+		requirePendingBeforeDeadline(now);
+		requireReason(reason);
+		if (admin.value().equals(requesterId)) {
+			throw new ApprovalRuleViolation(Violation.OWN_REQUEST, "An admin cannot bypass their own request");
+		}
+		grant(admin, reason);
+	}
+
+	/** An admin rejects alone. */
+	public void rejectAsAdmin(UserId admin, String reason, Instant now) {
+		requirePendingBeforeDeadline(now);
+		requireReason(reason);
+		status = ApprovalStatus.REJECTED;
+		events.add(new ApprovalRejected(id(), subject, admin, reason));
+	}
+
+	public void cancel(UserId user, Instant now) {
+		requirePending();
+		if (!user.value().equals(requesterId)) {
+			throw new ApprovalRuleViolation(Violation.NOT_REQUESTER, "Only the requester can cancel a request");
+		}
+		status = ApprovalStatus.CANCELLED;
+		events.add(new ApprovalCancelled(id(), subject));
+	}
+
+	/** Marks the request expired when its deadline has passed. Returns whether it expired. */
+	public boolean expireIfDue(Instant now) {
+		if (status != ApprovalStatus.PENDING_APPROVAL || now.isBefore(deadline)) {
+			return false;
+		}
+		status = ApprovalStatus.EXPIRED;
+		events.add(new ApprovalExpired(id(), subject));
+		return true;
+	}
+
+	/** Remind approvers who have not decided yet: at half of the timeout. */
+	public Instant firstReminderAt() {
+		return submittedAt.plus(timeout().dividedBy(2));
+	}
+
+	/** Remind them again, by SMS too: at 90% of the timeout. */
+	public Instant secondReminderAt() {
+		return submittedAt.plus(timeout().multipliedBy(9).dividedBy(10));
+	}
+
+	public RequestId id() {
+		return new RequestId(id);
+	}
+
+	public SubjectRef subject() {
+		return subject;
+	}
+
+	public int level() {
+		return level;
+	}
+
+	public ApprovalStatus status() {
+		return status;
+	}
+
+	public Quorum quorum() {
+		return quorum;
+	}
+
+	public Instant deadline() {
+		return deadline;
+	}
+
+	/** Returns the events recorded since the last call, and clears them. */
+	public List<Object> pullEvents() {
+		List<Object> pulled = List.copyOf(events);
+		events.clear();
+		return pulled;
+	}
+
+	private Duration timeout() {
+		return Duration.ofSeconds(timeoutSeconds);
+	}
+
+	private void decide(UserId approver, Verdict verdict, Instant now) {
+		requirePendingBeforeDeadline(now);
+		if (approver.value().equals(requesterId)) {
+			throw new ApprovalRuleViolation(Violation.OWN_REQUEST, "Nobody may decide on their own request");
+		}
+		if (!eligibleApprovers.contains(approver.value())) {
+			throw new ApprovalRuleViolation(Violation.NOT_ELIGIBLE, "Not an eligible approver of this request");
+		}
+		if (decisions.containsKey(approver.value())) {
+			throw new ApprovalRuleViolation(Violation.ALREADY_DECIDED, "Decisions are final");
+		}
+		decisions.put(approver.value(), new Decision(verdict, now));
+
+		if (count(Verdict.APPROVE) >= quorum.required()) {
+			grant(null, null);
+		}
+		else if (count(Verdict.REJECT) > quorum.eligible() - quorum.required()) {
+			status = ApprovalStatus.REJECTED;
+			events.add(new ApprovalRejected(id(), subject, null, null));
+		}
+	}
+
+	private void grant(UserId bypassedBy, String reason) {
+		status = ApprovalStatus.APPROVED;
+		events.add(new ApprovalGranted(id(), subject, bypassedBy, reason));
+	}
+
+	private long count(Verdict verdict) {
+		return decisions.values().stream().filter(d -> d.verdict() == verdict).count();
+	}
+
+	private void requirePending() {
+		if (status != ApprovalStatus.PENDING_APPROVAL) {
+			throw new ApprovalRuleViolation(Violation.NOT_PENDING, "The request is " + status);
+		}
+	}
+
+	private void requirePendingBeforeDeadline(Instant now) {
+		requirePending();
+		if (!now.isBefore(deadline)) {
+			throw new ApprovalRuleViolation(Violation.DEADLINE_PASSED, "The deadline has passed");
+		}
+	}
+
+	private static void requireReason(String reason) {
+		if (reason == null || reason.isBlank()) {
+			throw new ApprovalRuleViolation(Violation.REASON_REQUIRED, "A reason is required");
+		}
+	}
+
+	private static RuleKind kindOf(QuorumRule rule) {
+		return switch (rule) {
+			case QuorumRule.Auto auto -> RuleKind.AUTO;
+			case QuorumRule.Count count -> RuleKind.COUNT;
+			case QuorumRule.Majority majority -> RuleKind.MAJORITY;
+			case QuorumRule.All all -> RuleKind.ALL;
+		};
+	}
+}

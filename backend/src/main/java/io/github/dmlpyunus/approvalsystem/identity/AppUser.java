@@ -1,0 +1,70 @@
+package io.github.dmlpyunus.approvalsystem.identity;
+
+import io.github.dmlpyunus.approvalsystem.approval.UserId;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+
+import java.util.Objects;
+import java.util.UUID;
+
+/** A person who uses the system. Approvers have an approval level, everyone else has none. */
+@Entity
+@Table(name = "app_user")
+class AppUser {
+
+	@Id
+	private UUID id;
+
+	private String username;
+
+	private String displayName;
+
+	private String email;
+
+	private String phoneNumber;
+
+	@Enumerated(EnumType.STRING)
+	private Role role;
+
+	private Integer approvalLevel;
+
+	private boolean active;
+
+	protected AppUser() {
+		// for JPA
+	}
+
+	private AppUser(String username, String displayName, String email, String phoneNumber, Role role,
+			Integer approvalLevel) {
+		this.id = UUID.randomUUID();
+		this.username = Objects.requireNonNull(username, "username");
+		this.displayName = Objects.requireNonNull(displayName, "displayName");
+		this.email = Objects.requireNonNull(email, "email");
+		this.phoneNumber = Objects.requireNonNull(phoneNumber, "phoneNumber");
+		this.role = role;
+		this.approvalLevel = approvalLevel;
+		this.active = true;
+	}
+
+	static AppUser trader(String username, String displayName, String email, String phoneNumber) {
+		return new AppUser(username, displayName, email, phoneNumber, Role.TRADER, null);
+	}
+
+	static AppUser approver(String username, String displayName, String email, String phoneNumber, int approvalLevel) {
+		if (approvalLevel < 1) {
+			throw new IllegalArgumentException("An approver's level must be at least 1");
+		}
+		return new AppUser(username, displayName, email, phoneNumber, Role.APPROVER, approvalLevel);
+	}
+
+	UserId id() {
+		return new UserId(id);
+	}
+
+	void deactivate() {
+		active = false;
+	}
+}
