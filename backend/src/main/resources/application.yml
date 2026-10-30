@@ -1,0 +1,13 @@
+spring:
+  application:
+    name: approval-system
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:approval}
+    username: ${DB_USER:approval}
+    password: ${DB_PASSWORD:approval}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
