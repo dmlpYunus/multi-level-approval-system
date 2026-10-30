@@ -168,7 +168,7 @@ Durum diyagramı ve uçtan uca akış için [İngilizce README](README.md#how-ap
 
 ## Mimari
 
-Backend, Spring Modulith ile kurulmuş bir **modüler monolith**: sınırları zorunlu kılınmış modüllere ayrılmış, tek parça deploy edilen bir uygulama. Modüller birbirleriyle sadece olaylar (events) üzerinden konuşur. Olaylar önce veritabanına yazılır (transactional outbox), ardından Kafka'ya yayınlanır.
+Backend, Spring Modulith ile kurulmuş bir **modüler monolith**: sınırları zorunlu kılınmış modüllere ayrılmış, tek parça deploy edilen bir uygulama. Modüller birbirleriyle sadece olaylar (events) üzerinden konuşur. Olaylar önce veritabanına yazılır (transactional outbox), ardından Kafka'ya yayınlanır. Onay motorunun her olayı, konunun kimliğiyle anahtarlanarak `approval-events` topic'ine yayınlanır; böylece bir emirle ilgili tüm olaylar sırasını korur. Süresi dolan bekleyen istekler zamanlanmış bir görevle kapatılır.
 
 | Modül | Sorumluluk |
 |---|---|
@@ -317,7 +317,7 @@ multi-level-approval-system/
 
 - [x] Önem seviyesi kurallarıyla onay motoru
 - [ ] Borsa demo alanı
-- [ ] Kafka ve outbox ile olay akışı
+- [x] Kafka ve outbox ile olay akışı
 - [ ] Bildirimler (e-posta, SMS, canlı güncellemeler)
 - [ ] Angular web uygulaması
 - [ ] Hash zincirli audit kaydı

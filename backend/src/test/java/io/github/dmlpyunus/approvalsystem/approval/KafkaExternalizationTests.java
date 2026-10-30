@@ -1,0 +1,69 @@
+package io.github.dmlpyunus.approvalsystem.approval;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
+
+import io.github.dmlpyunus.approvalsystem.TestcontainersConfiguration;
+import io.github.dmlpyunus.approvalsystem.identity.DemoUsers;
+import org.apache.kafka.clients.consumer.ConsumerConfig;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.apache.kafka.clients.consumer.KafkaConsumer;
+import org.apache.kafka.common.serialization.StringDeserializer;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.kafka.autoconfigure.KafkaConnectionDetails;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * The engine's events leave the application through Kafka, keyed by the subject,
+ * so every event about one order lands in the same partition, in order.
+ */
+@SpringBootTest
+@Import(TestcontainersConfiguration.class)
+class KafkaExternalizationTests {
+
+	@Autowired ApprovalService approvals;
+	@Autowired KafkaConnectionDetails kafka;
+
+	@Test
+	void requestAndDecisionArePublishedToTheApprovalEventsTopic() {
+		String orderId = UUID.randomUUID().toString();
+		UserId trader = new UserId(DemoUsers.TRADER);
+
+		// Level 1: one approval from any approver at level 1 or above
+		RequestId id = approvals.submit(SubjectRef.of("trade-order", orderId), 1, trader);
+		approvals.approve(id, new UserId(DemoUsers.APPROVER_LEVEL_2));
+
+		try (KafkaConsumer<String, String> consumer = consumer()) {
+			consumer.subscribe(List.of("approval-events"));
+			List<ConsumerRecord<String, String>> received = new ArrayList<>();
+
+			await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
+				consumer.poll(Duration.ofMillis(500)).forEach(received::add);
+				assertThat(received).filteredOn(r -> orderId.equals(r.key())).hasSize(2);
+			});
+
+			assertThat(received).filteredOn(r -> orderId.equals(r.key()))
+				.extracting(ConsumerRecord::value)
+				.allSatisfy(json -> assertThat(json).contains(id.value().toString()))
+				.anySatisfy(json -> assertThat(json).contains("eligibleApprovers"))
+				.anySatisfy(json -> assertThat(json).doesNotContain("eligibleApprovers"));
+		}
+	}
+
+	private KafkaConsumer<String, String> consumer() {
+		return new KafkaConsumer<>(Map.of(
+				ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, String.join(",", kafka.getBootstrapServers()),
+				ConsumerConfig.GROUP_ID_CONFIG, "test-" + UUID.randomUUID(),
+				ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest",
+				ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class,
+				ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class));
+	}
+}

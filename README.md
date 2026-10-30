@@ -232,6 +232,8 @@ sequenceDiagram
 
 The backend is a **modular monolith** built with Spring Modulith: one deployable application split into modules with enforced boundaries. Modules talk to each other only through events. Events are stored in the database first (transactional outbox) and then published to Kafka.
 
+Every event of the approval engine is published to the Kafka topic `approval-events`, keyed by the subject's id, so all events about one order stay in order. Pending requests whose deadline has passed are expired by a scheduled job.
+
 ```mermaid
 flowchart LR
     UI[Angular web app] -->|REST + SSE| API
@@ -251,7 +253,7 @@ flowchart LR
     end
 
     Backend -->|outbox| DB[(PostgreSQL)]
-    Backend <-->|order-events| Kafka{{Kafka · KRaft}}
+    Backend <-->|approval-events| Kafka{{Kafka · KRaft}}
     Kafka --> notification
     Kafka --> execution
     Kafka --> audit
@@ -406,7 +408,7 @@ multi-level-approval-system/
 
 - [x] Approval engine with severity policies
 - [ ] Trading demo domain
-- [ ] Event flow with Kafka and outbox
+- [x] Event flow with Kafka and outbox
 - [ ] Notifications (email, SMS, live updates)
 - [ ] Angular web app
 - [ ] Hash-chained audit trail
