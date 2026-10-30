@@ -60,28 +60,31 @@ Bu yüzden sistem iki hedef üzerine kurulu: **hız** ve **güvenlik**.
 
 ## Hızlı başlangıç
 
-> *Planlandı.* Tek gereksinim Docker olacak.
+> *Planlandı:* her şeyi tek bir `docker compose up` ile başlatmak; web uygulaması 4200 portunda.
+
+**Şu an** backend'i çalıştırıp API'yi Swagger UI'da deneyebilirsin. Docker ve Java 25 gerekiyor.
 
 ```bash
 git clone https://github.com/dmlpYunus/multi-level-approval-system.git
 cd multi-level-approval-system
-cp .env.example .env
-docker compose up
+docker compose up -d          # PostgreSQL ve Kafka
+cd backend && ./mvnw spring-boot:run
 ```
 
-| Servis | Adres |
-|---|---|
-| Web uygulaması | http://localhost:4200 |
-| API dokümanı (Swagger UI) | http://localhost:8080/swagger-ui.html |
-| Mail kutusu (Mailpit) | http://localhost:8025 |
+Ardından **http://localhost:8080/swagger-ui.html** adresini aç.
 
-**Demo kullanıcıları** (*planlandı*)
+Giriş özelliği eklenene kadar API, isteği yapan kişiyi `X-User-Id` header'ından tanır. Demo kullanıcılardan birini kullan:
 
-| Rol | Kullanıcı adı | Şifre |
+| Rol | İsim | `X-User-Id` |
 |---|---|---|
-| Trader | `trader` | *Belirlenecek* |
-| Onaycı | `approver1` … `approver4` | *Belirlenecek* |
-| Admin | `admin` | *Belirlenecek* |
+| Trader | Deniz Yılmaz | `00000000-0000-0000-0000-000000000001` |
+| Onaycı, seviye 5 | Elif Demir | `00000000-0000-0000-0000-000000000015` |
+| Onaycı, seviye 4 | Mert Kaya | `00000000-0000-0000-0000-000000000014` |
+| Onaycı, seviye 3 | Zeynep Çelik | `00000000-0000-0000-0000-000000000013` |
+| Onaycı, seviye 2 | Can Öztürk | `00000000-0000-0000-0000-000000000012` |
+| Admin | Admin | `00000000-0000-0000-0000-000000000099` |
+
+Dene: trader olarak `POST /api/orders` ile `{"symbol":"THYAO","side":"BUY","quantity":1000,"price":60.00}` gönder (60.000 TL, seviye 3). Dönen `approvalRequestId`'yi seviyesi 3 veya üstü olan iki onaycıyla onayla; ardından `GET /api/orders/{id}` emrin `APPROVED` olduğunu gösterir.
 
 ---
 
@@ -311,7 +314,7 @@ multi-level-approval-system/
 
 ## Yol haritası
 
-- [ ] Önem seviyesi kurallarıyla onay motoru
+- [x] Önem seviyesi kurallarıyla onay motoru
 - [ ] Borsa demo alanı
 - [ ] Kafka ve outbox ile olay akışı
 - [ ] Bildirimler (e-posta, SMS, canlı güncellemeler)

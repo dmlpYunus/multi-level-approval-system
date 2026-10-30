@@ -95,6 +95,36 @@ class ApprovalServiceTests {
 	}
 
 	@Test
+	void pendingListShowsWhatTheApproverStillHasToDecide() {
+		RequestId decided = approvals.submit(ORDER, 3, requester);
+		RequestId later = approvals.submit(SubjectRef.of("trade-order", "43"), 3, requester);
+		clock.advance(Duration.ofMinutes(-5));
+		RequestId sooner = approvals.submit(SubjectRef.of("trade-order", "44"), 3, requester);
+		clock.advance(Duration.ofMinutes(5));
+		approvals.approve(decided, approvers.get(0));
+
+		assertThat(approvals.pendingFor(approvers.get(0)))
+			.extracting(ApprovalView::id)
+			.containsSubsequence(sooner.value(), later.value())
+			.doesNotContain(decided.value());
+		assertThat(approvals.pendingFor(UserId.random())).isEmpty();
+	}
+
+	@Test
+	void viewShowsTheProgressOfARequest() {
+		RequestId id = approvals.submit(ORDER, 3, requester);
+		approvals.reject(id, approvers.get(1));
+
+		ApprovalView view = approvals.view(id);
+
+		assertThat(view.requiredApprovals()).isEqualTo(2);
+		assertThat(view.eligibleApprovers()).isEqualTo(4);
+		assertThat(view.approvals()).isZero();
+		assertThat(view.rejections()).isEqualTo(1);
+		assertThat(view.subject()).isEqualTo(ORDER);
+	}
+
+	@Test
 	void unknownRequestsAreReported() {
 		assertThatThrownBy(() -> approvals.approve(RequestId.random(), approvers.get(0)))
 				.isInstanceOf(UnknownApprovalRequest.class);

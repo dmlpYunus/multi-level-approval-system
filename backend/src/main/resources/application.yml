@@ -11,3 +11,15 @@ spring:
       ddl-auto: validate
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+  mvc:
+    problemdetails:
+      enabled: true
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+
+app:
+  demo:
+    # Creates the demo users of identity.DemoUsers on startup
+    enabled: ${DEMO_DATA:true}

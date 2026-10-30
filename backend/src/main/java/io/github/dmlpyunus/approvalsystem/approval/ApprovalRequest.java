@@ -225,6 +225,23 @@ public class ApprovalRequest {
 		return deadline;
 	}
 
+	public long approvals() {
+		return count(Verdict.APPROVE);
+	}
+
+	public long rejections() {
+		return count(Verdict.REJECT);
+	}
+
+	public boolean otpRequired() {
+		return otpRequired;
+	}
+
+	/** Whether {@code approver} is eligible and has not decided yet. */
+	public boolean awaitsDecisionFrom(UserId approver) {
+		return eligibleApprovers.contains(approver.value()) && !decisions.containsKey(approver.value());
+	}
+
 	/** Returns the events recorded since the last call, and clears them. */
 	public List<Object> pullEvents() {
 		List<Object> pulled = List.copyOf(events);

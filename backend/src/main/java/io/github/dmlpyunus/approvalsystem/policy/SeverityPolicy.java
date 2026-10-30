@@ -61,6 +61,14 @@ class SeverityPolicy {
 		this.smsEnabled = policy.smsEnabled();
 	}
 
+	int level() {
+		return level;
+	}
+
+	String name() {
+		return name;
+	}
+
 	ApprovalPolicy toApprovalPolicy() {
 		QuorumRule rule = switch (quorumRule) {
 			case AUTO -> new QuorumRule.Auto();

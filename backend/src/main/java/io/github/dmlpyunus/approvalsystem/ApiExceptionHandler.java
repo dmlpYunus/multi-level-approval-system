@@ -1,0 +1,43 @@
+package io.github.dmlpyunus.approvalsystem;
+
+import io.github.dmlpyunus.approvalsystem.approval.ApprovalRuleViolation;
+import io.github.dmlpyunus.approvalsystem.approval.UnknownApprovalRequest;
+import io.github.dmlpyunus.approvalsystem.trading.UnknownOrder;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+/** Turns business rule violations into RFC 9457 problem responses. */
+@RestControllerAdvice
+class ApiExceptionHandler {
+
+	@ExceptionHandler
+	ProblemDetail ruleViolation(ApprovalRuleViolation e) {
+		HttpStatus status = switch (e.violation()) {
+			case NOT_ELIGIBLE, OWN_REQUEST, NOT_REQUESTER -> HttpStatus.FORBIDDEN;
+			case NOT_PENDING, DEADLINE_PASSED, ALREADY_DECIDED -> HttpStatus.CONFLICT;
+			case REASON_REQUIRED -> HttpStatus.BAD_REQUEST;
+		};
+		ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, e.getMessage());
+		problem.setProperty("violation", e.violation().name());
+		return problem;
+	}
+
+	@ExceptionHandler({ UnknownApprovalRequest.class, UnknownOrder.class })
+	ProblemDetail notFound(RuntimeException e) {
+		return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());
+	}
+
+	@ExceptionHandler
+	ProblemDetail invalidInput(IllegalArgumentException e) {
+		return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
+	}
+
+	@ExceptionHandler
+	ProblemDetail concurrentChange(ObjectOptimisticLockingFailureException e) {
+		return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
+				"Someone else changed this at the same moment. Reload and try again.");
+	}
+}

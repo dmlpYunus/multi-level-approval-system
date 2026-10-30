@@ -60,6 +60,16 @@ class AppUser {
 		return new AppUser(username, displayName, email, phoneNumber, Role.APPROVER, approvalLevel);
 	}
 
+	static AppUser admin(String username, String displayName, String email, String phoneNumber) {
+		return new AppUser(username, displayName, email, phoneNumber, Role.ADMIN, null);
+	}
+
+	/** Gives a new, not yet saved user a fixed id. Used for the demo users. */
+	AppUser withId(UUID fixedId) {
+		this.id = Objects.requireNonNull(fixedId, "fixedId");
+		return this;
+	}
+
 	UserId id() {
 		return new UserId(id);
 	}

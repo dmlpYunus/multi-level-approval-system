@@ -73,28 +73,31 @@ So the system is built around two goals: **speed** and **security**.
 
 ## Quick start
 
-> *Planned.* The only requirement will be Docker.
+> *Planned:* one `docker compose up` for everything, with the web app on port 4200.
+
+**Today** you can run the backend and try the API in Swagger UI. You need Docker and Java 25.
 
 ```bash
 git clone https://github.com/dmlpYunus/multi-level-approval-system.git
 cd multi-level-approval-system
-cp .env.example .env
-docker compose up
+docker compose up -d          # PostgreSQL and Kafka
+cd backend && ./mvnw spring-boot:run
 ```
 
-| Service | URL |
-|---|---|
-| Web app | http://localhost:4200 |
-| API docs (Swagger UI) | http://localhost:8080/swagger-ui.html |
-| Mail inbox (Mailpit) | http://localhost:8025 |
+Then open **http://localhost:8080/swagger-ui.html**.
 
-**Demo users** (*planned*)
+Until login is added, the API identifies the caller by the `X-User-Id` header. Use one of the demo users:
 
-| Role | Username | Password |
+| Role | Name | `X-User-Id` |
 |---|---|---|
-| Trader | `trader` | *TBD* |
-| Approver | `approver1` … `approver4` | *TBD* |
-| Admin | `admin` | *TBD* |
+| Trader | Deniz Yılmaz | `00000000-0000-0000-0000-000000000001` |
+| Approver, level 5 | Elif Demir | `00000000-0000-0000-0000-000000000015` |
+| Approver, level 4 | Mert Kaya | `00000000-0000-0000-0000-000000000014` |
+| Approver, level 3 | Zeynep Çelik | `00000000-0000-0000-0000-000000000013` |
+| Approver, level 2 | Can Öztürk | `00000000-0000-0000-0000-000000000012` |
+| Admin | Admin | `00000000-0000-0000-0000-000000000099` |
+
+Try it: as the trader, `POST /api/orders` with `{"symbol":"THYAO","side":"BUY","quantity":1000,"price":60.00}` (60,000 TL, level 3). Then approve the returned `approvalRequestId` as two approvers at level 3 or above, and `GET /api/orders/{id}` shows `APPROVED`.
 
 ---
 
@@ -400,7 +403,7 @@ multi-level-approval-system/
 
 ## Roadmap
 
-- [ ] Approval engine with severity policies
+- [x] Approval engine with severity policies
 - [ ] Trading demo domain
 - [ ] Event flow with Kafka and outbox
 - [ ] Notifications (email, SMS, live updates)

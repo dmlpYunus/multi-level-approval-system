@@ -70,9 +70,30 @@ public class ApprovalService {
 		return expired;
 	}
 
+	/** Pending requests that {@code approver} may still decide on, the most urgent first. */
+	@Transactional(readOnly = true)
+	public List<ApprovalView> pendingFor(UserId approver) {
+		return requests.findPendingFor(approver.value(), clock.instant()).stream()
+			.filter(request -> request.awaitsDecisionFrom(approver))
+			.map(ApprovalService::view)
+			.toList();
+	}
+
+	@Transactional(readOnly = true)
+	public ApprovalView view(RequestId id) {
+		return view(load(id));
+	}
+
 	@Transactional(readOnly = true)
 	public ApprovalStatus statusOf(RequestId id) {
 		return load(id).status();
+	}
+
+	private static ApprovalView view(ApprovalRequest request) {
+		Quorum quorum = request.quorum();
+		return new ApprovalView(request.id().value(), request.subject(), request.level(), request.status(),
+				request.deadline(), quorum.eligible(), quorum.required(), request.approvals(), request.rejections(),
+				quorum.reduced(), quorum.adminOnly(), request.otpRequired());
 	}
 
 	private void update(RequestId id, Consumer<ApprovalRequest> action) {

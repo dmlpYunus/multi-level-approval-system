@@ -1,0 +1,161 @@
+package io.github.dmlpyunus.approvalsystem.trading;
+
+import io.github.dmlpyunus.approvalsystem.approval.RequestId;
+import io.github.dmlpyunus.approvalsystem.approval.UserId;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import jakarta.persistence.Version;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.regex.Pattern;
+
+/** A buy or sell order that has to be approved before it runs. */
+@Entity
+@Table(name = "trade_order")
+class TradeOrder {
+
+	private static final Pattern SYMBOL = Pattern.compile("[A-Z]{3,6}");
+
+	@Id
+	private UUID id;
+
+	private UUID traderId;
+
+	private String symbol;
+
+	@Enumerated(EnumType.STRING)
+	private OrderSide side;
+
+	private int quantity;
+
+	private BigDecimal price;
+
+	private BigDecimal amount;
+
+	private int level;
+
+	private UUID approvalRequestId;
+
+	@Enumerated(EnumType.STRING)
+	private OrderStatus status;
+
+	private Instant createdAt;
+
+	@Version
+	private Long version;
+
+	protected TradeOrder() {
+		// for JPA
+	}
+
+	private TradeOrder(UserId trader, String symbol, OrderSide side, int quantity, BigDecimal price, Instant now) {
+		this.id = UUID.randomUUID();
+		this.traderId = trader.value();
+		this.symbol = symbol;
+		this.side = side;
+		this.quantity = quantity;
+		this.price = price;
+		this.amount = price.multiply(BigDecimal.valueOf(quantity));
+		this.status = OrderStatus.PENDING_APPROVAL;
+		this.createdAt = now;
+	}
+
+	static TradeOrder place(UserId trader, String symbol, OrderSide side, int quantity, BigDecimal price, Instant now) {
+		Objects.requireNonNull(trader, "trader");
+		Objects.requireNonNull(side, "side");
+		Objects.requireNonNull(now, "now");
+		if (symbol == null || !SYMBOL.matcher(symbol).matches()) {
+			throw new IllegalArgumentException("The symbol must be 3 to 6 capital letters, such as THYAO");
+		}
+		if (quantity < 1) {
+			throw new IllegalArgumentException("The quantity must be at least 1");
+		}
+		if (price == null || price.signum() <= 0 || price.stripTrailingZeros().scale() > 2) {
+			throw new IllegalArgumentException("The price must be positive, with at most two decimals");
+		}
+		return new TradeOrder(trader, symbol, side, quantity, price, now);
+	}
+
+	/** Records the severity level and the approval request that guards this order. */
+	void submittedForApproval(int level, RequestId request) {
+		this.level = level;
+		this.approvalRequestId = request.value();
+	}
+
+	void approved() {
+		settle(OrderStatus.APPROVED);
+	}
+
+	void rejected() {
+		settle(OrderStatus.REJECTED);
+	}
+
+	void expired() {
+		settle(OrderStatus.EXPIRED);
+	}
+
+	void cancelled() {
+		settle(OrderStatus.CANCELLED);
+	}
+
+	/** Approval events can be delivered more than once: the same outcome again is ignored. */
+	private void settle(OrderStatus outcome) {
+		if (status == outcome) {
+			return;
+		}
+		if (status != OrderStatus.PENDING_APPROVAL) {
+			throw new IllegalStateException("Order " + id + " is already " + status + ", cannot become " + outcome);
+		}
+		status = outcome;
+	}
+
+	UUID id() {
+		return id;
+	}
+
+	UserId trader() {
+		return new UserId(traderId);
+	}
+
+	String symbol() {
+		return symbol;
+	}
+
+	OrderSide side() {
+		return side;
+	}
+
+	int quantity() {
+		return quantity;
+	}
+
+	BigDecimal price() {
+		return price;
+	}
+
+	BigDecimal amount() {
+		return amount;
+	}
+
+	int level() {
+		return level;
+	}
+
+	RequestId approvalRequest() {
+		return approvalRequestId == null ? null : new RequestId(approvalRequestId);
+	}
+
+	OrderStatus status() {
+		return status;
+	}
+
+	Instant createdAt() {
+		return createdAt;
+	}
+}
