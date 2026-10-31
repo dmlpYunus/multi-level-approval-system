@@ -11,7 +11,7 @@ The engine is domain-agnostic. The trading platform is only the demo that uses i
 - Every request has a **severity level** between `0` and `maxLevel`.
 - `maxLevel` is **configurable**. A national alert system might use `0–10`. The trading demo uses **`0–5`**.
 - Level `0` is reserved for harmless requests (such as a health check) and **passes without approval**.
-- The engine computes the level from domain rules (in the demo, from the order amount). The requester may **raise** the level but can never lower it.
+- The engine computes the level from domain rules (in the demo, from the order amount). Nobody chooses it: the requester can neither set, raise nor lower it, and cannot ask for extra review. The rules handle every case.
 
 ## 2. Approvers
 
@@ -58,6 +58,25 @@ Let `E` be the number of eligible approvers. The required number of approvals `R
 - **Approved:** as soon as the number of approvals reaches `R`, the request is approved and **runs immediately**. Approvers who have not decided yet are told that their decision is no longer needed.
 - **Rejected:** as soon as approval becomes mathematically impossible, the request is rejected without waiting for the deadline. That happens when `rejections > E − R`.
 - Decisions on a request that is no longer pending are refused.
+
+### What an approver sees before deciding
+
+Multi-party approval is only worth something when the approvals are **independent**. So:
+
+- **Counts are always visible:** approvals, rejections and how many are needed (for example "1 of 2 approvals, 0 rejections"). An approver needs this to judge urgency, such as being the last vote with six minutes left.
+- **Who decided what stays hidden until the approver has decided.** Seeing that a more senior approver already approved invites agreeing without a real review, which would turn several approvals into one.
+- After their own decision, the approver sees every decision on the request: who, what, when and the reason given.
+- Admins always see everything.
+
+### What the requester sees
+
+The requester learns the state of their request, not how the vote is going:
+
+- **While it is pending:** that it is awaiting approval, and its estimated decision time, which is the deadline (for example "Awaiting approval. Estimated decision time: 14:11"). They do **not** see how many approvals or rejections it has, how many it needs, or who can approve it.
+- **Never:** the request's severity level, the level thresholds or the policies. Knowing them would let a requester split a request to stay below a threshold.
+- **Why:** in a small team, "1 of 2 approvals" tells the requester who has not decided yet, and invites them to press that person. That would break the independence above.
+- **Once it is decided:** the outcome only: approved, rejected, expired or cancelled.
+- **Never:** who approved or rejected, or the reason an approver gave. Reasons are written for the other approvers and admins, not for the requester; showing them would invite arguing with a decision instead of escalating it.
 
 ## 5. Deadlines and reminders
 
@@ -131,6 +150,14 @@ These rules belong to the demo domain, not to the engine.
 
 - The severity level comes from the order's total amount (quantity × price).
 - A trader may cancel an order while it is pending approval. Pending approvals are closed and approvers are told the order was cancelled.
+- **Requester context.** Next to an order, approvers and admins see who placed it, to judge whether the order is normal for that person:
+  - **who:** name, role and since when they have used the system;
+  - **recent orders:** their last 10 orders with amount, status and date;
+  - **anomaly hints:** how this order compares to their own history, for example "6× their average amount" or "first order in this symbol";
+  - **other pending orders:** their other orders waiting for approval right now;
+  - **order splitting:** how many orders they placed in the last hour and their total, and the level that total would have had as a single order, so that splitting an order to stay below a threshold shows.
+
+  Traders never see other traders' context.
 - After approval, the order is sent to the exchange simulator: `APPROVED → EXECUTING → EXECUTED`, or `FAILED` once retries are exhausted.
 
 ### Default policies

@@ -15,6 +15,7 @@ import java.time.Instant;
 class TradeOrderTest {
 
 	static final Instant NOW = Instant.parse("2026-01-01T10:00:00Z");
+	static final Instant LATER = NOW.plusSeconds(240);
 	final UserId trader = UserId.random();
 
 	TradeOrder order(int quantity, String price) {
@@ -52,28 +53,50 @@ class TradeOrderTest {
 	@Test
 	void followsTheApprovalOutcome() {
 		TradeOrder approved = order(1, "10");
-		approved.approved();
+		approved.approved(LATER);
 		assertThat(approved.status()).isEqualTo(OrderStatus.APPROVED);
 
 		TradeOrder rejected = order(1, "10");
-		rejected.rejected();
+		rejected.rejected(LATER);
 		assertThat(rejected.status()).isEqualTo(OrderStatus.REJECTED);
 
 		TradeOrder expired = order(1, "10");
-		expired.expired();
+		expired.expired(LATER);
 		assertThat(expired.status()).isEqualTo(OrderStatus.EXPIRED);
 
 		TradeOrder cancelled = order(1, "10");
-		cancelled.cancelled();
+		cancelled.cancelled(LATER);
 		assertThat(cancelled.status()).isEqualTo(OrderStatus.CANCELLED);
+	}
+
+	@Test
+	void settlingRecordsTheCloseTime() {
+		TradeOrder order = order(1, "10");
+		assertThat(order.closedAt()).isNull();
+
+		order.approved(LATER);
+
+		assertThat(order.closedAt()).isEqualTo(LATER);
+	}
+
+	@Test
+	void aHistoricalOrderIsAlreadyClosed() {
+		TradeOrder order = TradeOrder.historical(trader, "KCHOL", OrderSide.SELL, 250, new BigDecimal("256.00"), 3,
+				OrderStatus.REJECTED, NOW, LATER);
+
+		assertThat(order.status()).isEqualTo(OrderStatus.REJECTED);
+		assertThat(order.amount()).isEqualByComparingTo("64000.00");
+		assertThat(order.level()).isEqualTo(3);
+		assertThat(order.createdAt()).isEqualTo(NOW);
+		assertThat(order.closedAt()).isEqualTo(LATER);
 	}
 
 	@Test
 	void theSameOutcomeDeliveredTwiceIsIgnored() {
 		TradeOrder order = order(1, "10");
-		order.approved();
+		order.approved(LATER);
 
-		order.approved();
+		order.approved(LATER);
 
 		assertThat(order.status()).isEqualTo(OrderStatus.APPROVED);
 	}
@@ -81,8 +104,8 @@ class TradeOrderTest {
 	@Test
 	void aDifferentOutcomeAfterTheFirstIsRefused() {
 		TradeOrder order = order(1, "10");
-		order.approved();
+		order.approved(LATER);
 
-		assertThatIllegalStateException().isThrownBy(order::rejected);
+		assertThatIllegalStateException().isThrownBy(() -> order.rejected(LATER));
 	}
 }

@@ -63,8 +63,7 @@ class SecurityTests {
 
 	@Test
 	void tradersCannotDecide() {
-		String requestId = read(demo.as("trader", mvc.post().uri("/api/orders")
-				.contentType(MediaType.APPLICATION_JSON).content(ORDER)), "$.approvalRequestId");
+		String requestId = demo.approvalRequestOfNewOrder(ORDER);
 
 		assertThat(demo.as("trader", mvc.post().uri("/api/approvals/{id}/approve", requestId)))
 			.hasStatus(HttpStatus.FORBIDDEN);
@@ -84,8 +83,7 @@ class SecurityTests {
 
 	@Test
 	void onlyAdminsCanBypass() {
-		String requestId = read(demo.as("trader", mvc.post().uri("/api/orders")
-				.contentType(MediaType.APPLICATION_JSON).content(ORDER)), "$.approvalRequestId");
+		String requestId = demo.approvalRequestOfNewOrder(ORDER);
 
 		assertThat(demo.as("approver5", mvc.post().uri("/api/approvals/{id}/bypass", requestId)
 				.contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"I am in a hurry\"}")))

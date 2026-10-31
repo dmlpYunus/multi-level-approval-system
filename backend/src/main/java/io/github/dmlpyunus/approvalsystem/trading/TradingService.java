@@ -1,13 +1,17 @@
 package io.github.dmlpyunus.approvalsystem.trading;
 
 import io.github.dmlpyunus.approvalsystem.approval.ApprovalService;
+import io.github.dmlpyunus.approvalsystem.approval.ApprovalStatus;
+import io.github.dmlpyunus.approvalsystem.approval.ApprovalView;
 import io.github.dmlpyunus.approvalsystem.approval.RequestId;
 import io.github.dmlpyunus.approvalsystem.approval.SubjectRef;
 import io.github.dmlpyunus.approvalsystem.approval.UserId;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -36,7 +40,7 @@ public class TradingService {
 	public OrderView placeOrder(UserId trader, PlaceOrder command) {
 		TradeOrder order = TradeOrder.place(trader, command.symbol(), command.side(), command.quantity(),
 				command.price(), clock.instant());
-		int level = severityScale().resolve(order.amount(), command.requestedLevel());
+		int level = levelFor(order.amount());
 		orders.save(order);
 
 		RequestId request = approvals.submit(SubjectRef.of(SUBJECT_TYPE, order.id().toString()), level, trader);
@@ -57,7 +61,12 @@ public class TradingService {
 
 	@Transactional(readOnly = true)
 	public List<OrderView> ordersOf(UserId trader) {
-		return orders.findByTraderIdOrderByCreatedAtDesc(trader.value()).stream().map(TradingService::view).toList();
+		return orders.findByTraderIdOrderByCreatedAtDesc(trader.value()).stream().map(this::view).toList();
+	}
+
+	/** The severity level the system gives an amount. */
+	int levelFor(BigDecimal amount) {
+		return severityScale().levelFor(amount);
 	}
 
 	private SeverityScale severityScale() {
@@ -69,9 +78,19 @@ public class TradingService {
 		return orders.findById(orderId).orElseThrow(() -> new UnknownOrder(orderId));
 	}
 
-	private static OrderView view(TradeOrder order) {
+	OrderView view(TradeOrder order) {
 		RequestId request = order.approvalRequest();
 		return new OrderView(order.id(), order.trader().value(), order.symbol(), order.side(), order.quantity(), order.price(), order.amount(),
-				order.level(), request == null ? null : request.value(), order.status(), order.createdAt());
+				order.level(), request == null ? null : request.value(), order.status(), order.createdAt(), decideBy(request),
+				order.closedAt());
+	}
+
+	/** The request's deadline while the engine still waits for decisions. */
+	private Instant decideBy(RequestId request) {
+		if (request == null) {
+			return null;
+		}
+		ApprovalView approval = approvals.view(request);
+		return approval.status() == ApprovalStatus.PENDING_APPROVAL ? approval.deadline() : null;
 	}
 }

@@ -15,6 +15,8 @@ interface AppUserRepository extends Repository<AppUser, UUID> {
 
 	Optional<AppUser> findById(UUID id);
 
+	List<AppUser> findAll();
+
 	Optional<AppUser> findByUsername(String username);
 
 	@Query("select u.id from AppUser u where u.active and u.approvalLevel >= :level")

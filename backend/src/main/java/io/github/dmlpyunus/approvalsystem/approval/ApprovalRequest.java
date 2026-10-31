@@ -27,6 +27,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -147,11 +148,21 @@ public class ApprovalRequest {
 	}
 
 	public void approve(UserId approver, Instant now) {
-		decide(approver, Verdict.APPROVE, now);
+		approve(approver, null, now);
+	}
+
+	/** Approves, with an optional reason of at most {@value Decision#MAX_REASON_LENGTH} characters. */
+	public void approve(UserId approver, String reason, Instant now) {
+		decide(approver, Decision.of(Verdict.APPROVE, now, reason), now);
 	}
 
 	public void reject(UserId approver, Instant now) {
-		decide(approver, Verdict.REJECT, now);
+		reject(approver, null, now);
+	}
+
+	/** Rejects, with an optional reason of at most {@value Decision#MAX_REASON_LENGTH} characters. */
+	public void reject(UserId approver, String reason, Instant now) {
+		decide(approver, Decision.of(Verdict.REJECT, now, reason), now);
 	}
 
 	/** An admin approves alone, skipping the quorum. */
@@ -225,6 +236,35 @@ public class ApprovalRequest {
 		return deadline;
 	}
 
+	public UUID requesterId() {
+		return requesterId;
+	}
+
+	public Instant submittedAt() {
+		return submittedAt;
+	}
+
+	public List<UUID> eligibleApproverIds() {
+		return eligibleApprovers.stream().sorted().toList();
+	}
+
+	/** The decision {@code approver} made, or null. */
+	Decision decisionOf(UserId approver) {
+		return decisions.get(approver.value());
+	}
+
+	public boolean hasDecided(UserId approver) {
+		return decisions.containsKey(approver.value());
+	}
+
+	/** Every decision so far, the earliest first. Who may see them is the caller's concern. */
+	public List<VoteView> votes() {
+		return decisions.entrySet().stream()
+			.map(e -> new VoteView(e.getKey(), e.getValue().verdict(), e.getValue().decidedAt(), e.getValue().reason()))
+			.sorted(Comparator.comparing(VoteView::decidedAt))
+			.toList();
+	}
+
 	public long approvals() {
 		return count(Verdict.APPROVE);
 	}
@@ -253,7 +293,7 @@ public class ApprovalRequest {
 		return Duration.ofSeconds(timeoutSeconds);
 	}
 
-	private void decide(UserId approver, Verdict verdict, Instant now) {
+	private void decide(UserId approver, Decision decision, Instant now) {
 		requirePendingBeforeDeadline(now);
 		if (approver.value().equals(requesterId)) {
 			throw new ApprovalRuleViolation(Violation.OWN_REQUEST, "Nobody may decide on their own request");
@@ -264,7 +304,7 @@ public class ApprovalRequest {
 		if (decisions.containsKey(approver.value())) {
 			throw new ApprovalRuleViolation(Violation.ALREADY_DECIDED, "Decisions are final");
 		}
-		decisions.put(approver.value(), new Decision(verdict, now));
+		decisions.put(approver.value(), decision);
 
 		if (count(Verdict.APPROVE) >= quorum.required()) {
 			grant(null, null);

@@ -8,6 +8,7 @@ import io.github.dmlpyunus.approvalsystem.approval.SubjectRef;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
 
+import java.time.Clock;
 import java.util.UUID;
 import java.util.function.Consumer;
 
@@ -17,28 +18,31 @@ class ApprovalOutcomes {
 
 	private final TradeOrderRepository orders;
 
-	ApprovalOutcomes(TradeOrderRepository orders) {
+	private final Clock clock;
+
+	ApprovalOutcomes(TradeOrderRepository orders, Clock clock) {
 		this.orders = orders;
+		this.clock = clock;
 	}
 
 	@ApplicationModuleListener
 	void on(ApprovalGranted event) {
-		apply(event.subject(), TradeOrder::approved);
+		apply(event.subject(), order -> order.approved(clock.instant()));
 	}
 
 	@ApplicationModuleListener
 	void on(ApprovalRejected event) {
-		apply(event.subject(), TradeOrder::rejected);
+		apply(event.subject(), order -> order.rejected(clock.instant()));
 	}
 
 	@ApplicationModuleListener
 	void on(ApprovalExpired event) {
-		apply(event.subject(), TradeOrder::expired);
+		apply(event.subject(), order -> order.expired(clock.instant()));
 	}
 
 	@ApplicationModuleListener
 	void on(ApprovalCancelled event) {
-		apply(event.subject(), TradeOrder::cancelled);
+		apply(event.subject(), order -> order.cancelled(clock.instant()));
 	}
 
 	private void apply(SubjectRef subject, Consumer<TradeOrder> outcome) {

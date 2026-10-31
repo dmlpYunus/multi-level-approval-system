@@ -37,26 +37,6 @@ class SeverityScaleTest {
 	}
 
 	@Test
-	void withoutARequestTheComputedLevelIsUsed() {
-		assertThat(scale.resolve(new BigDecimal("20000"), null)).isEqualTo(2);
-	}
-
-	@Test
-	void traderMayRaiseTheLevel() {
-		assertThat(scale.resolve(new BigDecimal("20000"), 4)).isEqualTo(4);
-	}
-
-	@Test
-	void traderMayNotLowerTheLevel() {
-		assertThatIllegalArgumentException().isThrownBy(() -> scale.resolve(new BigDecimal("20000"), 1));
-	}
-
-	@Test
-	void traderMayNotRaiseBeyondTheHighestLevel() {
-		assertThatIllegalArgumentException().isThrownBy(() -> scale.resolve(new BigDecimal("20000"), 6));
-	}
-
-	@Test
 	void levelZeroMustStartAtZero() {
 		assertThatIllegalArgumentException()
 			.isThrownBy(() -> new SeverityScale(Map.of(0, new BigDecimal("5"), 1, new BigDecimal("1000"))));

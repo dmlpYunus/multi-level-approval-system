@@ -47,6 +47,8 @@ class TradeOrder {
 
 	private Instant createdAt;
 
+	private Instant closedAt;
+
 	@Version
 	private Long version;
 
@@ -82,30 +84,46 @@ class TradeOrder {
 		return new TradeOrder(trader, symbol, side, quantity, price, now);
 	}
 
+	/**
+	 * An order that was already settled before this system existed, for the demo history.
+	 * It has no approval request.
+	 */
+	static TradeOrder historical(UserId trader, String symbol, OrderSide side, int quantity, BigDecimal price, int level,
+			OrderStatus outcome, Instant createdAt, Instant closedAt) {
+		if (outcome == OrderStatus.PENDING_APPROVAL) {
+			throw new IllegalArgumentException("A historical order is settled");
+		}
+		TradeOrder order = place(trader, symbol, side, quantity, price, createdAt);
+		order.level = level;
+		order.status = outcome;
+		order.closedAt = Objects.requireNonNull(closedAt, "closedAt");
+		return order;
+	}
+
 	/** Records the severity level and the approval request that guards this order. */
 	void submittedForApproval(int level, RequestId request) {
 		this.level = level;
 		this.approvalRequestId = request.value();
 	}
 
-	void approved() {
-		settle(OrderStatus.APPROVED);
+	void approved(Instant at) {
+		settle(OrderStatus.APPROVED, at);
 	}
 
-	void rejected() {
-		settle(OrderStatus.REJECTED);
+	void rejected(Instant at) {
+		settle(OrderStatus.REJECTED, at);
 	}
 
-	void expired() {
-		settle(OrderStatus.EXPIRED);
+	void expired(Instant at) {
+		settle(OrderStatus.EXPIRED, at);
 	}
 
-	void cancelled() {
-		settle(OrderStatus.CANCELLED);
+	void cancelled(Instant at) {
+		settle(OrderStatus.CANCELLED, at);
 	}
 
 	/** Approval events can be delivered more than once: the same outcome again is ignored. */
-	private void settle(OrderStatus outcome) {
+	private void settle(OrderStatus outcome, Instant at) {
 		if (status == outcome) {
 			return;
 		}
@@ -113,6 +131,12 @@ class TradeOrder {
 			throw new IllegalStateException("Order " + id + " is already " + status + ", cannot become " + outcome);
 		}
 		status = outcome;
+		closedAt = at;
+	}
+
+	/** When the order stopped waiting for approval; null while it waits. */
+	Instant closedAt() {
+		return closedAt;
 	}
 
 	UUID id() {

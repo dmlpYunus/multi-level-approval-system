@@ -33,6 +33,12 @@ record DemoLogin(MockMvcTester mvc) {
 		return request.header(HttpHeaders.AUTHORIZATION, "Bearer " + token(username)).exchange();
 	}
 
+	/** Places an order as the demo trader. Only staff see its approval request, so an admin looks it up. */
+	String approvalRequestOfNewOrder(String order) {
+		String orderId = read(as("trader", mvc.post().uri("/api/orders").contentType(MediaType.APPLICATION_JSON).content(order)), "$.id");
+		return read(as("admin", mvc.get().uri("/api/orders/{id}", orderId)), "$.approvalRequestId");
+	}
+
 	static String read(MvcTestResult result, String path) {
 		try {
 			return JsonPath.read(result.getResponse().getContentAsString(), path).toString();

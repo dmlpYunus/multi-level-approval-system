@@ -1,7 +1,6 @@
 package io.github.dmlpyunus.approvalsystem.trading;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
 import io.github.dmlpyunus.approvalsystem.TestcontainersConfiguration;
 import io.github.dmlpyunus.approvalsystem.approval.ApprovalService;
@@ -13,6 +12,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
 import org.springframework.modulith.test.ApplicationModuleTest;
 import org.springframework.modulith.test.ApplicationModuleTest.BootstrapMode;
 import org.springframework.modulith.test.Scenario;
@@ -41,7 +41,7 @@ class TradingFlowTests {
 	void smallOrdersPassWithoutApproval(Scenario scenario) {
 		AtomicReference<OrderView> placed = new AtomicReference<>();
 
-		scenario.stimulate(() -> placed.set(trading.placeOrder(trader, buy(10, "42.50", null))))
+		scenario.stimulate(() -> placed.set(trading.placeOrder(trader, buy(10, "42.50"))))
 			.andWaitForStateChange(() -> trading.find(placed.get().id()).status(), OrderStatus.APPROVED::equals)
 			.andVerify(status -> assertThat(status).isEqualTo(OrderStatus.APPROVED));
 	}
@@ -49,7 +49,7 @@ class TradingFlowTests {
 	@Test
 	void largerOrdersWaitForTheirApprovers(Scenario scenario) {
 		// 500 x 40.00 = 20,000 TL: level 2, one approval within 45 minutes
-		OrderView order = trading.placeOrder(trader, buy(500, "40.00", null));
+		OrderView order = trading.placeOrder(trader, buy(500, "40.00"));
 
 		assertThat(order.level()).isEqualTo(2);
 		assertThat(order.amount()).isEqualByComparingTo("20000");
@@ -63,7 +63,7 @@ class TradingFlowTests {
 	@Test
 	void rejectedOrdersAreRejected(Scenario scenario) {
 		// Level 3 needs 2 of the 2 approvers, so one rejection makes approval impossible
-		OrderView order = trading.placeOrder(trader, buy(1000, "60.00", null));
+		OrderView order = trading.placeOrder(trader, buy(1000, "60.00"));
 		assertThat(order.level()).isEqualTo(3);
 
 		scenario.stimulate(() -> approvals.reject(new RequestId(order.approvalRequestId()), BOB))
@@ -73,7 +73,7 @@ class TradingFlowTests {
 
 	@Test
 	void tradersCanCancelWhileWaiting(Scenario scenario) {
-		OrderView order = trading.placeOrder(trader, buy(500, "40.00", null));
+		OrderView order = trading.placeOrder(trader, buy(500, "40.00"));
 
 		scenario.stimulate(() -> trading.cancel(order.id(), trader))
 			.andWaitForStateChange(() -> trading.find(order.id()).status(), OrderStatus.CANCELLED::equals)
@@ -81,34 +81,40 @@ class TradingFlowTests {
 	}
 
 	@Test
-	void tradersCanRaiseTheLevel() {
-		OrderView order = trading.placeOrder(trader, buy(500, "40.00", 4));
+	void aPendingOrderKnowsItsDeadline() {
+		OrderView order = trading.placeOrder(trader, buy(500, "40.00"));
 
-		assertThat(order.level()).isEqualTo(4);
+		assertThat(order.decideBy()).isAfter(order.createdAt());
 	}
 
 	@Test
-	void tradersCannotLowerTheLevel() {
-		assertThatIllegalArgumentException().isThrownBy(() -> trading.placeOrder(trader, buy(500, "40.00", 1)));
+	void aDecidedOrderHasNoDeadline(Scenario scenario) {
+		AtomicReference<OrderView> placed = new AtomicReference<>();
+
+		scenario.stimulate(() -> placed.set(trading.placeOrder(trader, buy(10, "42.50"))))
+			.andWaitForStateChange(() -> trading.find(placed.get().id()), order -> order.status() == OrderStatus.APPROVED)
+			.andVerify(order -> assertThat(order.decideBy()).isNull());
 	}
 
 	@Test
 	void ordersAreListedForTheirTrader() {
 		UserId newTrader = UserId.random();
-		OrderView mine = trading.placeOrder(newTrader, buy(1, "10.00", null));
-		trading.placeOrder(UserId.random(), buy(1, "10.00", null));
+		OrderView mine = trading.placeOrder(newTrader, buy(1, "10.00"));
+		trading.placeOrder(UserId.random(), buy(1, "10.00"));
 
 		assertThat(trading.ordersOf(newTrader)).extracting(OrderView::id).containsExactly(mine.id());
 	}
 
-	static PlaceOrder buy(int quantity, String price, Integer requestedLevel) {
-		return new PlaceOrder("THYAO", OrderSide.BUY, quantity, new BigDecimal(price), requestedLevel);
+	static PlaceOrder buy(int quantity, String price) {
+		return new PlaceOrder("THYAO", OrderSide.BUY, quantity, new BigDecimal(price));
 	}
 
 	@TestConfiguration(proxyBeanMethods = false)
 	static class Approvers {
 
+		/** Wins over the identity module's directory, which this test also loads. */
 		@Bean
+		@Primary
 		ApproverDirectory approverDirectory() {
 			return level -> Set.of(ALICE, BOB);
 		}

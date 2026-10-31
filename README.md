@@ -97,14 +97,14 @@ Log in with `POST /api/auth/login`, copy the `accessToken` into **Authorize**, a
 | `approver2` | Can Öztürk | Approver, level 2 |
 | `admin` | Admin | Admin |
 
-Try it: as `trader`, `POST /api/orders` with `{"symbol":"THYAO","side":"BUY","quantity":1000,"price":60.00}` (60,000 TL, level 3). Log in as two approvers at level 3 or above and approve the returned `approvalRequestId`. Back as `trader`, `GET /api/orders/{id}` shows `APPROVED`.
+Try it: as `trader`, `POST /api/orders` with `{"symbol":"THYAO","side":"BUY","quantity":1000,"price":60.00}` (60,000 TL, level 3; the trader does not see the level). Log in as two approvers at level 3 or above, find the request in `GET /api/approvals/pending` and approve it. Back as `trader`, `GET /api/orders/{id}` shows `APPROVED`.
 
 ---
 
 ## Features
 
 **Trader**
-- Places buy/sell orders. Each order gets a severity level from its amount; the trader may raise it but never lower it.
+- Places buy/sell orders. The system sets each order's severity level from its amount; the trader neither chooses nor sees it.
 - Can cancel an order while it waits for approval.
 - Follows the order's status live: pending approval → approved → executed.
 - Gets notified at every step.

@@ -4,8 +4,10 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -16,6 +18,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -44,26 +47,37 @@ class ApprovalController {
 		return approvals.pendingFor(userOf(caller));
 	}
 
-	@Operation(summary = "A request and its progress")
-	@PreAuthorize("hasAnyRole('APPROVER', 'ADMIN')")
-	@GetMapping("/{id}")
-	ApprovalView get(@PathVariable UUID id) {
-		return approvals.view(new RequestId(id));
+	@Operation(summary = "Requests I decided since a moment, my latest decision first",
+			description = "Every vote on them is visible, since the caller has decided.")
+	@PreAuthorize("hasRole('APPROVER')")
+	@GetMapping("/decided")
+	List<ApprovalView> decided(@AuthenticationPrincipal Jwt caller, @RequestParam Instant since) {
+		return approvals.decidedBy(userOf(caller), since);
 	}
 
-	@Operation(summary = "Approve")
+	@Operation(summary = "A request and its progress", description = "Votes appear once the caller has decided; admins see everything.")
+	@PreAuthorize("hasAnyRole('APPROVER', 'ADMIN')")
+	@GetMapping("/{id}")
+	ApprovalView get(@PathVariable UUID id, @AuthenticationPrincipal Jwt caller, Authentication auth) {
+		boolean admin = auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
+		return approvals.view(new RequestId(id), userOf(caller), admin);
+	}
+
+	@Operation(summary = "Approve", description = "A reason is optional, at most 500 characters.")
 	@PreAuthorize("hasRole('APPROVER')")
 	@PostMapping("/{id}/approve")
-	ResponseEntity<Void> approve(@PathVariable UUID id, @AuthenticationPrincipal Jwt caller) {
-		approvals.approve(new RequestId(id), userOf(caller));
+	ResponseEntity<Void> approve(@PathVariable UUID id, @AuthenticationPrincipal Jwt caller,
+			@Valid @RequestBody(required = false) OptionalReason body) {
+		approvals.approve(new RequestId(id), userOf(caller), body == null ? null : body.reason());
 		return ResponseEntity.noContent().build();
 	}
 
-	@Operation(summary = "Reject")
+	@Operation(summary = "Reject", description = "A reason is optional, at most 500 characters.")
 	@PreAuthorize("hasRole('APPROVER')")
 	@PostMapping("/{id}/reject")
-	ResponseEntity<Void> reject(@PathVariable UUID id, @AuthenticationPrincipal Jwt caller) {
-		approvals.reject(new RequestId(id), userOf(caller));
+	ResponseEntity<Void> reject(@PathVariable UUID id, @AuthenticationPrincipal Jwt caller,
+			@Valid @RequestBody(required = false) OptionalReason body) {
+		approvals.reject(new RequestId(id), userOf(caller), body == null ? null : body.reason());
 		return ResponseEntity.noContent().build();
 	}
 
@@ -90,5 +104,8 @@ class ApprovalController {
 	}
 
 	record Reason(@NotBlank String reason) {
+	}
+
+	record OptionalReason(@Size(max = Decision.MAX_REASON_LENGTH) String reason) {
 	}
 }

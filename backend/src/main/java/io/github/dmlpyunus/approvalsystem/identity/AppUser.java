@@ -7,6 +7,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
+import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -35,6 +36,8 @@ class AppUser {
 
 	private String passwordHash;
 
+	private Instant createdAt;
+
 	protected AppUser() {
 		// for JPA
 	}
@@ -49,6 +52,7 @@ class AppUser {
 		this.role = role;
 		this.approvalLevel = approvalLevel;
 		this.active = true;
+		this.createdAt = Instant.now();
 	}
 
 	static AppUser trader(String username, String displayName, String email, String phoneNumber) {
@@ -87,6 +91,15 @@ class AppUser {
 
 	boolean canLogIn() {
 		return active && passwordHash != null;
+	}
+
+	/** Sets when the user joined. Used for the demo users, whose history starts before the database does. */
+	void memberSince(Instant since) {
+		this.createdAt = Objects.requireNonNull(since, "since");
+	}
+
+	Instant memberSince() {
+		return createdAt;
 	}
 
 	String passwordHash() {

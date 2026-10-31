@@ -7,6 +7,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.UUID;
 
 /**
@@ -28,17 +29,18 @@ class DemoUserSeeder {
 	@EventListener(ApplicationReadyEvent.class)
 	@Transactional
 	void seed() {
-		create(DemoUsers.TRADER, AppUser.trader("trader", "Deniz Yılmaz", "trader@example.com", "+905550000001"));
-		create(DemoUsers.TRADER_2, AppUser.trader("trader2", "Selin Arslan", "trader2@example.com", "+905550000002"));
-		create(DemoUsers.APPROVER_LEVEL_5, AppUser.approver("approver5", "Elif Demir", "approver5@example.com", "+905550000015", 5));
-		create(DemoUsers.APPROVER_LEVEL_4, AppUser.approver("approver4", "Mert Kaya", "approver4@example.com", "+905550000014", 4));
-		create(DemoUsers.APPROVER_LEVEL_3, AppUser.approver("approver3", "Zeynep Çelik", "approver3@example.com", "+905550000013", 3));
-		create(DemoUsers.APPROVER_LEVEL_2, AppUser.approver("approver2", "Can Öztürk", "approver2@example.com", "+905550000012", 2));
-		create(DemoUsers.ADMIN, AppUser.admin("admin", "Admin", "admin@example.com", "+905550000099"));
+		create(DemoUsers.TRADER, AppUser.trader("trader", "Deniz Yılmaz", "trader@example.com", "+905550000001"), "2024-03-04T09:00:00Z");
+		create(DemoUsers.TRADER_2, AppUser.trader("trader2", "Selin Arslan", "trader2@example.com", "+905550000002"), "2025-09-15T09:00:00Z");
+		create(DemoUsers.APPROVER_LEVEL_5, AppUser.approver("approver5", "Elif Demir", "approver5@example.com", "+905550000015", 5), "2024-01-08T09:00:00Z");
+		create(DemoUsers.APPROVER_LEVEL_4, AppUser.approver("approver4", "Mert Kaya", "approver4@example.com", "+905550000014", 4), "2024-01-08T09:00:00Z");
+		create(DemoUsers.APPROVER_LEVEL_3, AppUser.approver("approver3", "Zeynep Çelik", "approver3@example.com", "+905550000013", 3), "2024-01-08T09:00:00Z");
+		create(DemoUsers.APPROVER_LEVEL_2, AppUser.approver("approver2", "Can Öztürk", "approver2@example.com", "+905550000012", 2), "2024-01-08T09:00:00Z");
+		create(DemoUsers.ADMIN, AppUser.admin("admin", "Admin", "admin@example.com", "+905550000099"), "2024-01-02T09:00:00Z");
 	}
 
-	private void create(UUID id, AppUser user) {
+	private void create(UUID id, AppUser user, String memberSince) {
 		AppUser existing = users.findById(id).orElseGet(() -> user.withId(id));
+		existing.memberSince(Instant.parse(memberSince));
 		if (existing.passwordHash() == null) {
 			existing.changePassword(passwords.encode(DemoUsers.PASSWORD));
 		}

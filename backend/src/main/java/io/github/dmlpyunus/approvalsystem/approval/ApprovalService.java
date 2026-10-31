@@ -7,6 +7,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.function.Consumer;
 
@@ -38,11 +39,19 @@ public class ApprovalService {
 	}
 
 	public void approve(RequestId id, UserId approver) {
-		update(id, request -> request.approve(approver, clock.instant()));
+		approve(id, approver, null);
+	}
+
+	public void approve(RequestId id, UserId approver, String reason) {
+		update(id, request -> request.approve(approver, reason, clock.instant()));
 	}
 
 	public void reject(RequestId id, UserId approver) {
-		update(id, request -> request.reject(approver, clock.instant()));
+		reject(id, approver, null);
+	}
+
+	public void reject(RequestId id, UserId approver, String reason) {
+		update(id, request -> request.reject(approver, reason, clock.instant()));
 	}
 
 	public void bypass(RequestId id, UserId admin, String reason) {
@@ -75,19 +84,35 @@ public class ApprovalService {
 	public List<ApprovalView> pendingFor(UserId approver) {
 		return requests.findPendingFor(approver.value(), clock.instant()).stream()
 			.filter(request -> request.awaitsDecisionFrom(approver))
-			.map(ApprovalService::view)
+			.map(request -> view(request, approver, false))
+			.toList();
+	}
+
+	/** Requests {@code approver} decided at or after {@code since}, their latest decision first, with every vote. */
+	@Transactional(readOnly = true)
+	public List<ApprovalView> decidedBy(UserId approver, Instant since) {
+		return requests.findDecidedBy(approver.value(), since).stream()
+			.sorted(Comparator.comparing((ApprovalRequest r) -> r.decisionOf(approver).decidedAt()).reversed())
+			.map(request -> view(request, approver, false))
 			.toList();
 	}
 
 	/** Every request with {@code status}, the most urgent first. */
 	@Transactional(readOnly = true)
 	public List<ApprovalView> withStatus(ApprovalStatus status) {
-		return requests.findByStatusOrderByDeadline(status).stream().map(ApprovalService::view).toList();
+		return requests.findByStatusOrderByDeadline(status).stream().map(request -> view(request, null, true)).toList();
 	}
 
+	/** The request without any vote, for other modules. */
 	@Transactional(readOnly = true)
 	public ApprovalView view(RequestId id) {
-		return view(load(id));
+		return view(load(id), null, false);
+	}
+
+	/** The request as {@code viewer} may see it: votes once they have decided, everything for an admin. */
+	@Transactional(readOnly = true)
+	public ApprovalView view(RequestId id, UserId viewer, boolean admin) {
+		return view(load(id), viewer, admin);
 	}
 
 	@Transactional(readOnly = true)
@@ -95,11 +120,13 @@ public class ApprovalService {
 		return load(id).status();
 	}
 
-	private static ApprovalView view(ApprovalRequest request) {
+	private static ApprovalView view(ApprovalRequest request, UserId viewer, boolean admin) {
 		Quorum quorum = request.quorum();
+		boolean decided = viewer != null && request.hasDecided(viewer);
 		return new ApprovalView(request.id().value(), request.subject(), request.level(), request.status(),
-				request.deadline(), quorum.eligible(), quorum.required(), request.approvals(), request.rejections(),
-				quorum.reduced(), quorum.adminOnly(), request.otpRequired());
+				request.requesterId(), request.submittedAt(), request.deadline(), quorum.eligible(), quorum.required(),
+				request.approvals(), request.rejections(), quorum.reduced(), quorum.adminOnly(), request.otpRequired(),
+				decided, admin ? request.eligibleApproverIds() : null, admin || decided ? request.votes() : null);
 	}
 
 	private void update(RequestId id, Consumer<ApprovalRequest> action) {

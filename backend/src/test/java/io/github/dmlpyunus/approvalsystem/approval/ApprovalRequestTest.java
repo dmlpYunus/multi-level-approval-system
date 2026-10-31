@@ -9,6 +9,7 @@ import io.github.dmlpyunus.approvalsystem.approval.ApprovalEvents.ApprovalGrante
 import io.github.dmlpyunus.approvalsystem.approval.ApprovalEvents.ApprovalRejected;
 import io.github.dmlpyunus.approvalsystem.approval.ApprovalEvents.ApprovalRequested;
 import io.github.dmlpyunus.approvalsystem.approval.ApprovalRuleViolation.Violation;
+import io.github.dmlpyunus.approvalsystem.approval.Decision.Verdict;
 import io.github.dmlpyunus.approvalsystem.approval.QuorumRule.All;
 import io.github.dmlpyunus.approvalsystem.approval.QuorumRule.Auto;
 import io.github.dmlpyunus.approvalsystem.approval.QuorumRule.Count;
@@ -47,6 +48,47 @@ class ApprovalRequestTest {
 	static void assertViolation(ThrowingCallable action, Violation violation) {
 		assertThatThrownBy(action).isInstanceOfSatisfying(ApprovalRuleViolation.class,
 				e -> assertThat(e.violation()).isEqualTo(violation));
+	}
+
+	@Nested
+	class Reasons {
+
+		@Test
+		void aDecisionKeepsItsReason() {
+			List<UserId> approvers = approvers(3);
+			ApprovalRequest request = submit(new Count(2), approvers);
+
+			request.reject(approvers.get(0), "Amount far above the usual volume.", NOW);
+
+			assertThat(request.votes()).singleElement().satisfies(vote -> {
+				assertThat(vote.approverId()).isEqualTo(approvers.get(0).value());
+				assertThat(vote.verdict()).isEqualTo(Verdict.REJECT);
+				assertThat(vote.decidedAt()).isEqualTo(NOW);
+				assertThat(vote.reason()).isEqualTo("Amount far above the usual volume.");
+			});
+		}
+
+		@Test
+		void aReasonIsOptional() {
+			List<UserId> approvers = approvers(3);
+			ApprovalRequest request = submit(new Count(2), approvers);
+
+			request.approve(approvers.get(0), NOW);
+			request.approve(approvers.get(1), "   ", NOW);
+
+			assertThat(request.votes()).extracting(VoteView::reason).containsOnlyNulls();
+		}
+
+		@Test
+		void aReasonHasAtMost500Characters() {
+			List<UserId> approvers = approvers(3);
+			ApprovalRequest request = submit(new Count(2), approvers);
+
+			assertThatThrownBy(() -> request.approve(approvers.get(0), "x".repeat(501), NOW))
+				.isInstanceOf(IllegalArgumentException.class);
+			request.approve(approvers.get(0), "x".repeat(500), NOW);
+			assertThat(request.votes()).hasSize(1);
+		}
 	}
 
 	@Nested

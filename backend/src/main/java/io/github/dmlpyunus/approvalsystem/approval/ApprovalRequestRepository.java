@@ -20,4 +20,9 @@ interface ApprovalRequestRepository extends JpaRepository<ApprovalRequest, UUID>
 			  and :approver member of r.eligibleApprovers
 			order by r.deadline""")
 	List<ApprovalRequest> findPendingFor(UUID approver, Instant now);
+
+	@Query("""
+			select distinct r from ApprovalRequest r join r.decisions d
+			where key(d) = :approver and d.decidedAt >= :since""")
+	List<ApprovalRequest> findDecidedBy(UUID approver, Instant since);
 }

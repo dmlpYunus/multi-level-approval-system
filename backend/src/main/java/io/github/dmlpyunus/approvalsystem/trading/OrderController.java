@@ -27,16 +27,19 @@ class OrderController {
 
 	private final TradingService trading;
 
-	OrderController(TradingService trading) {
+	private final RequesterContextService contexts;
+
+	OrderController(TradingService trading, RequesterContextService contexts) {
 		this.trading = trading;
+		this.contexts = contexts;
 	}
 
-	@Operation(summary = "Place an order", description = "The severity level follows the amount. "
-			+ "requestedLevel is optional and may only raise it.")
+	@Operation(summary = "Place an order", description = "The system sets the severity level from the amount. "
+			+ "The trader neither chooses nor sees it.")
 	@PreAuthorize("hasRole('TRADER')")
 	@PostMapping
 	ResponseEntity<OrderView> place(@AuthenticationPrincipal Jwt caller, @Valid @RequestBody PlaceOrder order) {
-		OrderView placed = trading.placeOrder(userOf(caller), order);
+		OrderView placed = trading.placeOrder(userOf(caller), order).forTrader();
 		return ResponseEntity
 			.created(ServletUriComponentsBuilder.fromCurrentRequest().path("/{id}").build(placed.id()))
 			.body(placed);
@@ -46,17 +49,29 @@ class OrderController {
 	@PreAuthorize("hasRole('TRADER')")
 	@GetMapping
 	List<OrderView> mine(@AuthenticationPrincipal Jwt caller) {
-		return trading.ordersOf(userOf(caller));
+		return trading.ordersOf(userOf(caller)).stream().map(OrderView::forTrader).toList();
 	}
 
-	@Operation(summary = "An order", description = "Traders see only their own orders; approvers and admins see all.")
+	@Operation(summary = "An order", description = "Traders see only their own orders, without the level; "
+			+ "approvers and admins see all.")
 	@GetMapping("/{id}")
 	OrderView get(@PathVariable UUID id, @AuthenticationPrincipal Jwt caller) {
 		OrderView order = trading.find(id);
-		if (!isStaff() && !order.traderId().equals(userOf(caller).value())) {
+		if (isStaff()) {
+			return order;
+		}
+		if (!order.traderId().equals(userOf(caller).value())) {
 			throw new UnknownOrder(id); // do not reveal that someone else's order exists
 		}
-		return order;
+		return order.forTrader();
+	}
+
+	@Operation(summary = "Who is behind an order",
+			description = "The trader, their last ten settled orders, and signals such as an unusual amount. Staff only.")
+	@PreAuthorize("hasAnyRole('APPROVER', 'ADMIN')")
+	@GetMapping("/{id}/requester-context")
+	RequesterContext requesterContext(@PathVariable UUID id) {
+		return contexts.of(id);
 	}
 
 	@Operation(summary = "Cancel an order that is waiting for approval")

@@ -84,14 +84,14 @@ Ardından **http://localhost:8080/swagger-ui.html** adresini aç.
 | `approver2` | Can Öztürk | Onaycı, seviye 2 |
 | `admin` | Admin | Admin |
 
-Dene: `trader` olarak `POST /api/orders` ile `{"symbol":"THYAO","side":"BUY","quantity":1000,"price":60.00}` gönder (60.000 TL, seviye 3). Seviyesi 3 veya üstü olan iki onaycıyla giriş yapıp dönen `approvalRequestId`'yi onayla. Tekrar `trader` olarak `GET /api/orders/{id}` emrin `APPROVED` olduğunu gösterir.
+Dene: `trader` olarak `POST /api/orders` ile `{"symbol":"THYAO","side":"BUY","quantity":1000,"price":60.00}` gönder (60.000 TL, seviye 3; trader seviyeyi görmez). Seviyesi 3 veya üstü olan iki onaycıyla giriş yap, isteği `GET /api/approvals/pending` içinde bul ve onayla. Tekrar `trader` olarak `GET /api/orders/{id}` emrin `APPROVED` olduğunu gösterir.
 
 ---
 
 ## Özellikler
 
 **Trader**
-- Alım/satım emri verir. Her emir tutarına göre bir önem seviyesi alır; trader bu seviyeyi yükseltebilir ama asla düşüremez.
+- Alım/satım emri verir. Sistem her emrin önem seviyesini tutarına göre kendisi belirler; trader seviyeyi ne seçer ne de görür.
 - Onay bekleyen emrini iptal edebilir.
 - Emrin durumunu canlı izler: onay bekliyor → onaylandı → gerçekleşti.
 - Her adımda bildirim alır.
