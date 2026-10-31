@@ -1,0 +1,23 @@
+import { Routes } from '@angular/router';
+
+import { homeRedirect, roleGuard } from './core/auth/role.guard';
+import { LoginPage } from './features/login/login.page';
+import { AppShell } from './shell/app-shell';
+
+export const routes: Routes = [
+  { path: '', pathMatch: 'full', canActivate: [homeRedirect], children: [] },
+  { path: 'login', component: LoginPage },
+  {
+    path: '',
+    component: AppShell,
+    children: [
+      { path: 'orders', canActivate: [roleGuard('TRADER')], loadComponent: () => import('./features/trader/trader.page').then(m => m.TraderPage) },
+      { path: 'decisions', canActivate: [roleGuard('APPROVER')], loadComponent: () => import('./features/approver/decided.page').then(m => m.DecidedPage) },
+      { path: 'approvals', canActivate: [roleGuard('APPROVER')], loadComponent: () => import('./features/approver/approvals.page').then(m => m.ApprovalsPage) },
+      { path: 'admin', canActivate: [roleGuard('ADMIN')], loadComponent: () => import('./features/admin/admin-pending.page').then(m => m.AdminPendingPage) },
+      { path: 'admin/policies', canActivate: [roleGuard('ADMIN')], loadComponent: () => import('./features/admin/policies.page').then(m => m.PoliciesPage) },
+      { path: 'approvals/:id', canActivate: [roleGuard('APPROVER')], loadComponent: () => import('./features/approver/approvals.page').then(m => m.ApprovalsPage) }
+    ]
+  },
+  { path: '**', redirectTo: '' }
+];

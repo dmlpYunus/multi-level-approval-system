@@ -1,0 +1,40 @@
+<div #wrap class="wrap" [class.scroll]="scroll()" [attr.role]="scroll() ? 'region' : null" [attr.tabindex]="scroll() ? 0 : null" [attr.aria-label]="scroll() ? label() : null">
+  <ol class="strip" [class.fill]="fill() && orders().length > 0" [attr.aria-label]="label()">
+    @for (o of oldestFirst(); track o.id; let i = $index) {
+      <li class="stub">
+        <ng-template #inner>
+          <span class="date">{{ i18n.day(o.createdAt) }}<span class="sr-only">, </span></span>
+          <span class="sym"><b>{{ o.symbol }}</b> {{ sideLabel(o.side) }}<span class="sr-only">, </span></span>
+          <span class="bars" aria-hidden="true">
+            @if (averageAt() !== null) { <i class="avg" [style.bottom.px]="averageAt()"></i> }
+            <i class="b" [style.height.px]="scale().bars[i]"></i>
+          </span>
+          <span class="amt">{{ bare(o.amount) }}<span class="sr-only"> {{ i18n.symbol() }}, </span></span>
+          <span class="st" [class]="'st st-' + statusOf(o)">{{ shortLabel(statusOf(o)) }}</span>
+        </ng-template>
+        @if (controls()) {
+          <button type="button" class="in" [attr.aria-expanded]="selectedId() === o.id" [attr.aria-controls]="controls()" (click)="picked.emit(o)">
+            <ng-container *ngTemplateOutlet="inner" /><span class="sr-only">, {{ i18n.t('strip.detail') }}</span>
+          </button>
+        } @else {
+          <span class="in"><ng-container *ngTemplateOutlet="inner" /></span>
+        }
+      </li>
+    }
+    <li class="stub leaf" [class.has-ratio]="ratio() !== null">
+      <span class="in">
+        <span class="date">{{ leaf().date }}<span class="sr-only">, </span></span>
+        <span class="sym"><b>{{ leaf().symbol }}</b> {{ sideLabel(leaf().side) }}<span class="sr-only">, </span></span>
+        <span class="bars" aria-hidden="true">
+          @if (averageAt() !== null) { <i class="avg" [style.bottom.px]="averageAt()"></i> }
+          <i class="b" [style.height.px]="scale().leaf"></i>
+          @if (ratio() !== null) {
+            <span class="ratio" [class.warn]="ratio()! >= 2"><small>{{ i18n.t('strip.ofAverage') }}</small><b>{{ i18n.number(ratio()!, 1) }}×</b></span>
+          }
+        </span>
+        <span class="amt">{{ bare(leaf().amount) }}<span class="sr-only"> {{ i18n.symbol() }}@if (ratio() !== null) {, {{ i18n.t('strip.ofAverage') }} {{ i18n.number(ratio()!, 1) }}×}, </span></span>
+        <span class="st">{{ leaf().label }}</span>
+      </span>
+    </li>
+  </ol>
+</div>

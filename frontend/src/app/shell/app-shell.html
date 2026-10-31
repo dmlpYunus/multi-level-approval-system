@@ -1,0 +1,20 @@
+<header class="bar">
+  <a class="brand" routerLink="/">{{ i18n.t('app.name') }}</a>
+  <nav class="nav" [attr.aria-label]="i18n.t('shell.mainNav')">
+    @for (item of nav(); track item.label) {
+      @if (item.link) {
+        <a [routerLink]="item.link" routerLinkActive="active" ariaCurrentWhenActive="page" [routerLinkActiveOptions]="{ exact: !!item.exact }">{{ i18n.t(item.label) }}@if (item.label === 'nav.queue' && queue.count() !== null) {<span class="count" aria-hidden="true">{{ queue.count() }}</span><span class="sr-only">, {{ i18n.t('shell.requests', { count: queue.count()! }) }}</span>}</a>
+      } @else {
+        <span class="planned">{{ i18n.t(item.label) }}</span>
+      }
+    }
+  </nav>
+  <div class="user">
+    <span class="who"><b>{{ auth.user()?.displayName }}</b><span class="sr-only">, </span><small>{{ roleLine() }}</small></span>
+    <g-lang-switch />
+    <button type="button" class="out" (click)="auth.logout()"><i class="pi pi-sign-out" aria-hidden="true"></i>{{ i18n.t('shell.logout') }}</button>
+  </div>
+</header>
+<main class="page">
+  <router-outlet />
+</main>

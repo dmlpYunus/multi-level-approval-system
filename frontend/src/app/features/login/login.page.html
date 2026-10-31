@@ -1,0 +1,40 @@
+<header class="bar">
+  <span class="brand">{{ i18n.t('app.name') }}</span>
+  <g-lang-switch />
+</header>
+<main class="login">
+  <h1>{{ i18n.t('login.title') }}</h1>
+  @if (reason() === 'expired') {
+    <p class="g-notice warn" role="alert"><i class="pi pi-info-circle" aria-hidden="true"></i>{{ i18n.t('login.expired') }}</p>
+  }
+  <div class="cols">
+    <section aria-labelledby="demo-h">
+      <h2 id="demo-h">{{ i18n.t('login.demo') }}</h2>
+      <ul class="demos">
+        @for (d of demos; track d.username) {
+          <li>
+            <button type="button" class="demo" (click)="demo(d.username)" [disabled]="busy() !== null" [attr.aria-busy]="busy() === d.username">
+              <b>{{ i18n.t(d.role) }}</b>
+              <span>{{ d.name }}@if (d.detail) {, {{ i18n.t('login.level', { level: d.detail }) }}}</span>
+              <i class="pi pi-arrow-right" aria-hidden="true"></i>
+            </button>
+          </li>
+        }
+      </ul>
+      <p class="hint">{{ i18n.t('login.demoPassword') }}</p>
+    </section>
+    <section aria-labelledby="form-h">
+      <h2 id="form-h">{{ i18n.t('login.or') }}</h2>
+      <form class="form" (ngSubmit)="submit()">
+        <label class="field"><span>{{ i18n.t('login.username') }}</span>
+          <input pInputText name="username" autocomplete="username" [(ngModel)]="username" required /></label>
+        <label class="field"><span>{{ i18n.t('login.password') }}</span>
+          <input pInputText type="password" name="password" autocomplete="current-password" [(ngModel)]="password" required /></label>
+        @if (failed()) {
+          <p class="error" role="alert">{{ i18n.t('login.failed') }}</p>
+        }
+        <p-button type="submit" [label]="i18n.t('login.submit')" [loading]="busy() !== null && !demos.some(x => x.username === busy())" />
+      </form>
+    </section>
+  </div>
+</main>

@@ -1,0 +1,65 @@
+<ng-template #cancelCell let-o>
+  @if (confirming() === o.id) {
+    <span class="confirm"><button type="button" class="g-btn-sm fill-no js-confirm" (click)="cancel(o)">{{ i18n.t('trader.cancelDone') }}</button><button type="button" class="g-btn-sm" (click)="ask(null, '.js-cancel-' + o.id)">{{ i18n.t('common.back') }}</button></span>
+  } @else {
+    <button type="button" class="g-btn-sm danger" [class]="'g-btn-sm danger js-cancel-' + o.id" (click)="ask(o.id, '.js-confirm')">{{ i18n.t('trader.cancel') }}<span class="sr-only"> {{ o.symbol }}</span></button>
+  }
+</ng-template>
+<section class="g-panel" aria-labelledby="pend-h">
+  <header><h2 id="pend-h">{{ i18n.t('trader.pending') }}</h2><span class="aside">{{ i18n.t('trader.orderCount', { count: store.pending().length }) }}</span></header>
+  @if (store.pending().length) {
+    @if (!phone()) {
+      <p-table [rowTrackBy]="trackById" [value]="store.pending()" dataKey="id" styleClass="g-table" [resizableColumns]="true" columnResizeMode="expand" [tableStyle]="{ 'table-layout': 'fixed' }">
+        <ng-template #header>
+          <tr>
+            <th pResizableColumn style="width: 116px">{{ i18n.t('col.order') }}</th>
+            <th pResizableColumn class="num" style="width: 140px">{{ i18n.t('col.amount') }}</th>
+            <th pResizableColumn class="num" style="width: 124px">{{ i18n.t('col.estimate') }}</th>
+            <th pResizableColumn class="num" style="width: 96px">{{ i18n.t('col.left') }}</th>
+            <th style="width: 200px"><span class="sr-only">{{ i18n.t('col.action') }}</span></th>
+          </tr>
+        </ng-template>
+        <ng-template #body let-o>
+          <tr [class.is-current]="o.id === selected()?.id">
+            <td><button type="button" class="g-pick" [attr.aria-current]="o.id === selected()?.id" (click)="selectedIdChange.emit(o.id)">{{ o.symbol }} {{ i18n.t(o.side === 'BUY' ? 'side.BUY' : 'side.SELL') }}</button></td>
+            <td class="num">{{ i18n.money(o.amount) }}</td>
+            <td class="num">{{ o.decideBy ? i18n.time(o.decideBy) : '' }}</td>
+            <td class="num">@if (o.decideBy) { <g-countdown [deadline]="o.decideBy" /> }</td>
+            <td><ng-container *ngTemplateOutlet="cancelCell; context: { $implicit: o }" /></td>
+          </tr>
+        </ng-template>
+      </p-table>
+    } @else {
+      <ul class="rows">
+        @for (o of store.pending(); track o.id) {
+          <li [class.current]="o.id === selected()?.id">
+            <button type="button" class="g-pick" [attr.aria-current]="o.id === selected()?.id" (click)="selectedIdChange.emit(o.id)"><b>{{ o.symbol }}</b> {{ i18n.t(o.side === 'BUY' ? 'side.BUY' : 'side.SELL') }}</button>
+            <span class="amt">{{ i18n.money(o.amount) }}</span>
+            <span class="meta">{{ i18n.t('col.estimate') }} <b>{{ o.decideBy ? i18n.time(o.decideBy) : '' }}</b></span>
+            <ng-container *ngTemplateOutlet="cancelCell; context: { $implicit: o }" />
+          </li>
+        }
+      </ul>
+    }
+    @if (selected(); as s) {
+      <div class="detail">
+        <h3>{{ s.symbol }} {{ i18n.t(s.side === 'BUY' ? 'side.BUY' : 'side.SELL') }}, {{ i18n.t('trader.qtyPrice', { qty: i18n.number(s.quantity), price: i18n.money(s.price) }) }}</h3>
+        <g-amount-block [amount]="s.amount" size="sm" />
+        <dl class="facts">
+          <div><dt>{{ i18n.t('trader.status') }}</dt><dd><g-status-chip status="PENDING_APPROVAL" /></dd></div>
+          @if (s.decideBy) {
+            <div><dt>{{ i18n.t('trader.estimate') }}</dt><dd><b>{{ i18n.time(s.decideBy) }}</b></dd></div>
+            <div><dt>{{ i18n.t('common.timeLeft') }}</dt><dd><g-countdown [deadline]="s.decideBy" /></dd></div>
+          }
+        </dl>
+        <ol class="steps" [attr.aria-label]="i18n.t('trader.status')">
+          <li class="done"><span class="dot"><i class="pi pi-check" aria-hidden="true"></i></span><b>{{ i18n.t('trader.stepReceived') }}</b><small>{{ i18n.time(s.createdAt) }}</small></li>
+          <li class="now" aria-current="step"><span class="dot"></span><b>{{ i18n.t('trader.stepApproval') }}</b></li>
+          <li><span class="dot"></span><b>{{ i18n.t('trader.stepResult') }}</b></li>
+        </ol>
+      </div>
+    }
+  } @else if (store.loaded()) {
+    <p class="empty">{{ i18n.t('trader.noPending') }}</p>
+  }
+</section>

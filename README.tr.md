@@ -62,16 +62,18 @@ Bu yüzden sistem iki hedef üzerine kurulu: **hız** ve **güvenlik**.
 
 > *Planlandı:* her şeyi tek bir `docker compose up` ile başlatmak; web uygulaması 4200 portunda.
 
-**Şu an** backend'i çalıştırıp API'yi Swagger UI'da deneyebilirsin. Docker ve Java 25 gerekiyor.
+**Şu an** backend'i ve web uygulamasını ayrı ayrı çalıştırıyorsun. Docker, Java 25 ve Node.js 22 veya üstü gerekiyor.
 
 ```bash
 git clone https://github.com/dmlpYunus/multi-level-approval-system.git
 cd multi-level-approval-system
 docker compose up -d          # PostgreSQL ve Kafka
 cd backend && ./mvnw spring-boot:run
+# ikinci bir terminalde
+cd frontend && npm install && npm start
 ```
 
-Ardından **http://localhost:8080/swagger-ui.html** adresini aç.
+Ardından **http://localhost:4200** adresini aç ve trader, onaycı ya da admin olarak tek tıkla giriş yap. Web uygulaması varsayılan olarak İngilizce açılır; TR/EN düğmesiyle Türkçeye geçebilirsin. API Swagger UI'da da duruyor: **http://localhost:8080/swagger-ui.html**.
 
 `POST /api/auth/login` ile giriş yap, dönen `accessToken`'ı **Authorize** düğmesine yapıştır ve API'yi o kullanıcı olarak çağır. Tüm demo kullanıcıların şifresi `demo`:
 
@@ -194,7 +196,7 @@ Mimari diyagramı için [İngilizce README](README.md#architecture)'ye bakın.
 | Apache Kafka (KRaft) | Olay akışı | Sıralı, tekrar okunabilir olay kaydı; audit kaynağı olarak da kullanılır |
 | PostgreSQL | Veritabanı | `timestamptz`, `numeric`, güçlü kısıtlar |
 | Hibernate / JPA + Flyway | Kalıcılık, şema migration'ları | Optimistic locking, versiyonlanmış şema |
-| Angular + PrimeNG | Frontend | Yapılandırılmış framework, zengin veri tabloları |
+| Angular 21 + PrimeNG 21 | Frontend | Yapılandırılmış framework, zengin veri tabloları. PrimeNG 21 MIT lisanslı son sürüm; sonraki sürümler ticari lisans anahtarı istiyor |
 | springdoc-openapi | API dokümanı | Koddan üretilen Swagger UI |
 | JUnit 5 + Testcontainers | Test | Testlerde gerçek PostgreSQL ve Kafka |
 | Docker Compose | Yerelde çalıştırma | Her şeyi tek komutla başlatma |
@@ -319,7 +321,7 @@ multi-level-approval-system/
 - [ ] Borsa demo alanı
 - [x] Kafka ve outbox ile olay akışı
 - [ ] Bildirimler (e-posta, SMS, canlı güncellemeler)
-- [ ] Angular web uygulaması
+- [x] Angular web uygulaması
 - [ ] Hash zincirli audit kaydı
 - [ ] Canlı demo
 

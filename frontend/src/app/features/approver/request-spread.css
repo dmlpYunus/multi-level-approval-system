@@ -1,0 +1,51 @@
+:host { display: block; min-width: 0; }
+.spread { display: grid; grid-template-columns: minmax(0, 1fr) 340px; background: var(--g-leaf); border: 1px solid var(--g-rule); border-radius: 6px; }
+.kocan { position: relative; background: var(--g-stub); border-radius: 6px 0 0 6px; padding: 16px 14px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.leaf { border-left: 1px dashed var(--g-perf); padding: 16px 20px 18px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.k-head { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.k-head h2 { padding-right: 16px; border-right: 1px solid var(--g-rule); }
+.strip-head { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; color: var(--g-muted); font-size: 12px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.sw-bar, .sw-leaf { display: inline-block; width: 8px; height: 12px; background: var(--g-bar); }
+.sw-leaf { background: var(--g-acc); }
+.sw-avg { display: inline-block; width: 16px; border-top: 1px solid var(--g-ink); }
+g-counterfoil-strip { overflow-x: auto; max-width: 100%; }
+.phone .kocan > *, .phone .leaf > * { min-width: 0; }
+.cap { color: var(--g-muted); font-size: 12px; }
+.loading { color: var(--g-muted); font-size: 13px; }
+.other { display: grid; gap: 6px; }
+.other-row { display: flex; align-items: center; gap: 6px 14px; padding: 8px 12px; background: var(--g-leaf); border: 1px solid var(--g-rule); border-radius: 4px; font-size: 13px; flex-wrap: wrap; }
+.other-row .g-btn-sm { margin-left: auto; }
+.soonest { display: flex; align-items: center; gap: 8px; width: 100%; padding: 9px 12px; background: var(--g-warn-tint); border: 1px solid var(--g-warn); border-radius: 4px; font-weight: 600; font-size: 13px; text-align: left; cursor: pointer; }
+.soonest > span { flex: 1; }
+.soonest .pi { color: var(--g-warn); font-size: 12px; }
+.urgent { display: flex; align-items: center; gap: 8px; padding: 7px 12px; background: var(--g-warn-tint); border-radius: 4px; font-size: 13px; font-weight: 600; }
+.urgent .pi { color: var(--g-warn); }
+.l-top { display: flex; align-items: center; gap: 10px; font-size: 13px; flex-wrap: wrap; }
+.ref { color: var(--g-muted); font-weight: 500; letter-spacing: .02em; }
+.timer { margin-left: auto; font-size: 15px; }
+.l-title { font-size: 17px; display: flex; align-items: baseline; gap: 4px 10px; flex-wrap: wrap; }
+.l-title small { color: var(--g-muted); font-weight: 400; font-size: 14px; }
+.facts { display: grid; grid-template-columns: auto 1fr; gap: 3px 14px; font-size: 13px; }
+.facts dt { color: var(--g-muted); }
+.counts { padding: 10px 12px; background: var(--g-paper); border-radius: 4px; font-size: 15px; }
+
+/* Phone: the leaf first, the counterfoil below, the decision fixed to the bottom */
+.phone { display: flex; flex-direction: column; min-height: calc(100dvh - 92px); }
+.phone .leaf { border-left: 0; background: var(--g-leaf); padding: 14px 16px 16px; }
+.phone .kocan { border-top: 1px dashed var(--g-perf); border-radius: 0; padding: 14px 16px 18px; flex: 1; }
+.ph-who { display: grid; gap: 6px; }
+.phone .k-head h2 { display: none; }
+.list-toggle { height: 40px; background: var(--g-leaf); border: 1px solid var(--g-field); border-radius: 6px; font-weight: 600; cursor: pointer; }
+.list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--g-rule); background: var(--g-leaf); }
+.list li { border-bottom: 1px solid var(--g-rule-soft); }
+.list button { width: 100%; display: grid; grid-template-columns: 54px 1fr auto; gap: 4px 8px; align-items: center; padding: 8px 10px; background: none; border: 0; text-align: left; font-size: 13px; cursor: pointer; }
+.list button[aria-expanded="true"] { background: var(--g-white); box-shadow: inset 0 0 0 2px var(--g-acc); }
+.list .a { text-align: right; font-weight: 600; }
+.list g-status-chip { grid-column: 2 / 4; justify-self: start; }
+.dock { max-height: 60dvh; overflow-y: auto; position: sticky; bottom: 0; background: var(--g-leaf); border-top: 1px solid var(--g-rule); padding: 10px 16px 18px; display: grid; gap: 8px; box-shadow: 0 -6px 16px var(--g-lift); z-index: 3; }
+.dock-stat { display: flex; align-items: center; gap: 12px; font-size: 15px; }
+.dock-stat b { margin-left: auto; font-size: 14px; }
+@media (max-width: 1180px) { .spread { grid-template-columns: 1fr; } .leaf { border-left: 0; border-top: 1px dashed var(--g-perf); } .kocan { border-radius: 6px 6px 0 0; } }
+.votes { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }

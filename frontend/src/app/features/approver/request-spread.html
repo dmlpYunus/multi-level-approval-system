@@ -1,0 +1,135 @@
+<ng-template #requesterHead>
+  <div class="k-head">
+    <h2 [id]="'req-h-' + ref()">{{ i18n.t('requester.title') }}</h2>
+    @if (requester(); as r) {
+      <g-person-card [user]="r" [controls]="'profile-' + ref()" [expanded]="profileOpen()" (toggled)="profileOpen.set(!profileOpen())" />
+    }
+  </div>
+  @if (profileOpen() && requester()) {
+    <g-person-profile [id]="'profile-' + ref()" [user]="requester()!" [recent]="recent()" [pending]="[order()!].concat(others())" [average]="context()?.averageAmount ?? null" (closed)="closeProfile()" />
+  }
+</ng-template>
+
+<ng-template #counterfoil>
+  <div class="strip-head">
+    <h3>{{ i18n.t(phone() ? 'strip.titleShort' : 'strip.title') }}</h3>
+    @if (!phone()) {
+      <span class="legend">
+        <span><i class="sw-bar"></i>{{ i18n.t('strip.past') }}</span><span><i class="sw-leaf"></i>{{ i18n.t('strip.thisRequest') }}</span>
+        @if (context()?.averageAmount) { <span><i class="sw-avg"></i>{{ i18n.t('strip.average', { amount: i18n.money(context()!.averageAmount!) }) }}</span> }
+        <span>{{ i18n.t('common.amountsIn', { symbol: i18n.symbol() }) }}</span>
+      </span>
+    }
+  </div>
+  <g-counterfoil-strip [orders]="shownRecent()" [leaf]="leaf()" [average]="context()?.averageAmount ?? null" [ratio]="context()?.ratio ?? null"
+                       [barHeight]="phone() ? 80 : 104" [scroll]="phone() || narrow()" [fill]="!phone() && !narrow()" [label]="i18n.t(phone() ? 'strip.titleShort' : 'strip.title')"
+                       [controls]="'order-' + ref()" [selectedId]="pickedId()" (picked)="pick($event)" />
+  @if (phone() && context()?.averageAmount) { <p class="cap">{{ i18n.t('strip.line', { amount: i18n.money(context()!.averageAmount!) }) }} {{ i18n.t('common.amountsIn', { symbol: i18n.symbol() }) }}</p> }
+  <div [id]="'order-' + ref()">
+    @if (picked(); as p) { <g-order-detail [order]="p" [average]="context()?.averageAmount ?? null" (closed)="closeOrder()" /> }
+  </div>
+  @if (phone() && recent().length > 5) {
+    <button type="button" class="list-toggle" [attr.aria-expanded]="listOpen()" (click)="listOpen.set(!listOpen())">{{ i18n.t(listOpen() ? 'strip.hideAll' : 'strip.showAll') }}</button>
+    @if (listOpen()) {
+      <ol class="list">
+        @for (o of recent(); track o.id) {
+          <li><button type="button" [attr.aria-expanded]="pickedId() === o.id" [attr.aria-controls]="'order-' + ref()" (click)="pick(o)">
+            <span>{{ i18n.day(o.createdAt) }}</span><span><b>{{ o.symbol }}</b> {{ i18n.t(o.side === 'BUY' ? 'side.BUY' : 'side.SELL') }}</span><span class="a">{{ i18n.money(o.amount) }}</span>
+            <g-status-chip [status]="o.status === 'APPROVED' && o.level === 0 ? 'AUTO' : o.status" /></button></li>
+        }
+      </ol>
+    }
+  }
+  @if (others().length) {
+    <div class="other">
+      <h3>{{ i18n.t('other.title') }}</h3>
+      @for (o of others(); track o.id) {
+        <div class="other-row">
+          <b>{{ o.symbol }} {{ i18n.t(o.side === 'BUY' ? 'side.BUY' : 'side.SELL') }}</b>
+          <span>{{ i18n.money(o.amount) }}</span>
+          @if (o.decideBy) { <g-countdown [deadline]="o.decideBy" [suffix]="true" /> }
+          @if (o.approvalRequestId && openable().has(o.approvalRequestId)) {
+            <button type="button" class="g-btn-sm" (click)="opened.emit(o.approvalRequestId!)">{{ i18n.t('other.open') }}<span class="sr-only"> {{ o.symbol }}</span></button>
+          }
+        </div>
+        @if (sooner(o) && !phone()) { <p class="urgent"><i class="pi pi-exclamation-triangle" aria-hidden="true"></i>{{ i18n.t('other.sooner') }} <g-countdown [deadline]="o.decideBy!" /></p> }
+      }
+    </div>
+  }
+</ng-template>
+
+<ng-template #leafBody>
+  @if (phone() && soonest(); as o) {
+    <button type="button" class="soonest" (click)="opened.emit(o.approvalRequestId!)">
+      <i class="pi pi-exclamation-triangle" aria-hidden="true"></i><span>{{ i18n.t('other.sooner') }} {{ o.symbol }} {{ i18n.t(o.side === 'BUY' ? 'side.BUY' : 'side.SELL') }}</span>
+      <g-countdown [deadline]="o.decideBy!" /><i class="pi pi-chevron-right" aria-hidden="true"></i>
+    </button>
+  }
+  <div class="l-top">
+    <span class="ref">{{ ref() }}</span>
+    <g-level-badge [level]="approval().level" [tag]="true" />
+    @if (!phone()) { <span class="timer">@if (pending()) { <g-countdown [deadline]="approval().deadline" [suffix]="true" /> } @else { <g-status-chip [status]="approval().status" /> }</span> }
+  </div>
+  @if (order(); as o) {
+    <h2 class="l-title" [attr.aria-level]="phone() ? 1 : 2" [attr.role]="phone() ? 'heading' : null">{{ o.symbol }} {{ i18n.t(o.side === 'BUY' ? 'sideNoun.BUY' : 'sideNoun.SELL') }} <small>{{ i18n.t('trader.qtyPrice', { qty: i18n.number(o.quantity), price: i18n.money(o.price) }) }}</small></h2>
+    <g-amount-block [amount]="o.amount" />
+  }
+</ng-template>
+
+@if (!phone()) {
+  <section class="spread" [attr.aria-label]="ref()">
+    <section class="kocan" [attr.aria-labelledby]="'req-h-' + ref()">
+      <ng-container *ngTemplateOutlet="requesterHead" />
+      @if (context()) {
+        <g-signals [signals]="signals()" [compact]="true" />
+        <ng-container *ngTemplateOutlet="counterfoil" />
+      } @else { <p class="loading">{{ i18n.t('common.loading') }}</p> }
+    </section>
+    <div class="leaf">
+      <ng-container *ngTemplateOutlet="leafBody" />
+      <dl class="facts">
+        <dt>{{ i18n.t('leaf.requester') }}</dt><dd>{{ requester()?.displayName }}</dd>
+        <dt>{{ i18n.t('leaf.submitted') }}</dt><dd>{{ i18n.time(approval().submittedAt) }}</dd>
+        <dt>{{ i18n.t('leaf.rule') }}</dt><dd>{{ ruleValue() }}</dd>
+        <dt>{{ i18n.t('leaf.deadline') }}</dt><dd>{{ i18n.time(approval().deadline) }}</dd>
+        <dt>{{ i18n.t('leaf.verification') }}</dt><dd>{{ i18n.t(approval().otpRequired ? 'leaf.otp' : 'leaf.otpNone') }}</dd>
+      </dl>
+      @if (admin()) {
+        <dl class="facts">
+          <dt>{{ i18n.t('admin.eligible') }}</dt>
+          <dd><ul class="votes">
+            @for (id of approval().eligibleApproverIds ?? []; track id) {
+              <li>{{ users()[id]?.displayName }}:
+                @if (voteOf(id); as v) { {{ i18n.t(v.verdict === 'APPROVE' ? 'vote.approved' : 'vote.rejected') }} {{ i18n.time(v.decidedAt) }} } @else { <span class="g-mut">{{ i18n.t('vote.waiting') }}</span> }</li>
+            }
+          </ul></dd>
+          <dt>{{ i18n.t('admin.votes') }}</dt><dd>{{ i18n.t('counts', { approvals: approval().approvals, needed: approval().requiredApprovals, rejections: approval().rejections }) }}</dd>
+        </dl>
+        <ng-content />
+      } @else {
+        <div class="counts"><b>{{ i18n.t('counts', { approvals: approval().approvals, needed: approval().requiredApprovals, rejections: approval().rejections }) }}</b></div>
+        <g-decision-panel [approval]="approval()" [order]="order()" [cautious]="cautious()" [users]="users()" />
+      }
+    </div>
+  </section>
+} @else {
+  <div class="phone">
+    <section class="leaf">
+      <ng-container *ngTemplateOutlet="leafBody" />
+      <div class="ph-who">
+        <ng-container *ngTemplateOutlet="requesterHead" />
+        @if (strongest(); as s) { <g-signals [signals]="[s]" /> }
+      </div>
+    </section>
+    <section class="kocan">
+      @if (context()) {
+        @if (rest().length) { <g-signals [signals]="rest()" /> }
+        <ng-container *ngTemplateOutlet="counterfoil" />
+      } @else { <p class="loading">{{ i18n.t('common.loading') }}</p> }
+    </section>
+    <div class="dock">
+      <div class="dock-stat">@if (pending()) { <g-countdown [deadline]="approval().deadline" [suffix]="true" /> } @else { <g-status-chip [status]="approval().status" /> }<b>{{ i18n.t('counts', { approvals: approval().approvals, needed: approval().requiredApprovals, rejections: approval().rejections }) }}</b></div>
+      <g-decision-panel [approval]="approval()" [order]="order()" [cautious]="cautious()" [phone]="true" [users]="users()" />
+    </div>
+  </div>
+}

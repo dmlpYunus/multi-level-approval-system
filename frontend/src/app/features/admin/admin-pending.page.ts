@@ -1,0 +1,91 @@
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { TableModule } from 'primeng/table';
+
+import { trackByApproval } from '../../core/track';
+import { I18n } from '../../core/i18n/i18n.service';
+import { Countdown } from '../../ui/countdown';
+import { LevelBadge } from '../../ui/level-badge';
+import { RequestSpread } from '../approver/request-spread';
+import { AdminActions } from './admin-actions';
+import { AdminStore } from './admin.store';
+
+/** Every pending request, with each eligible approver's vote; the selected one with the admin's actions. */
+@Component({
+  selector: 'g-admin-pending-page',
+  imports: [TableModule, Countdown, LevelBadge, RequestSpread, AdminActions],
+  providers: [AdminStore],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    @if (store.failed()) { <p class="error" role="alert">{{ i18n.t('common.error') }} <button type="button" class="g-btn-sm" (click)="store.load()">{{ i18n.t('common.retry') }}</button></p> }
+    <section class="g-panel" aria-labelledby="ap-h">
+      <header><h1 id="ap-h">{{ i18n.t('nav.adminPending') }}</h1><span class="aside">{{ i18n.t('admin.sorted') }}</span></header>
+      @if (store.rows().length) {
+        <p-table [rowTrackBy]="trackByApproval" [value]="store.rows()" dataKey="approval.id" styleClass="g-table" [resizableColumns]="true" columnResizeMode="expand" [tableStyle]="{ 'table-layout': 'fixed' }">
+          <ng-template #header>
+            <tr>
+              <th pResizableColumn style="width: 110px">{{ i18n.t('col.level') }}</th>
+              <th pResizableColumn style="width: 120px">{{ i18n.t('col.request') }}</th>
+              <th pResizableColumn class="num" style="width: 160px">{{ i18n.t('col.amount') }}</th>
+              <th pResizableColumn style="width: 140px">{{ i18n.t('col.requester') }}</th>
+              <th pResizableColumn style="width: 420px">{{ i18n.t('col.eligibleVotes') }}</th>
+              <th pResizableColumn style="width: 190px">{{ i18n.t('col.votes') }}</th>
+              <th pResizableColumn class="num" style="width: 90px">{{ i18n.t('col.left') }}</th>
+            </tr>
+          </ng-template>
+          <ng-template #body let-r>
+            <tr [class.is-current]="r.approval.id === selected()?.approval?.id">
+              <td><g-level-badge [level]="r.approval.level" /></td>
+              <td><button type="button" class="g-pick" [attr.aria-current]="r.approval.id === selected()?.approval?.id" (click)="selectedId.set(r.approval.id)">{{ r.order?.symbol }} {{ r.order ? i18n.t(r.order.side === 'BUY' ? 'side.BUY' : 'side.SELL') : '' }}</button></td>
+              <td class="num">
+                @if (r.context?.ratio >= 2) { <span class="x"><i class="pi pi-exclamation-triangle" aria-hidden="true"></i><span class="sr-only">{{ i18n.t('queue.ratioWarn', { ratio: i18n.number(r.context.ratio, 1) }) }}</span><span aria-hidden="true">{{ i18n.number(r.context.ratio, 1) }}×</span></span> }
+                {{ r.order ? i18n.money(r.order.amount) : '' }}</td>
+              <td>{{ store.users()[r.approval.requesterId]?.displayName }}</td>
+              <td class="wrap"><span class="votes">
+                @for (id of r.approval.eligibleApproverIds ?? []; track id) {
+                  @let v = voteOf(r.approval, id);
+                  <span class="vote" [class]="'vote ' + (v ? (v.verdict === 'APPROVE' ? 'approve' : 'reject') : 'wait')">
+                    <i class="pi" [class]="v ? (v.verdict === 'APPROVE' ? 'pi-check' : 'pi-times') : 'pi-clock'" aria-hidden="true"></i>
+                    <b>{{ store.users()[id]?.displayName }}</b> {{ v ? i18n.t(v.verdict === 'APPROVE' ? 'vote.approved' : 'vote.rejected') + ' ' + i18n.time(v.decidedAt) : i18n.t('vote.waiting') }}</span>
+                }
+              </span></td>
+              <td>{{ i18n.t('counts', { approvals: r.approval.approvals, needed: r.approval.requiredApprovals, rejections: r.approval.rejections }) }}</td>
+              <td class="num"><g-countdown [deadline]="r.approval.deadline" /></td>
+            </tr>
+          </ng-template>
+        </p-table>
+      } @else if (store.loaded()) {
+        <p class="empty">{{ i18n.t('admin.empty') }}</p>
+      }
+    </section>
+    @for (s of selectedList(); track s.approval.id) {
+      <g-request-spread [approval]="s.approval" [order]="s.order" [context]="s.context" [users]="store.users()" [admin]="true" [openable]="openable()" (opened)="selectedId.set($event)">
+        <g-admin-actions [approval]="s.approval" />
+      </g-request-spread>
+    }`,
+  styles: `
+    :host { display: grid; gap: 20px; }
+    .error { display: flex; align-items: center; gap: 12px; padding: 8px 12px; background: var(--g-no-tint); color: var(--g-no); border-radius: 4px; font-weight: 600; }
+    .x { display: inline-flex; align-items: center; gap: 3px; color: var(--g-warn); font-weight: 700; margin-right: 8px; font-size: 12px; }
+    .x .pi { font-size: 11px; }
+    .votes { display: flex; gap: 4px 6px; flex-wrap: wrap; }
+    .vote { display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px 1px 5px; border-radius: 4px; font-size: 12px; background: var(--g-paper); white-space: nowrap; color: var(--g-muted); }
+    .vote .pi { font-size: 10px; }
+    .vote b { color: var(--g-ink); font-weight: 600; }
+    .vote.approve { color: var(--g-ok); background: var(--g-ok-tint); }
+    .vote.reject { color: var(--g-no); background: var(--g-no-tint); }
+  `
+})
+export class AdminPendingPage {
+  protected readonly trackByApproval = trackByApproval;
+  protected readonly i18n = inject(I18n);
+  protected readonly store = inject(AdminStore);
+  protected readonly selectedId = signal<string | null>(null);
+  protected readonly selected = computed(() =>
+    this.store.rows().find(r => r.approval.id === this.selectedId()) ?? this.store.rows()[0] ?? null);
+  protected readonly selectedList = computed(() => { const s = this.selected(); return s ? [s] : []; });
+  protected readonly openable = computed(() => new Set(this.store.pending().map(a => a.id)));
+
+  protected voteOf(approval: { votes: { approverId: string; verdict: 'APPROVE' | 'REJECT'; decidedAt: string }[] | null }, id: string) {
+    return approval.votes?.find(v => v.approverId === id) ?? null;
+  }
+}

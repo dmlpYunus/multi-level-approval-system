@@ -1,0 +1,27 @@
+:host { display: block; }
+.spread { background: var(--g-leaf); border: 1px solid var(--g-rule); border-radius: 6px; }
+.leaf { padding: 18px 20px 20px; display: grid; gap: 12px; }
+.form { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 28px; align-items: start; }
+.fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.field { display: grid; gap: 5px; min-width: 0; }
+.field > span { font-size: 12.5px; font-weight: 600; }
+.field input, .field :is(p-inputnumber, p-selectbutton) { width: 100%; }
+.err { color: var(--g-no); font-size: 12.5px; }
+.sum { display: grid; gap: 12px; }
+.note { display: flex; gap: 8px; align-items: flex-start; padding: 9px 12px; background: var(--g-paper); border-radius: 4px; font-size: 13px; }
+.note .pi { margin-top: 2px; color: var(--g-acc); }
+.note.sent { background: var(--g-ok-tint); font-weight: 600; }
+.note.sent .pi { color: var(--g-ok); }
+.note.failed { background: var(--g-no-tint); color: var(--g-no); font-weight: 600; }
+.note.failed .pi { color: var(--g-no); }
+.foot { display: flex; justify-content: flex-end; }
+.kocan { border-top: 1px dashed var(--g-perf); background: var(--g-stub); border-radius: 0 0 6px 6px; padding: 14px 20px 16px; display: grid; gap: 10px; }
+.kocan-head { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; color: var(--g-muted); font-size: 12px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.sw-bar, .sw-leaf { display: inline-block; width: 8px; height: 12px; background: var(--g-bar); }
+.sw-leaf { background: var(--g-acc); }
+@media (max-width: 900px) {
+  .form, .fields { grid-template-columns: 1fr; }
+  .kocan { min-width: 0; }
+}

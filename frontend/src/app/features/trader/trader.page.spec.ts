@@ -1,0 +1,64 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { providePrimeNG } from 'primeng/config';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { OrderView } from '../../api/models';
+import { TraderPage } from './trader.page';
+
+const pending: OrderView = {
+  id: 'p1', traderId: 't', symbol: 'ASELS', side: 'BUY', quantity: 2000, price: 142.3, amount: 284600,
+  status: 'PENDING_APPROVAL', createdAt: '2026-10-31T10:56:00Z', decideBy: '2026-10-31T11:11:00Z'
+};
+const rejected: OrderView = {
+  id: 'h1', traderId: 't', symbol: 'KCHOL', side: 'SELL', quantity: 250, price: 256, amount: 64000,
+  status: 'REJECTED', createdAt: '2026-10-17T08:42:00Z', closedAt: '2026-10-17T08:51:00Z'
+};
+
+describe('TraderPage', () => {
+  let backend: HttpTestingController;
+
+  beforeEach(() => {
+    localStorage.setItem('mlas.lang', 'tr');
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), providePrimeNG({ theme: 'none' })]
+    });
+    backend = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => TestBed.resetTestingModule());
+
+  async function render() {
+    const fixture = TestBed.createComponent(TraderPage);
+    fixture.detectChanges();
+    backend.expectOne('/api/orders').flush([pending, rejected]);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    return fixture;
+  }
+
+  it('shows status and estimated result time, never counts, level or reasons', async () => {
+    const text: string = (await render()).nativeElement.textContent;
+
+    expect(text).toContain('Onay aşamasında');
+    expect(text).toContain('Tahmini sonuç saati');
+    expect(text).toContain('Reddedildi');
+    expect(text).not.toMatch(/Seviye|onay,|ret\b|Gerekçe|onaycı/i);
+  });
+
+  it('sends an order without a level', async () => {
+    const fixture = await render();
+    (fixture.nativeElement.querySelector('form') as HTMLFormElement).dispatchEvent(new Event('submit'));
+    const sent = backend.expectOne(r => r.method === 'POST' && r.url === '/api/orders');
+
+    expect(sent.request.body).toEqual({ symbol: 'EREGL', side: 'BUY', quantity: 1500, price: 48.2 });
+    sent.flush({ ...pending, id: 'n1', symbol: 'EREGL' });
+    await new Promise(resolve => setTimeout(resolve));
+    backend.expectOne('/api/orders').flush([pending, rejected]);
+    await new Promise(resolve => setTimeout(resolve));
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Emriniz işleme alındı, onay aşamasında.');
+  });
+});

@@ -1,0 +1,56 @@
+<div class="live" aria-live="polite">
+@if (done()) {
+  <div #receipt class="receipt" tabindex="-1">
+    <p class="r-head"><i class="pi pi-check" aria-hidden="true"></i>{{ i18n.t('receipt.title', { time: i18n.time(myVoteAt()) }) }}</p>
+    <p class="r-status">{{ i18n.t('receipt.status') }}: <g-status-chip [status]="approval().status" />
+      @switch (approval().status) {
+        @case ('APPROVED') { {{ i18n.t('receipt.sent') }} }
+        @case ('PENDING_APPROVAL') { {{ i18n.t('receipt.waiting') }} }
+        @default { {{ i18n.t('receipt.notSent') }} }
+      }
+    </p>
+    @if (approval().votes?.length) {
+      <h3>{{ i18n.t('receipt.votes') }}</h3>
+      <ul class="votes">
+        @for (v of approval().votes; track v.approverId) {
+          <li><b>{{ name(v.approverId) }}</b> <span>{{ i18n.t(v.verdict === 'APPROVE' ? 'vote.approved' : 'vote.rejected') }}, {{ i18n.time(v.decidedAt) }}</span>
+            @if (v.reason) { <q>{{ v.reason }}</q> }</li>
+        }
+      </ul>
+    }
+  </div>
+} @else if (approval().status !== 'PENDING_APPROVAL') {
+  <div class="receipt">
+    @if (failed() === 'conflict') { <p class="r-head warn"><i class="pi pi-info-circle" aria-hidden="true"></i>{{ i18n.t('decide.conflict') }}</p> }
+    <p class="r-status">{{ i18n.t('receipt.status') }}: <g-status-chip [status]="approval().status" /></p>
+  </div>
+} @else {
+  <div class="decide" [class.phone]="phone()" (keydown.escape)="cancel()">
+    @if (!phone() || choice() === 'reject') {
+      <label class="field"><span>{{ i18n.t('decide.reason') }} <small>{{ i18n.t('decide.optional') }}</small></span>
+        <textarea rows="2" maxlength="500" [placeholder]="i18n.t('decide.reasonPlaceholder')" [ngModel]="reason()" (ngModelChange)="reason.set($event)" [ngModelOptions]="{ standalone: true }"></textarea>
+      </label>
+    }
+    <p class="final"><i class="pi pi-lock" aria-hidden="true"></i>{{ i18n.t('decide.final') }}</p>
+    @if (failed() === 'error') { <p class="error" role="alert">{{ i18n.t('decide.failed') }}</p> }
+    @if (choice() === null) {
+      <div class="actions">
+        <button #rejectBtn type="button" class="btn" [class]="cautious() ? 'btn out-no' : 'btn danger'" (click)="choose('reject')"><i class="pi pi-times" aria-hidden="true"></i>{{ i18n.t('decide.reject') }}</button>
+        <button #approveBtn type="button" class="btn" [class]="cautious() ? 'btn out-ok' : 'btn primary'" (click)="choose('approve')"><i class="pi pi-check" aria-hidden="true"></i>{{ i18n.t('decide.approve') }}</button>
+      </div>
+    } @else {
+      <!-- the confirm button stays on the side of the choice it confirms, so a second click never lands on the other verdict -->
+      <div class="confirm" role="group" aria-labelledby="conseq">
+        <p class="conseq" id="conseq">{{ consequence() }}</p>
+        <div class="actions" [class.reverse]="choice() === 'reject'">
+          <button #backBtn type="button" class="btn ghost" (click)="cancel()">{{ i18n.t('common.back') }}</button>
+          <button type="button" class="btn" [class]="choice() === 'approve' ? 'btn fill-ok' : 'btn fill-no'" [disabled]="busy()" [attr.aria-busy]="busy()" (click)="confirm()">
+            <i class="pi" [class]="choice() === 'approve' ? 'pi-check' : 'pi-times'" aria-hidden="true"></i>{{ i18n.t(choice() === 'approve' ? 'decide.approveDone' : 'decide.rejectDone') }}
+          </button>
+        </div>
+      </div>
+    }
+    @if (phone()) { <p class="code"><i class="pi pi-key" aria-hidden="true"></i>{{ i18n.t('decide.code') }}</p> }
+  </div>
+}
+</div>

@@ -75,16 +75,18 @@ So the system is built around two goals: **speed** and **security**.
 
 > *Planned:* one `docker compose up` for everything, with the web app on port 4200.
 
-**Today** you can run the backend and try the API in Swagger UI. You need Docker and Java 25.
+**Today** you run the backend and the web app separately. You need Docker, Java 25 and Node.js 22 or newer.
 
 ```bash
 git clone https://github.com/dmlpYunus/multi-level-approval-system.git
 cd multi-level-approval-system
 docker compose up -d          # PostgreSQL and Kafka
 cd backend && ./mvnw spring-boot:run
+# in a second terminal
+cd frontend && npm install && npm start
 ```
 
-Then open **http://localhost:8080/swagger-ui.html**.
+Then open **http://localhost:4200** and log in with one click as a trader, an approver or the admin. The web app is in English by default, with a TR/EN switch. The API is also in Swagger UI at **http://localhost:8080/swagger-ui.html**.
 
 Log in with `POST /api/auth/login`, copy the `accessToken` into **Authorize**, and call the API as that user. Every demo user's password is `demo`:
 
@@ -285,7 +287,7 @@ flowchart LR
 | Apache Kafka (KRaft) | Event streaming | Ordered, replayable event log that doubles as an audit source |
 | PostgreSQL | Database | `timestamptz`, `numeric`, strong constraints |
 | Hibernate / JPA + Flyway | Persistence, schema migrations | Optimistic locking, versioned schema |
-| Angular + PrimeNG | Frontend | Structured framework, rich data tables |
+| Angular 21 + PrimeNG 21 | Frontend | Structured framework, rich data tables. PrimeNG 21 is the last MIT-licensed release; later versions need a commercial license key |
 | springdoc-openapi | API documentation | Swagger UI generated from code |
 | JUnit 5 + Testcontainers | Testing | Real PostgreSQL and Kafka in tests |
 | Docker Compose | Local run | One command to start everything |
@@ -410,7 +412,7 @@ multi-level-approval-system/
 - [ ] Trading demo domain
 - [x] Event flow with Kafka and outbox
 - [ ] Notifications (email, SMS, live updates)
-- [ ] Angular web app
+- [x] Angular web app
 - [ ] Hash-chained audit trail
 - [ ] Live demo
 
