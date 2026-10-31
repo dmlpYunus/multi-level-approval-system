@@ -1,15 +1,19 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 
 import { Auth } from '../core/auth/auth.service';
 import { I18n } from '../core/i18n/i18n.service';
 import { MessageKey } from '../core/i18n/tr';
+import { Live } from '../core/live.service';
 import { QueueCount } from '../core/queue-count';
 import { LangSwitch } from '../ui/lang-switch';
 
 type NavItem = { label: MessageKey; link?: string; exact?: boolean };
 
-/** The cheque-book cover: product name, the role's navigation, who is logged in, TR/EN and log out. */
+/**
+ * The cheque-book cover: product name, the role's navigation, who is logged in, TR/EN and log out.
+ * While it is on screen, the live stream is open.
+ */
 @Component({
   selector: 'g-app-shell',
   imports: [RouterOutlet, RouterLink, RouterLinkActive, LangSwitch],
@@ -30,6 +34,12 @@ export class AppShell {
       default: return [];
     }
   });
+
+  constructor() {
+    const live = inject(Live);
+    live.start();
+    inject(DestroyRef).onDestroy(() => live.stop());
+  }
 
   protected readonly roleLine = computed(() => {
     const user = this.auth.user();

@@ -5,6 +5,7 @@ import io.github.dmlpyunus.approvalsystem.approval.ApprovalEvents.ApprovalExpire
 import io.github.dmlpyunus.approvalsystem.approval.ApprovalEvents.ApprovalGranted;
 import io.github.dmlpyunus.approvalsystem.approval.ApprovalEvents.ApprovalRejected;
 import io.github.dmlpyunus.approvalsystem.approval.ApprovalEvents.ApprovalRequested;
+import io.github.dmlpyunus.approvalsystem.approval.ApprovalEvents.DecisionRecorded;
 import io.github.dmlpyunus.approvalsystem.approval.ApprovalRuleViolation.Violation;
 import io.github.dmlpyunus.approvalsystem.approval.Decision.Verdict;
 import jakarta.persistence.AttributeOverride;
@@ -305,6 +306,7 @@ public class ApprovalRequest {
 			throw new ApprovalRuleViolation(Violation.ALREADY_DECIDED, "Decisions are final");
 		}
 		decisions.put(approver.value(), decision);
+		events.add(new DecisionRecorded(id(), subject, approver, decision.verdict()));
 
 		if (count(Verdict.APPROVE) >= quorum.required()) {
 			grant(null, null);

@@ -1,12 +1,11 @@
-import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 
 import { OrderView, PlaceOrder } from '../../api/models';
 import { Api } from '../../core/api.service';
+import { refreshOnChange } from '../../core/live.service';
 
-const REFRESH_MS = 10_000;
-
-/** The trader's orders, refreshed every ten seconds so a decision shows without a reload. */
+/** The trader's orders, reloaded the moment one of them settles. */
 @Injectable()
 export class TraderStore {
   private readonly api = inject(Api);
@@ -19,8 +18,7 @@ export class TraderStore {
 
   constructor() {
     void this.load();
-    const timer = setInterval(() => { if (!document.hidden) void this.load(); }, REFRESH_MS);
-    inject(DestroyRef).onDestroy(() => clearInterval(timer));
+    refreshOnChange(() => this.load(), message => message.kind === 'order');
   }
 
   async load(): Promise<void> {
@@ -40,10 +38,9 @@ export class TraderStore {
     return placed;
   }
 
+  /** The order settles a moment later, when the approval engine's event arrives; the live stream reports it. */
   async cancel(id: string): Promise<void> {
     await firstValueFrom(this.api.cancelOrder(id));
-    // the order settles when the approval engine's event arrives; look again shortly
     await this.load();
-    setTimeout(() => void this.load(), 800);
   }
 }

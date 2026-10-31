@@ -1,11 +1,10 @@
-import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 
 import { ApprovalView, OrderView, RequesterContext, UserSummary } from '../../api/models';
 import { Api } from '../../core/api.service';
+import { refreshOnChange } from '../../core/live.service';
 import { QueueCount } from '../../core/queue-count';
-
-const REFRESH_MS = 10_000;
 
 export type Row = { approval: ApprovalView; order: OrderView | null; context: RequesterContext | null };
 
@@ -17,7 +16,8 @@ function startOfToday(): Date {
 
 /**
  * What an approver works with: the requests waiting for them, the order and requester context behind each,
- * and what they decided. Refreshed every ten seconds; a request that leaves the queue while open stays open.
+ * and what they decided. Reloaded when a request arrives, or one on screen gets a vote or closes;
+ * a request that leaves the queue while open stays open.
  */
 @Injectable()
 export class ApproverStore {
@@ -31,7 +31,9 @@ export class ApproverStore {
   readonly users = signal<Record<string, UserSummary>>({});
   readonly loaded = signal(false);
   readonly failed = signal(false);
-  /** The request opened by id that is no longer (or never was) in the queue. */
+  /** The request on screen. It stays loaded after it leaves the queue, so its outcome shows in place. */
+  readonly focus = signal<string | null>(null);
+  /** The request on screen when it is in neither list: closed by others, or opened from a link. */
   readonly extra = signal<ApprovalView | null>(null);
   readonly notFound = signal(false);
   decidedSince = startOfToday();
@@ -40,8 +42,8 @@ export class ApproverStore {
 
   constructor() {
     void this.load();
-    const timer = setInterval(() => { if (!document.hidden) void this.load(); }, REFRESH_MS);
-    inject(DestroyRef).onDestroy(() => clearInterval(timer));
+    refreshOnChange(() => this.load(), message => message.kind === 'request'
+      && (message.change === 'SUBMITTED' || this.find(message.requestId) !== null));
   }
 
   row(approval: ApprovalView): Row {
@@ -67,9 +69,12 @@ export class ApproverStore {
         this.users.set(Object.fromEntries(users.map(u => [u.id, u])));
       }
       await this.loadOrders([...queue, ...decided]);
+      const extra = await this.kept([...queue, ...decided]);
+      // set together, so the request on screen never drops out between two lists
       this.queue.set(queue);
       this.queueCount.count.set(queue.length);
       this.decided.set(decided);
+      this.extra.set(extra);
       this.failed.set(false);
     } catch {
       this.failed.set(true);
@@ -90,6 +95,21 @@ export class ApproverStore {
       this.notFound.set(false);
     } catch {
       this.notFound.set(true);
+    }
+  }
+
+  /** The request on screen if it is in neither list, loaded again unless it has already closed. */
+  private async kept(listed: ApprovalView[]): Promise<ApprovalView | null> {
+    const id = this.focus();
+    if (!id || listed.some(a => a.id === id)) return null;
+    const known = this.find(id)?.approval ?? null;
+    if (known && known.status !== 'PENDING_APPROVAL') return known;
+    try {
+      const approval = await firstValueFrom(this.api.approval(id));
+      await this.loadOrders([approval]);
+      return approval;
+    } catch {
+      return known;
     }
   }
 

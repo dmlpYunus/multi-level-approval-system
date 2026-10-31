@@ -106,32 +106,36 @@ class TradeOrder {
 		this.approvalRequestId = request.value();
 	}
 
-	void approved(Instant at) {
-		settle(OrderStatus.APPROVED, at);
+	boolean approved(Instant at) {
+		return settle(OrderStatus.APPROVED, at);
 	}
 
-	void rejected(Instant at) {
-		settle(OrderStatus.REJECTED, at);
+	boolean rejected(Instant at) {
+		return settle(OrderStatus.REJECTED, at);
 	}
 
-	void expired(Instant at) {
-		settle(OrderStatus.EXPIRED, at);
+	boolean expired(Instant at) {
+		return settle(OrderStatus.EXPIRED, at);
 	}
 
-	void cancelled(Instant at) {
-		settle(OrderStatus.CANCELLED, at);
+	boolean cancelled(Instant at) {
+		return settle(OrderStatus.CANCELLED, at);
 	}
 
-	/** Approval events can be delivered more than once: the same outcome again is ignored. */
-	private void settle(OrderStatus outcome, Instant at) {
+	/**
+	 * Approval events can be delivered more than once: the same outcome again is ignored.
+	 * Returns whether the order settled now.
+	 */
+	private boolean settle(OrderStatus outcome, Instant at) {
 		if (status == outcome) {
-			return;
+			return false;
 		}
 		if (status != OrderStatus.PENDING_APPROVAL) {
 			throw new IllegalStateException("Order " + id + " is already " + status + ", cannot become " + outcome);
 		}
 		status = outcome;
 		closedAt = at;
+		return true;
 	}
 
 	/** When the order stopped waiting for approval; null while it waits. */

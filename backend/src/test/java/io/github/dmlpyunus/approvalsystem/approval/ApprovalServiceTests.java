@@ -85,6 +85,16 @@ class ApprovalServiceTests {
 	}
 
 	@Test
+	void eligibleApproversAreKnownForTheLifeOfTheRequest() {
+		RequestId id = approvals.submit(ORDER, 3, requester);
+		approvals.approve(id, approvers.get(0));
+		approvals.approve(id, approvers.get(1));
+
+		assertThat(approvals.statusOf(id)).isEqualTo(ApprovalStatus.APPROVED);
+		assertThat(approvals.eligibleApprovers(id)).containsExactlyInAnyOrderElementsOf(approvers);
+	}
+
+	@Test
 	void ruleViolationsReachTheCaller() {
 		RequestId id = approvals.submit(ORDER, 3, requester);
 		approvals.approve(id, approvers.get(0));

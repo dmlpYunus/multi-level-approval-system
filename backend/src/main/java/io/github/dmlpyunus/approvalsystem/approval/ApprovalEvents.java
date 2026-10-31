@@ -25,6 +25,14 @@ public final class ApprovalEvents {
 			Quorum quorum, ApprovalPolicy policy, Instant deadline) {
 	}
 
+	/**
+	 * An eligible approver decided. When the decision settles the request, the outcome event follows it.
+	 * The reason stays with the request: it is shown to approvers and admins only.
+	 */
+	@Externalized(BY_SUBJECT)
+	public record DecisionRecorded(RequestId requestId, SubjectRef subject, UserId approver, Decision.Verdict verdict) {
+	}
+
 	/** The request may run. {@code bypassedBy} is the admin who approved it alone, or {@code null}. */
 	@Externalized(BY_SUBJECT)
 	public record ApprovalGranted(RequestId requestId, SubjectRef subject, UserId bypassedBy, String reason) {

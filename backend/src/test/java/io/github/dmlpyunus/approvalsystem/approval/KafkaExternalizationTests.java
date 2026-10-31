@@ -47,13 +47,15 @@ class KafkaExternalizationTests {
 
 			await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
 				consumer.poll(Duration.ofMillis(500)).forEach(received::add);
-				assertThat(received).filteredOn(r -> orderId.equals(r.key())).hasSize(2);
+				// requested, the decision, granted
+				assertThat(received).filteredOn(r -> orderId.equals(r.key())).hasSize(3);
 			});
 
 			assertThat(received).filteredOn(r -> orderId.equals(r.key()))
 				.extracting(ConsumerRecord::value)
 				.allSatisfy(json -> assertThat(json).contains(id.value().toString()))
 				.anySatisfy(json -> assertThat(json).contains("eligibleApprovers"))
+				.anySatisfy(json -> assertThat(json).contains("\"verdict\":\"APPROVE\""))
 				.anySatisfy(json -> assertThat(json).doesNotContain("eligibleApprovers"));
 		}
 	}

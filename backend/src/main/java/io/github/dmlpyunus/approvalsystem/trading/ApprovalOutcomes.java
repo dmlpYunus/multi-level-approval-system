@@ -5,23 +5,31 @@ import io.github.dmlpyunus.approvalsystem.approval.ApprovalEvents.ApprovalExpire
 import io.github.dmlpyunus.approvalsystem.approval.ApprovalEvents.ApprovalGranted;
 import io.github.dmlpyunus.approvalsystem.approval.ApprovalEvents.ApprovalRejected;
 import io.github.dmlpyunus.approvalsystem.approval.SubjectRef;
+import io.github.dmlpyunus.approvalsystem.trading.OrderEvents.OrderSettled;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
 
 import java.time.Clock;
 import java.util.UUID;
-import java.util.function.Consumer;
+import java.util.function.Predicate;
 
-/** Moves orders along as the approval engine decides on them. Requests about other subjects are ignored. */
+/**
+ * Moves orders along as the approval engine decides on them, and announces each order that settles.
+ * Requests about other subjects are ignored.
+ */
 @Component
 class ApprovalOutcomes {
 
 	private final TradeOrderRepository orders;
 
+	private final ApplicationEventPublisher publisher;
+
 	private final Clock clock;
 
-	ApprovalOutcomes(TradeOrderRepository orders, Clock clock) {
+	ApprovalOutcomes(TradeOrderRepository orders, ApplicationEventPublisher publisher, Clock clock) {
 		this.orders = orders;
+		this.publisher = publisher;
 		this.clock = clock;
 	}
 
@@ -45,12 +53,14 @@ class ApprovalOutcomes {
 		apply(event.subject(), order -> order.cancelled(clock.instant()));
 	}
 
-	private void apply(SubjectRef subject, Consumer<TradeOrder> outcome) {
+	private void apply(SubjectRef subject, Predicate<TradeOrder> outcome) {
 		if (!TradingService.SUBJECT_TYPE.equals(subject.type())) {
 			return;
 		}
 		UUID orderId = UUID.fromString(subject.id());
 		TradeOrder order = orders.findById(orderId).orElseThrow(() -> new UnknownOrder(orderId));
-		outcome.accept(order);
+		if (outcome.test(order)) {
+			publisher.publishEvent(new OrderSettled(order.id(), order.trader(), order.status()));
+		}
 	}
 }

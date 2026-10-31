@@ -188,7 +188,7 @@ Backend, Spring Modulith ile kurulmuş bir **modüler monolith**: sınırları z
 | `policy` | Önem seviyeleri ve kuralları. |
 | `trading` | Demo alanı: emirler ve tutardan önem seviyesi hesaplama. |
 | `execution` | Onaylanan emirleri borsaya gönderir; dead-letter topic ile tekrar dener. |
-| `notification` | E-posta, SMS ve canlı güncellemeler, tek bir arayüzün arkasında. |
+| `notification` | Web uygulamasına server-sent events ile canlı güncellemeler. E-posta ve SMS planlandı. |
 | `audit` | Sadece eklenebilen, hash zincirli olay kaydı. |
 | `identity` | Kullanıcılar, roller, kimlik doğrulama. |
 
@@ -280,6 +280,7 @@ void on(ApprovalGranted event) {
 | `POST` | `/api/orders` | Emir ver |
 | `GET` | `/api/orders/{id}` | Emir detayı ve durum geçmişi |
 | `GET` | `/api/approvals/pending` | Kararımı bekleyen istekler |
+| `GET` | `/api/live` | Bana dair değişiklikler, server-sent events olarak |
 | `POST` | `/api/approvals/{id}/approve` | Onayla |
 | `POST` | `/api/approvals/{id}/reject` | Reddet |
 | `PUT` | `/api/admin/policies/{level}` | Bir önem seviyesi kuralını güncelle |
@@ -330,7 +331,8 @@ multi-level-approval-system/
 - [x] Önem seviyesi kurallarıyla onay motoru
 - [ ] Borsa demo alanı
 - [x] Kafka ve outbox ile olay akışı
-- [ ] Bildirimler (e-posta, SMS, canlı güncellemeler)
+- [x] Web uygulamasında canlı güncellemeler (server-sent events)
+- [ ] Bildirimler (e-posta, SMS)
 - [x] Angular web uygulaması
 - [ ] Hash zincirli audit kaydı
 - [ ] Canlı demo

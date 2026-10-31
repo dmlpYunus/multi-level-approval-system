@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject } from '@angular/core';
 import { TableModule } from 'primeng/table';
 
 import { trackByApproval } from '../../core/track';
@@ -35,7 +35,7 @@ import { AdminStore } from './admin.store';
           <ng-template #body let-r>
             <tr [class.is-current]="r.approval.id === selected()?.approval?.id">
               <td><g-level-badge [level]="r.approval.level" /></td>
-              <td><button type="button" class="g-pick" [attr.aria-current]="r.approval.id === selected()?.approval?.id" (click)="selectedId.set(r.approval.id)">{{ r.order?.symbol }} {{ r.order ? i18n.t(r.order.side === 'BUY' ? 'side.BUY' : 'side.SELL') : '' }}</button></td>
+              <td><button type="button" class="g-pick" [attr.aria-current]="r.approval.id === selected()?.approval?.id" (click)="store.focus.set(r.approval.id)">{{ r.order?.symbol }} {{ r.order ? i18n.t(r.order.side === 'BUY' ? 'side.BUY' : 'side.SELL') : '' }}</button></td>
               <td class="num">
                 @if (r.context?.ratio >= 2) { <span class="x"><i class="pi pi-exclamation-triangle" aria-hidden="true"></i><span class="sr-only">{{ i18n.t('queue.ratioWarn', { ratio: i18n.number(r.context.ratio, 1) }) }}</span><span aria-hidden="true">{{ i18n.number(r.context.ratio, 1) }}×</span></span> }
                 {{ r.order ? i18n.money(r.order.amount) : '' }}</td>
@@ -58,7 +58,7 @@ import { AdminStore } from './admin.store';
       }
     </section>
     @for (s of selectedList(); track s.approval.id) {
-      <g-request-spread [approval]="s.approval" [order]="s.order" [context]="s.context" [users]="store.users()" [admin]="true" [openable]="openable()" (opened)="selectedId.set($event)">
+      <g-request-spread [approval]="s.approval" [order]="s.order" [context]="s.context" [users]="store.users()" [admin]="true" [openable]="openable()" (opened)="store.focus.set($event)">
         <g-admin-actions [approval]="s.approval" />
       </g-request-spread>
     }`,
@@ -79,11 +79,17 @@ export class AdminPendingPage {
   protected readonly trackByApproval = trackByApproval;
   protected readonly i18n = inject(I18n);
   protected readonly store = inject(AdminStore);
-  protected readonly selectedId = signal<string | null>(null);
-  protected readonly selected = computed(() =>
-    this.store.rows().find(r => r.approval.id === this.selectedId()) ?? this.store.rows()[0] ?? null);
+  protected readonly selected = computed(() => this.store.find(this.store.focus()));
   protected readonly selectedList = computed(() => { const s = this.selected(); return s ? [s] : []; });
   protected readonly openable = computed(() => new Set(this.store.pending().map(a => a.id)));
+
+  constructor() {
+    // the first request opens, and stays open while others arrive or it closes
+    effect(() => {
+      const first = this.store.rows()[0];
+      if (!this.store.focus() && first) this.store.focus.set(first.approval.id);
+    });
+  }
 
   protected voteOf(approval: { votes: { approverId: string; verdict: 'APPROVE' | 'REJECT'; decidedAt: string }[] | null }, id: string) {
     return approval.votes?.find(v => v.approverId === id) ?? null;

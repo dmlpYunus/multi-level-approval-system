@@ -7,6 +7,8 @@ import io.github.dmlpyunus.approvalsystem.approval.ApprovalService;
 import io.github.dmlpyunus.approvalsystem.approval.ApproverDirectory;
 import io.github.dmlpyunus.approvalsystem.approval.RequestId;
 import io.github.dmlpyunus.approvalsystem.approval.UserId;
+import io.github.dmlpyunus.approvalsystem.trading.OrderEvents.OrderPlaced;
+import io.github.dmlpyunus.approvalsystem.trading.OrderEvents.OrderSettled;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -78,6 +80,29 @@ class TradingFlowTests {
 		scenario.stimulate(() -> trading.cancel(order.id(), trader))
 			.andWaitForStateChange(() -> trading.find(order.id()).status(), OrderStatus.CANCELLED::equals)
 			.andVerify(status -> assertThat(status).isEqualTo(OrderStatus.CANCELLED));
+	}
+
+	@Test
+	void aPlacedOrderIsAnnouncedToItsTrader(Scenario scenario) {
+		AtomicReference<OrderView> placed = new AtomicReference<>();
+
+		scenario.stimulate(() -> placed.set(trading.placeOrder(trader, buy(500, "40.00"))))
+			.andWaitForEventOfType(OrderPlaced.class)
+			.matching(event -> event.trader().equals(trader))
+			.toArriveAndVerify(event -> assertThat(event.orderId()).isEqualTo(placed.get().id()));
+	}
+
+	@Test
+	void aSettledOrderIsAnnouncedToItsTrader(Scenario scenario) {
+		OrderView order = trading.placeOrder(trader, buy(500, "40.00"));
+
+		scenario.stimulate(() -> approvals.approve(new RequestId(order.approvalRequestId()), ALICE))
+			.andWaitForEventOfType(OrderSettled.class)
+			.matching(event -> event.orderId().equals(order.id()))
+			.toArriveAndVerify(event -> {
+				assertThat(event.trader()).isEqualTo(trader);
+				assertThat(event.status()).isEqualTo(OrderStatus.APPROVED);
+			});
 	}
 
 	@Test

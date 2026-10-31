@@ -222,6 +222,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/live": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A stream of what changed for me
+         * @description `request` when a request I may decide on (any request, for an admin) is submitted, gets a decision or closes: `{"requestId": "…", "change": "SUBMITTED" | "DECIDED" | "CLOSED"}`. `order` when one of my orders is placed or settles: `{"orderId": "…"}`. Load what changed through the API. The stream ends when the token expires.
+         */
+        get: operations["liveStream"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/me": {
         parameters: {
             query?: never;
@@ -743,6 +763,26 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["RequesterContext"];
+                };
+            };
+        };
+    };
+    liveStream: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Server-sent events */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
                 };
             };
         };

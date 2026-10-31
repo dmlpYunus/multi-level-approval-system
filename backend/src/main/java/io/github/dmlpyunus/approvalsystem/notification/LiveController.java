@@ -1,0 +1,57 @@
+package io.github.dmlpyunus.approvalsystem.notification;
+
+import io.github.dmlpyunus.approvalsystem.approval.UserId;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import org.springframework.http.CacheControl;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.util.UUID;
+
+@Tag(name = "Live updates", description = "Tells the web app what changed, as server-sent events")
+@RestController
+@RequestMapping("/api/live")
+class LiveController {
+
+	private final LiveUpdates live;
+	private final Clock clock;
+
+	LiveController(LiveUpdates live, Clock clock) {
+		this.live = live;
+		this.clock = clock;
+	}
+
+	@Operation(summary = "A stream of what changed for me",
+			description = "`request` when a request I may decide on (any request, for an admin) is submitted, gets a "
+					+ "decision or closes: `{\"requestId\": \"…\", \"change\": \"SUBMITTED\" | \"DECIDED\" | \"CLOSED\"}`. "
+					+ "`order` when one of my orders is placed or settles: `{\"orderId\": \"…\"}`. Load what changed through "
+					+ "the API. The stream ends when the token expires.")
+	@ApiResponse(responseCode = "200", description = "Server-sent events",
+			content = @Content(mediaType = MediaType.TEXT_EVENT_STREAM_VALUE, schema = @Schema(type = "string")))
+	@PreAuthorize("isAuthenticated()")
+	@GetMapping(produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+	ResponseEntity<SseEmitter> liveStream(@AuthenticationPrincipal Jwt caller, Authentication auth) {
+		boolean admin = auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
+		UserId user = new UserId(UUID.fromString(caller.getSubject()));
+		SseEmitter emitter = live.open(user, admin, Duration.between(clock.instant(), caller.getExpiresAt()));
+		return ResponseEntity.ok()
+			.cacheControl(CacheControl.noStore())
+			// nginx passes each event on as it comes instead of buffering the stream
+			.header("X-Accel-Buffering", "no")
+			.body(emitter);
+	}
+}

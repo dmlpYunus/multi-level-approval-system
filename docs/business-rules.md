@@ -106,7 +106,9 @@ The requester learns the state of their request, not how the vote is going:
 |---|---|
 | Email | Every notification. |
 | SMS (iletimerkezi) | Levels with `smsEnabled`, and the 90% reminder. |
-| Live web update | The approver's dashboard updates the moment a request arrives or changes. |
+| Live web update | Screens update the moment something changes: eligible approvers and admins see a request arrive, get a decision and close; a trader sees their own orders placed and settled. |
+
+A live update names only what changed, a request or an order, never its content. The screen then loads it through the API, so the rules of [What an approver sees](#what-an-approver-sees-before-deciding) and [What the requester sees](#what-the-requester-sees) apply unchanged.
 
 Push notifications through a mobile app are out of scope for v1.
 

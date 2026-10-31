@@ -8,6 +8,7 @@ import io.github.dmlpyunus.approvalsystem.approval.ApprovalEvents.ApprovalExpire
 import io.github.dmlpyunus.approvalsystem.approval.ApprovalEvents.ApprovalGranted;
 import io.github.dmlpyunus.approvalsystem.approval.ApprovalEvents.ApprovalRejected;
 import io.github.dmlpyunus.approvalsystem.approval.ApprovalEvents.ApprovalRequested;
+import io.github.dmlpyunus.approvalsystem.approval.ApprovalEvents.DecisionRecorded;
 import io.github.dmlpyunus.approvalsystem.approval.ApprovalRuleViolation.Violation;
 import io.github.dmlpyunus.approvalsystem.approval.Decision.Verdict;
 import io.github.dmlpyunus.approvalsystem.approval.QuorumRule.All;
@@ -154,7 +155,11 @@ class ApprovalRequestTest {
 			request.approve(a.get(0), NOW);
 
 			assertThat(request.status()).isEqualTo(ApprovalStatus.PENDING_APPROVAL);
-			assertThat(request.pullEvents()).isEmpty();
+			assertThat(request.pullEvents()).singleElement().isInstanceOfSatisfying(DecisionRecorded.class, e -> {
+				assertThat(e.approver()).isEqualTo(a.get(0));
+				assertThat(e.verdict()).isEqualTo(Verdict.APPROVE);
+				assertThat(e.subject()).isEqualTo(ORDER);
+			});
 		}
 
 		@Test
@@ -166,7 +171,8 @@ class ApprovalRequestTest {
 			request.approve(a.get(1), NOW);
 
 			assertThat(request.status()).isEqualTo(ApprovalStatus.APPROVED);
-			assertThat(request.pullEvents()).singleElement().isInstanceOfSatisfying(ApprovalGranted.class,
+			// every decision is announced, and the outcome comes after the decision that caused it
+			assertThat(request.pullEvents()).hasSize(3).last().isInstanceOfSatisfying(ApprovalGranted.class,
 					e -> assertThat(e.bypassedBy()).isNull());
 		}
 
@@ -183,7 +189,7 @@ class ApprovalRequestTest {
 
 			request.reject(a.get(3), NOW);
 			assertThat(request.status()).isEqualTo(ApprovalStatus.REJECTED);
-			assertThat(request.pullEvents()).singleElement().isInstanceOfSatisfying(ApprovalRejected.class,
+			assertThat(request.pullEvents()).hasSize(5).last().isInstanceOfSatisfying(ApprovalRejected.class,
 					e -> assertThat(e.rejectedByAdmin()).isNull());
 		}
 

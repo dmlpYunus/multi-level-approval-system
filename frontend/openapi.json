@@ -30,6 +30,10 @@
       "description": "Who is who, for staff screens"
     },
     {
+      "name": "Live updates",
+      "description": "Tells the web app what changed, as server-sent events"
+    },
+    {
       "name": "Approvals",
       "description": "Decide on requests that wait for approval"
     },
@@ -405,6 +409,28 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/RequesterContext"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/live": {
+      "get": {
+        "tags": [
+          "Live updates"
+        ],
+        "summary": "A stream of what changed for me",
+        "description": "`request` when a request I may decide on (any request, for an admin) is submitted, gets a decision or closes: `{\"requestId\": \"…\", \"change\": \"SUBMITTED\" | \"DECIDED\" | \"CLOSED\"}`. `order` when one of my orders is placed or settles: `{\"orderId\": \"…\"}`. Load what changed through the API. The stream ends when the token expires.",
+        "operationId": "liveStream",
+        "responses": {
+          "200": {
+            "description": "Server-sent events",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
                 }
               }
             }

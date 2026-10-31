@@ -53,12 +53,18 @@ export class ApprovalsPage {
   readonly id = input<string>();
   protected readonly phone = media('(max-width: 720px)');
   protected readonly openable = computed(() => new Set(this.store.queue().map(a => a.id)));
-  protected readonly selected = computed(() => this.store.find(this.id() ?? null) ?? (this.phone() ? null : this.store.rows()[0] ?? null));
+  protected readonly selected = computed(() => this.store.find(this.store.focus()));
   protected readonly selectedList = computed(() => { const s = this.selected(); return s ? [s] : []; });
 
   constructor() {
+    // the request in the route; on a desk without one, the first in the queue, kept while others arrive or it closes
     effect(() => {
-      const id = this.id();
+      const id = this.id(), first = this.store.rows()[0];
+      if (id) this.store.focus.set(id);
+      else if (!this.phone() && !this.store.focus() && first) this.store.focus.set(first.approval.id);
+    });
+    effect(() => {
+      const id = this.store.focus();
       if (id && this.store.loaded() && !this.store.find(id)) void this.store.open(id);
     });
     // a decided request opened from the list gets its counterfoil too

@@ -94,11 +94,12 @@ class TradeOrderTest {
 	@Test
 	void theSameOutcomeDeliveredTwiceIsIgnored() {
 		TradeOrder order = order(1, "10");
-		order.approved(LATER);
+		assertThat(order.approved(LATER)).isTrue();
 
-		order.approved(LATER);
+		assertThat(order.approved(LATER.plusSeconds(5))).isFalse();
 
 		assertThat(order.status()).isEqualTo(OrderStatus.APPROVED);
+		assertThat(order.closedAt()).isEqualTo(LATER);
 	}
 
 	@Test

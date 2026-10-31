@@ -279,7 +279,7 @@ flowchart LR
 | `policy` | Severity levels and their policies. |
 | `trading` | Demo domain: orders and severity calculation from amount. |
 | `execution` | Sends approved orders to the exchange; retries with a dead-letter topic. |
-| `notification` | Email, SMS and live updates behind one interface. |
+| `notification` | Live updates in the web app, over server-sent events. Email and SMS are planned. |
 | `audit` | Append-only, hash-chained event log. |
 | `identity` | Users, roles, authentication. |
 
@@ -371,6 +371,7 @@ A build-time test (`ApplicationModules.verify()`) fails if the `approval` module
 | `POST` | `/api/orders` | Place an order |
 | `GET` | `/api/orders/{id}` | Order details and status history |
 | `GET` | `/api/approvals/pending` | Requests waiting for my decision |
+| `GET` | `/api/live` | What changed for me, as server-sent events |
 | `POST` | `/api/approvals/{id}/approve` | Approve |
 | `POST` | `/api/approvals/{id}/reject` | Reject |
 | `PUT` | `/api/admin/policies/{level}` | Update a severity policy |
@@ -421,7 +422,8 @@ multi-level-approval-system/
 - [x] Approval engine with severity policies
 - [ ] Trading demo domain
 - [x] Event flow with Kafka and outbox
-- [ ] Notifications (email, SMS, live updates)
+- [x] Live updates in the web app (server-sent events)
+- [ ] Notifications (email, SMS)
 - [x] Angular web app
 - [ ] Hash-chained audit trail
 - [ ] Live demo

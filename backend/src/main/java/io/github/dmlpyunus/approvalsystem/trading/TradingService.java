@@ -6,6 +6,8 @@ import io.github.dmlpyunus.approvalsystem.approval.ApprovalView;
 import io.github.dmlpyunus.approvalsystem.approval.RequestId;
 import io.github.dmlpyunus.approvalsystem.approval.SubjectRef;
 import io.github.dmlpyunus.approvalsystem.approval.UserId;
+import io.github.dmlpyunus.approvalsystem.trading.OrderEvents.OrderPlaced;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,13 +29,15 @@ public class TradingService {
 	private final TradeOrderRepository orders;
 	private final LevelThresholdRepository thresholds;
 	private final ApprovalService approvals;
+	private final ApplicationEventPublisher publisher;
 	private final Clock clock;
 
 	TradingService(TradeOrderRepository orders, LevelThresholdRepository thresholds, ApprovalService approvals,
-			Clock clock) {
+			ApplicationEventPublisher publisher, Clock clock) {
 		this.orders = orders;
 		this.thresholds = thresholds;
 		this.approvals = approvals;
+		this.publisher = publisher;
 		this.clock = clock;
 	}
 
@@ -45,6 +49,7 @@ public class TradingService {
 
 		RequestId request = approvals.submit(SubjectRef.of(SUBJECT_TYPE, order.id().toString()), level, trader);
 		order.submittedForApproval(level, request);
+		publisher.publishEvent(new OrderPlaced(order.id(), trader));
 		return view(order);
 	}
 

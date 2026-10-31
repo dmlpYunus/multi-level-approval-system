@@ -9,7 +9,9 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 
 /** The engine's entry point: submit requests, record decisions, expire what is due. */
 @Service
@@ -113,6 +115,12 @@ public class ApprovalService {
 	@Transactional(readOnly = true)
 	public ApprovalView view(RequestId id, UserId viewer, boolean admin) {
 		return view(load(id), viewer, admin);
+	}
+
+	/** Who may decide on the request, for modules that keep them informed. */
+	@Transactional(readOnly = true)
+	public Set<UserId> eligibleApprovers(RequestId id) {
+		return load(id).eligibleApproverIds().stream().map(UserId::new).collect(Collectors.toUnmodifiableSet());
 	}
 
 	@Transactional(readOnly = true)

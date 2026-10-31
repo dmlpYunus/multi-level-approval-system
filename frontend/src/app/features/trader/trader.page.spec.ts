@@ -1,11 +1,14 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { providePrimeNG } from 'primeng/config';
+import { Subject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { OrderView } from '../../api/models';
+import { Live, LiveMessage } from '../../core/live.service';
 import { TraderPage } from './trader.page';
 
 const pending: OrderView = {
@@ -19,11 +22,14 @@ const rejected: OrderView = {
 
 describe('TraderPage', () => {
   let backend: HttpTestingController;
+  let live: Subject<LiveMessage>;
 
   beforeEach(() => {
     localStorage.setItem('mlas.lang', 'tr');
+    live = new Subject<LiveMessage>();
     TestBed.configureTestingModule({
-      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), providePrimeNG({ theme: 'none' })]
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), providePrimeNG({ theme: 'none' }),
+        { provide: Live, useValue: { changes: live.asObservable(), connected: signal(true) } }]
     });
     backend = TestBed.inject(HttpTestingController);
   });
@@ -60,5 +66,17 @@ describe('TraderPage', () => {
     await new Promise(resolve => setTimeout(resolve));
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('Emriniz işleme alındı, onay aşamasında.');
+  });
+
+  it('reloads the orders when one of them settles, and only then', async () => {
+    await render();
+
+    live.next({ kind: 'request', requestId: 'r1', change: 'SUBMITTED' });
+    await new Promise(resolve => setTimeout(resolve, 200));
+    backend.expectNone('/api/orders');
+
+    live.next({ kind: 'order', orderId: 'p1' });
+    await new Promise(resolve => setTimeout(resolve, 200));
+    backend.expectOne('/api/orders').flush([{ ...pending, status: 'APPROVED', closedAt: '2026-10-31T10:58:00Z' }, rejected]);
   });
 });

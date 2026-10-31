@@ -13,6 +13,9 @@ const MIN_REASON = 3;
   imports: [FormsModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
+    @if (approval().status !== 'PENDING_APPROVAL') {
+      @if (done()) { <p class="ok act" role="status">{{ i18n.t('admin.rejected') }}</p> }
+    } @else {
     <div class="act">
       <label class="field"><span>{{ i18n.t('admin.rejectReason') }} <small>{{ i18n.t('admin.required') }}</small></span>
         <input class="in" [placeholder]="i18n.t('admin.rejectReason')" [ngModel]="reason()" (ngModelChange)="reason.set($event)" [ngModelOptions]="{ standalone: true }" maxlength="500" /></label>
@@ -30,7 +33,8 @@ const MIN_REASON = 3;
           <p class="note"><i class="pi pi-bell" aria-hidden="true"></i>{{ i18n.t('admin.bypassNote') }}</p>
         </div>
       }
-    </div>`,
+    </div>
+    }`,
   styles: `
     :host { display: grid; gap: 12px; }
     .act { display: grid; gap: 10px; padding-top: 12px; border-top: 1px solid var(--g-rule); }

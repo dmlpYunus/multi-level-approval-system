@@ -1,13 +1,12 @@
-import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 
 import { ApprovalView, OrderView, RequesterContext, UserSummary } from '../../api/models';
 import { Api } from '../../core/api.service';
+import { refreshOnChange } from '../../core/live.service';
 import { Row } from '../approver/approver.store';
 
-const REFRESH_MS = 10_000;
-
-/** Every pending request with every vote, for the admin. */
+/** Every pending request with every vote, for the admin, reloaded when a request arrives, gets a vote or closes. */
 @Injectable()
 export class AdminStore {
   private readonly api = inject(Api);
@@ -18,14 +17,16 @@ export class AdminStore {
   readonly users = signal<Record<string, UserSummary>>({});
   readonly loaded = signal(false);
   readonly failed = signal(false);
-  readonly rows = computed<Row[]>(() => this.pending().map(a => ({
-    approval: a, order: this.orders()[a.subject.id] ?? null, context: this.contexts()[a.subject.id] ?? null
-  })));
+  /** The request on screen. It stays after it leaves the pending list, so its outcome shows in place. */
+  readonly focus = signal<string | null>(null);
+  /** The request on screen once it closed. */
+  readonly extra = signal<ApprovalView | null>(null);
+  readonly rows = computed<Row[]>(() => this.pending().map(a => this.row(a)));
 
   constructor() {
     void this.load();
-    const timer = setInterval(() => { if (!document.hidden) void this.load(); }, REFRESH_MS);
-    inject(DestroyRef).onDestroy(() => clearInterval(timer));
+    refreshOnChange(() => this.load(), message => message.kind === 'request'
+      && (message.change === 'SUBMITTED' || this.pending().some(a => a.id === message.requestId)));
   }
 
   async load(): Promise<void> {
@@ -42,12 +43,39 @@ export class AdminStore {
       ]);
       if (orders.length) this.orders.update(m => ({ ...m, ...Object.fromEntries(orders.map(o => [o.id, o])) }));
       if (contexts.length) this.contexts.update(m => ({ ...m, ...Object.fromEntries(contexts) }));
+      const extra = await this.kept(pending);
+      // set together, so the request on screen never drops out
       this.pending.set(pending);
+      this.extra.set(extra);
       this.failed.set(false);
     } catch {
       this.failed.set(true);
     } finally {
       this.loaded.set(true);
+    }
+  }
+
+  row(approval: ApprovalView): Row {
+    return { approval, order: this.orders()[approval.subject.id] ?? null, context: this.contexts()[approval.subject.id] ?? null };
+  }
+
+  /** The pending request with {@code id}, or the closed one kept on screen. */
+  find(id: string | null): Row | null {
+    if (!id) return null;
+    const approval = this.pending().find(a => a.id === id) ?? (this.extra()?.id === id ? this.extra() : null);
+    return approval ? this.row(approval) : null;
+  }
+
+  /** The request on screen once it left the pending list, loaded once to show how it ended. */
+  private async kept(pending: ApprovalView[]): Promise<ApprovalView | null> {
+    const id = this.focus();
+    if (!id || pending.some(a => a.id === id)) return null;
+    const known = this.find(id)?.approval ?? null;
+    if (known && known.status !== 'PENDING_APPROVAL') return known;
+    try {
+      return await firstValueFrom(this.api.approval(id));
+    } catch {
+      return known;
     }
   }
 
