@@ -73,20 +73,17 @@ So the system is built around two goals: **speed** and **security**.
 
 ## Quick start
 
-> *Planned:* one `docker compose up` for everything, with the web app on port 4200.
-
-**Today** you run the backend and the web app separately. You need Docker, Java 25 and Node.js 22 or newer.
+You need Docker. One command builds and starts everything: PostgreSQL, Kafka, the backend and the web app.
 
 ```bash
 git clone https://github.com/dmlpYunus/multi-level-approval-system.git
 cd multi-level-approval-system
-docker compose up -d          # PostgreSQL and Kafka
-cd backend && ./mvnw spring-boot:run
-# in a second terminal
-cd frontend && npm install && npm start
+docker compose up --build --wait
 ```
 
-Then open **http://localhost:4200** and log in with one click as a trader, an approver or the admin. The web app is in English by default, with a TR/EN switch. The API is also in Swagger UI at **http://localhost:8080/swagger-ui.html**.
+The first run builds the images and takes a few minutes. Then open **http://localhost:4200** and log in with one click as a trader, an approver or the admin. The web app is in English by default, with a TR/EN switch. The API is also in Swagger UI at **http://localhost:8080/swagger-ui.html**.
+
+`docker compose down` stops everything; `docker compose down -v` also deletes the database.
 
 Log in with `POST /api/auth/login`, copy the `accessToken` into **Authorize**, and call the API as that user. Every demo user's password is `demo`:
 
@@ -100,6 +97,19 @@ Log in with `POST /api/auth/login`, copy the `accessToken` into **Authorize**, a
 | `admin` | Admin | Admin |
 
 Try it: as `trader`, `POST /api/orders` with `{"symbol":"THYAO","side":"BUY","quantity":1000,"price":60.00}` (60,000 TL, level 3; the trader does not see the level). Log in as two approvers at level 3 or above, find the request in `GET /api/approvals/pending` and approve it. Back as `trader`, `GET /api/orders/{id}` shows `APPROVED`.
+
+### Development
+
+Run PostgreSQL and Kafka in Docker, and the backend and the web app on your machine. You need Java 25 and Node.js 22 or newer.
+
+```bash
+docker compose up -d postgres kafka
+cd backend && ./mvnw spring-boot:run
+# in a second terminal
+cd frontend && npm install && npm start
+```
+
+The dev server on port 4200 reloads on every change and forwards `/api` to the backend on port 8080. If the full stack is running, stop its backend and web app first, since they use the same ports: `docker compose stop backend frontend`.
 
 ---
 

@@ -18,7 +18,7 @@ services:
       retries: 10
 
   # Single-node Kafka in KRaft mode (no ZooKeeper).
-  # INTERNAL is for containers on this network, EXTERNAL for the backend running on the host.
+  # INTERNAL is for containers on this network (the backend service), EXTERNAL for a backend run on the host.
   kafka:
     image: apache/kafka:4.3.2
     environment:
@@ -42,6 +42,42 @@ services:
       interval: 10s
       timeout: 10s
       retries: 10
+
+  # The API. Connection settings point at the services above, whatever .env says for a host run.
+  backend:
+    build: ./backend
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME:-approval}
+      DB_USER: ${DB_USER:-approval}
+      DB_PASSWORD: ${DB_PASSWORD:-approval}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      JWT_SECRET: ${JWT_SECRET:-local-development-secret-change-me-0123456789}
+      TOKEN_LIFETIME: ${TOKEN_LIFETIME:-1h}
+      DEMO_DATA: ${DEMO_DATA:-true}
+    ports:
+      - "${BACKEND_PORT:-8080}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO /dev/null http://localhost:8080/actuator/health || exit 1"]
+      interval: 5s
+      timeout: 3s
+      start_period: 90s
+      retries: 10
+
+  # The web app: nginx serves the Angular bundle and forwards /api to the backend.
+  frontend:
+    build: ./frontend
+    ports:
+      - "${WEB_PORT:-4200}:8080"
+    depends_on:
+      backend:
+        condition: service_healthy
 
 volumes:
   postgres-data:

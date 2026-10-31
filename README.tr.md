@@ -60,20 +60,17 @@ Bu yüzden sistem iki hedef üzerine kurulu: **hız** ve **güvenlik**.
 
 ## Hızlı başlangıç
 
-> *Planlandı:* her şeyi tek bir `docker compose up` ile başlatmak; web uygulaması 4200 portunda.
-
-**Şu an** backend'i ve web uygulamasını ayrı ayrı çalıştırıyorsun. Docker, Java 25 ve Node.js 22 veya üstü gerekiyor.
+Docker yeterli. Tek komut her şeyi derler ve başlatır: PostgreSQL, Kafka, backend ve web uygulaması.
 
 ```bash
 git clone https://github.com/dmlpYunus/multi-level-approval-system.git
 cd multi-level-approval-system
-docker compose up -d          # PostgreSQL ve Kafka
-cd backend && ./mvnw spring-boot:run
-# ikinci bir terminalde
-cd frontend && npm install && npm start
+docker compose up --build --wait
 ```
 
-Ardından **http://localhost:4200** adresini aç ve trader, onaycı ya da admin olarak tek tıkla giriş yap. Web uygulaması varsayılan olarak İngilizce açılır; TR/EN düğmesiyle Türkçeye geçebilirsin. API Swagger UI'da da duruyor: **http://localhost:8080/swagger-ui.html**.
+İlk çalıştırmada imajlar derlendiği için birkaç dakika sürer. Ardından **http://localhost:4200** adresini aç ve trader, onaycı ya da admin olarak tek tıkla giriş yap. Web uygulaması varsayılan olarak İngilizce açılır; TR/EN düğmesiyle Türkçeye geçebilirsin. API Swagger UI'da da duruyor: **http://localhost:8080/swagger-ui.html**.
+
+`docker compose down` her şeyi durdurur; `docker compose down -v` veritabanını da siler.
 
 `POST /api/auth/login` ile giriş yap, dönen `accessToken`'ı **Authorize** düğmesine yapıştır ve API'yi o kullanıcı olarak çağır. Tüm demo kullanıcıların şifresi `demo`:
 
@@ -87,6 +84,19 @@ Ardından **http://localhost:4200** adresini aç ve trader, onaycı ya da admin 
 | `admin` | Admin | Admin |
 
 Dene: `trader` olarak `POST /api/orders` ile `{"symbol":"THYAO","side":"BUY","quantity":1000,"price":60.00}` gönder (60.000 TL, seviye 3; trader seviyeyi görmez). Seviyesi 3 veya üstü olan iki onaycıyla giriş yap, isteği `GET /api/approvals/pending` içinde bul ve onayla. Tekrar `trader` olarak `GET /api/orders/{id}` emrin `APPROVED` olduğunu gösterir.
+
+### Geliştirme
+
+PostgreSQL ile Kafka'yı Docker'da, backend ile web uygulamasını kendi makinende çalıştır. Java 25 ve Node.js 22 veya üstü gerekiyor.
+
+```bash
+docker compose up -d postgres kafka
+cd backend && ./mvnw spring-boot:run
+# ikinci bir terminalde
+cd frontend && npm install && npm start
+```
+
+4200 portundaki geliştirme sunucusu her değişiklikte yenilenir ve `/api` isteklerini 8080 portundaki backend'e iletir. Tüm yığın çalışıyorsa önce onun backend'ini ve web uygulamasını durdur, çünkü aynı portları kullanıyorlar: `docker compose stop backend frontend`.
 
 ---
 
