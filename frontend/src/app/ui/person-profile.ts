@@ -5,7 +5,7 @@ import { I18n } from '../core/i18n/i18n.service';
 import { MessageKey } from '../core/i18n/tr';
 import { ChipStatus, StatusChip, chipStatusOf } from './status-chip';
 
-const ORDER: ChipStatus[] = ['APPROVED', 'AUTO', 'REJECTED', 'EXPIRED', 'CANCELLED'];
+const ORDER: ChipStatus[] = ['EXECUTED', 'APPROVED', 'AUTO', 'FAILED', 'REJECTED', 'EXPIRED', 'CANCELLED'];
 
 /** The person behind a request: account, habits and how their last orders ended. */
 @Component({

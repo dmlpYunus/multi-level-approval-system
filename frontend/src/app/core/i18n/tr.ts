@@ -44,6 +44,8 @@ export const tr = {
   'status.REJECTED': 'Reddedildi',
   'status.EXPIRED': 'Süresi doldu',
   'status.CANCELLED': 'İptal edildi',
+  'status.EXECUTED': 'Gerçekleşti',
+  'status.FAILED': 'Gerçekleşmedi',
 
   'level.0': 'Otomatik',
   'level.1': 'Çok düşük',
@@ -180,6 +182,8 @@ export const tr = {
   'detail.order': 'Emir',
   'detail.sent': 'İletildi',
   'detail.notSent': 'İletilmedi',
+  'detail.executed': 'Gerçekleşti',
+  'detail.failed': 'Gerçekleşmedi',
   'detail.approval': 'Onay',
   'detail.notNeeded': 'Gerekmedi',
   'detail.limit': 'Onay süresi',

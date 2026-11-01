@@ -46,6 +46,8 @@ export const en: Record<MessageKey, string> = {
   'status.REJECTED': 'Rejected',
   'status.EXPIRED': 'Expired',
   'status.CANCELLED': 'Cancelled',
+  'status.EXECUTED': 'Executed',
+  'status.FAILED': 'Not executed',
 
   'level.0': 'Automatic',
   'level.1': 'Low',
@@ -182,6 +184,8 @@ export const en: Record<MessageKey, string> = {
   'detail.order': 'Order',
   'detail.sent': 'Sent',
   'detail.notSent': 'Not sent',
+  'detail.executed': 'Executed',
+  'detail.failed': 'Not executed',
   'detail.approval': 'Approval',
   'detail.notNeeded': 'Not needed',
   'detail.limit': 'Time limit',

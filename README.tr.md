@@ -60,7 +60,7 @@ Bu yüzden sistem iki hedef üzerine kurulu: **hız** ve **güvenlik**.
 
 ## Hızlı başlangıç
 
-Docker yeterli. Tek komut her şeyi derler ve başlatır: PostgreSQL, Kafka, backend ve web uygulaması.
+Docker yeterli. Tek komut her şeyi derler ve başlatır: PostgreSQL, Kafka, borsa simülatörü, backend ve web uygulaması.
 
 ```bash
 git clone https://github.com/dmlpYunus/multi-level-approval-system.git
@@ -90,7 +90,7 @@ Dene: `trader` olarak `POST /api/orders` ile `{"symbol":"THYAO","side":"BUY","qu
 PostgreSQL ile Kafka'yı Docker'da, backend ile web uygulamasını kendi makinende çalıştır. Java 25 ve Node.js 22 veya üstü gerekiyor.
 
 ```bash
-docker compose up -d postgres kafka
+docker compose up -d postgres kafka exchange
 cd backend && ./mvnw spring-boot:run
 # ikinci bir terminalde
 cd frontend && npm install && npm start
@@ -187,7 +187,7 @@ Backend, Spring Modulith ile kurulmuş bir **modüler monolith**: sınırları z
 | `approval` | Genel onay motoru: istekler, kararlar, quorum, süre dolumu. Borsaya dair hiçbir şey bilmez. |
 | `policy` | Önem seviyeleri ve kuralları. |
 | `trading` | Demo alanı: emirler ve tutardan önem seviyesi hesaplama. |
-| `execution` | Onaylanan emirleri borsaya gönderir; dead-letter topic ile tekrar dener. |
+| `execution` | Onaylanan emirleri Kafka'dan okur ve TCP ile borsa simülatörüne gönderir. Borsanın yanıt vermediği emri, diğerlerini bekletmeden retry topic'leriyle yeniden dener; sonunda dead-letter topic'e düşer. |
 | `notification` | Web uygulamasına server-sent events ile canlı güncellemeler. E-posta ve SMS planlandı. |
 | `audit` | Her talebin her adımının sadece eklenebilen, hash zincirli kaydı; adımla aynı işlemde yazılır. |
 | `identity` | Kullanıcılar, roller, kimlik doğrulama. |
@@ -331,7 +331,7 @@ multi-level-approval-system/
 ## Yol haritası
 
 - [x] Önem seviyesi kurallarıyla onay motoru
-- [ ] Borsa demo alanı
+- [x] Borsa demo alanı, borsa simülatörüne iletime kadar
 - [x] Kafka ve outbox ile olay akışı
 - [x] Web uygulamasında canlı güncellemeler (server-sent events)
 - [ ] Bildirimler (e-posta, SMS)

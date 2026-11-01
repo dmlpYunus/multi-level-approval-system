@@ -68,6 +68,22 @@ describe('TraderPage', () => {
     expect(fixture.nativeElement.textContent).toContain('Emriniz işleme alındı, onay aşamasında.');
   });
 
+  it('shows what the exchange did, and offers to send again what it did not execute', async () => {
+    const executed: OrderView = { ...rejected, id: 'h2', symbol: 'THYAO', status: 'EXECUTED' };
+    const failed: OrderView = { ...rejected, id: 'h3', symbol: 'ASELS', status: 'FAILED' };
+    const fixture = TestBed.createComponent(TraderPage);
+    fixture.detectChanges();
+    backend.expectOne('/api/orders').flush([executed, failed]);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const text: string = fixture.nativeElement.textContent;
+
+    expect(text).toContain('Gerçekleşti');
+    expect(text).toContain('Gerçekleşmedi');
+    const resend = [...fixture.nativeElement.querySelectorAll('button')].filter((b: HTMLButtonElement) => b.textContent?.includes('Yeniden gönder'));
+    expect(resend.map((b: HTMLButtonElement) => b.textContent)).toEqual(['Yeniden gönder ASELS']);
+  });
+
   it('reloads the orders when one of them settles, and only then', async () => {
     await render();
 

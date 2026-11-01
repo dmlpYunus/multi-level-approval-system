@@ -20,7 +20,7 @@ import { TraderStore } from './trader.store';
         <ul class="rows">
           @for (o of store.settled(); track o.id) {
             <li><span class="g-mut">{{ i18n.day(o.createdAt) }}</span><span><b>{{ o.symbol }}</b> {{ i18n.t(o.side === 'BUY' ? 'side.BUY' : 'side.SELL') }}</span><span class="amt">{{ i18n.money(o.amount) }}</span>
-              <span class="st"><g-status-chip [status]="o.status" />@if (o.status === 'EXPIRED') { <button type="button" class="g-btn-sm" [disabled]="resending() === o.id" (click)="resend(o)">{{ i18n.t('trader.resend') }}<span class="sr-only"> {{ o.symbol }}</span></button> }</span></li>
+              <span class="st"><g-status-chip [status]="o.status" />@if (resendable(o)) { <button type="button" class="g-btn-sm" [disabled]="resending() === o.id" (click)="resend(o)">{{ i18n.t('trader.resend') }}<span class="sr-only"> {{ o.symbol }}</span></button> }</span></li>
           }
         </ul>
       } @else if (store.settled().length) {
@@ -40,7 +40,7 @@ import { TraderStore } from './trader.store';
               <td><b>{{ o.symbol }}</b> {{ i18n.t(o.side === 'BUY' ? 'side.BUY' : 'side.SELL') }}</td>
               <td class="num">{{ i18n.money(o.amount) }}</td>
               <td><g-status-chip [status]="o.status" /></td>
-              <td>@if (o.status === 'EXPIRED') {
+              <td>@if (resendable(o)) {
                 <button type="button" class="g-btn-sm" [disabled]="resending() === o.id" (click)="resend(o)">{{ i18n.t('trader.resend') }}<span class="sr-only"> {{ o.symbol }}</span></button>
               }</td>
             </tr>
@@ -65,6 +65,11 @@ export class OrderHistory {
   readonly placed = output<OrderView>();
   protected readonly resending = signal<string | null>(null);
   protected readonly phone = media('(max-width: 720px)');
+
+  /** An order that never ran can be sent again as a new one. */
+  protected resendable(order: OrderView): boolean {
+    return order.status === 'EXPIRED' || order.status === 'FAILED';
+  }
 
   protected async resend(order: OrderView): Promise<void> {
     this.resending.set(order.id);

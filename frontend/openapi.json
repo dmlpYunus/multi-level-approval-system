@@ -752,7 +752,9 @@
               "APPROVED",
               "REJECTED",
               "EXPIRED",
-              "CANCELLED"
+              "CANCELLED",
+              "EXECUTED",
+              "FAILED"
             ]
           },
           "createdAt": {

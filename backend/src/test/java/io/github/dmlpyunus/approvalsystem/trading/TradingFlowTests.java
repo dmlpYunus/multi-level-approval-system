@@ -7,8 +7,10 @@ import io.github.dmlpyunus.approvalsystem.approval.ApprovalService;
 import io.github.dmlpyunus.approvalsystem.approval.ApproverDirectory;
 import io.github.dmlpyunus.approvalsystem.approval.RequestId;
 import io.github.dmlpyunus.approvalsystem.approval.UserId;
+import io.github.dmlpyunus.approvalsystem.execution.ExecutionEvents.OrderExecuted;
+import io.github.dmlpyunus.approvalsystem.trading.OrderEvents.OrderApproved;
 import io.github.dmlpyunus.approvalsystem.trading.OrderEvents.OrderPlaced;
-import io.github.dmlpyunus.approvalsystem.trading.OrderEvents.OrderSettled;
+import io.github.dmlpyunus.approvalsystem.trading.OrderEvents.OrderStatusChanged;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -20,6 +22,7 @@ import org.springframework.modulith.test.ApplicationModuleTest.BootstrapMode;
 import org.springframework.modulith.test.Scenario;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -97,12 +100,40 @@ class TradingFlowTests {
 		OrderView order = trading.placeOrder(trader, buy(500, "40.00"));
 
 		scenario.stimulate(() -> approvals.approve(new RequestId(order.approvalRequestId()), ALICE))
-			.andWaitForEventOfType(OrderSettled.class)
+			.andWaitForEventOfType(OrderStatusChanged.class)
 			.matching(event -> event.orderId().equals(order.id()))
 			.toArriveAndVerify(event -> {
 				assertThat(event.trader()).isEqualTo(trader);
 				assertThat(event.status()).isEqualTo(OrderStatus.APPROVED);
 			});
+	}
+
+	@Test
+	void anApprovedOrderGoesToTheExchangeWithWhatItNeeds(Scenario scenario) {
+		OrderView order = trading.placeOrder(trader, buy(500, "40.00"));
+
+		scenario.stimulate(() -> approvals.approve(new RequestId(order.approvalRequestId()), ALICE))
+			.andWaitForEventOfType(OrderApproved.class)
+			.matching(event -> event.orderId().equals(order.id()))
+			.toArriveAndVerify(event -> {
+				assertThat(event.symbol()).isEqualTo("THYAO");
+				assertThat(event.side()).isEqualTo(OrderSide.BUY);
+				assertThat(event.quantity()).isEqualTo(500);
+				assertThat(event.price()).isEqualByComparingTo("40.00");
+			});
+	}
+
+	@Test
+	void theExchangesAnswerIsRecorded(Scenario scenario) {
+		AtomicReference<OrderView> placed = new AtomicReference<>();
+		scenario.stimulate(() -> placed.set(trading.placeOrder(trader, buy(10, "42.50"))))
+			.andWaitForStateChange(() -> trading.find(placed.get().id()).status(), OrderStatus.APPROVED::equals);
+
+		scenario.publish(new OrderExecuted(placed.get().id(), "X42", Instant.now()))
+			.andWaitForStateChange(() -> trading.find(placed.get().id()).status(), OrderStatus.EXECUTED::equals)
+			.andVerifyEvents(events -> assertThat(events.ofType(OrderStatusChanged.class)
+				.matching(OrderStatusChanged::orderId, placed.get().id()::equals)
+				.matching(OrderStatusChanged::status, OrderStatus.EXECUTED::equals)).hasSize(1));
 	}
 
 	@Test

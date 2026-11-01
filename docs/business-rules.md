@@ -160,7 +160,10 @@ These rules belong to the demo domain, not to the engine.
   - **order splitting:** how many orders they placed in the last hour and their total, and the level that total would have had as a single order, so that splitting an order to stay below a threshold shows.
 
   Traders never see other traders' context.
-- After approval, the order is sent to the exchange simulator: `APPROVED → EXECUTING → EXECUTED`, or `FAILED` once retries are exhausted.
+- After approval, the order is sent to the exchange simulator: `APPROVED → EXECUTED`, or `FAILED` when the exchange refuses it or has not answered by the last attempt. Unanswered attempts are retried later, each wait twice the one before.
+- The order's id goes to the exchange as its client order id, and the exchange answers the same id with the same answer, so an order sent twice is executed once.
+- An answer can be lost after the exchange executed the order. So before an unanswered order is given up, the exchange is asked what became of it: executed, refused, or never received. Only if it cannot even be asked is the order reported as not executed without that answer, and logged to be reconciled with the exchange's records.
+- An order that expired or was not executed can be sent again, as a new order.
 
 ### Default policies
 

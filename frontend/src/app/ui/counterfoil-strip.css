@@ -26,6 +26,8 @@ button.in:focus-visible { outline: 2px solid var(--g-ink); outline-offset: -2px;
 .st-REJECTED { background: var(--g-no); color: var(--g-white); }
 .st-EXPIRED { background: var(--g-warn-tint); color: var(--g-warn); box-shadow: inset 0 0 0 1px var(--g-warn); }
 .st-CANCELLED { background: var(--g-rule-soft); color: var(--g-ink); }
+.st-EXECUTED { background: var(--g-ok-tint); color: var(--g-ok); box-shadow: inset 0 0 0 1px var(--g-ok); }
+.st-FAILED { background: var(--g-no-tint); color: var(--g-no); box-shadow: inset 0 0 0 1px var(--g-no); }
 .leaf { width: var(--leaf-w); background: var(--g-acc-tint); border-right: 0; }
 .leaf .b { width: 26px; margin-left: -13px; background: var(--g-acc); }
 .leaf.has-ratio .b { left: 10px; margin-left: 0; width: 24px; }

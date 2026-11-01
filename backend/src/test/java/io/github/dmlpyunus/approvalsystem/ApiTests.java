@@ -165,7 +165,8 @@ class ApiTests {
 
 		assertThat(mine).bodyJson().extractingPath("$[?(@.symbol == 'KCHOL' && @.status == 'REJECTED')].closedAt")
 			.asArray().hasSize(1);
-		assertThat(mine).bodyJson().extractingPath("$[?(@.status == 'APPROVED')]").asArray().hasSizeGreaterThanOrEqualTo(7);
+		// the past orders that were approved went on to the exchange
+		assertThat(mine).bodyJson().extractingPath("$[?(@.status == 'EXECUTED')]").asArray().hasSizeGreaterThanOrEqualTo(7);
 	}
 
 	@Test

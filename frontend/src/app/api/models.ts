@@ -6,8 +6,9 @@ type Sent<T> = { [K in keyof T]-?: Exclude<T[K], undefined> };
 
 export type Role = 'TRADER' | 'APPROVER' | 'ADMIN';
 export type OrderSide = 'BUY' | 'SELL';
-export type OrderStatus = 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED' | 'EXPIRED' | 'CANCELLED';
-export type ApprovalStatus = OrderStatus;
+export type ApprovalStatus = 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED' | 'EXPIRED' | 'CANCELLED';
+/** An approved order goes on to the exchange, which executes it or not. */
+export type OrderStatus = ApprovalStatus | 'EXECUTED' | 'FAILED';
 
 export type UserProfile = Omit<Sent<S['UserProfile']>, 'approvalLevel'> & { approvalLevel: number | null };
 export type UserSummary = Omit<Sent<S['UserSummary']>, 'approvalLevel'> & { approvalLevel: number | null };

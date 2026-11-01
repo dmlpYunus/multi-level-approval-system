@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, output } f
 
 import { OrderView } from '../api/models';
 import { I18n } from '../core/i18n/i18n.service';
+import { MessageKey } from '../core/i18n/tr';
 import { LevelBadge } from './level-badge';
 import { StatusChip, chipStatusOf } from './status-chip';
 
@@ -27,8 +28,8 @@ import { StatusChip, chipStatusOf } from './status-chip';
           @if (order().level !== undefined) { <dt>{{ i18n.t('detail.level') }}</dt><dd><g-level-badge [level]="order().level!" /></dd> }
         </dl>
         <dl>
-          <dt>{{ i18n.t('detail.order') }}</dt><dd>{{ i18n.t(sent() ? 'detail.sent' : 'detail.notSent') }}</dd>
-          @if (status() === 'AUTO') { <dt>{{ i18n.t('detail.approval') }}</dt><dd>{{ i18n.t('detail.notNeeded') }}</dd> }
+          <dt>{{ i18n.t('detail.order') }}</dt><dd>{{ i18n.t(outcome()) }}</dd>
+          @if (order().level === 0) { <dt>{{ i18n.t('detail.approval') }}</dt><dd>{{ i18n.t('detail.notNeeded') }}</dd> }
           @else if (minutes() !== null) {
             <dt>{{ i18n.t(order().status === 'CANCELLED' ? 'detail.cancelledAfter' : order().status === 'EXPIRED' ? 'detail.limit' : 'detail.took') }}</dt><dd>{{ i18n.t('common.minutes', { n: minutes()! }) }}</dd>
           }
@@ -43,7 +44,15 @@ export class OrderDetail {
   readonly closed = output<void>();
 
   protected readonly status = computed(() => chipStatusOf(this.order()));
-  protected readonly sent = computed(() => this.order().status === 'APPROVED');
+  /** What became of the order at the exchange, or that it never went there. */
+  protected readonly outcome = computed<MessageKey>(() => {
+    switch (this.order().status) {
+      case 'EXECUTED': return 'detail.executed';
+      case 'FAILED': return 'detail.failed';
+      case 'APPROVED': return 'detail.sent';
+      default: return 'detail.notSent';
+    }
+  });
   protected readonly minutes = computed(() => {
     const o = this.order();
     return o.closedAt ? Math.round((new Date(o.closedAt).getTime() - new Date(o.createdAt).getTime()) / 60000) : null;

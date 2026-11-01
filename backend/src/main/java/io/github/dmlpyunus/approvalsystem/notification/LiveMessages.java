@@ -11,7 +11,7 @@ import io.github.dmlpyunus.approvalsystem.approval.RequestId;
 import io.github.dmlpyunus.approvalsystem.approval.UserId;
 import io.github.dmlpyunus.approvalsystem.audit.AuditEvents.EntryAppended;
 import io.github.dmlpyunus.approvalsystem.trading.OrderEvents.OrderPlaced;
-import io.github.dmlpyunus.approvalsystem.trading.OrderEvents.OrderSettled;
+import io.github.dmlpyunus.approvalsystem.trading.OrderEvents.OrderStatusChanged;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
 
@@ -88,7 +88,7 @@ class LiveMessages {
 	}
 
 	@ApplicationModuleListener
-	void on(OrderSettled event) {
+	void on(OrderStatusChanged event) {
 		live.toUser(event.trader(), "order", new OrderChanged(event.orderId()));
 	}
 

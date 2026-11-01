@@ -109,4 +109,52 @@ class TradeOrderTest {
 
 		assertThatIllegalStateException().isThrownBy(() -> order.rejected(LATER));
 	}
+
+	@Test
+	void anApprovedOrderIsExecutedOrNotByTheExchange() {
+		TradeOrder executed = order(1, "10");
+		executed.approved(LATER);
+		assertThat(executed.executed()).isTrue();
+		assertThat(executed.status()).isEqualTo(OrderStatus.EXECUTED);
+
+		TradeOrder notExecuted = order(1, "10");
+		notExecuted.approved(LATER);
+		assertThat(notExecuted.notExecuted()).isTrue();
+		assertThat(notExecuted.status()).isEqualTo(OrderStatus.FAILED);
+	}
+
+	@Test
+	void theExchangesAnswerDeliveredTwiceIsIgnored() {
+		TradeOrder order = order(1, "10");
+		order.approved(LATER);
+		order.executed();
+
+		assertThat(order.executed()).isFalse();
+		assertThat(order.status()).isEqualTo(OrderStatus.EXECUTED);
+	}
+
+	@Test
+	void onlyAnApprovedOrderGoesToTheExchange() {
+		TradeOrder pending = order(1, "10");
+		assertThatIllegalStateException().isThrownBy(pending::executed);
+
+		TradeOrder rejected = order(1, "10");
+		rejected.rejected(LATER);
+		assertThatIllegalStateException().isThrownBy(rejected::notExecuted);
+
+		TradeOrder executed = order(1, "10");
+		executed.approved(LATER);
+		executed.executed();
+		assertThatIllegalStateException().isThrownBy(executed::notExecuted);
+	}
+
+	@Test
+	void anExecutedOrderKeepsTheTimeItsApprovalClosed() {
+		TradeOrder order = order(1, "10");
+		order.approved(LATER);
+
+		order.executed();
+
+		assertThat(order.closedAt()).isEqualTo(LATER);
+	}
 }

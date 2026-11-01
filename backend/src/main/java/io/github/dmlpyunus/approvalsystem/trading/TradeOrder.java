@@ -138,6 +138,27 @@ class TradeOrder {
 		return true;
 	}
 
+	/** The exchange executed the approved order. The same answer again is ignored; returns whether it changed. */
+	boolean executed() {
+		return answered(OrderStatus.EXECUTED);
+	}
+
+	/** The exchange did not execute it: it refused the order, or could not be reached however often it was tried. */
+	boolean notExecuted() {
+		return answered(OrderStatus.FAILED);
+	}
+
+	private boolean answered(OrderStatus outcome) {
+		if (status == outcome) {
+			return false;
+		}
+		if (status != OrderStatus.APPROVED) {
+			throw new IllegalStateException("Order " + id + " is " + status + ", only an approved order goes to the exchange");
+		}
+		status = outcome;
+		return true;
+	}
+
 	/** When the order stopped waiting for approval; null while it waits. */
 	Instant closedAt() {
 		return closedAt;

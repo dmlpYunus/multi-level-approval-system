@@ -30,3 +30,14 @@ app:
   demo:
     # Creates the demo users of identity.DemoUsers on startup (password: demo)
     enabled: ${DEMO_DATA:true}
+  exchange:
+    # The exchange simulator, see exchange-simulator/ at the root of the repository
+    host: ${EXCHANGE_HOST:localhost}
+    port: ${EXCHANGE_PORT:9876}
+    timeout: 3s
+  execution:
+    # Sends approved orders to the exchange
+    enabled: true
+    # Attempts in all, the first one included; the first retry after first-retry, each next one twice as late
+    attempts: 4
+    first-retry: 1s

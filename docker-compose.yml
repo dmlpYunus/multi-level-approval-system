@@ -43,6 +43,15 @@ services:
       timeout: 10s
       retries: 10
 
+  # A stand-in for the stock exchange: fills orders in listed symbols, refuses the rest. See exchange-simulator/.
+  # EXCHANGE_FAIL_RATE (0 to 1) loses that share of its answers, to show the backend trying again.
+  exchange:
+    build: ./exchange-simulator
+    environment:
+      FAIL_RATE: ${EXCHANGE_FAIL_RATE:-0}
+    ports:
+      - "${EXCHANGE_PORT:-9876}:9876"
+
   # The API. Connection settings point at the services above, whatever .env says for a host run.
   backend:
     build: ./backend
@@ -53,6 +62,8 @@ services:
       DB_USER: ${DB_USER:-approval}
       DB_PASSWORD: ${DB_PASSWORD:-approval}
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      EXCHANGE_HOST: exchange
+      EXCHANGE_PORT: 9876
       JWT_SECRET: ${JWT_SECRET:-local-development-secret-change-me-0123456789}
       TOKEN_LIFETIME: ${TOKEN_LIFETIME:-1h}
       DEMO_DATA: ${DEMO_DATA:-true}
@@ -63,6 +74,8 @@ services:
         condition: service_healthy
       kafka:
         condition: service_healthy
+      exchange:
+        condition: service_started
     healthcheck:
       test: ["CMD-SHELL", "wget -qO /dev/null http://localhost:8080/actuator/health || exit 1"]
       interval: 5s

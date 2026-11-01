@@ -399,7 +399,7 @@ export interface components {
             /** Format: uuid */
             approvalRequestId?: string;
             /** @enum {string} */
-            status?: "PENDING_APPROVAL" | "APPROVED" | "REJECTED" | "EXPIRED" | "CANCELLED";
+            status?: "PENDING_APPROVAL" | "APPROVED" | "REJECTED" | "EXPIRED" | "CANCELLED" | "EXECUTED" | "FAILED";
             /** Format: date-time */
             createdAt?: string;
             /** Format: date-time */

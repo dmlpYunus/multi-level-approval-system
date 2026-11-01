@@ -73,7 +73,7 @@ So the system is built around two goals: **speed** and **security**.
 
 ## Quick start
 
-You need Docker. One command builds and starts everything: PostgreSQL, Kafka, the backend and the web app.
+You need Docker. One command builds and starts everything: PostgreSQL, Kafka, the exchange simulator, the backend and the web app.
 
 ```bash
 git clone https://github.com/dmlpYunus/multi-level-approval-system.git
@@ -103,7 +103,7 @@ Try it: as `trader`, `POST /api/orders` with `{"symbol":"THYAO","side":"BUY","qu
 Run PostgreSQL and Kafka in Docker, and the backend and the web app on your machine. You need Java 25 and Node.js 22 or newer.
 
 ```bash
-docker compose up -d postgres kafka
+docker compose up -d postgres kafka exchange
 cd backend && ./mvnw spring-boot:run
 # in a second terminal
 cd frontend && npm install && npm start
@@ -205,9 +205,8 @@ stateDiagram-v2
     PENDING_APPROVAL --> REJECTED: approval impossible
     PENDING_APPROVAL --> EXPIRED: deadline passed
     PENDING_APPROVAL --> CANCELLED: trader cancelled
-    APPROVED --> EXECUTING: sent to exchange
-    EXECUTING --> EXECUTED: exchange confirmed
-    EXECUTING --> FAILED: retries exhausted
+    APPROVED --> EXECUTED: exchange filled it
+    APPROVED --> FAILED: exchange refused it, or never answered
     REJECTED --> [*]
     EXPIRED --> [*]
     CANCELLED --> [*]
@@ -227,15 +226,14 @@ sequenceDiagram
 
     T->>App: Place order (amount → level 4)
     App->>App: Save order + policy snapshot (one transaction)
-    App-->>K: OrderSubmitted
-    K-->>A: Email + SMS + live dashboard update
+    App-->>A: Live update (email and SMS planned)
     A->>App: Approve (with one-time code)
     App->>App: Quorum reached → APPROVED
-    App-->>K: ApprovalGranted
-    K-->>X: Execute order
-    X-->>App: Confirmed
-    App-->>K: OrderExecuted
-    K-->>T: Notification
+    App-->>K: OrderApproved (order-events)
+    K-->>App: The execution module reads it
+    App->>X: NEW order over TCP
+    X-->>App: FILLED
+    App-->>T: Live update: executed
 ```
 
 ---
@@ -279,7 +277,7 @@ flowchart LR
 | `approval` | The generic engine: requests, decisions, quorum, expiry. Knows nothing about trading. |
 | `policy` | Severity levels and their policies. |
 | `trading` | Demo domain: orders and severity calculation from amount. |
-| `execution` | Sends approved orders to the exchange; retries with a dead-letter topic. |
+| `execution` | Reads approved orders from Kafka and sends them to the exchange simulator over TCP. An order the exchange does not answer for is tried again through retry topics, without holding up the others, and ends on a dead-letter topic. |
 | `notification` | Live updates in the web app, over server-sent events. Email and SMS are planned. |
 | `audit` | Append-only, hash-chained record of every step of every request, written in the same transaction as the step. |
 | `identity` | Users, roles, authentication. |
@@ -423,7 +421,7 @@ multi-level-approval-system/
 ## Roadmap
 
 - [x] Approval engine with severity policies
-- [ ] Trading demo domain
+- [x] Trading demo domain, through to the exchange simulator
 - [x] Event flow with Kafka and outbox
 - [x] Live updates in the web app (server-sent events)
 - [ ] Notifications (email, SMS)
