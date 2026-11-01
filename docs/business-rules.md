@@ -47,8 +47,8 @@ Let `E` be the number of eligible approvers. The required number of approvals `R
 
 **When there are not enough approvers.** Higher levels are already included in `E` (approval is hierarchical), so this happens only when even they are not enough.
 
-- If `R > E` and `E > 0`, then `R` falls back to a majority of the eligible approvers: `R = ⌊E / 2⌋ + 1`. All admins are notified that the quorum was reduced.
-- If `E = 0`, only an admin can decide the request (see [section 6](#6-admins)). All admins are notified.
+- If `R > E` and `E > 0`, then `R` falls back to a majority of the eligible approvers: `R = ⌊E / 2⌋ + 1`. All admins are notified that the quorum was reduced *(planned; today the request shows it)*.
+- If `E = 0`, only an admin can decide the request (see [section 6](#6-admins)). All admins are notified *(planned)*.
 - The requester is **never** told "not enough approvers". The request always continues.
 
 ## 4. Decisions
@@ -87,13 +87,15 @@ The requester learns the state of their request, not how the vote is going:
   - when **50%** of the time has passed (the request's usual channels),
   - when **90%** of the time has passed (**SMS**, in addition to the usual channels).
 
+  Reminders come with the email and SMS channels *(planned)*.
+
 ## 6. Admins
 
 - Admins manage approvers, temporary approval levels and policies.
 - **Admin bypass:** an admin can approve any pending request on their own, at any level. Because this skips the multi-party rule, it is protected:
-  - the admin must enter a **one-time code**,
+  - the admin must enter a **one-time code** *(planned)*,
   - a **reason is mandatory**,
-  - **all other admins are notified immediately**,
+  - **all other admins are notified immediately** *(planned)*,
   - the entry is **flagged as a bypass** in the audit trail.
 - An admin cannot bypass a request they submitted themselves.
 - An admin can also **reject** any pending request on their own, with a mandatory reason.
@@ -104,8 +106,8 @@ The requester learns the state of their request, not how the vote is going:
 
 | Channel | Used for |
 |---|---|
-| Email | Every notification. |
-| SMS (iletimerkezi) | Levels with `smsEnabled`, and the 90% reminder. |
+| Email *(planned)* | Every notification. |
+| SMS (iletimerkezi) *(planned)* | Levels with `smsEnabled`, and the 90% reminder. |
 | Live web update | Screens update the moment something changes: eligible approvers and admins see a request arrive, get a decision and close; a trader sees their own orders placed and settled. |
 
 A live update names only what changed, a request or an order, never its content. The screen then loads it through the API, so the rules of [What an approver sees](#what-an-approver-sees-before-deciding) and [What the requester sees](#what-the-requester-sees) apply unchanged.
@@ -115,7 +117,7 @@ Push notifications through a mobile app are out of scope for v1.
 Approvers can decide in two places:
 
 - the **web app**, after logging in, and
-- a **link** in the email or SMS. The link is signed, single-use and short-lived, and it still requires login.
+- a **link** in the email or SMS *(planned)*. The link is signed, single-use and short-lived, and it still requires login.
 
 ## 8. Request lifecycle
 
@@ -163,6 +165,7 @@ These rules belong to the demo domain, not to the engine.
 - After approval, the order is sent to the exchange simulator: `APPROVED → EXECUTED`, or `FAILED` when the exchange refuses it or has not answered by the last attempt. Unanswered attempts are retried later, each wait twice the one before.
 - The order's id goes to the exchange as its client order id, and the exchange answers the same id with the same answer, so an order sent twice is executed once.
 - An answer can be lost after the exchange executed the order. So before an unanswered order is given up, the exchange is asked what became of it: executed, refused, or never received. Only if it cannot even be asked is the order reported as not executed without that answer, and logged to be reconciled with the exchange's records.
+- An exchange answer that arrives after the order was reported as not executed is still recorded: the exchange filled it after all, so the order becomes executed. A late report that it was not executed never undoes an execution.
 - An order that expired or was not executed can be sent again, as a new order.
 
 ### Default policies

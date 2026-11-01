@@ -104,24 +104,27 @@ cd frontend && npm install && npm start
 
 **Trader**
 - Alım/satım emri verir. Sistem her emrin önem seviyesini tutarına göre kendisi belirler; trader seviyeyi ne seçer ne de görür.
-- Onay bekleyen emrini iptal edebilir.
+- Onay bekleyen emrini iptal edebilir; süresi dolan ya da gerçekleşmeyen emri yeniden gönderebilir.
 - Emrin durumunu canlı izler: onay bekliyor → onaylandı → gerçekleşti.
-- Her adımda bildirim alır.
+- *Planlandı:* her adımda e-posta veya SMS.
 
 **Onaycı**
-- Bir istek karar beklediği anda bildirim alır.
-- Bekleyen istekleri canlı güncellenen bir listede, her birinin son tarihine geri sayımla görür.
-- Web uygulamasından ya da mail veya SMS'teki imzalı linkten onaylar veya reddeder. Yüksek seviyeli kararlarda tek kullanımlık kod istenir.
+- Bir istek karar beklediği anda onu görür: bekleyen istekler canlı güncellenen bir listede, her birinin son tarihine geri sayımla durur.
+- Her isteğin arkasında kim olduğunu görür: son emirlerini ve olağandışı tutar ya da parçalara bölünmüş emir gibi ipuçlarını.
+- Web uygulamasından, isteğe bağlı bir gerekçeyle onaylar veya reddeder.
+- *Planlandı:* imzalı linkli e-posta ve SMS, yüksek seviyeli kararlarda tek kullanımlık kod.
 
 **Admin**
-- Onaycıları, onay seviyelerini ve geçici atamaları yönetir (örneğin bir onaycının izinli olduğu dönem için).
-- Her önem seviyesinin kuralını düzenler: gereken onay sayısı, süre, tek kullanımlık kod, SMS.
-- Takılan bir isteği tek başına onaylayabilir (bypass). Bu işlem tek kullanımlık kod, zorunlu gerekçe ve diğer tüm adminlere anında bildirimle korunur.
-- Değiştirilemez denetim kaydını inceler.
+- Bekleyen her isteği, her uygun onaycının oyuyla birlikte izler; bir isteği zorunlu gerekçeyle reddeder.
+- Her önem seviyesinin kuralını görür: gereken onay sayısı, süre, tek kullanımlık kod, SMS.
+- Değiştirilemez denetim kaydını inceler ve zinciri istediği an doğrular.
+- Takılan bir isteği API üzerinden, zorunlu gerekçeyle tek başına onaylayabilir (bypass). Admin kendi isteğini bypass edemez.
+- *Planlandı:* onaycıları ve geçici atamaları yönetmek (örneğin bir onaycının izinli olduğu dönem için), kuralları düzenlemek ve tek kullanımlık kod ile diğer adminlere anında bildirimle korunan web üzerinden bypass.
 
 **Platform**
-- Baştan sona olay tabanlı. Polling yok.
-- Karar süresi (istek → nihai karar) ölçülür ve seviye bazında gösterilir.
+- Baştan sona olay tabanlı: ekranlar canlı akışı izler, yalnızca akış kesikken kendileri sorar.
+- Dinleyicisine ulaşamayan bir olay (Kafka kapalıysa ya da dinleyici hata verdiyse) ulaşana kadar yeniden iletilir.
+- *Planlandı:* karar süresinin (istek → nihai karar) ölçülüp seviye bazında gösterilmesi.
 
 ---
 
@@ -180,7 +183,7 @@ Durum diyagramı ve uçtan uca akış için [İngilizce README](README.md#how-ap
 
 ## Mimari
 
-Backend, Spring Modulith ile kurulmuş bir **modüler monolith**: sınırları zorunlu kılınmış modüllere ayrılmış, tek parça deploy edilen bir uygulama. Modüller birbirleriyle sadece olaylar (events) üzerinden konuşur. Olaylar önce veritabanına yazılır (transactional outbox), ardından Kafka'ya yayınlanır. Denetim kaydı, motorun her olayını onu üreten işlemin (transaction) içinde yazar; web uygulaması değişiklikleri server-sent events ile öğrenir. Onay motorunun her olayı, konunun kimliğiyle anahtarlanarak `approval-events` topic'ine yayınlanır; böylece bir emirle ilgili tüm olaylar sırasını korur. Süresi dolan bekleyen istekler zamanlanmış bir görevle kapatılır.
+Backend, Spring Modulith ile kurulmuş bir **modüler monolith**: sınırları zorunlu kılınmış modüllere ayrılmış, tek parça deploy edilen bir uygulama. Modüller birbirleriyle sadece olaylar (events) üzerinden konuşur. Olaylar önce veritabanına yazılır (transactional outbox), ardından Kafka'ya yayınlanır; iletilemeyen olay iletilene kadar yeniden gönderilir. Denetim kaydı, motorun her olayını onu üreten işlemin (transaction) içinde yazar; web uygulaması değişiklikleri server-sent events ile öğrenir. Onay motorunun her olayı, konunun kimliğiyle anahtarlanarak `approval-events` topic'ine yayınlanır; böylece bir emirle ilgili tüm olaylar sırasını korur. Süresi dolan bekleyen istekler zamanlanmış bir görevle kapatılır.
 
 | Modül | Sorumluluk |
 |---|---|
@@ -234,14 +237,17 @@ Her karar, [`docs/adr`](docs/adr) klasöründe bir Architecture Decision Record 
 |---|---|
 | Giriş yapmamış veya yanlış rolde birinin çağrısı | Kısa ömürlü, imzalı JWT'ler (HS256). Her endpoint çağıranın rolünü kontrol eder: emri sadece trader verir, kararı sadece onaycı verir, bypass'ı sadece admin yapar. Trader sadece kendi emirlerini görür. |
 | Tek bir kişinin tehlikeli bir isteği geçirmesi | Çok onaycılı quorum. İsteği oluşturan kişi kendi isteğini asla onaylayamaz. |
-| Çalınan veya iletilen onay linki | İmzalı, tek kullanımlık, kısa ömürlü token'lar. Ayrıca giriş yapmak zorunlu. |
-| Çalınan onaycı şifresi | Yüksek seviyeli kararlarda tek kullanımlık kod. |
+| Çalınan veya iletilen onay linki | *E-posta ve SMS linkleriyle birlikte planlandı:* imzalı, tek kullanımlık, kısa ömürlü token'lar; ayrıca giriş yapmak zorunlu. |
+| Çalınan onaycı şifresi | Şifreler bcrypt ile saklanır, token'ların süresi dolar. *Planlandı:* yüksek seviyeli kararlarda tek kullanımlık kod. |
 | İki onaycının aynı anda karar vermesi | Optimistic locking. Her karar tam olarak bir kez sayılır. |
 | Onaycılara ulaşılamaması | İstek süresi dolunca engellenir. Asla otomatik onaylanmaz; süresi dolan istek sonradan canlandırılamaz. |
-| Admin bypass'ının kötüye kullanılması | Tek kullanımlık kod, zorunlu gerekçe, diğer tüm adminlere anında bildirim ve denetim kaydında işaret. Admin kendi isteğini bypass edemez. |
-| Quorum için yeterli onaycı olmaması | Gereken onay sayısı, uygun onaycıların çoğunluğuna düşer; adminlere bildirim gider. |
+| Admin bypass'ının kötüye kullanılması | Zorunlu gerekçe ve denetim kaydında işaret. Admin kendi isteğini bypass edemez. *Planlandı:* tek kullanımlık kod ve diğer tüm adminlere anında bildirim. |
+| Quorum için yeterli onaycı olmaması | Gereken onay sayısı, uygun onaycıların çoğunluğuna düşer ve istekte görünür. *Planlandı:* adminlere bildirim. |
 | Geçmişin sonradan değiştirilmesi | Her denetim kaydı bir öncekinin hash'ini tutar; herhangi bir değişiklik zinciri bozar. Veritabanı kayıtların değiştirilmesini ve silinmesini de reddeder. |
-| Mesajın iki kez iletilmesi | Idempotent tüketiciler. |
+| Mesajın iki kez iletilmesi | Idempotent tüketiciler: borsa daha önce gördüğü emre ilk cevabını verir, emir zaten aldığı bir sonucu yok sayar. |
+| Kafka'nın kapalı olması ya da bir dinleyicinin hata vermesi | Olay veritabanında bekler ve yeniden iletilir: ilk kez bir dakika sonra, her başarısız denemeden sonra daha seyrek. |
+| Bir kurulumun geliştirme imza anahtarıyla kalması | Demo verisi açık değilse backend bu anahtarla başlamayı reddeder. |
+| Arka plan servislerine ağdan erişilmesi | `docker-compose.yml`, PostgreSQL'i, Kafka'yı, borsa simülatörünü ve API'yi yalnızca 127.0.0.1'de açar. |
 
 ---
 
@@ -291,30 +297,42 @@ void on(ApprovalGranted event) {
 
 ## Testler
 
-> *Planlandı.*
-
-- **Unit testler:** quorum, süre dolumu ve önem seviyesi kuralları.
-- **Modül testleri:** her Spring Modulith modülü izole şekilde test edilir.
-- **Entegrasyon testleri:** Testcontainers ile gerçek PostgreSQL ve Kafka.
-- **Mimari testi:** modül sınırları her build'de doğrulanır.
+| Katman | Kapsadığı | Araçlar |
+|---|---|---|
+| Unit | Quorum, süre dolumu ve önem seviyesi kuralları, emir durum geçişleri, hash zinciri | JUnit 5 |
+| Modül | Her Spring Modulith modülü kendi başına | Spring Modulith test desteği |
+| Entegrasyon | Gerçek PostgreSQL ve Kafka; yeniden denemeleri ve dead-letter topic'iyle borsa yolu; bir hatadan sonra yeniden iletilen olaylar | Testcontainers |
+| Mimari | Modül sınırları, her build'de | `ApplicationModules.verify()` |
+| Web uygulaması | Bileşenler, store'lar ve canlı akış | Vitest |
+| Uçtan uca | Bütün yığına karşı gerçek tarayıcıda her rol; her sayfada WCAG 2.2 AA; telefon genişliği | Playwright, axe |
+| Yük | Aynı anda emir gönderen 50 yatırımcı | k6 |
 
 ```bash
-./mvnw verify
+cd backend && ./mvnw verify                 # Docker gerekir, yaklaşık bir dakika
+cd frontend && npx ng test --watch=false
+docker compose up --build --wait            # ardından, http://localhost:4200'e karşı:
+cd e2e && npm ci && npx playwright test
+k6 run load/orders.js                       # binlerce emir bırakır; docker compose down -v demoyu sıfırlar
 ```
+
+GitHub Actions her push'ta backend, web uygulaması ve uçtan uca test paketlerini çalıştırır.
+
+**Yük testi.** 50 yatırımcı, her biri onay gerektirmeyen bir emir gönderip borsa onu gerçekleştirene kadar izliyor; bir dizüstü bilgisayarda (Apple silicon, Docker Desktop) 1 dk 45 sn: 3.525 emir, hepsi gerçekleşti, başarısız istek yok. Emirden gerçekleşmeye, onay motoru, Kafka ve borsa simülatörü üzerinden: medyan 106 ms, 95. yüzdelik 309 ms (100 ms'de bir sorgulanarak ölçüldü). Emir verme: 95. yüzdelik 25 ms.
 
 ---
 
 ## Proje yapısı
-
-> *Planlandı.*
 
 ```
 multi-level-approval-system/
 ├── backend/              Spring Boot uygulaması (modüler monolith)
 ├── frontend/             Angular web uygulaması
 ├── exchange-simulator/   Simüle edilmiş borsa
+├── e2e/                  Uçtan uca testler (Playwright)
+├── load/                 Yük testi (k6)
 ├── docs/
 │   ├── adr/              Architecture Decision Record'lar
+│   ├── business-rules.md
 │   └── images/           Ekran görüntüleri ve GIF'ler
 ├── docker-compose.yml
 └── .env.example
@@ -324,7 +342,7 @@ multi-level-approval-system/
 
 ## Yapılandırma
 
-> *Planlandı.* Tüm ayarlar ortam değişkenlerinden okunur. `.env.example` dosyasına bakın.
+Tüm ayarlar ortam değişkenlerinden okunur; `.env.example` hepsini varsayılan değerleriyle listeler. Yerel demo dışında `JWT_SECRET` için kendi anahtarınızı verin: `DEMO_DATA=false` iken backend geliştirme anahtarını reddeder.
 
 ---
 
@@ -337,6 +355,7 @@ multi-level-approval-system/
 - [ ] Bildirimler (e-posta, SMS)
 - [x] Angular web uygulaması
 - [x] Hash zincirli denetim kaydı
+- [x] Uçtan uca testler ve yük testi
 - [ ] Canlı demo
 
 **Şimdilik kapsam dışı:** FIX protokolü bağlantısı, kısmi gerçekleşme, piyasa verisi akışı, gerçek aracı kurum entegrasyonu.

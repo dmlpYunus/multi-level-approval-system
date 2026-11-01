@@ -117,24 +117,27 @@ The dev server on port 4200 reloads on every change and forwards `/api` to the b
 
 **Trader**
 - Places buy/sell orders. The system sets each order's severity level from its amount; the trader neither chooses nor sees it.
-- Can cancel an order while it waits for approval.
+- Can cancel an order while it waits for approval, and send again one that expired or was not executed.
 - Follows the order's status live: pending approval → approved → executed.
-- Gets notified at every step.
+- *Planned:* an email or SMS at every step.
 
 **Approver**
-- Is notified the moment a request needs a decision.
-- Sees pending requests update live, with a countdown to each deadline.
-- Approves or rejects, in the web app or through a signed link in the email or SMS. High-severity decisions require a one-time code.
+- Sees a request the moment it needs a decision: pending requests update live, with a countdown to each deadline.
+- Sees who is behind each request: their recent orders and hints such as an unusual amount or an order split in several.
+- Approves or rejects in the web app, with an optional reason.
+- *Planned:* email and SMS with a signed link, and a one-time code for high-severity decisions.
 
 **Admin**
-- Manages approvers, their approval levels and temporary assignments (for example during someone's leave).
-- Edits the policy for each severity level: quorum, timeout, one-time code, SMS.
-- Can approve a stuck request alone (bypass), protected by a one-time code, a mandatory reason and an instant alert to every other admin.
-- Browses the tamper-evident audit trail.
+- Follows every pending request with each eligible approver's vote, and rejects one with a mandatory reason.
+- Sees the policy of each severity level: quorum, timeout, one-time code, SMS.
+- Browses the tamper-evident audit trail and checks the chain on demand.
+- Can approve a stuck request alone (bypass) through the API, with a mandatory reason. Admins cannot bypass their own requests.
+- *Planned:* managing approvers and temporary assignments (for example during someone's leave), editing policies, and bypass in the web app behind a one-time code and an instant alert to every other admin.
 
 **Platform**
-- Event-driven from end to end. No polling.
-- Decision latency (request → final decision) is measured and shown per severity level.
+- Event-driven from end to end: screens follow a live stream and poll only while it is down.
+- An event that does not reach its listener, because Kafka is down or the listener failed, is handed over again until it does.
+- *Planned:* decision latency (request → final decision) measured and shown per severity level.
 
 ---
 
@@ -240,7 +243,7 @@ sequenceDiagram
 
 ## Architecture
 
-The backend is a **modular monolith** built with Spring Modulith: one deployable application split into modules with enforced boundaries. Modules talk to each other only through events. Events are stored in the database first (transactional outbox) and then published to Kafka. The audit trail records each event of the engine inside the transaction that produced it, and the web app hears about changes over server-sent events.
+The backend is a **modular monolith** built with Spring Modulith: one deployable application split into modules with enforced boundaries. Modules talk to each other only through events. Events are stored in the database first (transactional outbox) and then published to Kafka; one that does not get through is handed over again until it does. The audit trail records each event of the engine inside the transaction that produced it, and the web app hears about changes over server-sent events.
 
 Every event of the approval engine is published to the Kafka topic `approval-events`, keyed by the subject's id, so all events about one order stay in order. Pending requests whose deadline has passed are expired by a scheduled job.
 
@@ -324,14 +327,17 @@ Each decision is recorded as an Architecture Decision Record in [`docs/adr`](doc
 |---|---|
 | Calls from someone who is not logged in, or in the wrong role | Short-lived signed JWTs (HS256). Each endpoint checks the caller's role: only traders place orders, only approvers decide, only admins bypass. Traders see only their own orders. |
 | One person pushes a dangerous request through | Multi-party quorum. Requesters can never approve their own request. |
-| Stolen or forwarded approval link | Signed, single-use, short-lived tokens. Login is still required. |
-| Stolen approver password | One-time code for high-severity decisions. |
+| Stolen or forwarded approval link | *Planned with the email and SMS links:* signed, single-use, short-lived tokens, and login still required. |
+| Stolen approver password | Passwords are stored as bcrypt hashes and tokens expire. *Planned:* a one-time code for high-severity decisions. |
 | Two approvers decide at the same moment | Optimistic locking. Every decision is counted exactly once. |
 | Approvers are unreachable | The request expires and is blocked. It is never auto-approved, and an expired request cannot be revived. |
-| Admin bypass is abused | One-time code, mandatory reason, instant alert to every other admin, and a flagged audit entry. Admins cannot bypass their own requests. |
-| Too few approvers to reach the quorum | Quorum falls back to a majority of the eligible approvers; admins are notified. |
+| Admin bypass is abused | Mandatory reason and a flagged audit entry. Admins cannot bypass their own requests. *Planned:* a one-time code and an instant alert to every other admin. |
+| Too few approvers to reach the quorum | Quorum falls back to a majority of the eligible approvers, and the request shows it. *Planned:* notifying the admins. |
 | Someone edits history afterwards | Each audit entry stores the hash of the previous one, so any change breaks the chain. The database also refuses to change or delete entries. |
-| Message delivered twice | Idempotent consumers. |
+| Message delivered twice | Idempotent consumers: the exchange answers an order it has seen with its first answer, and an order ignores an outcome it already has. |
+| Kafka is down, or a listener fails | The event waits in the database and is handed over again, a minute later at first and less often after each failure. |
+| A deployment keeps the development signing key | The backend refuses to start with it unless the demo data is on. |
+| Backing services reachable from the network | `docker-compose.yml` opens PostgreSQL, Kafka, the exchange simulator and the API on 127.0.0.1 only. |
 
 ---
 
@@ -381,30 +387,42 @@ A build-time test (`ApplicationModules.verify()`) fails if the `approval` module
 
 ## Testing
 
-> *Planned.*
-
-- **Unit tests:** quorum, expiry and severity rules.
-- **Module tests:** each Spring Modulith module tested in isolation.
-- **Integration tests:** real PostgreSQL and Kafka via Testcontainers.
-- **Architecture test:** module boundaries verified on every build.
+| Layer | What it covers | Tools |
+|---|---|---|
+| Unit | Quorum, expiry and severity rules, order transitions, the hash chain | JUnit 5 |
+| Module | Each Spring Modulith module on its own | Spring Modulith test support |
+| Integration | Real PostgreSQL and Kafka; the exchange path with its retries and dead-letter topic; events handed over again after a failure | Testcontainers |
+| Architecture | Module boundaries, on every build | `ApplicationModules.verify()` |
+| Web app | Components, stores and the live stream | Vitest |
+| End to end | Every role in a real browser against the whole stack; WCAG 2.2 AA on every page; phone width | Playwright, axe |
+| Load | 50 traders sending orders at once | k6 |
 
 ```bash
-./mvnw verify
+cd backend && ./mvnw verify                 # needs Docker, about a minute
+cd frontend && npx ng test --watch=false
+docker compose up --build --wait            # then, against http://localhost:4200:
+cd e2e && npm ci && npx playwright test
+k6 run load/orders.js                       # leaves thousands of orders; docker compose down -v resets the demo
 ```
+
+GitHub Actions runs the backend, web app and end-to-end suites on every push.
+
+**Load test.** 50 traders, each sending an order that needs no approval and following it until the exchange executes it, for 1 min 45 s on a laptop (Apple silicon, Docker Desktop): 3,525 orders, all executed, no failed requests. From an order to its execution, through the approval engine, Kafka and the exchange simulator: median 106 ms, 95th percentile 309 ms (followed by polling every 100 ms). Placing an order: 95th percentile 25 ms.
 
 ---
 
 ## Project structure
-
-> *Planned.*
 
 ```
 multi-level-approval-system/
 ├── backend/              Spring Boot application (modular monolith)
 ├── frontend/             Angular web app
 ├── exchange-simulator/   Simulated stock exchange
+├── e2e/                  End-to-end tests (Playwright)
+├── load/                 Load test (k6)
 ├── docs/
 │   ├── adr/              Architecture Decision Records
+│   ├── business-rules.md
 │   └── images/           Screenshots and GIFs
 ├── docker-compose.yml
 └── .env.example
@@ -414,7 +432,7 @@ multi-level-approval-system/
 
 ## Configuration
 
-> *Planned.* All settings come from environment variables. See `.env.example`.
+All settings come from environment variables; `.env.example` lists them with their defaults. Outside a local demo, set `JWT_SECRET` to a secret of your own: with `DEMO_DATA=false` the backend refuses the development secret.
 
 ---
 
@@ -427,6 +445,7 @@ multi-level-approval-system/
 - [ ] Notifications (email, SMS)
 - [x] Angular web app
 - [x] Hash-chained audit trail
+- [x] End-to-end and load tests
 - [ ] Live demo
 
 **Out of scope for now:** FIX protocol connectivity, partial fills, market data feeds, real brokerage integration.
