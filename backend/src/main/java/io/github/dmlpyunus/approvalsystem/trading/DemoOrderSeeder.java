@@ -76,7 +76,7 @@ class DemoOrderSeeder {
 	}
 
 	private void seed(UUID trader, List<Past> history) {
-		if (!orders.findByTraderIdOrderByCreatedAtDesc(trader).isEmpty()) {
+		if (orders.existsByTraderId(trader)) {
 			return;
 		}
 		LocalDate today = LocalDate.now(clock.withZone(ISTANBUL));

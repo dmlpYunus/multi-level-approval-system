@@ -693,6 +693,7 @@
           "quantity": {
             "type": "integer",
             "format": "int32",
+            "maximum": 1000000000,
             "minimum": 1
           },
           "price": {

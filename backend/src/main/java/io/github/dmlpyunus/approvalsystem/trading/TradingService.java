@@ -8,15 +8,18 @@ import io.github.dmlpyunus.approvalsystem.approval.SubjectRef;
 import io.github.dmlpyunus.approvalsystem.approval.UserId;
 import io.github.dmlpyunus.approvalsystem.trading.OrderEvents.OrderPlaced;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /** Places orders and hands them to the approval engine. */
 @Service
@@ -25,6 +28,9 @@ public class TradingService {
 
 	/** How the approval engine refers to an order. */
 	static final String SUBJECT_TYPE = "trade-order";
+
+	/** How many of a trader's orders that no longer wait for approval {@link #ordersOf} returns, the newest. */
+	static final int SETTLED_SHOWN = 10;
 
 	private final TradeOrderRepository orders;
 	private final LevelThresholdRepository thresholds;
@@ -56,6 +62,10 @@ public class TradingService {
 	/** Cancels a pending order. The engine checks that {@code trader} placed it. */
 	public void cancel(UUID orderId, UserId trader) {
 		TradeOrder order = load(orderId);
+		if (order.approvalRequest() == null) {
+			// an order of the demo history, which never waited for approval
+			throw order.trader().equals(trader) ? new OrderNotPending(orderId) : new UnknownOrder(orderId);
+		}
 		approvals.cancel(order.approvalRequest(), trader);
 	}
 
@@ -64,9 +74,17 @@ public class TradingService {
 		return view(load(orderId));
 	}
 
+	/** The trader's orders waiting for approval and the last {@value #SETTLED_SHOWN} others, newest first. */
 	@Transactional(readOnly = true)
 	public List<OrderView> ordersOf(UserId trader) {
-		return orders.findByTraderIdOrderByCreatedAtDesc(trader.value()).stream().map(this::view).toList();
+		List<TradeOrder> pending = orders.findByTraderIdAndStatusOrderByCreatedAtDesc(trader.value(),
+				OrderStatus.PENDING_APPROVAL);
+		List<TradeOrder> settled = orders.findByTraderIdAndStatusNotOrderByCreatedAtDesc(trader.value(),
+				OrderStatus.PENDING_APPROVAL, Limit.of(SETTLED_SHOWN));
+		return Stream.concat(pending.stream(), settled.stream())
+			.sorted(Comparator.comparing(TradeOrder::createdAt).reversed())
+			.map(this::view)
+			.toList();
 	}
 
 	/** The severity level the system gives an amount. */

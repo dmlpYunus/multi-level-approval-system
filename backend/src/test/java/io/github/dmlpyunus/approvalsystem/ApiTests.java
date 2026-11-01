@@ -161,12 +161,28 @@ class ApiTests {
 
 	@Test
 	void theDemoTraderHasAHistory() {
-		MvcTestResult mine = demo.as("trader", mvc.get().uri("/api/orders"));
+		// trader2: no other test settles their orders, so the last ten are still the ones the demo started with
+		MvcTestResult mine = demo.as("trader2", mvc.get().uri("/api/orders"));
 
 		assertThat(mine).bodyJson().extractingPath("$[?(@.symbol == 'KCHOL' && @.status == 'REJECTED')].closedAt")
 			.asArray().hasSize(1);
 		// the past orders that were approved went on to the exchange
-		assertThat(mine).bodyJson().extractingPath("$[?(@.status == 'EXECUTED')]").asArray().hasSizeGreaterThanOrEqualTo(7);
+		assertThat(mine).bodyJson().extractingPath("$[?(@.status == 'EXECUTED')]").asArray().hasSize(9);
+	}
+
+	@Test
+	void anOrderOfTheDemoHistoryCannotBeCancelled() {
+		// the oldest in trader2's list, one of the demo history
+		String settled = read(demo.as("trader2", mvc.get().uri("/api/orders")), "$[-1].id");
+
+		assertThat(demo.as("trader2", mvc.post().uri("/api/orders/{id}/cancel", settled))).hasStatus(HttpStatus.CONFLICT);
+		assertThat(demo.as("trader", mvc.post().uri("/api/orders/{id}/cancel", settled))).hasStatus(HttpStatus.NOT_FOUND);
+	}
+
+	@Test
+	void anAmountTooLargeToStoreIsRefused() {
+		assertThat(placeOrder("{\"symbol\":\"THYAO\",\"side\":\"BUY\",\"quantity\":2000000000,\"price\":99999999.99}"))
+			.hasStatus(HttpStatus.BAD_REQUEST);
 	}
 
 	@Test

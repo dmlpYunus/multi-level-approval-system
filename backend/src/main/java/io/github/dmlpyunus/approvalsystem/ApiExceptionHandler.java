@@ -2,6 +2,7 @@ package io.github.dmlpyunus.approvalsystem;
 
 import io.github.dmlpyunus.approvalsystem.approval.ApprovalRuleViolation;
 import io.github.dmlpyunus.approvalsystem.approval.UnknownApprovalRequest;
+import io.github.dmlpyunus.approvalsystem.trading.OrderNotPending;
 import io.github.dmlpyunus.approvalsystem.trading.UnknownOrder;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -23,6 +24,11 @@ class ApiExceptionHandler {
 		ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, e.getMessage());
 		problem.setProperty("violation", e.violation().name());
 		return problem;
+	}
+
+	@ExceptionHandler
+	ProblemDetail notPending(OrderNotPending e) {
+		return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
 	}
 
 	@ExceptionHandler({ UnknownApprovalRequest.class, UnknownOrder.class })

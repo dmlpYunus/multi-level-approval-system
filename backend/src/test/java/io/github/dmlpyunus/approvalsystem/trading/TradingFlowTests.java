@@ -1,6 +1,7 @@
 package io.github.dmlpyunus.approvalsystem.trading;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 import io.github.dmlpyunus.approvalsystem.TestcontainersConfiguration;
 import io.github.dmlpyunus.approvalsystem.approval.ApprovalService;
@@ -22,7 +23,10 @@ import org.springframework.modulith.test.ApplicationModuleTest.BootstrapMode;
 import org.springframework.modulith.test.Scenario;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -49,6 +53,22 @@ class TradingFlowTests {
 		scenario.stimulate(() -> placed.set(trading.placeOrder(trader, buy(10, "42.50"))))
 			.andWaitForStateChange(() -> trading.find(placed.get().id()).status(), OrderStatus.APPROVED::equals)
 			.andVerify(status -> assertThat(status).isEqualTo(OrderStatus.APPROVED));
+	}
+
+	@Test
+	void aTradersListHoldsTheirPendingOrdersAndTheTenLatestOthers() {
+		for (int i = 0; i < 12; i++) {
+			trading.placeOrder(trader, buy(10, "42.50"));
+		}
+		await().atMost(Duration.ofSeconds(30)).until(() -> trading.ordersOf(trader).stream()
+			.noneMatch(order -> order.status() == OrderStatus.PENDING_APPROVAL));
+		OrderView pending = trading.placeOrder(trader, buy(500, "40.00"));
+
+		List<OrderView> list = trading.ordersOf(trader);
+
+		assertThat(list).hasSize(11);
+		assertThat(list.getFirst().id()).isEqualTo(pending.id());
+		assertThat(list).isSortedAccordingTo(Comparator.comparing(OrderView::createdAt).reversed());
 	}
 
 	@Test
