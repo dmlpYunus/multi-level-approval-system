@@ -1,5 +1,7 @@
 name: approval-system
 
+# Ports of the backing services open on this machine only (127.0.0.1): their credentials are the public defaults
+# below. The web app's port is open to the network, so the demo also works from another device.
 services:
   postgres:
     image: postgres:18-alpine
@@ -8,7 +10,7 @@ services:
       POSTGRES_USER: ${DB_USER:-approval}
       POSTGRES_PASSWORD: ${DB_PASSWORD:-approval}
     ports:
-      - "${DB_PORT:-5432}:5432"
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql
     healthcheck:
@@ -19,9 +21,13 @@ services:
 
   # Single-node Kafka in KRaft mode (no ZooKeeper).
   # INTERNAL is for containers on this network (the backend service), EXTERNAL for a backend run on the host.
+  # Its data outlives the container, like PostgreSQL's: approved orders still on their way to the exchange stay
+  # in order-events across a restart.
   kafka:
     image: apache/kafka:4.3.2
     environment:
+      CLUSTER_ID: RZJ8lsG4TWqgkEW9PzmKZA
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller
       KAFKA_LISTENERS: INTERNAL://:29092,EXTERNAL://:9092,CONTROLLER://:9093
@@ -36,7 +42,9 @@ services:
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
       KAFKA_NUM_PARTITIONS: 3
     ports:
-      - "9092:9092"
+      - "127.0.0.1:9092:9092"
+    volumes:
+      - kafka-data:/var/lib/kafka/data
     healthcheck:
       test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
       interval: 10s
@@ -50,7 +58,7 @@ services:
     environment:
       FAIL_RATE: ${EXCHANGE_FAIL_RATE:-0}
     ports:
-      - "${EXCHANGE_PORT:-9876}:9876"
+      - "127.0.0.1:${EXCHANGE_PORT:-9876}:9876"
 
   # The API. Connection settings point at the services above, whatever .env says for a host run.
   backend:
@@ -68,7 +76,7 @@ services:
       TOKEN_LIFETIME: ${TOKEN_LIFETIME:-1h}
       DEMO_DATA: ${DEMO_DATA:-true}
     ports:
-      - "${BACKEND_PORT:-8080}:8080"
+      - "127.0.0.1:${BACKEND_PORT:-8080}:8080"
     depends_on:
       postgres:
         condition: service_healthy
@@ -94,3 +102,4 @@ services:
 
 volumes:
   postgres-data:
+  kafka-data:

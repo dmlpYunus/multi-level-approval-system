@@ -32,6 +32,9 @@ class SecurityConfiguration {
 
 	static final String ROLES_CLAIM = "roles";
 
+	/** What application.yml falls back to without JWT_SECRET, for local runs. */
+	static final String DEVELOPMENT_SECRET = "local-development-secret-change-me-0123456789";
+
 	@Bean
 	SecurityFilterChain apiSecurity(HttpSecurity http, JwtAuthenticationConverter tokens) throws Exception {
 		return http
@@ -58,10 +61,22 @@ class SecurityConfiguration {
 	}
 
 	@Bean
-	SecretKey jwtSigningKey(@Value("${app.security.jwt-secret}") String secret) {
+	SecretKey jwtSigningKey(@Value("${app.security.jwt-secret}") String secret, @Value("${app.demo.enabled}") boolean demo) {
+		return signingKey(secret, demo);
+	}
+
+	/**
+	 * The key that signs and checks access tokens. The development secret in application.yml is public, so anyone
+	 * could sign tokens with it: it is accepted only beside the demo users, whose passwords are public too.
+	 */
+	static SecretKey signingKey(String secret, boolean demo) {
 		byte[] bytes = secret.getBytes(StandardCharsets.UTF_8);
 		if (bytes.length < 32) {
 			throw new IllegalStateException("app.security.jwt-secret must be at least 32 bytes long");
+		}
+		if (secret.equals(DEVELOPMENT_SECRET) && !demo) {
+			throw new IllegalStateException("app.security.jwt-secret is the public development secret; "
+					+ "set JWT_SECRET to a secret of your own when the demo data is off");
 		}
 		return new SecretKeySpec(bytes, "HmacSHA256");
 	}
