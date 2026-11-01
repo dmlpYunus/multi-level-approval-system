@@ -68,7 +68,7 @@ cd multi-level-approval-system
 docker compose up --build --wait
 ```
 
-İlk çalıştırmada imajlar derlendiği için birkaç dakika sürer. Ardından **http://localhost:4200** adresini aç ve trader, onaycı ya da admin olarak tek tıkla giriş yap. Web uygulaması varsayılan olarak İngilizce açılır; TR/EN düğmesiyle Türkçeye geçebilirsin. API Swagger UI'da da duruyor: **http://localhost:8080/swagger-ui.html**.
+İlk çalıştırmada imajlar derlendiği için birkaç dakika sürer. Ardından **http://localhost:4200** adresini aç ve yatırımcı, onaycı ya da yönetici olarak tek tıkla giriş yap. Web uygulaması varsayılan olarak İngilizce açılır; TR/EN düğmesiyle Türkçeye geçebilirsin. API Swagger UI'da da duruyor: **http://localhost:8080/swagger-ui.html**.
 
 `docker compose down` her şeyi durdurur; `docker compose down -v` veritabanını da siler.
 
@@ -76,14 +76,14 @@ docker compose up --build --wait
 
 | Kullanıcı adı | İsim | Rol |
 |---|---|---|
-| `trader`, `trader2` | Deniz Yılmaz, Selin Arslan | Trader |
+| `trader`, `trader2` | Deniz Yılmaz, Selin Arslan | Yatırımcı |
 | `approver5` | Elif Demir | Onaycı, seviye 5 |
 | `approver4` | Mert Kaya | Onaycı, seviye 4 |
 | `approver3` | Zeynep Çelik | Onaycı, seviye 3 |
 | `approver2` | Can Öztürk | Onaycı, seviye 2 |
-| `admin` | Admin | Admin |
+| `admin` | Umut Aydın | Yönetici |
 
-Dene: `trader` olarak `POST /api/orders` ile `{"symbol":"THYAO","side":"BUY","quantity":1000,"price":60.00}` gönder (60.000 TL, seviye 3; trader seviyeyi görmez). Seviyesi 3 veya üstü olan iki onaycıyla giriş yap, isteği `GET /api/approvals/pending` içinde bul ve onayla. Tekrar `trader` olarak `GET /api/orders/{id}` emrin `APPROVED` olduğunu gösterir.
+Dene: `trader` kullanıcısıyla `POST /api/orders` ile `{"symbol":"THYAO","side":"BUY","quantity":1000,"price":60.00}` gönder (60.000 TL, seviye 3; yatırımcı seviyeyi görmez). Seviyesi 3 veya üstü olan iki onaycıyla giriş yap, isteği `GET /api/approvals/pending` içinde bul ve onayla. Tekrar `trader` kullanıcısıyla `GET /api/orders/{id}` emrin `EXECUTED` olduğunu gösterir: borsa simülatörü emri gerçekleştirmiştir.
 
 ### Geliştirme
 
@@ -102,8 +102,8 @@ cd frontend && npm install && npm start
 
 ## Özellikler
 
-**Trader**
-- Alım/satım emri verir. Sistem her emrin önem seviyesini tutarına göre kendisi belirler; trader seviyeyi ne seçer ne de görür.
+**Yatırımcı**
+- Alım/satım emri verir. Sistem her emrin önem seviyesini tutarına göre kendisi belirler; yatırımcı seviyeyi ne seçer ne de görür.
 - Onay bekleyen emrini iptal edebilir; süresi dolan ya da gerçekleşmeyen emri yeniden gönderebilir.
 - Emrin durumunu canlı izler: onay bekliyor → onaylandı → gerçekleşti.
 - *Planlandı:* her adımda e-posta veya SMS.
@@ -114,12 +114,12 @@ cd frontend && npm install && npm start
 - Web uygulamasından, isteğe bağlı bir gerekçeyle onaylar veya reddeder.
 - *Planlandı:* imzalı linkli e-posta ve SMS, yüksek seviyeli kararlarda tek kullanımlık kod.
 
-**Admin**
+**Yönetici**
 - Bekleyen her isteği, her uygun onaycının oyuyla birlikte izler; bir isteği zorunlu gerekçeyle reddeder.
 - Her önem seviyesinin kuralını görür: gereken onay sayısı, süre, tek kullanımlık kod, SMS.
 - Değiştirilemez denetim kaydını inceler ve zinciri istediği an doğrular.
-- Takılan bir isteği API üzerinden, zorunlu gerekçeyle tek başına onaylayabilir (bypass). Admin kendi isteğini bypass edemez.
-- *Planlandı:* onaycıları ve geçici atamaları yönetmek (örneğin bir onaycının izinli olduğu dönem için), kuralları düzenlemek ve tek kullanımlık kod ile diğer adminlere anında bildirimle korunan web üzerinden bypass.
+- Takılan bir isteği API üzerinden, zorunlu gerekçeyle tek başına onaylayabilir (bypass). Yönetici kendi isteğini bypass edemez.
+- *Planlandı:* onaycıları ve geçici atamaları yönetmek (örneğin bir onaycının izinli olduğu dönem için), kuralları düzenlemek ve tek kullanımlık kod ile diğer yöneticilere anında bildirimle korunan web üzerinden bypass.
 
 **Platform**
 - Baştan sona olay tabanlı: ekranlar canlı akışı izler, yalnızca akış kesikken kendileri sorar.
@@ -160,13 +160,13 @@ Kuralların tamamı, örnekleriyle birlikte [`docs/business-rules.md`](docs/busi
 - **Hiyerarşik onaycılar.** İsteğin seviyesinde veya üstünde olan herkes, isteği oluşturan kişi hariç, onaylayabilir.
 - **Onay:** yeterli onay geldiği anda istek onaylanır ve hemen çalışır.
 - **Red:** onay matematiksel olarak imkânsız hale geldiği anda istek reddedilir. Sürenin dolması beklenmez.
-- **Yeterli onaycı yoksa** gereken onay sayısı, mevcut onaycıların çoğunluğuna düşer. Hiç uygun onaycı yoksa kararı admin verir. İsteği oluşturan kişi asla engellenmez.
-- **Süresi dolan istek asla çalışmaz**, admin onayıyla bile. Yeniden gönderilebilir.
-- **Hatırlatmalar** sürenin %50'sinde, %90'ında ise SMS ile gider.
+- **Yeterli onaycı yoksa** gereken onay sayısı, mevcut onaycıların çoğunluğuna düşer. Hiç uygun onaycı yoksa kararı yönetici verir. İsteği oluşturan kişi asla engellenmez.
+- **Süresi dolan istek asla çalışmaz**, yönetici onayıyla bile. Yeniden gönderilebilir.
+- **Hatırlatmalar** *(planlandı)* sürenin %50'sinde, %90'ında ise SMS ile gider.
 
 ### Varsayılan kurallar (borsa demosu)
 
-> Başlangıç değerleri. Tutarlar ileride ayarlanacak; admin tüm değerleri değiştirebilir.
+> Başlangıç değerleri. Tutarlar ileride ayarlanacak; yönetici tüm değerleri değiştirebilir.
 
 | Seviye | Emir tutarı (TL) | Gereken onay | Süre | Tek kullanımlık kod | SMS |
 |---|---|---|---|---|---|
@@ -235,14 +235,14 @@ Her karar, [`docs/adr`](docs/adr) klasöründe bir Architecture Decision Record 
 
 | Tehdit | Önlem |
 |---|---|
-| Giriş yapmamış veya yanlış rolde birinin çağrısı | Kısa ömürlü, imzalı JWT'ler (HS256). Her endpoint çağıranın rolünü kontrol eder: emri sadece trader verir, kararı sadece onaycı verir, bypass'ı sadece admin yapar. Trader sadece kendi emirlerini görür. |
+| Giriş yapmamış veya yanlış rolde birinin çağrısı | Kısa ömürlü, imzalı JWT'ler (HS256). Her endpoint çağıranın rolünü kontrol eder: emri sadece yatırımcı verir, kararı sadece onaycı verir, bypass'ı sadece yönetici yapar. Yatırımcı sadece kendi emirlerini görür. |
 | Tek bir kişinin tehlikeli bir isteği geçirmesi | Çok onaycılı quorum. İsteği oluşturan kişi kendi isteğini asla onaylayamaz. |
 | Çalınan veya iletilen onay linki | *E-posta ve SMS linkleriyle birlikte planlandı:* imzalı, tek kullanımlık, kısa ömürlü token'lar; ayrıca giriş yapmak zorunlu. |
 | Çalınan onaycı şifresi | Şifreler bcrypt ile saklanır, token'ların süresi dolar. *Planlandı:* yüksek seviyeli kararlarda tek kullanımlık kod. |
 | İki onaycının aynı anda karar vermesi | Optimistic locking. Her karar tam olarak bir kez sayılır. |
 | Onaycılara ulaşılamaması | İstek süresi dolunca engellenir. Asla otomatik onaylanmaz; süresi dolan istek sonradan canlandırılamaz. |
-| Admin bypass'ının kötüye kullanılması | Zorunlu gerekçe ve denetim kaydında işaret. Admin kendi isteğini bypass edemez. *Planlandı:* tek kullanımlık kod ve diğer tüm adminlere anında bildirim. |
-| Quorum için yeterli onaycı olmaması | Gereken onay sayısı, uygun onaycıların çoğunluğuna düşer ve istekte görünür. *Planlandı:* adminlere bildirim. |
+| Yönetici bypass'ının kötüye kullanılması | Zorunlu gerekçe ve denetim kaydında işaret. Yönetici kendi isteğini bypass edemez. *Planlandı:* tek kullanımlık kod ve diğer tüm yöneticilere anında bildirim. |
+| Quorum için yeterli onaycı olmaması | Gereken onay sayısı, uygun onaycıların çoğunluğuna düşer ve istekte görünür. *Planlandı:* yöneticilere bildirim. |
 | Geçmişin sonradan değiştirilmesi | Her denetim kaydı bir öncekinin hash'ini tutar; herhangi bir değişiklik zinciri bozar. Veritabanı kayıtların değiştirilmesini ve silinmesini de reddeder. |
 | Mesajın iki kez iletilmesi | Idempotent tüketiciler: borsa daha önce gördüğü emre ilk cevabını verir, emir zaten aldığı bir sonucu yok sayar. |
 | Kafka'nın kapalı olması ya da bir dinleyicinin hata vermesi | Olay veritabanında bekler ve yeniden iletilir: ilk kez bir dakika sonra, her başarısız denemeden sonra daha seyrek. |

@@ -94,9 +94,9 @@ Log in with `POST /api/auth/login`, copy the `accessToken` into **Authorize**, a
 | `approver4` | Mert Kaya | Approver, level 4 |
 | `approver3` | Zeynep Çelik | Approver, level 3 |
 | `approver2` | Can Öztürk | Approver, level 2 |
-| `admin` | Admin | Admin |
+| `admin` | Umut Aydın | Admin |
 
-Try it: as `trader`, `POST /api/orders` with `{"symbol":"THYAO","side":"BUY","quantity":1000,"price":60.00}` (60,000 TL, level 3; the trader does not see the level). Log in as two approvers at level 3 or above, find the request in `GET /api/approvals/pending` and approve it. Back as `trader`, `GET /api/orders/{id}` shows `APPROVED`.
+Try it: as `trader`, `POST /api/orders` with `{"symbol":"THYAO","side":"BUY","quantity":1000,"price":60.00}` (60,000 TL, level 3; the trader does not see the level). Log in as two approvers at level 3 or above, find the request in `GET /api/approvals/pending` and approve it. Back as `trader`, `GET /api/orders/{id}` shows `EXECUTED`: the exchange simulator has filled the order.
 
 ### Development
 
@@ -183,7 +183,7 @@ The complete rules, with worked examples, are in [`docs/business-rules.md`](docs
 - **Rejected** the moment approval becomes mathematically impossible. There is no waiting for the deadline.
 - **Not enough approvers?** The quorum falls back to a majority of those available. If nobody is eligible, an admin decides. The requester is never blocked.
 - **Expired requests never run**, not even with an admin's approval. They can be resubmitted.
-- **Reminders** at 50% of the deadline, and by SMS at 90%.
+- **Reminders** *(planned)* at 50% of the deadline, and by SMS at 90%.
 
 ### Default policies (trading demo)
 
@@ -272,7 +272,7 @@ flowchart LR
     Backend <-->|approval-events| Kafka{{Kafka · KRaft}}
     Kafka --> execution
     execution <-->|TCP| SIM[Exchange simulator]
-    notification --> Channels[Email · SMS · Live updates]
+    notification --> Channels[Live updates · email and SMS planned]
 ```
 
 | Module | Responsibility |
