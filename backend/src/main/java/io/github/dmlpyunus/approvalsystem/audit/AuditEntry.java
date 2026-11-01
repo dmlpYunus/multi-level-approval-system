@@ -1,0 +1,196 @@
+package io.github.dmlpyunus.approvalsystem.audit;
+
+import io.github.dmlpyunus.approvalsystem.approval.Decision.Verdict;
+import io.github.dmlpyunus.approvalsystem.approval.SubjectRef;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
+import org.hibernate.annotations.Immutable;
+import org.springframework.data.domain.Persistable;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.HexFormat;
+import java.util.UUID;
+
+/**
+ * One entry of the audit trail. It is never changed: it stores the hash of the entry before it, so changing,
+ * removing or reordering any entry breaks the chain from there on.
+ * <p>
+ * The hash is the SHA-256, in lower-case hex, of {@link #canonical()}: every field as a JSON array, in the order
+ * seq, eventKey, occurredAt, recordedAt, action, requestId, subjectType, subjectId, actorId, level,
+ * requiredApprovals, eligibleApprovers, deadline, verdict, reason, bypass, previousHash. Strings are quoted and
+ * escaped, times are ISO-8601 instants kept to the microsecond like the database, numbers and booleans are bare,
+ * and missing values are null. Anyone holding the rows can recompute it.
+ */
+@Entity
+@Table(name = "audit_entry")
+@Immutable
+class AuditEntry implements Persistable<Long> {
+
+	/** What the first entry stores as the hash before it. */
+	static final String GENESIS = "0".repeat(64);
+
+	@Id
+	private Long seq;
+
+	private String eventKey;
+
+	private Instant occurredAt;
+
+	private Instant recordedAt;
+
+	@Enumerated(EnumType.STRING)
+	private AuditAction action;
+
+	private UUID requestId;
+
+	private String subjectType;
+
+	private String subjectId;
+
+	private UUID actorId;
+
+	private Integer level;
+
+	private Integer requiredApprovals;
+
+	private Integer eligibleApprovers;
+
+	private Instant deadline;
+
+	@Enumerated(EnumType.STRING)
+	private Verdict verdict;
+
+	private String reason;
+
+	private boolean bypass;
+
+	private String previousHash;
+
+	private String hash;
+
+	@Transient
+	private boolean added;
+
+	protected AuditEntry() {
+		// for JPA
+	}
+
+	private AuditEntry(long seq, AuditFact fact, Instant recordedAt, String previousHash) {
+		this.seq = seq;
+		this.eventKey = fact.eventKey();
+		this.occurredAt = micros(fact.occurredAt());
+		this.recordedAt = micros(recordedAt);
+		this.action = fact.action();
+		this.requestId = fact.requestId();
+		this.subjectType = fact.subject().type();
+		this.subjectId = fact.subject().id();
+		this.actorId = fact.actorId();
+		this.level = fact.level();
+		this.requiredApprovals = fact.requiredApprovals();
+		this.eligibleApprovers = fact.eligibleApprovers();
+		this.deadline = micros(fact.deadline());
+		this.verdict = fact.verdict();
+		this.reason = fact.reason();
+		this.bypass = fact.bypass();
+		this.previousHash = previousHash;
+		this.hash = expectedHash();
+		this.added = true;
+	}
+
+	/** The entry that records {@code fact} after {@code previous}, or the first entry when there is none. */
+	static AuditEntry after(AuditEntry previous, AuditFact fact, Instant recordedAt) {
+		return previous == null
+				? new AuditEntry(1, fact, recordedAt, GENESIS)
+				: new AuditEntry(previous.seq + 1, fact, recordedAt, previous.hash);
+	}
+
+	/** The hash of the fields as they are now. It differs from {@link #hash()} if someone changed them. */
+	String expectedHash() {
+		try {
+			byte[] digest = MessageDigest.getInstance("SHA-256").digest(canonical().getBytes(StandardCharsets.UTF_8));
+			return HexFormat.of().formatHex(digest);
+		}
+		catch (NoSuchAlgorithmException e) {
+			throw new IllegalStateException("Every Java runtime has SHA-256", e);
+		}
+	}
+
+	String canonical() {
+		return jsonArray(seq, eventKey, occurredAt, recordedAt, action, requestId, subjectType, subjectId, actorId, level,
+				requiredApprovals, eligibleApprovers, deadline, verdict, reason, bypass, previousHash);
+	}
+
+	AuditEntryView view() {
+		return new AuditEntryView(seq, occurredAt, recordedAt, action, requestId, SubjectRef.of(subjectType, subjectId),
+				actorId, level, requiredApprovals, eligibleApprovers, deadline, verdict, reason, bypass, previousHash, hash);
+	}
+
+	long seq() {
+		return seq;
+	}
+
+	String previousHash() {
+		return previousHash;
+	}
+
+	String hash() {
+		return hash;
+	}
+
+	@Override
+	public Long getId() {
+		return seq;
+	}
+
+	@Override
+	public boolean isNew() {
+		return added;
+	}
+
+	private static Instant micros(Instant time) {
+		return time == null ? null : time.truncatedTo(ChronoUnit.MICROS);
+	}
+
+	private static String jsonArray(Object... values) {
+		StringBuilder json = new StringBuilder("[");
+		for (int i = 0; i < values.length; i++) {
+			if (i > 0) {
+				json.append(',');
+			}
+			switch (values[i]) {
+				case null -> json.append("null");
+				case Number number -> json.append(number);
+				case Boolean bool -> json.append(bool);
+				case Object other -> quote(other.toString(), json);
+			}
+		}
+		return json.append(']').toString();
+	}
+
+	private static void quote(String text, StringBuilder json) {
+		json.append('"');
+		for (char c : text.toCharArray()) {
+			switch (c) {
+				case '"' -> json.append("\\\"");
+				case '\\' -> json.append("\\\\");
+				default -> {
+					if (c < 0x20) {
+						json.append("\\u%04x".formatted((int) c));
+					}
+					else {
+						json.append(c);
+					}
+				}
+			}
+		}
+		json.append('"');
+	}
+}

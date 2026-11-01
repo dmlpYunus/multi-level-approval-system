@@ -91,6 +91,18 @@ class SecurityTests {
 	}
 
 	@Test
+	void onlyAdminsReadTheAuditTrail() {
+		for (String user : new String[] { "trader", "approver5" }) {
+			assertThat(demo.as(user, mvc.get().uri("/api/audit"))).hasStatus(HttpStatus.FORBIDDEN);
+			assertThat(demo.as(user, mvc.get().uri("/api/audit/check"))).hasStatus(HttpStatus.FORBIDDEN);
+		}
+		assertThat(demo.as("admin", mvc.get().uri("/api/audit"))).hasStatusOk();
+		assertThat(demo.as("admin", mvc.get().uri("/api/audit/check")))
+			.hasStatusOk()
+			.bodyJson().extractingPath("$.intact").isEqualTo(true);
+	}
+
+	@Test
 	void tradersSeeOnlyTheirOwnOrders() {
 		String orderId = read(demo.as("trader", mvc.post().uri("/api/orders")
 				.contentType(MediaType.APPLICATION_JSON).content(ORDER)), "$.id");

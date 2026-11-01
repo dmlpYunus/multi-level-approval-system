@@ -259,6 +259,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Admin: the trail, the latest entry first
+         * @description Up to `limit` entries (at most 200) before `before`, the lowest seq of the previous page. With `requestId`, every entry about that request instead, the earliest first.
+         */
+        get: operations["entries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/audit/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Admin: walk the whole chain and recompute every hash */
+        get: operations["check"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/approvals": {
         parameters: {
             query?: never;
@@ -448,6 +485,49 @@ export interface components {
             /** Format: int32 */
             approvalLevel?: number;
         };
+        AuditEntryView: {
+            /** Format: int64 */
+            seq?: number;
+            /** Format: date-time */
+            occurredAt?: string;
+            /** Format: date-time */
+            recordedAt?: string;
+            /** @enum {string} */
+            action?: "SUBMITTED" | "DECIDED" | "APPROVED" | "REJECTED" | "EXPIRED" | "CANCELLED";
+            /** Format: uuid */
+            requestId?: string;
+            subject?: components["schemas"]["SubjectRef"];
+            /** Format: uuid */
+            actorId?: string;
+            /** Format: int32 */
+            level?: number;
+            /** Format: int32 */
+            requiredApprovals?: number;
+            /** Format: int32 */
+            eligibleApprovers?: number;
+            /** Format: date-time */
+            deadline?: string;
+            /** @enum {string} */
+            verdict?: "APPROVE" | "REJECT";
+            reason?: string;
+            bypass?: boolean;
+            previousHash?: string;
+            hash?: string;
+        };
+        SubjectRef: {
+            type?: string;
+            id?: string;
+        };
+        ChainCheck: {
+            intact?: boolean;
+            /** Format: int64 */
+            entries?: number;
+            lastHash?: string;
+            /** Format: int64 */
+            brokenAt?: number;
+            /** Format: date-time */
+            checkedAt?: string;
+        };
         ApprovalView: {
             /** Format: uuid */
             id?: string;
@@ -476,10 +556,6 @@ export interface components {
             decidedByMe?: boolean;
             eligibleApproverIds?: string[];
             votes?: components["schemas"]["VoteView"][];
-        };
-        SubjectRef: {
-            type?: string;
-            id?: string;
         };
         VoteView: {
             /** Format: uuid */
@@ -803,6 +879,50 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["UserProfile"];
+                };
+            };
+        };
+    };
+    entries: {
+        parameters: {
+            query?: {
+                before?: number;
+                limit?: number;
+                requestId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AuditEntryView"][];
+                };
+            };
+        };
+    };
+    check: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ChainCheck"];
                 };
             };
         };

@@ -7,6 +7,8 @@ import { SseEvent, SseParser } from './sse';
 export type LiveMessage =
   | { kind: 'request'; requestId: string; change: 'SUBMITTED' | 'DECIDED' | 'CLOSED' }
   | { kind: 'order'; orderId: string }
+  /** For admins: an entry joined the audit trail. */
+  | { kind: 'audit'; seq: number }
   /** The stream (re)opened: anything may have changed while it was closed. */
   | { kind: 'resync' };
 
@@ -87,6 +89,7 @@ export class Live {
       const body = JSON.parse(data);
       if (event === 'request') this.messages.next({ kind: 'request', requestId: body.requestId, change: body.change });
       else if (event === 'order') this.messages.next({ kind: 'order', orderId: body.orderId });
+      else if (event === 'audit') this.messages.next({ kind: 'audit', seq: body.seq });
     } catch {
       // not a message this app knows
     }

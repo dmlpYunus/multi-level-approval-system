@@ -9,6 +9,7 @@ import io.github.dmlpyunus.approvalsystem.approval.ApprovalEvents.DecisionRecord
 import io.github.dmlpyunus.approvalsystem.approval.ApprovalService;
 import io.github.dmlpyunus.approvalsystem.approval.RequestId;
 import io.github.dmlpyunus.approvalsystem.approval.UserId;
+import io.github.dmlpyunus.approvalsystem.audit.AuditEvents.EntryAppended;
 import io.github.dmlpyunus.approvalsystem.trading.OrderEvents.OrderPlaced;
 import io.github.dmlpyunus.approvalsystem.trading.OrderEvents.OrderSettled;
 import org.springframework.modulith.events.ApplicationModuleListener;
@@ -19,7 +20,7 @@ import java.util.UUID;
 
 /**
  * Turns the modules' events into live messages for the people they concern: a request's eligible approvers
- * and every admin hear about the request, a trader hears about their own orders.
+ * and every admin hear about the request, a trader hears about their own orders, admins about the audit trail.
  */
 @Component
 class LiveMessages {
@@ -30,6 +31,10 @@ class LiveMessages {
 
 	/** The {@code order} message. */
 	record OrderChanged(UUID orderId) {
+	}
+
+	/** The {@code audit} message, for admins. */
+	record AuditChanged(long seq) {
 	}
 
 	enum Change {
@@ -46,7 +51,10 @@ class LiveMessages {
 
 	@ApplicationModuleListener
 	void on(ApprovalRequested event) {
-		request(event.requestId(), event.eligibleApprovers(), Change.SUBMITTED);
+		// an automatic request is granted at once: there is nothing to decide
+		if (!event.quorum().automatic()) {
+			request(event.requestId(), event.eligibleApprovers(), Change.SUBMITTED);
+		}
 	}
 
 	@ApplicationModuleListener
@@ -82,6 +90,11 @@ class LiveMessages {
 	@ApplicationModuleListener
 	void on(OrderSettled event) {
 		live.toUser(event.trader(), "order", new OrderChanged(event.orderId()));
+	}
+
+	@ApplicationModuleListener
+	void on(EntryAppended event) {
+		live.toAdmins("audit", new AuditChanged(event.seq()));
 	}
 
 	private void request(RequestId id, Change change) {

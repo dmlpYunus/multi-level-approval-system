@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 
-import { ApprovalView, OrderView, PlaceOrder, PolicyView, RequesterContext, UserSummary } from '../api/models';
+import { ApprovalView, AuditEntryView, ChainCheck, OrderView, PlaceOrder, PolicyView, RequesterContext, UserSummary } from '../api/models';
 
 /** Every backend call the screens make, typed by the models generated from the OpenAPI document. */
 @Injectable({ providedIn: 'root' })
@@ -33,6 +33,16 @@ export class Api {
   adminReject(id: string, reason: string): Observable<void> {
     return this.http.post<void>(`/api/approvals/${id}/admin-reject`, { reason });
   }
+
+  /** The latest entries, or those before {@code before}, the latest first. */
+  audit(before?: number): Observable<AuditEntryView[]> {
+    return this.http.get<AuditEntryView[]>('/api/audit', { params: before ? { before } : {} });
+  }
+  /** Every entry about one request, the earliest first. */
+  auditOf(requestId: string): Observable<AuditEntryView[]> {
+    return this.http.get<AuditEntryView[]>('/api/audit', { params: { requestId } });
+  }
+  auditCheck(): Observable<ChainCheck> { return this.http.get<ChainCheck>('/api/audit/check'); }
 
   users(): Observable<UserSummary[]> { return this.http.get<UserSummary[]>('/api/users'); }
   policies(): Observable<PolicyView[]> { return this.http.get<PolicyView[]>('/api/policies'); }

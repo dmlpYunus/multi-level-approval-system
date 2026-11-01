@@ -2,3 +2,4 @@
 export const trackById = (_: number, item: { id: string }) => item.id;
 export const trackByApproval = (_: number, row: { approval: { id: string } }) => row.approval.id;
 export const trackByLevel = (_: number, item: { level: number }) => item.level;
+export const trackBySeq = (_: number, item: { seq: number }) => item.seq;

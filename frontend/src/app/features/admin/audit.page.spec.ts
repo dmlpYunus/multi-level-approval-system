@@ -1,0 +1,100 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { signal } from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { providePrimeNG } from 'primeng/config';
+import { Subject } from 'rxjs';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { AuditEntryView, ChainCheck, OrderView, UserSummary } from '../../api/models';
+import { Live, LiveMessage } from '../../core/live.service';
+import { AuditPage } from './audit.page';
+
+const REQUEST = 'e602aa4b-a9f1-42cb-ad8e-c1bfda84fb0b';
+const ORDER = '4fc0fc55-6c80-4222-9b62-82dbe4a11988';
+
+function entry(seq: number, fields: Partial<AuditEntryView>): AuditEntryView {
+  return {
+    seq, occurredAt: '2026-11-01T00:21:3' + seq + 'Z', recordedAt: '2026-11-01T00:21:3' + seq + 'Z', action: 'SUBMITTED',
+    requestId: REQUEST, subject: { type: 'trade-order', id: ORDER }, actorId: null, level: null, requiredApprovals: null,
+    eligibleApprovers: null, deadline: null, verdict: null, reason: null, bypass: false,
+    previousHash: String(seq - 1).repeat(64).slice(0, 64), hash: String(seq).repeat(64).slice(0, 64), ...fields
+  };
+}
+
+const entries: AuditEntryView[] = [
+  entry(3, { action: 'APPROVED', actorId: 'a', bypass: true, reason: 'Seviye 5 onaycısı izinde' }),
+  entry(2, { action: 'DECIDED', actorId: 'p', verdict: 'REJECT', reason: 'Aynı gün benzer emirler var' }),
+  entry(1, { action: 'SUBMITTED', actorId: 't', level: 3, requiredApprovals: 2, eligibleApprovers: 3, deadline: '2026-11-01T00:51:31Z' })
+];
+const users: UserSummary[] = [
+  { id: 't', username: 'trader', displayName: 'Deniz Yılmaz', role: 'TRADER', approvalLevel: null, memberSince: '2024-03-04T09:00:00Z' },
+  { id: 'p', username: 'approver4', displayName: 'Mert Kaya', role: 'APPROVER', approvalLevel: 4, memberSince: '2024-03-04T09:00:00Z' },
+  { id: 'a', username: 'admin', displayName: 'Admin', role: 'ADMIN', approvalLevel: null, memberSince: '2024-03-04T09:00:00Z' }
+] as UserSummary[];
+const order: OrderView = {
+  id: ORDER, traderId: 't', symbol: 'GARAN', side: 'BUY', quantity: 1000, price: 120, amount: 120000,
+  status: 'APPROVED', createdAt: '2026-11-01T00:21:31Z', closedAt: '2026-11-01T00:21:33Z'
+};
+
+describe('AuditPage', () => {
+  let backend: HttpTestingController;
+
+  beforeEach(() => {
+    localStorage.setItem('mlas.lang', 'tr');
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), providePrimeNG({ theme: 'none' }),
+        { provide: Live, useValue: { changes: new Subject<LiveMessage>().asObservable(), connected: signal(true) } }]
+    });
+    backend = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => TestBed.resetTestingModule());
+
+  const settle = () => new Promise(resolve => setTimeout(resolve));
+
+  async function render(check: ChainCheck): Promise<ComponentFixture<AuditPage>> {
+    const fixture = TestBed.createComponent(AuditPage);
+    fixture.detectChanges();
+    await settle();
+    backend.expectOne('/api/audit/check').flush(check);
+    backend.expectOne(r => r.url === '/api/audit' && !r.params.has('requestId')).flush(entries);
+    await settle();
+    backend.expectOne('/api/users').flush(users);
+    await settle();
+    backend.expectOne(`/api/orders/${ORDER}`).flush(order);
+    await settle();
+    fixture.detectChanges();
+    backend.verify();
+    return fixture;
+  }
+
+  it('shows who did what, with the reasons and the bypass flagged', async () => {
+    const fixture = await render({ intact: true, entries: 3, lastHash: '3'.repeat(64), brokenAt: null, checkedAt: '2026-11-01T00:22:00Z' });
+    const text: string = fixture.nativeElement.textContent;
+
+    expect(text).toContain('Doğrulandı');
+    expect(text).toContain('Talep açıldı');
+    expect(text).toContain('Seviye 3 (Orta), 2 / 3 yetkili onaycı');
+    expect(text).toContain('Ret verdi');
+    expect([...fixture.nativeElement.querySelectorAll('q')].map((q: Element) => q.textContent))
+      .toEqual(['Seviye 5 onaycısı izinde', 'Aynı gün benzer emirler var']);
+    expect(text).toContain('Bypass');
+    expect(text).toContain('Mert Kaya');
+    expect(text).toContain('GARAN Al');
+    expect(text).toContain('₺120.000,00');
+    expect(fixture.nativeElement.querySelector('tr.is-broken')).toBeNull();
+  });
+
+  it('marks the entry where the chain breaks', async () => {
+    const fixture = await render({ intact: false, entries: 1, lastHash: '1'.repeat(64), brokenAt: 2, checkedAt: '2026-11-01T00:22:00Z' });
+    const text: string = fixture.nativeElement.textContent;
+
+    expect(text).toContain('Bozuk');
+    expect(text).toContain('İlk bozuk kayıt');
+    expect(text).not.toContain('Son özet değeri');
+    const broken = fixture.nativeElement.querySelector('tr.is-broken') as HTMLElement;
+    expect(broken.textContent).toContain('Ret verdi');
+  });
+});

@@ -46,6 +46,11 @@ export class I18n {
     return new Intl.DateTimeFormat(this.locale(), { hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
   }
 
+  /** 14:08:05, for records that need the second */
+  timeSeconds(iso: string | number | Date): string {
+    return new Intl.DateTimeFormat(this.locale(), { hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(new Date(iso));
+  }
+
   /** 30 Eki / 30 Oct */
   day(iso: string | number | Date): string {
     return new Intl.DateTimeFormat(this.locale(), { day: 'numeric', month: 'short' }).format(new Date(iso));

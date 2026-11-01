@@ -117,7 +117,7 @@ cd frontend && npm install && npm start
 - Onaycıları, onay seviyelerini ve geçici atamaları yönetir (örneğin bir onaycının izinli olduğu dönem için).
 - Her önem seviyesinin kuralını düzenler: gereken onay sayısı, süre, tek kullanımlık kod, SMS.
 - Takılan bir isteği tek başına onaylayabilir (bypass). Bu işlem tek kullanımlık kod, zorunlu gerekçe ve diğer tüm adminlere anında bildirimle korunur.
-- Değiştirilemez audit kaydını inceler.
+- Değiştirilemez denetim kaydını inceler.
 
 **Platform**
 - Baştan sona olay tabanlı. Polling yok.
@@ -180,7 +180,7 @@ Durum diyagramı ve uçtan uca akış için [İngilizce README](README.md#how-ap
 
 ## Mimari
 
-Backend, Spring Modulith ile kurulmuş bir **modüler monolith**: sınırları zorunlu kılınmış modüllere ayrılmış, tek parça deploy edilen bir uygulama. Modüller birbirleriyle sadece olaylar (events) üzerinden konuşur. Olaylar önce veritabanına yazılır (transactional outbox), ardından Kafka'ya yayınlanır. Onay motorunun her olayı, konunun kimliğiyle anahtarlanarak `approval-events` topic'ine yayınlanır; böylece bir emirle ilgili tüm olaylar sırasını korur. Süresi dolan bekleyen istekler zamanlanmış bir görevle kapatılır.
+Backend, Spring Modulith ile kurulmuş bir **modüler monolith**: sınırları zorunlu kılınmış modüllere ayrılmış, tek parça deploy edilen bir uygulama. Modüller birbirleriyle sadece olaylar (events) üzerinden konuşur. Olaylar önce veritabanına yazılır (transactional outbox), ardından Kafka'ya yayınlanır. Denetim kaydı, motorun her olayını onu üreten işlemin (transaction) içinde yazar; web uygulaması değişiklikleri server-sent events ile öğrenir. Onay motorunun her olayı, konunun kimliğiyle anahtarlanarak `approval-events` topic'ine yayınlanır; böylece bir emirle ilgili tüm olaylar sırasını korur. Süresi dolan bekleyen istekler zamanlanmış bir görevle kapatılır.
 
 | Modül | Sorumluluk |
 |---|---|
@@ -189,7 +189,7 @@ Backend, Spring Modulith ile kurulmuş bir **modüler monolith**: sınırları z
 | `trading` | Demo alanı: emirler ve tutardan önem seviyesi hesaplama. |
 | `execution` | Onaylanan emirleri borsaya gönderir; dead-letter topic ile tekrar dener. |
 | `notification` | Web uygulamasına server-sent events ile canlı güncellemeler. E-posta ve SMS planlandı. |
-| `audit` | Sadece eklenebilen, hash zincirli olay kaydı. |
+| `audit` | Her talebin her adımının sadece eklenebilen, hash zincirli kaydı; adımla aynı işlemde yazılır. |
 | `identity` | Kullanıcılar, roller, kimlik doğrulama. |
 
 Mimari diyagramı için [İngilizce README](README.md#architecture)'ye bakın.
@@ -203,7 +203,7 @@ Mimari diyagramı için [İngilizce README](README.md#architecture)'ye bakın.
 | Java 25 | Dil | En güncel uzun süreli destek (LTS) sürümü: record'lar, pattern matching, virtual thread'ler |
 | Spring Boot | Backend framework'ü | Olgun ekosistem, güvenlik, transaction yönetimi |
 | Spring Modulith | Modül sınırları, olaylar | Zorunlu sınırlar ve hazır transactional outbox |
-| Apache Kafka (KRaft) | Olay akışı | Sıralı, tekrar okunabilir olay kaydı; audit kaynağı olarak da kullanılır |
+| Apache Kafka (KRaft) | Olay akışı | Sıralı, tekrar okunabilir olay kaydı; dış sistemler için de bir kaynak |
 | PostgreSQL | Veritabanı | `timestamptz`, `numeric`, güçlü kısıtlar |
 | Hibernate / JPA + Flyway | Kalıcılık, şema migration'ları | Optimistic locking, versiyonlanmış şema |
 | Angular 21 + PrimeNG 21 | Frontend | Yapılandırılmış framework, zengin veri tabloları. PrimeNG 21 MIT lisanslı son sürüm; sonraki sürümler ticari lisans anahtarı istiyor |
@@ -224,7 +224,7 @@ Her karar, [`docs/adr`](docs/adr) klasöründe bir Architecture Decision Record 
 | 0002 | *Planlandı:* RabbitMQ yerine Kafka |
 | 0003 | *Planlandı:* Spring Modulith ile transactional outbox |
 | 0004 | *Planlandı:* Süresi dolan istekler asla çalışmaz ve canlandırılamaz |
-| 0005 | *Planlandı:* Hash zincirli audit kaydı |
+| [0005](docs/adr/0005-hash-chained-audit-trail.md) | Hash zincirli denetim kaydı, her adımla aynı işlemde yazılır |
 
 ---
 
@@ -238,9 +238,9 @@ Her karar, [`docs/adr`](docs/adr) klasöründe bir Architecture Decision Record 
 | Çalınan onaycı şifresi | Yüksek seviyeli kararlarda tek kullanımlık kod. |
 | İki onaycının aynı anda karar vermesi | Optimistic locking. Her karar tam olarak bir kez sayılır. |
 | Onaycılara ulaşılamaması | İstek süresi dolunca engellenir. Asla otomatik onaylanmaz; süresi dolan istek sonradan canlandırılamaz. |
-| Admin bypass'ının kötüye kullanılması | Tek kullanımlık kod, zorunlu gerekçe, diğer tüm adminlere anında bildirim ve audit kaydında işaret. Admin kendi isteğini bypass edemez. |
+| Admin bypass'ının kötüye kullanılması | Tek kullanımlık kod, zorunlu gerekçe, diğer tüm adminlere anında bildirim ve denetim kaydında işaret. Admin kendi isteğini bypass edemez. |
 | Quorum için yeterli onaycı olmaması | Gereken onay sayısı, uygun onaycıların çoğunluğuna düşer; adminlere bildirim gider. |
-| Geçmişin sonradan değiştirilmesi | Her audit kaydı bir öncekinin hash'ini tutar; herhangi bir değişiklik zinciri bozar. |
+| Geçmişin sonradan değiştirilmesi | Her denetim kaydı bir öncekinin hash'ini tutar; herhangi bir değişiklik zinciri bozar. Veritabanı kayıtların değiştirilmesini ve silinmesini de reddeder. |
 | Mesajın iki kez iletilmesi | Idempotent tüketiciler. |
 
 ---
@@ -281,6 +281,8 @@ void on(ApprovalGranted event) {
 | `GET` | `/api/orders/{id}` | Emir detayı ve durum geçmişi |
 | `GET` | `/api/approvals/pending` | Kararımı bekleyen istekler |
 | `GET` | `/api/live` | Bana dair değişiklikler, server-sent events olarak |
+| `GET` | `/api/audit` | Yönetici: denetim kaydı, en yeni kayıt önce |
+| `GET` | `/api/audit/check` | Yönetici: zinciri baştan yürü, her hash'i yeniden hesapla |
 | `POST` | `/api/approvals/{id}/approve` | Onayla |
 | `POST` | `/api/approvals/{id}/reject` | Reddet |
 | `PUT` | `/api/admin/policies/{level}` | Bir önem seviyesi kuralını güncelle |
@@ -334,7 +336,7 @@ multi-level-approval-system/
 - [x] Web uygulamasında canlı güncellemeler (server-sent events)
 - [ ] Bildirimler (e-posta, SMS)
 - [x] Angular web uygulaması
-- [ ] Hash zincirli audit kaydı
+- [x] Hash zincirli denetim kaydı
 - [ ] Canlı demo
 
 **Şimdilik kapsam dışı:** FIX protokolü bağlantısı, kısmi gerçekleşme, piyasa verisi akışı, gerçek aracı kurum entegrasyonu.

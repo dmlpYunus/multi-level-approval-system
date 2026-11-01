@@ -30,7 +30,7 @@ export class AppShell {
     switch (this.auth.user()?.role) {
       case 'TRADER': return [{ label: 'nav.orders', link: '/orders', exact: true }];
       case 'APPROVER': return [{ label: 'nav.queue', link: '/approvals' }, { label: 'nav.decisions', link: '/decisions', exact: true }];
-      case 'ADMIN': return [{ label: 'nav.adminPending', link: '/admin', exact: true }, { label: 'nav.policies', link: '/admin/policies', exact: true }, { label: 'nav.audit' }];
+      case 'ADMIN': return [{ label: 'nav.adminPending', link: '/admin', exact: true }, { label: 'nav.policies', link: '/admin/policies', exact: true }, { label: 'nav.audit', link: '/admin/audit', exact: true }];
       default: return [];
     }
   });

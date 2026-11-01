@@ -46,3 +46,19 @@ export type PolicyView = { level: number; name: string; policy: { quorum: Quorum
 
 export type LoginResponse = { accessToken: string; tokenType: string; expiresAt: string; user: UserProfile };
 export type PlaceOrder = { symbol: string; side: OrderSide; quantity: number; price: number };
+
+export type AuditAction = NonNullable<S['AuditEntryView']['action']>;
+/** One entry of the audit trail. Fields that do not apply to its action are null; a null actor is the engine itself. */
+export type AuditEntryView = Omit<Sent<S['AuditEntryView']>, 'action' | 'subject' | 'actorId' | 'level' | 'requiredApprovals' | 'eligibleApprovers' | 'deadline' | 'verdict' | 'reason'> & {
+  action: AuditAction;
+  subject: { type: string; id: string };
+  actorId: string | null;
+  level: number | null;
+  requiredApprovals: number | null;
+  eligibleApprovers: number | null;
+  deadline: string | null;
+  verdict: 'APPROVE' | 'REJECT' | null;
+  reason: string | null;
+};
+/** brokenAt is null while the chain is intact; lastHash is null for an empty trail. */
+export type ChainCheck = Omit<Sent<S['ChainCheck']>, 'lastHash' | 'brokenAt'> & { lastHash: string | null; brokenAt: number | null };

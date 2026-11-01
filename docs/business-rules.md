@@ -174,3 +174,21 @@ These rules belong to the demo domain, not to the engine.
 | 3 | Medium | 50,000 and above | `COUNT(2)` | 30 min | – | – |
 | 4 | High | 250,000 and above | `MAJORITY` | 15 min | ✓ | ✓ |
 | 5 | Critical | 1,000,000 and above | `ALL` | 10 min | ✓ | ✓ |
+
+## 11. Audit trail
+
+Every step of every request is written to the audit trail, in order:
+
+| Entry | Who | What it keeps |
+|---|---|---|
+| Submitted | the requester | level, required and eligible approvers, deadline |
+| Decided | the approver | approve or reject, the reason |
+| Approved | nobody (quorum or automatic), or the admin who bypassed | the reason of a bypass, **flagged** |
+| Rejected | nobody (approval became impossible), or the admin who rejected alone | the admin's reason |
+| Expired | nobody | – |
+| Cancelled | the requester | – |
+
+- An entry is written in the same transaction as the step: no step is committed without its entry.
+- Entries are never changed or removed; the database refuses both.
+- Each entry stores the hash of the one before it, so a changed, removed or reordered entry breaks the chain from that entry on. Checking the chain recomputes every hash and names the first entry that fails.
+- Only admins read the trail and check it.

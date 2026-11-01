@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 
 import { ApprovalView } from '../../api/models';
 import { I18n } from '../../core/i18n/i18n.service';
@@ -10,7 +11,7 @@ const MIN_REASON = 3;
 /** Reject alone with a reason; bypass sits behind a disclosure and stays off until the code check exists. */
 @Component({
   selector: 'g-admin-actions',
-  imports: [FormsModule],
+  imports: [FormsModule, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (approval().status !== 'PENDING_APPROVAL') {
@@ -34,7 +35,8 @@ const MIN_REASON = 3;
         </div>
       }
     </div>
-    }`,
+    }
+    <a class="trail" routerLink="/admin/audit" [queryParams]="{ request: approval().id }"><i class="pi pi-list" aria-hidden="true"></i>{{ i18n.t('admin.trail') }}</a>`,
   styles: `
     :host { display: grid; gap: 12px; }
     .act { display: grid; gap: 10px; padding-top: 12px; border-top: 1px solid var(--g-rule); }
@@ -59,6 +61,8 @@ const MIN_REASON = 3;
     .note { display: flex; gap: 8px; color: var(--g-muted); font-size: 12.5px; }
     .note .pi { margin-top: 2px; }
     .ok { color: var(--g-ok); font-weight: 600; }
+    .trail { display: inline-flex; align-items: center; gap: 6px; justify-self: start; padding-top: 12px; font-size: 13px; font-weight: 600; }
+    .trail .pi { font-size: 12px; }
     .err { color: var(--g-no); font-weight: 600; }
   `
 })

@@ -138,12 +138,10 @@ public class ApprovalRequest {
 		eligible.remove(requester);
 
 		ApprovalRequest request = new ApprovalRequest(subject, level, requester, policy, eligible, now);
+		request.events.add(new ApprovalRequested(request.id(), subject, level, requester, Set.copyOf(eligible),
+				request.quorum, policy, request.deadline, now));
 		if (request.quorum.automatic()) {
-			request.grant(null, null);
-		}
-		else {
-			request.events.add(new ApprovalRequested(request.id(), subject, level, Set.copyOf(eligible),
-					request.quorum, policy, request.deadline));
+			request.grant(null, null, now);
 		}
 		return request;
 	}
@@ -173,7 +171,7 @@ public class ApprovalRequest {
 		if (admin.value().equals(requesterId)) {
 			throw new ApprovalRuleViolation(Violation.OWN_REQUEST, "An admin cannot bypass their own request");
 		}
-		grant(admin, reason);
+		grant(admin, reason, now);
 	}
 
 	/** An admin rejects alone. */
@@ -181,7 +179,7 @@ public class ApprovalRequest {
 		requirePendingBeforeDeadline(now);
 		requireReason(reason);
 		status = ApprovalStatus.REJECTED;
-		events.add(new ApprovalRejected(id(), subject, admin, reason));
+		events.add(new ApprovalRejected(id(), subject, admin, reason, now));
 	}
 
 	public void cancel(UserId user, Instant now) {
@@ -190,7 +188,7 @@ public class ApprovalRequest {
 			throw new ApprovalRuleViolation(Violation.NOT_REQUESTER, "Only the requester can cancel a request");
 		}
 		status = ApprovalStatus.CANCELLED;
-		events.add(new ApprovalCancelled(id(), subject));
+		events.add(new ApprovalCancelled(id(), subject, user, now));
 	}
 
 	/** Marks the request expired when its deadline has passed. Returns whether it expired. */
@@ -199,7 +197,7 @@ public class ApprovalRequest {
 			return false;
 		}
 		status = ApprovalStatus.EXPIRED;
-		events.add(new ApprovalExpired(id(), subject));
+		events.add(new ApprovalExpired(id(), subject, now));
 		return true;
 	}
 
@@ -306,20 +304,20 @@ public class ApprovalRequest {
 			throw new ApprovalRuleViolation(Violation.ALREADY_DECIDED, "Decisions are final");
 		}
 		decisions.put(approver.value(), decision);
-		events.add(new DecisionRecorded(id(), subject, approver, decision.verdict()));
+		events.add(new DecisionRecorded(id(), subject, approver, decision.verdict(), decision.reason(), now));
 
 		if (count(Verdict.APPROVE) >= quorum.required()) {
-			grant(null, null);
+			grant(null, null, now);
 		}
 		else if (count(Verdict.REJECT) > quorum.eligible() - quorum.required()) {
 			status = ApprovalStatus.REJECTED;
-			events.add(new ApprovalRejected(id(), subject, null, null));
+			events.add(new ApprovalRejected(id(), subject, null, null, now));
 		}
 	}
 
-	private void grant(UserId bypassedBy, String reason) {
+	private void grant(UserId bypassedBy, String reason, Instant now) {
 		status = ApprovalStatus.APPROVED;
-		events.add(new ApprovalGranted(id(), subject, bypassedBy, reason));
+		events.add(new ApprovalGranted(id(), subject, bypassedBy, reason, now));
 	}
 
 	private long count(Verdict verdict) {

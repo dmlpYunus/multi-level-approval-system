@@ -45,6 +45,10 @@ class LiveUpdates {
 		send(connection -> connection.user().equals(user), name, data);
 	}
 
+	void toAdmins(String name, Object data) {
+		send(Connection::admin, name, data);
+	}
+
 	void toApproversAndAdmins(Set<UserId> approvers, String name, Object data) {
 		send(connection -> connection.admin() || approvers.contains(connection.user()), name, data);
 	}

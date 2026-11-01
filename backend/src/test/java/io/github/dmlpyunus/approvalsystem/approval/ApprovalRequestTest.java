@@ -67,6 +67,10 @@ class ApprovalRequestTest {
 				assertThat(vote.decidedAt()).isEqualTo(NOW);
 				assertThat(vote.reason()).isEqualTo("Amount far above the usual volume.");
 			});
+			assertThat(request.pullEvents()).singleElement().isInstanceOfSatisfying(DecisionRecorded.class, e -> {
+				assertThat(e.reason()).isEqualTo("Amount far above the usual volume.");
+				assertThat(e.occurredAt()).isEqualTo(NOW);
+			});
 		}
 
 		@Test
@@ -101,9 +105,17 @@ class ApprovalRequestTest {
 					new ApprovalPolicy(new Auto(), Duration.ZERO, false, false), approvers(3), NOW);
 
 			assertThat(request.status()).isEqualTo(ApprovalStatus.APPROVED);
-			assertThat(request.pullEvents()).singleElement().isInstanceOfSatisfying(ApprovalGranted.class, e -> {
+			// every request is announced, so the audit trail shows who asked for an automatic approval too
+			List<Object> events = request.pullEvents();
+			assertThat(events).hasSize(2);
+			assertThat(events.getFirst()).isInstanceOfSatisfying(ApprovalRequested.class, e -> {
+				assertThat(e.requester()).isEqualTo(requester);
+				assertThat(e.quorum().automatic()).isTrue();
+			});
+			assertThat(events.getLast()).isInstanceOfSatisfying(ApprovalGranted.class, e -> {
 				assertThat(e.subject()).isEqualTo(ORDER);
 				assertThat(e.bypassedBy()).isNull();
+				assertThat(e.occurredAt()).isEqualTo(NOW);
 			});
 		}
 
@@ -117,9 +129,11 @@ class ApprovalRequestTest {
 			assertThat(request.deadline()).isEqualTo(Instant.parse("2026-01-01T11:00:00Z"));
 			assertThat(request.pullEvents()).singleElement().isInstanceOfSatisfying(ApprovalRequested.class, e -> {
 				assertThat(e.level()).isEqualTo(3);
+				assertThat(e.requester()).isEqualTo(requester);
 				assertThat(e.eligibleApprovers()).containsExactlyInAnyOrderElementsOf(candidates);
 				assertThat(e.quorum().required()).isEqualTo(2);
 				assertThat(e.deadline()).isEqualTo(Instant.parse("2026-01-01T11:00:00Z"));
+				assertThat(e.occurredAt()).isEqualTo(NOW);
 			});
 		}
 
@@ -419,7 +433,8 @@ class ApprovalRequestTest {
 			request.cancel(requester, NOW);
 
 			assertThat(request.status()).isEqualTo(ApprovalStatus.CANCELLED);
-			assertThat(request.pullEvents()).singleElement().isInstanceOf(ApprovalCancelled.class);
+			assertThat(request.pullEvents()).singleElement().isInstanceOfSatisfying(ApprovalCancelled.class,
+					e -> assertThat(e.cancelledBy()).isEqualTo(requester));
 		}
 
 		@Test
