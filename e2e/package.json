@@ -4,6 +4,7 @@
   "description": "End-to-end tests against the running stack (docker compose up)",
   "scripts": {
     "test": "playwright test",
+    "screenshots": "playwright test --config playwright.screenshots.config.ts",
     "report": "playwright show-report"
   },
   "devDependencies": {

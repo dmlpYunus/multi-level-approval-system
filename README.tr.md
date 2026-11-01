@@ -130,13 +130,19 @@ cd frontend && npm install && npm start
 
 ## Ekran görüntüleri
 
-> *Planlandı.* Ekran görüntüleri aynı demo verisiyle Playwright tarafından otomatik üretilir, böylece her zaman güncel arayüzle eşleşir.
+Ekran görüntülerini Playwright demo verisinden çeker, bu yüzden güncel arayüzle eşleşirler: yığın çalışırken `cd e2e && npm run screenshots`.
 
-<!--
-| Trader paneli | Onaycı gelen kutusu |
+| Yatırımcı: emirler ve ilerleyişleri | Onaycı: talep ve arkasındaki kişi |
 |---|---|
-| ![](docs/images/trader-dashboard.png) | ![](docs/images/approver-inbox.png) |
--->
+| ![Yatırımcının emirleri: yeni emir formu, son 10 emir şeridi, onay bekleyen emirler ve emir geçmişi](docs/images/tr/trader-dashboard.png) | ![Onaycı masası: kalan süreye göre sıralı talepler, talep sahibinin son emirleri ve olağandışılık ipuçları, karar paneli](docs/images/tr/approver-inbox.png) |
+
+| Onaycı: kendi kararından sonra | Yönetici: bekleyen talepler ve tüm oylar |
+|---|---|
+| ![Karar makbuzu: iki onaydan biri kaydedildi, oylar artık bu onaycıya görünüyor](docs/images/tr/approval-detail.png) | ![Yönetici masası: bekleyen her talep, her yetkili onaycının oyu, ret ve bypass](docs/images/tr/admin-pending.png) |
+
+| Yönetici: hash zinciri doğrulanmış denetim kaydı | Telefonda onaycı |
+|---|---|
+| ![Denetim kaydı: her talebin her adımı, en yenisi üstte, her kaydın özet değeriyle](docs/images/tr/audit-trail.png) | <img src="docs/images/tr/approver-phone.png" alt="Telefonda bir talep: tutar, talep sahibi, son emirleri ve karar düğmeleri" width="260"> |
 
 ---
 
@@ -328,12 +334,12 @@ multi-level-approval-system/
 ├── backend/              Spring Boot uygulaması (modüler monolith)
 ├── frontend/             Angular web uygulaması
 ├── exchange-simulator/   Simüle edilmiş borsa
-├── e2e/                  Uçtan uca testler (Playwright)
+├── e2e/                  Uçtan uca testler ve README ekran görüntüleri (Playwright)
 ├── load/                 Yük testi (k6)
 ├── docs/
 │   ├── adr/              Architecture Decision Record'lar
 │   ├── business-rules.md
-│   └── images/           Ekran görüntüleri ve GIF'ler
+│   └── images/           Ekran görüntüleri, İngilizce (Türkçesi tr/ içinde)
 ├── docker-compose.yml
 └── .env.example
 ```

@@ -143,21 +143,19 @@ The dev server on port 4200 reloads on every change and forwards `/api` to the b
 
 ## Screenshots
 
-> *Planned.* Screenshots are generated automatically with Playwright from the same demo data, so they always match the current UI.
+Playwright takes these from the demo data, so they match the current UI: `cd e2e && npm run screenshots` with the stack running. The [Turkish README](README.tr.md#ekran-görüntüleri) shows the Turkish interface.
 
-<!--
-| Trader dashboard | Approver inbox |
+| Trader: orders and their progress | Approver: a request and who is behind it |
 |---|---|
-| ![](docs/images/trader-dashboard.png) | ![](docs/images/approver-inbox.png) |
+| ![Trader's orders: the new order form, the last ten orders as a strip, orders awaiting approval and the order history](docs/images/trader-dashboard.png) | ![Approver's desk: requests sorted by time left, the requester's recent orders and anomaly hints, and the decision panel](docs/images/approver-inbox.png) |
 
-| Approval detail | Admin: severity policies |
+| Approver: after their own decision | Admin: pending requests and every vote |
 |---|---|
-| ![](docs/images/approval-detail.png) | ![](docs/images/admin-policies.png) |
+| ![The decision receipt: one of two approvals recorded, the votes now visible to this approver](docs/images/approval-detail.png) | ![Admin's desk: every pending request with each eligible approver's vote, rejection and bypass](docs/images/admin-pending.png) |
 
-| Audit trail | Notification email |
+| Admin: audit trail with its hash chain verified | Approver on a phone |
 |---|---|
-| ![](docs/images/audit-trail.png) | ![](docs/images/notification-email.png) |
--->
+| ![The audit trail: every step of every request, latest first, with each entry's hash](docs/images/audit-trail.png) | <img src="docs/images/approver-phone.png" alt="A request on a phone: the amount, the requester, their recent orders and the decision buttons" width="260"> |
 
 ---
 
@@ -418,12 +416,12 @@ multi-level-approval-system/
 ├── backend/              Spring Boot application (modular monolith)
 ├── frontend/             Angular web app
 ├── exchange-simulator/   Simulated stock exchange
-├── e2e/                  End-to-end tests (Playwright)
+├── e2e/                  End-to-end tests and the README screenshots (Playwright)
 ├── load/                 Load test (k6)
 ├── docs/
 │   ├── adr/              Architecture Decision Records
 │   ├── business-rules.md
-│   └── images/           Screenshots and GIFs
+│   └── images/           Screenshots, English (Turkish in tr/)
 ├── docker-compose.yml
 └── .env.example
 ```
