@@ -16,6 +16,8 @@ export type LiveMessage =
 const RETRY_MS = [1_000, 2_000, 5_000, 10_000, 15_000];
 /** How often screens refresh on their own while the stream is down. */
 const FALLBACK_MS = 10_000;
+/** The server writes at least every 20 seconds; a stream silent for longer was cut off without being closed. */
+const SILENCE_MS = 45_000;
 
 /**
  * The server's live stream: says what changed (a request or an order) while someone is logged in.
@@ -73,12 +75,14 @@ export class Live {
     }
   }
 
+  /** Reads until the stream ends, or until it has been silent too long to still be connected. */
   private async read(body: ReadableStream<Uint8Array>): Promise<void> {
     const reader = body.getReader();
     const decoder = new TextDecoder();
     const parser = new SseParser();
     for (;;) {
-      const { value, done } = await reader.read();
+      const watchdog = setTimeout(() => void reader.cancel(), SILENCE_MS);
+      const { value, done } = await reader.read().finally(() => clearTimeout(watchdog));
       if (done) return;
       parser.push(decoder.decode(value, { stream: true })).forEach(event => this.dispatch(event));
     }

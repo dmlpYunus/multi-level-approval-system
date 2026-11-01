@@ -25,6 +25,7 @@ describe('Live', () => {
     TestBed.inject(Live).stop();
     TestBed.resetTestingModule();
     vi.unstubAllGlobals();
+    vi.useRealTimers();
     logout.mockReset();
   });
 
@@ -43,6 +44,22 @@ describe('Live', () => {
     expect(fetch).toHaveBeenCalledWith('/api/live', expect.objectContaining({
       headers: expect.objectContaining({ Authorization: 'Bearer t0k3n' })
     }));
+  });
+
+  it('opens the stream again when it falls silent without closing', async () => {
+    vi.useFakeTimers();
+    const service = live(stream(':open\n\n'));
+    vi.mocked(fetch).mockImplementation(() => Promise.resolve(stream(':open\n\n')));
+    service.start();
+    await vi.waitFor(() => expect(service.connected()).toBe(true));
+
+    // a half-open connection: no keep-alive for longer than the server's interval
+    await vi.advanceTimersByTimeAsync(45_000);
+    expect(service.connected()).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    await vi.waitFor(() => expect(service.connected()).toBe(true));
   });
 
   it('ends the session when the token is no longer accepted', async () => {
