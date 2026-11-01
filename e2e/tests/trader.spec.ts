@@ -1,0 +1,43 @@
+import { expect, historyRow, pendingRow, placeOrder, quantity, test, typeNumber } from './support';
+
+// Below 1,000 an order needs no approval; from 1,000 to 10,000 it needs one approver (level 1).
+
+test('a small order is approved automatically and executed by the exchange', async ({ trader }) => {
+  const amount = await placeOrder(trader, { symbol: 'THYAO', quantity: quantity(2, 99), price: 9.75 });
+
+  await expect(historyRow(trader, amount)).toContainText('Executed');
+});
+
+test('an order for a symbol the exchange does not list is not executed, and can be sent again', async ({ trader }) => {
+  const amount = await placeOrder(trader, { symbol: 'ZZTOP', quantity: quantity(2, 99), price: 9.75 });
+  await expect(historyRow(trader, amount)).toContainText('Not executed');
+
+  await historyRow(trader, amount).getByRole('button', { name: 'Send again ZZTOP' }).click();
+
+  await expect(historyRow(trader, amount).filter({ hasText: 'Not executed' })).toHaveCount(2);
+});
+
+test('an order awaiting approval can be cancelled', async ({ trader }) => {
+  const amount = await placeOrder(trader, { symbol: 'GARAN', quantity: quantity(10, 98), price: 101.25 });
+
+  await pendingRow(trader, amount).getByRole('button', { name: 'Cancel GARAN' }).click();
+  await trader.getByRole('button', { name: 'Confirm cancellation' }).click();
+
+  await expect(pendingRow(trader, amount)).toHaveCount(0);
+  await expect(historyRow(trader, amount)).toContainText('Cancelled');
+});
+
+test('the form says what to fix and sends nothing', async ({ trader }) => {
+  const sent: string[] = [];
+  trader.on('request', request => { if (request.method() === 'POST' && request.url().endsWith('/api/orders')) sent.push(request.url()); });
+  const form = trader.getByRole('region', { name: 'New order' });
+
+  await form.getByLabel('Symbol').fill('TH');
+  await typeNumber(form.getByLabel('Quantity'), null);
+  await form.getByRole('button', { name: 'Send order' }).click();
+
+  await expect(form.getByText('Use 3 to 6 capital letters, such as THYAO.')).toBeVisible();
+  await expect(form.getByText('Quantity must be at least 1.')).toBeVisible();
+  await expect(form.getByLabel('Symbol')).toHaveAttribute('aria-invalid', 'true');
+  expect(sent).toEqual([]);
+});

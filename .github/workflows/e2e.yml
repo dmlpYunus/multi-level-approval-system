@@ -1,0 +1,46 @@
+name: End-to-end
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  e2e:
+    name: Whole stack in a browser
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      # The same command as the README's quick start, with the demo data
+      - name: Start the stack
+        run: docker compose up --build --detach --wait --wait-timeout 300
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+
+      - name: Install Playwright and Chromium
+        working-directory: e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Run tests
+        working-directory: e2e
+        run: npx playwright test
+
+      - name: Save the service logs
+        if: failure()
+        run: docker compose logs --no-color > e2e/compose.log
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: e2e-report
+          path: |
+            e2e/playwright-report
+            e2e/test-results
+            e2e/compose.log

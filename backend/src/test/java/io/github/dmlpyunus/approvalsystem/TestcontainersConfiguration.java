@@ -1,15 +1,19 @@
 package io.github.dmlpyunus.approvalsystem;
 
 import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Bean;
+import org.springframework.test.context.DynamicPropertyRegistrar;
 import org.testcontainers.kafka.KafkaContainer;
+import org.testcontainers.lifecycle.Startables;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
 /**
  * One PostgreSQL and one Kafka for the whole test run, shared by every test context.
  * Tests therefore never assume an empty database.
+ * <p>
+ * They are not beans: Spring Boot stops container beans with the first context that closes, and the contexts still
+ * open would then wait on them at shutdown. They stop when the test JVM exits.
  */
 @TestConfiguration(proxyBeanMethods = false)
 public class TestcontainersConfiguration {
@@ -18,16 +22,17 @@ public class TestcontainersConfiguration {
 
 	static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer(DockerImageName.parse("postgres:18-alpine"));
 
-	@Bean
-	@ServiceConnection
-	KafkaContainer kafkaContainer() {
-		return KAFKA;
+	static {
+		Startables.deepStart(KAFKA, POSTGRES).join();
 	}
 
 	@Bean
-	@ServiceConnection
-	PostgreSQLContainer postgresContainer() {
-		return POSTGRES;
+	DynamicPropertyRegistrar containers() {
+		return properties -> {
+			properties.add("spring.kafka.bootstrap-servers", KAFKA::getBootstrapServers);
+			properties.add("spring.datasource.url", POSTGRES::getJdbcUrl);
+			properties.add("spring.datasource.username", POSTGRES::getUsername);
+			properties.add("spring.datasource.password", POSTGRES::getPassword);
+		};
 	}
-
 }
