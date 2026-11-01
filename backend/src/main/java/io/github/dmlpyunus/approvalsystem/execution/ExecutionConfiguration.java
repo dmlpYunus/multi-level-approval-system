@@ -52,12 +52,17 @@ class ExecutionConfiguration {
 	 * An order the exchange did not answer for is tried again through retry topics, so the orders behind it are not
 	 * held up: {@code attempts} in all, the first retry after {@code firstRetry} and each next one twice as late.
 	 * An order the exchange refused goes to the dead-letter topic at once.
+	 * <p>
+	 * This also creates order-events and its retry topics, with a partition for each of the {@code consumers}: a
+	 * consumer waits for the exchange's answer before it takes the next order, so one alone sets the pace.
 	 */
 	@Bean
 	RetryTopicConfiguration executionRetries(Republisher republisher, @Value("${app.execution.attempts:4}") int attempts,
-			@Value("${app.execution.first-retry:1s}") Duration firstRetry) {
+			@Value("${app.execution.first-retry:1s}") Duration firstRetry,
+			@Value("${app.execution.consumers:3}") int consumers) {
 		return RetryTopicConfigurationBuilder.newInstance()
 			.includeTopic(ApprovedOrdersReader.TOPIC)
+			.autoCreateTopicsWith(consumers, (short) -1)
 			.maxAttempts(attempts)
 			.exponentialBackoff(firstRetry.toMillis(), 2, MAX_WAIT.toMillis())
 			.notRetryOn(ExchangeRejected.class)

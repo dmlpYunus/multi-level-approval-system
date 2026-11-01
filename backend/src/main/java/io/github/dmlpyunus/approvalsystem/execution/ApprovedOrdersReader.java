@@ -53,7 +53,8 @@ class ApprovedOrdersReader {
 		this.clock = clock;
 	}
 
-	@KafkaListener(id = "execution", topics = TOPIC, properties = { "auto.offset.reset=earliest",
+	@KafkaListener(id = "execution", topics = TOPIC, concurrency = "${app.execution.consumers:3}",
+			properties = { "auto.offset.reset=earliest",
 			"key.deserializer=org.apache.kafka.common.serialization.StringDeserializer",
 			"value.deserializer=org.apache.kafka.common.serialization.StringDeserializer" })
 	void execute(ConsumerRecord<String, String> record) {
@@ -104,21 +105,30 @@ class ApprovedOrdersReader {
 		transactions.executeWithoutResult(status -> publisher.publishEvent(event));
 	}
 
-	/** The approved order a record carries, or null for any other record, which is skipped. */
-	private ExchangeOrder orderOf(ConsumerRecord<String, String> record) {
+	/**
+	 * The approved order a record carries, or null for any other record, which is skipped: another event, or one that
+	 * is empty, not JSON or missing what the exchange needs. Throwing instead would send it round the retry topics
+	 * and, from the dead-letter topic, back to itself.
+	 */
+	ExchangeOrder orderOf(ConsumerRecord<String, String> record) {
 		if (!header(record, TYPE_HEADER).endsWith("OrderApproved")) {
 			return null;
 		}
+		Approved approved = null;
 		try {
-			Approved approved = json.readValue(record.value(), Approved.class);
-			return new ExchangeOrder(approved.orderId(), approved.symbol(), approved.side(), approved.quantity(),
-					approved.price());
+			// null for a record without a value, and for the JSON value null
+			approved = record.value() == null ? null : json.readValue(record.value(), Approved.class);
 		}
 		catch (JacksonException e) {
+			log.warn("Could not read {}-{}@{}", record.topic(), record.partition(), record.offset(), e);
+		}
+		if (approved == null || !approved.complete()) {
 			log.warn("Skipped a record that is not an approved order: {}-{}@{}", record.topic(), record.partition(),
-					record.offset(), e);
+					record.offset());
 			return null;
 		}
+		return new ExchangeOrder(approved.orderId(), approved.symbol(), approved.side(), approved.quantity(),
+				approved.price());
 	}
 
 	private static String header(ConsumerRecord<?, ?> record, String name) {
@@ -129,5 +139,9 @@ class ApprovedOrdersReader {
 	/** The fields of trading's OrderApproved that the exchange needs. */
 	@JsonIgnoreProperties(ignoreUnknown = true)
 	record Approved(UUID orderId, String symbol, String side, int quantity, BigDecimal price) {
+
+		boolean complete() {
+			return orderId != null && symbol != null && side != null && price != null;
+		}
 	}
 }

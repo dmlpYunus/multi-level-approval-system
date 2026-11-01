@@ -141,11 +141,36 @@ class TradeOrderTest {
 		TradeOrder rejected = order(1, "10");
 		rejected.rejected(LATER);
 		assertThatIllegalStateException().isThrownBy(rejected::notExecuted);
+	}
 
-		TradeOrder executed = order(1, "10");
-		executed.approved(LATER);
-		executed.executed();
-		assertThatIllegalStateException().isThrownBy(executed::notExecuted);
+	@Test
+	void aLateFillCorrectsAnOrderReportedAsNotExecuted() {
+		TradeOrder order = order(1, "10");
+		order.approved(LATER);
+		order.notExecuted();
+
+		assertThat(order.executed()).isTrue();
+		assertThat(order.status()).isEqualTo(OrderStatus.EXECUTED);
+	}
+
+	@Test
+	void aLateReportDoesNotUndoAnExecution() {
+		TradeOrder order = order(1, "10");
+		order.approved(LATER);
+		order.executed();
+
+		assertThat(order.notExecuted()).isFalse();
+		assertThat(order.status()).isEqualTo(OrderStatus.EXECUTED);
+	}
+
+	@Test
+	void theApprovalDeliveredAgainAfterTheExchangeAnsweredIsIgnored() {
+		TradeOrder order = order(1, "10");
+		order.approved(LATER);
+		order.executed();
+
+		assertThat(order.approved(LATER.plusSeconds(5))).isFalse();
+		assertThat(order.status()).isEqualTo(OrderStatus.EXECUTED);
 	}
 
 	@Test

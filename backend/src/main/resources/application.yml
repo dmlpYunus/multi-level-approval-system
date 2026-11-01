@@ -14,12 +14,22 @@ spring:
   mvc:
     problemdetails:
       enabled: true
+  threads:
+    virtual:
+      # Requests, event listeners and scheduled jobs each on a virtual thread of their own: a live-stream reader that
+      # stops reading holds up its own thread, not a pool the expiry job and the listeners share
+      enabled: true
 
 springdoc:
   swagger-ui:
     path: /swagger-ui.html
 
 app:
+  events:
+    resubmission:
+      # How often events that did not reach a listener (Kafka down, a listener failed) are looked for and handed over
+      # again. Each one waits a minute after publication first, and twice as long after each attempt.
+      interval: 30s
   approval:
     # How often pending requests are checked for a passed deadline
     expiry-check-interval: 15s
@@ -41,3 +51,5 @@ app:
     # Attempts in all, the first one included; the first retry after first-retry, each next one twice as late
     attempts: 4
     first-retry: 1s
+    # Consumers reading order-events side by side; order-events and its retry topics get a partition for each
+    consumers: 3

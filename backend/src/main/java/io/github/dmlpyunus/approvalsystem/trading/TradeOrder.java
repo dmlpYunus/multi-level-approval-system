@@ -11,6 +11,7 @@ import jakarta.persistence.Version;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -123,11 +124,11 @@ class TradeOrder {
 	}
 
 	/**
-	 * Approval events can be delivered more than once: the same outcome again is ignored.
-	 * Returns whether the order settled now.
+	 * Approval events can be delivered more than once: the same outcome again is ignored, also after the exchange
+	 * has answered for an approved order. Returns whether the order settled now.
 	 */
 	private boolean settle(OrderStatus outcome, Instant at) {
-		if (status == outcome) {
+		if (status == outcome || outcome == OrderStatus.APPROVED && answeredByExchange()) {
 			return false;
 		}
 		if (status != OrderStatus.PENDING_APPROVAL) {
@@ -138,25 +139,40 @@ class TradeOrder {
 		return true;
 	}
 
-	/** The exchange executed the approved order. The same answer again is ignored; returns whether it changed. */
+	/**
+	 * The exchange executed the order. The same answer again is ignored. An order reported as not executed takes it
+	 * too: the exchange filled it after all, and its answer came late. Returns whether it changed.
+	 */
 	boolean executed() {
-		return answered(OrderStatus.EXECUTED);
-	}
-
-	/** The exchange did not execute it: it refused the order, or could not be reached however often it was tried. */
-	boolean notExecuted() {
-		return answered(OrderStatus.FAILED);
-	}
-
-	private boolean answered(OrderStatus outcome) {
-		if (status == outcome) {
+		if (status == OrderStatus.EXECUTED) {
 			return false;
 		}
-		if (status != OrderStatus.APPROVED) {
+		goesToExchange(OrderStatus.APPROVED, OrderStatus.FAILED);
+		status = OrderStatus.EXECUTED;
+		return true;
+	}
+
+	/**
+	 * The exchange did not execute it: it refused the order, or could not be reached however often it was tried.
+	 * Ignored once the exchange has answered, so a late report does not undo an execution. Returns whether it changed.
+	 */
+	boolean notExecuted() {
+		if (answeredByExchange()) {
+			return false;
+		}
+		goesToExchange(OrderStatus.APPROVED);
+		status = OrderStatus.FAILED;
+		return true;
+	}
+
+	private boolean answeredByExchange() {
+		return status == OrderStatus.EXECUTED || status == OrderStatus.FAILED;
+	}
+
+	private void goesToExchange(OrderStatus... allowed) {
+		if (!List.of(allowed).contains(status)) {
 			throw new IllegalStateException("Order " + id + " is " + status + ", only an approved order goes to the exchange");
 		}
-		status = outcome;
-		return true;
 	}
 
 	/** When the order stopped waiting for approval; null while it waits. */
