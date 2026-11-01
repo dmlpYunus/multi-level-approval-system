@@ -35,7 +35,7 @@ class DemoUserSeeder {
 		create(DemoUsers.APPROVER_LEVEL_4, AppUser.approver("approver4", "Mert Kaya", "approver4@example.com", "+905550000014", 4), "2024-01-08T09:00:00Z");
 		create(DemoUsers.APPROVER_LEVEL_3, AppUser.approver("approver3", "Zeynep Çelik", "approver3@example.com", "+905550000013", 3), "2024-01-08T09:00:00Z");
 		create(DemoUsers.APPROVER_LEVEL_2, AppUser.approver("approver2", "Can Öztürk", "approver2@example.com", "+905550000012", 2), "2024-01-08T09:00:00Z");
-		create(DemoUsers.ADMIN, AppUser.admin("admin", "Admin", "admin@example.com", "+905550000099"), "2024-01-02T09:00:00Z");
+		create(DemoUsers.ADMIN, AppUser.admin("admin", "Umut Aydın", "admin@example.com", "+905550000099"), "2024-01-02T09:00:00Z");
 	}
 
 	private void create(UUID id, AppUser user, String memberSince) {
