@@ -7,6 +7,7 @@ export const en: Record<MessageKey, string> = {
   'shell.lang': 'Language',
   'shell.logout': 'Log out',
   'shell.requests': '{count} requests',
+  'shell.requestsOne': '1 request',
 
   'role.TRADER': 'Trader',
   'role.APPROVER': 'Approver, level {level}',
@@ -96,6 +97,7 @@ export const en: Record<MessageKey, string> = {
   'trader.legendNew': 'New order',
   'trader.pending': 'Orders awaiting approval',
   'trader.orderCount': '{count} orders',
+  'trader.orderCountOne': '1 order',
   'trader.noPending': 'No orders awaiting approval.',
   'trader.cancel': 'Cancel',
   'trader.cancelAsk': 'The order will be cancelled.',
@@ -201,6 +203,7 @@ export const en: Record<MessageKey, string> = {
   'profile.buySell': 'Buy / sell',
   'profile.frequent': 'Most traded',
   'profile.outcomes': 'Outcomes of the last {n} orders',
+  'profile.outcomesOne': 'Outcome of the last order',
   'profile.fullHistory': 'Full order history (planned)',
 
   'leaf.requester': 'Requester',

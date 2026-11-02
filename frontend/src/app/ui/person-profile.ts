@@ -34,7 +34,7 @@ const ORDER: ChipStatus[] = ['EXECUTED', 'APPROVED', 'AUTO', 'FAILED', 'REJECTED
           <dt>{{ i18n.t('profile.frequent') }}</dt><dd>{{ frequent() || i18n.t('common.none') }}</dd>
         </dl>
         <div>
-          <h5>{{ i18n.t('profile.outcomes', { n: recent().length }) }}</h5>
+          <h5>{{ recent().length === 1 ? i18n.t('profile.outcomesOne') : i18n.t('profile.outcomes', { n: recent().length }) }}</h5>
           <ul class="tally">
             @for (t of tally(); track t.status) { <li><g-status-chip [status]="t.status"> {{ t.count }}</g-status-chip></li> }
           </ul>

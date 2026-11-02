@@ -6,7 +6,7 @@
   }
 </ng-template>
 <section class="g-panel" aria-labelledby="pend-h">
-  <header><h2 id="pend-h">{{ i18n.t('trader.pending') }}</h2><span class="aside">{{ i18n.t('trader.orderCount', { count: store.pending().length }) }}</span></header>
+  <header><h2 id="pend-h">{{ i18n.t('trader.pending') }}</h2><span class="aside">{{ store.pending().length === 1 ? i18n.t('trader.orderCountOne') : i18n.t('trader.orderCount', { count: store.pending().length }) }}</span></header>
   @if (store.pending().length) {
     @if (!phone()) {
       <p-table [rowTrackBy]="trackById" [value]="store.pending()" dataKey="id" styleClass="g-table" [resizableColumns]="true" columnResizeMode="expand" [tableStyle]="{ 'table-layout': 'fixed' }">

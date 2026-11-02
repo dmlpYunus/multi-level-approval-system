@@ -54,6 +54,14 @@ describe('TraderPage', () => {
     expect(text).not.toMatch(/Seviye|onay,|ret\b|Gerekçe|onaycı/i);
   });
 
+  it('counts one order awaiting approval as one order', async () => {
+    localStorage.setItem('mlas.lang', 'en');
+    const text: string = (await render()).nativeElement.textContent;
+
+    expect(text).toContain('1 order');
+    expect(text).not.toContain('1 orders');
+  });
+
   it('sends an order without a level', async () => {
     const fixture = await render();
     (fixture.nativeElement.querySelector('form') as HTMLFormElement).dispatchEvent(new Event('submit'));

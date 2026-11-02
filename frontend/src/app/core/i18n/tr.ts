@@ -5,6 +5,7 @@ export const tr = {
   'shell.lang': 'Dil',
   'shell.logout': 'Çıkış',
   'shell.requests': '{count} talep',
+  'shell.requestsOne': '1 talep',
 
   'role.TRADER': 'Yatırımcı',
   'role.APPROVER': 'Onaycı, seviye {level}',
@@ -94,6 +95,7 @@ export const tr = {
   'trader.legendNew': 'Yeni emir',
   'trader.pending': 'Onay bekleyen emirler',
   'trader.orderCount': '{count} emir',
+  'trader.orderCountOne': '1 emir',
   'trader.noPending': 'Onay bekleyen emriniz yok.',
   'trader.cancel': 'İptal et',
   'trader.cancelAsk': 'Emir iptal edilecek.',
@@ -199,6 +201,7 @@ export const tr = {
   'profile.buySell': 'Alış / satış',
   'profile.frequent': 'Sık işlem gören',
   'profile.outcomes': 'Son {n} emrin sonuçları',
+  'profile.outcomesOne': 'Son emrin sonucu',
   'profile.fullHistory': 'Tüm emir geçmişi (planlandı)',
 
   'leaf.requester': 'Talep sahibi',
