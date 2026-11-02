@@ -95,7 +95,7 @@ async function bearer(api: APIRequestContext, username: string): Promise<Record<
 }
 
 /** Types into a formatted number field the way a person does, replacing what is there. */
-export async function typeNumber(input: Locator, value: number | null): Promise<void> {
+export async function typeNumber(input: Locator, value: number | string | null): Promise<void> {
   await input.click();
   await input.press('ControlOrMeta+A');
   await input.press('Backspace');

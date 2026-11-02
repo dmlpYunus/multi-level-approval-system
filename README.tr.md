@@ -6,6 +6,10 @@
 
 [English](README.md) · [Türkçe](README.tr.md)
 
+<img src="docs/images/tr/demo.gif" alt="Solda yatırımcı telefondan emir veriyor. Sağda talep onaycıya anında ulaşıyor; onaycı onaylıyor ve yatırımcının emri Gerçekleşti oluyor." width="880">
+
+<sub>Hiçbir sayfa yenilenmiyor; iki ekran da kendiliğinden güncelleniyor.</sub>
+
 </div>
 
 > [!NOTE]
@@ -72,6 +76,8 @@ docker compose up --build --wait
 
 `docker compose down` her şeyi durdurur; `docker compose down -v` veritabanını da siler.
 
+Bilgisayarında bu portlardan birini (4200, 8080, 5432, 9092 ya da 9876) başka bir program kullanıyorsa `docker compose up` o portu belirten bir hatayla durur. `WEB_PORT`, `BACKEND_PORT`, `DB_PORT`, `KAFKA_PORT` ya da `EXCHANGE_PORT` ile başka bir port seç: `WEB_PORT=4300 docker compose up --build --wait` web uygulamasını **http://localhost:4300** adresine taşır. Ayarı kalıcı yapmak için `.env.example`'daki gibi bir `.env` dosyasına yaz.
+
 `POST /api/auth/login` ile giriş yap, dönen `accessToken`'ı **Authorize** düğmesine yapıştır ve API'yi o kullanıcı olarak çağır. Tüm demo kullanıcıların şifresi `demo`:
 
 | Kullanıcı adı | İsim | Rol |
@@ -130,7 +136,7 @@ cd frontend && npm install && npm start
 
 ## Ekran görüntüleri
 
-Ekran görüntülerini Playwright demo verisinden çeker, bu yüzden güncel arayüzle eşleşirler: yığın çalışırken `cd e2e && npm run screenshots`.
+Ekran görüntülerini Playwright demo verisinden çeker, bu yüzden güncel arayüzle eşleşirler: yığın çalışırken `cd e2e && npm run screenshots`. ffmpeg kuruluysa aynı komut sayfanın başındaki GIF'i de kaydeder.
 
 | Yatırımcı: emirler ve ilerleyişleri | Onaycı: talep ve arkasındaki kişi |
 |---|---|
@@ -334,12 +340,12 @@ multi-level-approval-system/
 ├── backend/              Spring Boot uygulaması (modüler monolith)
 ├── frontend/             Angular web uygulaması
 ├── exchange-simulator/   Simüle edilmiş borsa
-├── e2e/                  Uçtan uca testler ve README ekran görüntüleri (Playwright)
+├── e2e/                  Uçtan uca testler, README ekran görüntüleri ve GIF (Playwright)
 ├── load/                 Yük testi (k6)
 ├── docs/
 │   ├── adr/              Architecture Decision Record'lar
 │   ├── business-rules.md
-│   └── images/           Ekran görüntüleri, İngilizce (Türkçesi tr/ içinde)
+│   └── images/           Ekran görüntüleri ve GIF, İngilizce (Türkçesi tr/ içinde)
 ├── docker-compose.yml
 └── .env.example
 ```
