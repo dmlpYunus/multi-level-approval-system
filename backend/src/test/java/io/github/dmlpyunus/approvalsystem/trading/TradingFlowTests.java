@@ -15,6 +15,8 @@ import io.github.dmlpyunus.approvalsystem.trading.OrderEvents.OrderApproved;
 import io.github.dmlpyunus.approvalsystem.trading.OrderEvents.OrderPlaced;
 import io.github.dmlpyunus.approvalsystem.trading.OrderEvents.OrderStatusChanged;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
@@ -101,6 +103,18 @@ class TradingFlowTests {
 				new Detail("Quantity", "1000"),
 				new Detail("Price", "60.00"),
 				new Detail("Amount", "60000.00"));
+	}
+
+	@ParameterizedTest
+	@CsvSource({ "42.5, 42.50, 425.00", "60, 60.00, 600.00", "60.000, 60.00, 600.00" })
+	void thePriceAndAmountAreWrittenWithTwoDecimals(String typedPrice, String price, String amount) {
+		// a trader of its own, like in the test above
+		OrderView order = trading.placeOrder(UserId.random(), buy(10, typedPrice));
+
+		ApprovalView request = approvals.view(new RequestId(order.approvalRequestId()));
+
+		assertThat(request.title()).isEqualTo("THYAO BUY 10 @ " + price);
+		assertThat(request.details()).contains(new Detail("Price", price), new Detail("Amount", amount));
 	}
 
 	@Test

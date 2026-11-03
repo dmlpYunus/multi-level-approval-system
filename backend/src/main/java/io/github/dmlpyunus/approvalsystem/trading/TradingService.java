@@ -63,7 +63,7 @@ public class TradingService {
 
 	/** What approvers read first, such as {@code GARAN BUY 1000 @ 60.00}. */
 	private static String titleOf(TradeOrder order) {
-		return order.symbol() + " " + order.side() + " " + order.quantity() + " @ " + order.price().toPlainString();
+		return order.symbol() + " " + order.side() + " " + order.quantity() + " @ " + twoDecimals(order.price());
 	}
 
 	private static List<Detail> detailsOf(TradeOrder order) {
@@ -71,8 +71,13 @@ public class TradingService {
 				new Detail("Symbol", order.symbol()),
 				new Detail("Side", order.side().name()),
 				new Detail("Quantity", Integer.toString(order.quantity())),
-				new Detail("Price", order.price().toPlainString()),
-				new Detail("Amount", order.amount().toPlainString()));
+				new Detail("Price", twoDecimals(order.price())),
+				new Detail("Amount", twoDecimals(order.amount())));
+	}
+
+	/** A price or amount with two decimals, however it was typed: an order has at most two, so nothing rounds. */
+	private static String twoDecimals(BigDecimal value) {
+		return value.setScale(2).toPlainString();
 	}
 
 	/** Cancels a pending order. The engine checks that {@code trader} placed it. */
