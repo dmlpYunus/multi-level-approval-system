@@ -32,7 +32,7 @@ class EngineEventsRecorder {
 		boolean automatic = event.quorum().automatic();
 		trail.append(AuditFact.submitted(event.requestId().value(), event.subject(), event.occurredAt(),
 				event.requester().value(), event.level(), event.quorum().required(), event.quorum().eligible(),
-				automatic ? null : event.deadline()));
+				automatic ? null : event.deadline(), event.title(), event.details()));
 	}
 
 	@EventListener

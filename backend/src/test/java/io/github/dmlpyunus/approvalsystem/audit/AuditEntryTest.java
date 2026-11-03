@@ -3,6 +3,7 @@ package io.github.dmlpyunus.approvalsystem.audit;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.dmlpyunus.approvalsystem.approval.Decision.Verdict;
+import io.github.dmlpyunus.approvalsystem.approval.Detail;
 import io.github.dmlpyunus.approvalsystem.approval.SubjectRef;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
@@ -10,6 +11,7 @@ import tools.jackson.databind.json.JsonMapper;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 class AuditEntryTest {
 
@@ -18,9 +20,18 @@ class AuditEntryTest {
 	static final SubjectRef ORDER = SubjectRef.of("trade-order", "42");
 	static final UUID TRADER = UUID.fromString("00000000-0000-0000-0000-000000000001");
 	static final UUID APPROVER = UUID.fromString("00000000-0000-0000-0000-000000000013");
+	static final String TITLE = "Bakım \"acil\" duyurusu \\ özel";
+	static final List<Detail> DETAILS = List.of(new Detail("Alıcı", "1.200.000"),
+			new Detail("Not", "satır 1\nsatır 2"));
 
+	/** A submission recorded before titles existed. */
 	static AuditFact submitted() {
-		return AuditFact.submitted(REQUEST, ORDER, NOW, TRADER, 3, 2, 3, Instant.parse("2026-11-01T10:30:00Z"));
+		return submitted(null, null);
+	}
+
+	static AuditFact submitted(String title, List<Detail> details) {
+		return AuditFact.submitted(REQUEST, ORDER, NOW, TRADER, 3, 2, 3, Instant.parse("2026-11-01T10:30:00Z"), title,
+				details);
 	}
 
 	static AuditFact decided(String reason) {
@@ -48,7 +59,7 @@ class AuditEntryTest {
 
 	@Test
 	void timesAreKeptToTheMicrosecondLikeTheDatabase() {
-		AuditEntryView entry = AuditEntry.after(null, submitted(), NOW).view();
+		AuditEntryView entry = AuditEntry.after(null, submitted(), NOW).view(null);
 
 		assertThat(entry.occurredAt()).isEqualTo(Instant.parse("2026-11-01T10:00:00.123456Z"));
 		assertThat(entry.recordedAt()).isEqualTo(Instant.parse("2026-11-01T10:00:00.123456Z"));
@@ -85,6 +96,36 @@ class AuditEntryTest {
 	}
 
 	@Test
+	void aSubmissionWithATitleHashesItsTitleAndDetails() {
+		AuditEntry entry = AuditEntry.after(null, submitted(TITLE, DETAILS), NOW);
+
+		// the pinned submission above, with the title and the details added to its array after the previous hash
+		assertThat(entry.canonical()).isEqualTo("[1,\"request/5d1c3f7e-0000-4000-8000-000000000001/submitted\","
+				+ "\"2026-11-01T10:00:00.123456Z\",\"2026-11-01T10:00:00.123456Z\",\"SUBMITTED\","
+				+ "\"5d1c3f7e-0000-4000-8000-000000000001\",\"trade-order\",\"42\",\"00000000-0000-0000-0000-000000000001\","
+				+ "3,2,3,\"2026-11-01T10:30:00Z\",null,null,false,\"" + AuditEntry.GENESIS + "\","
+				+ "\"Bakım \\\"acil\\\" duyurusu \\\\ özel\","
+				+ "[[\"Alıcı\",\"1.200.000\"],[\"Not\",\"satır 1\\u000asatır 2\"]]]");
+		assertThat(entry.hash()).isEqualTo(HASH_OF_TITLED_SUBMISSION).isEqualTo(entry.expectedHash());
+	}
+
+	@Test
+	void aTitledSubmissionWithoutDetailsHashesAnEmptyArray() {
+		AuditEntry entry = AuditEntry.after(null, submitted("Bakım duyurusu", List.of()), NOW);
+
+		assertThat(entry.canonical()).endsWith("\"" + AuditEntry.GENESIS + "\",\"Bakım duyurusu\",[]]");
+		assertThat(entry.view("Bakım duyurusu").details()).isEmpty();
+	}
+
+	@Test
+	void aSubmissionFromBeforeTitlesShowsNeitherTitleNorDetails() {
+		AuditEntryView submitted = AuditEntry.after(null, submitted(), NOW).view(null);
+
+		assertThat(submitted.title()).isNull();
+		assertThat(submitted.details()).isNull();
+	}
+
+	@Test
 	void aChangedFieldNoLongerMatchesItsHash() {
 		AuditEntry original = AuditEntry.after(null, decided("Usual amount"), NOW);
 		AuditEntry altered = AuditEntry.after(null, decided("Unusual amount"), NOW);
@@ -92,6 +133,27 @@ class AuditEntryTest {
 		assertThat(altered.expectedHash()).isNotEqualTo(original.hash());
 	}
 
+	@Test
+	void changingATitleOrADetailBreaksTheHash() {
+		AuditEntry original = AuditEntry.after(null, submitted(TITLE, DETAILS), NOW);
+		Detail recipient = DETAILS.getFirst();
+		Detail note = DETAILS.getLast();
+
+		List<String> alteredHashes = Stream.of(
+				submitted("Bakım duyurusu", DETAILS),
+				submitted(TITLE, List.of(new Detail("Alıcı", "1.200.001"), note)),
+				submitted(TITLE, List.of(new Detail("Alici", "1.200.000"), note)),
+				submitted(TITLE, List.of(note, recipient)),
+				submitted(TITLE, List.of(recipient)),
+				submitted(TITLE, List.of()),
+				submitted()).map(fact -> AuditEntry.after(null, fact, NOW).expectedHash()).toList();
+
+		assertThat(alteredHashes).doesNotContain(original.hash());
+	}
+
 	/** SHA-256 of the canonical form above, computed outside this code base. */
 	static final String HASH_OF_SUBMITTED = "b51942199e6e08d33bdbd56fce300d4ee82388be0765d4b8cb3a41cc1363072b";
+
+	/** SHA-256 of the canonical form of the submission with a title and details, computed outside this code base. */
+	static final String HASH_OF_TITLED_SUBMISSION = "f8582f3158c0e4d316ce2b72c2a3ba0b05adb5dbb6e97dcc16ddd83f140da0d1";
 }

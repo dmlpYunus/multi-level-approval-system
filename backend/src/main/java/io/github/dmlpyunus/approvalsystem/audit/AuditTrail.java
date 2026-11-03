@@ -9,8 +9,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /** Appends to the trail one entry at a time, lists it, and checks that the chain is intact. */
 @Service
@@ -51,13 +55,22 @@ public class AuditTrail {
 
 	/** Up to {@code limit} entries before {@code before}, the latest first; from the end of the chain when null. */
 	public List<AuditEntryView> latest(Long before, int limit) {
-		return entries.findBySeqLessThanOrderBySeqDesc(before == null ? Long.MAX_VALUE : before, Limit.of(limit))
-			.stream().map(AuditEntry::view).toList();
+		return views(entries.findBySeqLessThanOrderBySeqDesc(before == null ? Long.MAX_VALUE : before,
+				Limit.of(limit)));
 	}
 
 	/** Every entry about one request, the earliest first. */
 	public List<AuditEntryView> ofRequest(UUID requestId) {
-		return entries.findByRequestIdOrderBySeq(requestId).stream().map(AuditEntry::view).toList();
+		return views(entries.findByRequestIdOrderBySeq(requestId));
+	}
+
+	/** Each entry of {@code page} with the title its request was submitted with, which only the submission holds. */
+	private List<AuditEntryView> views(List<AuditEntry> page) {
+		Set<UUID> requests = page.stream().map(AuditEntry::requestId).collect(Collectors.toSet());
+		Map<UUID, String> titles = new HashMap<>();
+		entries.findByActionAndRequestIdIn(AuditAction.SUBMITTED, requests)
+			.forEach(submission -> titles.put(submission.requestId(), submission.title()));
+		return page.stream().map(entry -> entry.view(titles.get(entry.requestId()))).toList();
 	}
 
 	/** Walks the chain from the first entry and recomputes every hash. */

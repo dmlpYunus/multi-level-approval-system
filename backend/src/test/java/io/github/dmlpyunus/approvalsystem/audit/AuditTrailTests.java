@@ -9,6 +9,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import io.github.dmlpyunus.approvalsystem.TestcontainersConfiguration;
 import io.github.dmlpyunus.approvalsystem.approval.ApprovalService;
 import io.github.dmlpyunus.approvalsystem.approval.Decision.Verdict;
+import io.github.dmlpyunus.approvalsystem.approval.Detail;
 import io.github.dmlpyunus.approvalsystem.approval.RequestId;
 import io.github.dmlpyunus.approvalsystem.approval.SubjectRef;
 import io.github.dmlpyunus.approvalsystem.approval.UserId;
@@ -86,6 +87,31 @@ class AuditTrailTests {
 					assertThat(approved.action()).isEqualTo(APPROVED);
 					assertThat(approved.actorId()).isNull();
 				});
+	}
+
+	@Test
+	void aSubmissionRecordsItsTitleAndDetails() {
+		String title = "Bakım \"acil\" duyurusu \\ özel";
+		List<Detail> details = List.of(new Detail("Alıcı", "1.200.000"), new Detail("Not", "satır 1\nsatır 2"));
+		RequestId id = approvals.submit(newOrder(), 3, TRADER, title, details);
+		approvals.approve(id, APPROVER_3);
+
+		List<AuditEntryView> entries = trail.ofRequest(id.value());
+
+		assertThat(entries).extracting(AuditEntryView::action).containsExactly(SUBMITTED, DECIDED);
+		assertThat(entries.getFirst()).satisfies(submitted -> {
+			assertThat(submitted.title()).isEqualTo(title);
+			assertThat(submitted.details()).isEqualTo(details);
+		});
+		// the title follows the request through its trail; the details stay with the submission
+		assertThat(entries.getLast()).satisfies(decided -> {
+			assertThat(decided.title()).isEqualTo(title);
+			assertThat(decided.details()).isNull();
+		});
+		assertThat(trail.latest(null, 50)).filteredOn(entry -> entry.requestId().equals(id.value()))
+			.hasSize(2).extracting(AuditEntryView::title).containsOnly(title);
+		// recomputed from the stored text, which has to be exactly what was sent
+		assertThat(trail.check().intact()).isTrue();
 	}
 
 	@Test

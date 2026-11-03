@@ -1,6 +1,7 @@
 package io.github.dmlpyunus.approvalsystem.audit;
 
 import io.github.dmlpyunus.approvalsystem.approval.Decision.Verdict;
+import io.github.dmlpyunus.approvalsystem.approval.Detail;
 import io.github.dmlpyunus.approvalsystem.approval.SubjectRef;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -10,14 +11,19 @@ import jakarta.persistence.Table;
 import jakarta.persistence.Transient;
 import org.hibernate.annotations.Immutable;
 import org.springframework.data.domain.Persistable;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * One entry of the audit trail. It is never changed: it stores the hash of the entry before it, so changing,
@@ -28,6 +34,11 @@ import java.util.UUID;
  * requiredApprovals, eligibleApprovers, deadline, verdict, reason, bypass, previousHash. Strings are quoted and
  * escaped, times are ISO-8601 instants kept to the microsecond like the database, numbers and booleans are bare,
  * and missing values are null. Anyone holding the rows can recompute it.
+ * <p>
+ * A submission recorded with a title adds two values after previousHash: the title, and the details as a JSON array
+ * of {@code [label, value]} pairs, quoted and escaped the same way, {@code []} when there are none. The details are
+ * hashed exactly as the entry stores them. An entry without a title, that is any other entry and any submission
+ * recorded before titles existed, adds nothing, so the entries written before keep the hash they were given.
  */
 @Entity
 @Table(name = "audit_entry")
@@ -74,6 +85,11 @@ class AuditEntry implements Persistable<Long> {
 
 	private String previousHash;
 
+	private String title;
+
+	/** The details as {@link #canonical()} hashes them: a JSON array of {@code [label, value]} pairs. */
+	private String details;
+
 	private String hash;
 
 	@Transient
@@ -101,6 +117,8 @@ class AuditEntry implements Persistable<Long> {
 		this.reason = fact.reason();
 		this.bypass = fact.bypass();
 		this.previousHash = previousHash;
+		this.title = fact.title();
+		this.details = fact.title() == null ? null : detailsJson(fact.details());
 		this.hash = expectedHash();
 		this.added = true;
 	}
@@ -124,17 +142,34 @@ class AuditEntry implements Persistable<Long> {
 	}
 
 	String canonical() {
-		return jsonArray(seq, eventKey, occurredAt, recordedAt, action, requestId, subjectType, subjectId, actorId, level,
-				requiredApprovals, eligibleApprovers, deadline, verdict, reason, bypass, previousHash);
+		List<Object> fields = new ArrayList<>(Arrays.asList(seq, eventKey, occurredAt, recordedAt, action, requestId,
+				subjectType, subjectId, actorId, level, requiredApprovals, eligibleApprovers, deadline, verdict, reason,
+				bypass, previousHash));
+		if (title != null) {
+			fields.add(title);
+			fields.add(new Json(details));
+		}
+		return jsonArray(fields.toArray());
 	}
 
-	AuditEntryView view() {
+	/** The entry as an admin reads it. {@code requestTitle} is the title its request was submitted with, if any. */
+	AuditEntryView view(String requestTitle) {
 		return new AuditEntryView(seq, occurredAt, recordedAt, action, requestId, SubjectRef.of(subjectType, subjectId),
-				actorId, level, requiredApprovals, eligibleApprovers, deadline, verdict, reason, bypass, previousHash, hash);
+				actorId, level, requiredApprovals, eligibleApprovers, deadline, verdict, reason, bypass, previousHash,
+				hash, requestTitle, readDetails());
 	}
 
 	long seq() {
 		return seq;
+	}
+
+	UUID requestId() {
+		return requestId;
+	}
+
+	/** The title the request was submitted with: on its submission only, and not on those from before titles. */
+	String title() {
+		return title;
 	}
 
 	String previousHash() {
@@ -159,6 +194,21 @@ class AuditEntry implements Persistable<Long> {
 		return time == null ? null : time.truncatedTo(ChronoUnit.MICROS);
 	}
 
+	/** The details as the JSON array of {@code [label, value]} pairs that the canonical form carries. */
+	private static String detailsJson(List<Detail> details) {
+		return (details == null ? List.<Detail>of() : details).stream()
+			.map(detail -> jsonArray(detail.label(), detail.value()))
+			.collect(Collectors.joining(",", "[", "]"));
+	}
+
+	private List<Detail> readDetails() {
+		if (details == null) {
+			return null;
+		}
+		return Arrays.stream(JsonMapper.shared().readValue(details, String[][].class))
+			.map(pair -> new Detail(pair[0], pair[1])).toList();
+	}
+
 	private static String jsonArray(Object... values) {
 		StringBuilder json = new StringBuilder("[");
 		for (int i = 0; i < values.length; i++) {
@@ -169,6 +219,7 @@ class AuditEntry implements Persistable<Long> {
 				case null -> json.append("null");
 				case Number number -> json.append(number);
 				case Boolean bool -> json.append(bool);
+				case Json written -> json.append(written.text());
 				case Object other -> quote(other.toString(), json);
 			}
 		}
@@ -192,5 +243,9 @@ class AuditEntry implements Persistable<Long> {
 			}
 		}
 		json.append('"');
+	}
+
+	/** JSON that is already written: {@link #jsonArray} puts it in as it is, where it quotes any other text. */
+	private record Json(String text) {
 	}
 }

@@ -1,0 +1,64 @@
+package io.github.dmlpyunus.approvalsystem;
+
+import static io.github.dmlpyunus.approvalsystem.TestcontainersConfiguration.POSTGRES;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+
+/**
+ * A database that was running before a migration opens after it without a manual step, and keeps what it held.
+ * Plain JUnit: the application's tests start from a database already at the latest version, so this one migrates a
+ * schema of its own on the shared PostgreSQL, stopping where the old database stopped.
+ */
+class MigrationTests {
+
+	static final String SCHEMA = "upgrade_check";
+
+	/** The pinned submission of {@code AuditEntryTest}, as it was stored before titles existed. */
+	static final String HASH_OF_OLD_SUBMISSION = "b51942199e6e08d33bdbd56fce300d4ee82388be0765d4b8cb3a41cc1363072b";
+
+	final DriverManagerDataSource database = new DriverManagerDataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(),
+			POSTGRES.getPassword());
+	final JdbcTemplate jdbc = new JdbcTemplate(database);
+
+	@Test
+	void aDatabaseFromBeforeTitlesUpgradesWithoutManualSteps() {
+		jdbc.execute("DROP SCHEMA IF EXISTS " + SCHEMA + " CASCADE");
+		flyway("10").migrate();
+		jdbc.update("""
+				INSERT INTO upgrade_check.approval_request (id, subject_type, subject_id, level, requester_id,
+						quorum_rule, quorum_rule_count, timeout_seconds, otp_required, sms_enabled, quorum_eligible,
+						quorum_required, quorum_automatic, quorum_reduced, submitted_at, deadline, status, version)
+				VALUES ('5d1c3f7e-0000-4000-8000-000000000001', 'trade-order', '42', 3,
+						'00000000-0000-0000-0000-000000000001', 'COUNT', 2, 1800, false, false, 3, 2, false, false,
+						'2026-11-01T10:00:00Z', '2026-11-01T10:30:00Z', 'PENDING_APPROVAL', 0)
+				""");
+		jdbc.update("""
+				INSERT INTO upgrade_check.audit_entry (seq, event_key, occurred_at, recorded_at, action, request_id,
+						subject_type, subject_id, actor_id, level, required_approvals, eligible_approvers, deadline,
+						bypass, previous_hash, hash)
+				VALUES (1, 'request/5d1c3f7e-0000-4000-8000-000000000001/submitted', '2026-11-01T10:00:00.123456Z',
+						'2026-11-01T10:00:00.123456Z', 'SUBMITTED', '5d1c3f7e-0000-4000-8000-000000000001',
+						'trade-order', '42', '00000000-0000-0000-0000-000000000001', 3, 2, 3, '2026-11-01T10:30:00Z',
+						false, repeat('0', 64), ?)
+				""", HASH_OF_OLD_SUBMISSION);
+
+		flyway("latest").migrate();
+
+		assertThat(jdbc.queryForObject("SELECT title FROM upgrade_check.approval_request", String.class))
+			.isEqualTo("trade-order 42");
+		assertThat(jdbc.queryForMap("SELECT title, details, hash FROM upgrade_check.audit_entry"))
+			.containsEntry("title", null)
+			.containsEntry("details", null)
+			.containsEntry("hash", HASH_OF_OLD_SUBMISSION);
+	}
+
+	/** The application's migrations, up to {@code target}, applied to the schema of this test. */
+	private Flyway flyway(String target) {
+		return Flyway.configure().dataSource(database).schemas(SCHEMA).locations("classpath:db/migration")
+			.target(target).load();
+	}
+}
