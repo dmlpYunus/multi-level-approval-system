@@ -31,6 +31,7 @@ import java.util.UUID;
 @Import(TestcontainersConfiguration.class)
 class AuditTrailTests {
 
+	static final String TITLE = "Test request";
 	static final UserId TRADER = new UserId(DemoUsers.TRADER);
 	static final UserId APPROVER_3 = new UserId(DemoUsers.APPROVER_LEVEL_3);
 	static final UserId APPROVER_5 = new UserId(DemoUsers.APPROVER_LEVEL_5);
@@ -43,7 +44,7 @@ class AuditTrailTests {
 	@Test
 	void everyStepOfARequestIsRecordedInOrder() {
 		// level 3: two approvals from the approvers at level 3 or above
-		RequestId id = approvals.submit(newOrder(), 3, TRADER);
+		RequestId id = approvals.submit(newOrder(), 3, TRADER, TITLE);
 		approvals.approve(id, APPROVER_3, "Usual amount for this trader");
 		approvals.approve(id, APPROVER_5);
 
@@ -72,7 +73,7 @@ class AuditTrailTests {
 
 	@Test
 	void anAutomaticApprovalShowsWhoAskedForIt() {
-		RequestId id = approvals.submit(newOrder(), 0, TRADER);
+		RequestId id = approvals.submit(newOrder(), 0, TRADER, TITLE);
 
 		assertThat(trail.ofRequest(id.value())).satisfiesExactly(
 				submitted -> {
@@ -89,7 +90,7 @@ class AuditTrailTests {
 
 	@Test
 	void anAdminWhoApprovesAloneIsFlagged() {
-		RequestId id = approvals.submit(newOrder(), 5, TRADER);
+		RequestId id = approvals.submit(newOrder(), 5, TRADER, TITLE);
 
 		approvals.bypass(id, ADMIN, "No approver at level 5 this week");
 
@@ -103,7 +104,7 @@ class AuditTrailTests {
 
 	@Test
 	void theDatabaseRefusesChangesAndRemovals() {
-		RequestId id = approvals.submit(newOrder(), 3, TRADER);
+		RequestId id = approvals.submit(newOrder(), 3, TRADER, TITLE);
 		long seq = trail.ofRequest(id.value()).getFirst().seq();
 
 		assertThatThrownBy(() -> jdbc.update("UPDATE audit_entry SET reason = 'edited' WHERE seq = ?", seq))
@@ -114,7 +115,7 @@ class AuditTrailTests {
 
 	@Test
 	void anEntryChangedBehindTheDatabasesBackBreaksTheChainThere() {
-		RequestId id = approvals.submit(newOrder(), 3, TRADER);
+		RequestId id = approvals.submit(newOrder(), 3, TRADER, TITLE);
 		approvals.reject(id, APPROVER_3, "Not this week");
 		AuditEntryView decided = trail.ofRequest(id.value()).get(1);
 		assertThat(trail.check().intact()).isTrue();
@@ -141,9 +142,9 @@ class AuditTrailTests {
 	@Test
 	void pagesGoBackFromTheLatestEntry() {
 		// three entries at least, so that a second page of two exists
-		approvals.submit(newOrder(), 3, TRADER);
-		approvals.submit(newOrder(), 3, TRADER);
-		approvals.submit(newOrder(), 3, TRADER);
+		approvals.submit(newOrder(), 3, TRADER, TITLE);
+		approvals.submit(newOrder(), 3, TRADER, TITLE);
+		approvals.submit(newOrder(), 3, TRADER, TITLE);
 
 		List<AuditEntryView> latest = trail.latest(null, 2);
 		List<AuditEntryView> before = trail.latest(latest.getLast().seq(), 2);

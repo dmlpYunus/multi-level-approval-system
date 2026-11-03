@@ -1,6 +1,7 @@
 package io.github.dmlpyunus.approvalsystem.approval;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.dmlpyunus.approvalsystem.approval.ApprovalEvents.ApprovalCancelled;
@@ -31,6 +32,7 @@ class ApprovalRequestTest {
 	static final Instant NOW = Instant.parse("2026-01-01T10:00:00Z");
 	static final Duration ONE_HOUR = Duration.ofMinutes(60);
 	static final SubjectRef ORDER = SubjectRef.of("trade-order", "42");
+	static final String TITLE = "Test request";
 
 	final UserId requester = UserId.random();
 	final UserId admin = UserId.random();
@@ -39,11 +41,23 @@ class ApprovalRequestTest {
 		return IntStream.range(0, count).mapToObj(i -> UserId.random()).toList();
 	}
 
+	static ApprovalPolicy policy(QuorumRule rule) {
+		return new ApprovalPolicy(rule, ONE_HOUR, false, false);
+	}
+
 	ApprovalRequest submit(QuorumRule rule, List<UserId> candidates) {
-		ApprovalRequest request = ApprovalRequest.submit(ORDER, 3, requester,
-				new ApprovalPolicy(rule, ONE_HOUR, false, false), candidates, NOW);
+		ApprovalRequest request = ApprovalRequest.submit(ORDER, 3, requester, TITLE, List.of(), policy(rule),
+				candidates, NOW);
 		request.pullEvents();
 		return request;
+	}
+
+	ApprovalRequest submitWith(String title, List<Detail> details) {
+		return ApprovalRequest.submit(ORDER, 3, requester, title, details, policy(new Count(2)), approvers(3), NOW);
+	}
+
+	static List<Detail> detailsNumbered(int count) {
+		return IntStream.rangeClosed(1, count).mapToObj(i -> new Detail("Label " + i, "Value " + i)).toList();
 	}
 
 	static void assertViolation(ThrowingCallable action, Violation violation) {
@@ -101,7 +115,7 @@ class ApprovalRequestTest {
 
 		@Test
 		void automaticPolicyApprovesImmediately() {
-			ApprovalRequest request = ApprovalRequest.submit(ORDER, 0, requester,
+			ApprovalRequest request = ApprovalRequest.submit(ORDER, 0, requester, TITLE, List.of(),
 					new ApprovalPolicy(new Auto(), Duration.ZERO, false, false), approvers(3), NOW);
 
 			assertThat(request.status()).isEqualTo(ApprovalStatus.APPROVED);
@@ -122,7 +136,7 @@ class ApprovalRequestTest {
 		@Test
 		void otherPoliciesWaitForApprovalUntilTheDeadline() {
 			List<UserId> candidates = approvers(5);
-			ApprovalRequest request = ApprovalRequest.submit(ORDER, 3, requester,
+			ApprovalRequest request = ApprovalRequest.submit(ORDER, 3, requester, TITLE, List.of(),
 					new ApprovalPolicy(new Count(2), ONE_HOUR, false, false), candidates, NOW);
 
 			assertThat(request.status()).isEqualTo(ApprovalStatus.PENDING_APPROVAL);
@@ -155,6 +169,64 @@ class ApprovalRequestTest {
 			ApprovalRequest request = submit(new All(), List.of(approver, approver));
 
 			assertThat(request.quorum().eligible()).isEqualTo(1);
+		}
+
+		@Test
+		void aRequestKeepsItsTitleAndDetailsInOrder() {
+			List<Detail> details = List.of(new Detail("Alıcı", "1.200.000"), new Detail("Kanal", "SMS ve e-posta"));
+			ApprovalRequest request = ApprovalRequest.submit(ORDER, 3, requester,
+					"  Bakım duyurusu, tüm kullanıcılar ", details, policy(new Count(2)), approvers(3), NOW);
+
+			assertThat(request.title()).isEqualTo("Bakım duyurusu, tüm kullanıcılar");
+			assertThat(request.details()).containsExactlyElementsOf(details);
+			assertThat(request.pullEvents().getFirst()).isInstanceOfSatisfying(ApprovalRequested.class, event -> {
+				assertThat(event.title()).isEqualTo("Bakım duyurusu, tüm kullanıcılar");
+				assertThat(event.details()).containsExactlyElementsOf(details);
+			});
+		}
+
+		@Test
+		void theDetailsAreACopyThatCannotBeChanged() {
+			List<Detail> given = new ArrayList<>(List.of(new Detail("Kanal", "SMS")));
+			ApprovalRequest request = submitWith(TITLE, given);
+
+			given.add(new Detail("Alıcı", "1.200.000"));
+
+			assertThat(request.details()).containsExactly(new Detail("Kanal", "SMS"));
+			assertThatThrownBy(() -> request.details().add(new Detail("Alıcı", "1.200.000")))
+				.isInstanceOf(UnsupportedOperationException.class);
+		}
+
+		@Test
+		void theTitleIsRequiredAndAtMost120Characters() {
+			assertThatIllegalArgumentException().isThrownBy(() -> submitWith(null, List.of()));
+			assertThatIllegalArgumentException().isThrownBy(() -> submitWith("", List.of()));
+			assertThatIllegalArgumentException().isThrownBy(() -> submitWith("   ", List.of()));
+			assertThatIllegalArgumentException().isThrownBy(() -> submitWith("x".repeat(121), List.of()));
+
+			assertThat(submitWith("x".repeat(120), List.of()).title()).isEqualTo("x".repeat(120));
+			// the length is that of the title without the spaces around it
+			assertThat(submitWith("  " + "x".repeat(120) + " ", List.of()).title()).isEqualTo("x".repeat(120));
+		}
+
+		@Test
+		void detailsAreLimited() {
+			assertThatIllegalArgumentException().isThrownBy(() -> submitWith(TITLE, detailsNumbered(13)));
+			assertThatIllegalArgumentException().isThrownBy(() -> new Detail("x".repeat(41), "value"));
+			assertThatIllegalArgumentException().isThrownBy(() -> new Detail("label", "x".repeat(201)));
+			assertThatIllegalArgumentException().isThrownBy(() -> new Detail(" ", "value"));
+			assertThatIllegalArgumentException().isThrownBy(() -> new Detail("label", " "));
+			assertThatIllegalArgumentException().isThrownBy(() -> new Detail(null, "value"));
+			assertThatIllegalArgumentException().isThrownBy(() -> new Detail("label", null));
+			assertThatIllegalArgumentException().isThrownBy(
+					() -> submitWith(TITLE, List.of(new Detail("Kanal", "SMS"), new Detail("Kanal", "E-posta"))));
+
+			// the limits themselves are allowed, and so is a request without details
+			List<Detail> longest = List.of(new Detail("x".repeat(40), "y".repeat(200)));
+			assertThat(submitWith(TITLE, longest).details()).containsExactlyElementsOf(longest);
+			List<Detail> twelve = detailsNumbered(12);
+			assertThat(submitWith(TITLE, twelve).details()).containsExactlyElementsOf(twelve);
+			assertThat(submitWith(TITLE, List.of()).details()).isEmpty();
 		}
 	}
 
@@ -235,7 +307,7 @@ class ApprovalRequestTest {
 		void reducedQuorumIsReachedWithTheAvailableApprovers() {
 			// Policy asks for 3, only 2 eligible: R falls back to 2
 			List<UserId> a = approvers(2);
-			ApprovalRequest request = ApprovalRequest.submit(ORDER, 4, requester,
+			ApprovalRequest request = ApprovalRequest.submit(ORDER, 4, requester, TITLE, List.of(),
 					new ApprovalPolicy(new Count(3), ONE_HOUR, false, false), a, NOW);
 
 			assertThat(request.pullEvents()).singleElement().isInstanceOfSatisfying(ApprovalRequested.class,

@@ -369,8 +369,9 @@ The trading module is only a client of the engine. Any other domain plugs in the
 // 1. Ask for approval
 RequestId request = approvals.submit(
         SubjectRef.of("expense-claim", claimId),
-        3,               // the severity level, decided by your domain
-        requester);
+        3,                            // the severity level, decided by your domain
+        requester,
+        "Expense claim " + claimId);  // what approvers see in their queue
 
 // 2. React to the outcome
 @ApplicationModuleListener

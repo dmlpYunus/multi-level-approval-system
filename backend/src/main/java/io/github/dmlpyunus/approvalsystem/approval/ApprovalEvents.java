@@ -3,6 +3,7 @@ package io.github.dmlpyunus.approvalsystem.approval;
 import org.springframework.modulith.events.Externalized;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Set;
 
 /**
@@ -22,11 +23,12 @@ public final class ApprovalEvents {
 	/**
 	 * Someone asked for approval. Every request starts with this event, an automatic one too, which is
 	 * granted right after it. While it waits, notify {@code eligibleApprovers}, and admins when the quorum is
-	 * reduced or admin-only.
+	 * reduced or admin-only. {@code title} and {@code details} are what the sender wrote.
 	 */
 	@Externalized(BY_SUBJECT)
 	public record ApprovalRequested(RequestId requestId, SubjectRef subject, int level, UserId requester,
-			Set<UserId> eligibleApprovers, Quorum quorum, ApprovalPolicy policy, Instant deadline, Instant occurredAt) {
+			Set<UserId> eligibleApprovers, Quorum quorum, ApprovalPolicy policy, Instant deadline, Instant occurredAt,
+			String title, List<Detail> details) {
 	}
 
 	/** An eligible approver decided. When the decision settles the request, the outcome event follows it. */

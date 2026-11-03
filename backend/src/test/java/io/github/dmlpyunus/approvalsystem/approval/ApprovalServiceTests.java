@@ -41,6 +41,7 @@ import java.util.stream.IntStream;
 class ApprovalServiceTests {
 
 	static final SubjectRef ORDER = SubjectRef.of("trade-order", "42");
+	static final String TITLE = "Test request";
 
 	@Autowired ApprovalService approvals;
 	@Autowired ApprovalRequestRepository repository;
@@ -62,7 +63,7 @@ class ApprovalServiceTests {
 
 	@Test
 	void submissionUsesTheLevelsPolicyAndApprovers(AssertablePublishedEvents events) {
-		RequestId id = approvals.submit(ORDER, 3, requester);
+		RequestId id = approvals.submit(ORDER, 3, requester, TITLE);
 
 		assertThat(approvals.statusOf(id)).isEqualTo(ApprovalStatus.PENDING_APPROVAL);
 		assertThat(events).contains(ApprovalRequested.class)
@@ -74,7 +75,7 @@ class ApprovalServiceTests {
 
 	@Test
 	void decisionsArePersistedAcrossTransactions(AssertablePublishedEvents events) {
-		RequestId id = approvals.submit(ORDER, 3, requester);
+		RequestId id = approvals.submit(ORDER, 3, requester, TITLE);
 
 		approvals.approve(id, approvers.get(0));
 		assertThat(approvals.statusOf(id)).isEqualTo(ApprovalStatus.PENDING_APPROVAL);
@@ -86,7 +87,7 @@ class ApprovalServiceTests {
 
 	@Test
 	void eligibleApproversAreKnownForTheLifeOfTheRequest() {
-		RequestId id = approvals.submit(ORDER, 3, requester);
+		RequestId id = approvals.submit(ORDER, 3, requester, TITLE);
 		approvals.approve(id, approvers.get(0));
 		approvals.approve(id, approvers.get(1));
 
@@ -96,7 +97,7 @@ class ApprovalServiceTests {
 
 	@Test
 	void ruleViolationsReachTheCaller() {
-		RequestId id = approvals.submit(ORDER, 3, requester);
+		RequestId id = approvals.submit(ORDER, 3, requester, TITLE);
 		approvals.approve(id, approvers.get(0));
 
 		assertThatThrownBy(() -> approvals.approve(id, approvers.get(0)))
@@ -106,10 +107,10 @@ class ApprovalServiceTests {
 
 	@Test
 	void pendingListShowsWhatTheApproverStillHasToDecide() {
-		RequestId decided = approvals.submit(ORDER, 3, requester);
-		RequestId later = approvals.submit(SubjectRef.of("trade-order", "43"), 3, requester);
+		RequestId decided = approvals.submit(ORDER, 3, requester, TITLE);
+		RequestId later = approvals.submit(SubjectRef.of("trade-order", "43"), 3, requester, TITLE);
 		clock.advance(Duration.ofMinutes(-5));
-		RequestId sooner = approvals.submit(SubjectRef.of("trade-order", "44"), 3, requester);
+		RequestId sooner = approvals.submit(SubjectRef.of("trade-order", "44"), 3, requester, TITLE);
 		clock.advance(Duration.ofMinutes(5));
 		approvals.approve(decided, approvers.get(0));
 
@@ -122,7 +123,7 @@ class ApprovalServiceTests {
 
 	@Test
 	void viewShowsTheProgressOfARequest() {
-		RequestId id = approvals.submit(ORDER, 3, requester);
+		RequestId id = approvals.submit(ORDER, 3, requester, TITLE);
 		approvals.reject(id, approvers.get(1));
 
 		ApprovalView view = approvals.view(id);
@@ -135,6 +136,17 @@ class ApprovalServiceTests {
 	}
 
 	@Test
+	void theViewCarriesTheTitleAndDetails() {
+		RequestId id = approvals.submit(ORDER, 3, requester, "Kulaklık indirimi",
+				List.of(new Detail("İndirim", "%20")));
+
+		ApprovalView view = approvals.view(id);
+
+		assertThat(view.title()).isEqualTo("Kulaklık indirimi");
+		assertThat(view.details()).containsExactly(new Detail("İndirim", "%20"));
+	}
+
+	@Test
 	void unknownRequestsAreReported() {
 		assertThatThrownBy(() -> approvals.approve(RequestId.random(), approvers.get(0)))
 				.isInstanceOf(UnknownApprovalRequest.class);
@@ -143,7 +155,7 @@ class ApprovalServiceTests {
 	@Test
 	void concurrentDecisionsOnTheSameRequestCannotBothWin() {
 		policies.set(3, new ApprovalPolicy(new Count(3), Duration.ofMinutes(30), false, false));
-		RequestId id = approvals.submit(ORDER, 3, requester);
+		RequestId id = approvals.submit(ORDER, 3, requester, TITLE);
 
 		// Two approvers load the same version of the request at the same time...
 		ApprovalRequest first = tx.execute(s -> repository.findById(id.value()).orElseThrow());
@@ -160,9 +172,9 @@ class ApprovalServiceTests {
 
 	@Test
 	void expiresOnlyRequestsPastTheirDeadline(AssertablePublishedEvents events) {
-		RequestId early = approvals.submit(ORDER, 3, requester);
+		RequestId early = approvals.submit(ORDER, 3, requester, TITLE);
 		clock.advance(Duration.ofMinutes(20));
-		RequestId late = approvals.submit(SubjectRef.of("trade-order", "43"), 3, requester);
+		RequestId late = approvals.submit(SubjectRef.of("trade-order", "43"), 3, requester, TITLE);
 
 		clock.advance(Duration.ofMinutes(10)); // early's deadline, 20 minutes before late's
 

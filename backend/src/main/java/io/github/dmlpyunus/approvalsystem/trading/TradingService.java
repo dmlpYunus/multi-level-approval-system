@@ -3,6 +3,7 @@ package io.github.dmlpyunus.approvalsystem.trading;
 import io.github.dmlpyunus.approvalsystem.approval.ApprovalService;
 import io.github.dmlpyunus.approvalsystem.approval.ApprovalStatus;
 import io.github.dmlpyunus.approvalsystem.approval.ApprovalView;
+import io.github.dmlpyunus.approvalsystem.approval.Detail;
 import io.github.dmlpyunus.approvalsystem.approval.RequestId;
 import io.github.dmlpyunus.approvalsystem.approval.SubjectRef;
 import io.github.dmlpyunus.approvalsystem.approval.UserId;
@@ -53,10 +54,25 @@ public class TradingService {
 		int level = levelFor(order.amount());
 		orders.save(order);
 
-		RequestId request = approvals.submit(SubjectRef.of(SUBJECT_TYPE, order.id().toString()), level, trader);
+		RequestId request = approvals.submit(SubjectRef.of(SUBJECT_TYPE, order.id().toString()), level, trader,
+				titleOf(order), detailsOf(order));
 		order.submittedForApproval(level, request);
 		publisher.publishEvent(new OrderPlaced(order.id(), trader));
 		return view(order);
+	}
+
+	/** What approvers read first, such as {@code GARAN BUY 1000 @ 60.00}. */
+	private static String titleOf(TradeOrder order) {
+		return order.symbol() + " " + order.side() + " " + order.quantity() + " @ " + order.price().toPlainString();
+	}
+
+	private static List<Detail> detailsOf(TradeOrder order) {
+		return List.of(
+				new Detail("Symbol", order.symbol()),
+				new Detail("Side", order.side().name()),
+				new Detail("Quantity", Integer.toString(order.quantity())),
+				new Detail("Price", order.price().toPlainString()),
+				new Detail("Amount", order.amount().toPlainString()));
 	}
 
 	/** Cancels a pending order. The engine checks that {@code trader} placed it. */

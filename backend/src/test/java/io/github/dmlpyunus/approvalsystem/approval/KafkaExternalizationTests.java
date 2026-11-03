@@ -38,7 +38,7 @@ class KafkaExternalizationTests {
 		UserId trader = new UserId(DemoUsers.TRADER);
 
 		// Level 1: one approval from any approver at level 1 or above
-		RequestId id = approvals.submit(SubjectRef.of("trade-order", orderId), 1, trader);
+		RequestId id = approvals.submit(SubjectRef.of("trade-order", orderId), 1, trader, "Test order");
 		approvals.approve(id, new UserId(DemoUsers.APPROVER_LEVEL_2));
 
 		try (KafkaConsumer<String, String> consumer = consumer()) {
@@ -55,6 +55,7 @@ class KafkaExternalizationTests {
 				.extracting(ConsumerRecord::value)
 				.allSatisfy(json -> assertThat(json).contains(id.value().toString()))
 				.anySatisfy(json -> assertThat(json).contains("eligibleApprovers"))
+				.anySatisfy(json -> assertThat(json).contains("\"title\":\"Test order\"").contains("\"details\":[]"))
 				.anySatisfy(json -> assertThat(json).contains("\"verdict\":\"APPROVE\""))
 				.anySatisfy(json -> assertThat(json).doesNotContain("eligibleApprovers"));
 		}

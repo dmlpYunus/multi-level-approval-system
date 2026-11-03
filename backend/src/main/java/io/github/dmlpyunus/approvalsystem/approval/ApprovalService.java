@@ -33,9 +33,15 @@ public class ApprovalService {
 		this.clock = clock;
 	}
 
-	public RequestId submit(SubjectRef subject, int level, UserId requester) {
-		ApprovalRequest request = ApprovalRequest.submit(subject, level, requester, policies.policyFor(level),
-				approvers.approversAtOrAbove(level), clock.instant());
+	/** Opens a request that has a title and no details. */
+	public RequestId submit(SubjectRef subject, int level, UserId requester, String title) {
+		return submit(subject, level, requester, title, List.of());
+	}
+
+	/** Opens a request. Approvers read the {@code title} and, under it, the {@code details} in the order given. */
+	public RequestId submit(SubjectRef subject, int level, UserId requester, String title, List<Detail> details) {
+		ApprovalRequest request = ApprovalRequest.submit(subject, level, requester, title, details,
+				policies.policyFor(level), approvers.approversAtOrAbove(level), clock.instant());
 		save(request);
 		return request.id();
 	}
@@ -131,10 +137,11 @@ public class ApprovalService {
 	private static ApprovalView view(ApprovalRequest request, UserId viewer, boolean admin) {
 		Quorum quorum = request.quorum();
 		boolean decided = viewer != null && request.hasDecided(viewer);
-		return new ApprovalView(request.id().value(), request.subject(), request.level(), request.status(),
-				request.requesterId(), request.submittedAt(), request.deadline(), quorum.eligible(), quorum.required(),
-				request.approvals(), request.rejections(), quorum.reduced(), quorum.adminOnly(), request.otpRequired(),
-				decided, admin ? request.eligibleApproverIds() : null, admin || decided ? request.votes() : null);
+		return new ApprovalView(request.id().value(), request.subject(), request.title(), request.details(),
+				request.level(), request.status(), request.requesterId(), request.submittedAt(), request.deadline(),
+				quorum.eligible(), quorum.required(), request.approvals(), request.rejections(), quorum.reduced(),
+				quorum.adminOnly(), request.otpRequired(), decided, admin ? request.eligibleApproverIds() : null,
+				admin || decided ? request.votes() : null);
 	}
 
 	private void update(RequestId id, Consumer<ApprovalRequest> action) {

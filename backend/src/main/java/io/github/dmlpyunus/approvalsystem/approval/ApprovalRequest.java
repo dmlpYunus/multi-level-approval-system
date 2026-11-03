@@ -20,6 +20,7 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.MapKeyColumn;
+import jakarta.persistence.OrderColumn;
 import jakarta.persistence.Table;
 import jakarta.persistence.Transient;
 import jakarta.persistence.Version;
@@ -47,6 +48,9 @@ import java.util.stream.Collectors;
 @Table(name = "approval_request")
 public class ApprovalRequest {
 
+	/** The longest title a request may have. */
+	public static final int MAX_TITLE_LENGTH = 120;
+
 	enum RuleKind {
 		AUTO, COUNT, MAJORITY, ALL
 	}
@@ -56,6 +60,13 @@ public class ApprovalRequest {
 
 	@Embedded
 	private SubjectRef subject;
+
+	private String title;
+
+	@ElementCollection(fetch = FetchType.EAGER)
+	@CollectionTable(name = "approval_detail", joinColumns = @JoinColumn(name = "request_id"))
+	@OrderColumn(name = "position")
+	private List<Detail> details = new ArrayList<>();
 
 	private int level;
 
@@ -103,10 +114,12 @@ public class ApprovalRequest {
 		// for JPA
 	}
 
-	private ApprovalRequest(SubjectRef subject, int level, UserId requester, ApprovalPolicy policy,
-			Set<UserId> eligibleApprovers, Instant submittedAt) {
+	private ApprovalRequest(SubjectRef subject, int level, UserId requester, String title, List<Detail> details,
+			ApprovalPolicy policy, Set<UserId> eligibleApprovers, Instant submittedAt) {
 		this.id = UUID.randomUUID();
 		this.subject = subject;
+		this.title = title;
+		this.details = new ArrayList<>(details);
 		this.level = level;
 		this.requesterId = requester.value();
 		this.quorumRule = kindOf(policy.quorum());
@@ -123,23 +136,40 @@ public class ApprovalRequest {
 
 	/**
 	 * Opens a request. {@code candidateApprovers} are the approvers whose approval level is high enough;
-	 * the requester is removed from them.
+	 * the requester is removed from them. The {@code title} is what approvers read first, at most
+	 * {@value #MAX_TITLE_LENGTH} characters once stripped. The {@code details} are labelled lines under it,
+	 * at most {@value Detail#MAX_DETAILS}, each label once, kept in the order given; there may be none.
 	 */
-	public static ApprovalRequest submit(SubjectRef subject, int level, UserId requester, ApprovalPolicy policy,
-			Collection<UserId> candidateApprovers, Instant now) {
+	public static ApprovalRequest submit(SubjectRef subject, int level, UserId requester, String title,
+			List<Detail> details, ApprovalPolicy policy, Collection<UserId> candidateApprovers, Instant now) {
 		Objects.requireNonNull(subject, "subject");
 		Objects.requireNonNull(requester, "requester");
+		Objects.requireNonNull(details, "details");
 		Objects.requireNonNull(policy, "policy");
 		Objects.requireNonNull(now, "now");
 		if (level < 0) {
 			throw new IllegalArgumentException("level must not be negative");
 		}
+		String stripped = title == null ? "" : title.strip();
+		if (stripped.isEmpty()) {
+			throw new IllegalArgumentException("A request needs a title");
+		}
+		if (stripped.length() > MAX_TITLE_LENGTH) {
+			throw new IllegalArgumentException("A title has at most " + MAX_TITLE_LENGTH + " characters");
+		}
+		if (details.size() > Detail.MAX_DETAILS) {
+			throw new IllegalArgumentException("A request has at most " + Detail.MAX_DETAILS + " details");
+		}
+		if (details.stream().map(Detail::label).distinct().count() != details.size()) {
+			throw new IllegalArgumentException("Two details must not have the same label");
+		}
 		Set<UserId> eligible = new LinkedHashSet<>(candidateApprovers);
 		eligible.remove(requester);
 
-		ApprovalRequest request = new ApprovalRequest(subject, level, requester, policy, eligible, now);
+		ApprovalRequest request = new ApprovalRequest(subject, level, requester, stripped, details, policy, eligible,
+				now);
 		request.events.add(new ApprovalRequested(request.id(), subject, level, requester, Set.copyOf(eligible),
-				request.quorum, policy, request.deadline, now));
+				request.quorum, policy, request.deadline, now, request.title, request.details()));
 		if (request.quorum.automatic()) {
 			request.grant(null, null, now);
 		}
@@ -217,6 +247,15 @@ public class ApprovalRequest {
 
 	public SubjectRef subject() {
 		return subject;
+	}
+
+	public String title() {
+		return title;
+	}
+
+	/** The labelled details, in the order the sender gave them. */
+	public List<Detail> details() {
+		return List.copyOf(details);
 	}
 
 	public int level() {

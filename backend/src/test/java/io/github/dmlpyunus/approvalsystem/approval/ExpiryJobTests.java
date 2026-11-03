@@ -34,7 +34,7 @@ class ExpiryJobTests {
 		clock.set(Instant.parse("2026-01-01T10:00:00Z"));
 		directory.set(1, Set.of(UserId.random()));
 		policies.set(1, new ApprovalPolicy(new Count(1), Duration.ofMinutes(10), false, false));
-		RequestId id = approvals.submit(SubjectRef.of("trade-order", "7"), 1, UserId.random());
+		RequestId id = approvals.submit(SubjectRef.of("trade-order", "7"), 1, UserId.random(), "Test request");
 
 		clock.advance(Duration.ofMinutes(10));
 

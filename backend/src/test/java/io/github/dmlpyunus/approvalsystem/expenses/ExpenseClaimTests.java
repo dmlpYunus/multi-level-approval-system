@@ -71,8 +71,9 @@ class ExpenseClaimTests {
 		RequestId submit(String claimId, UserId requester) {
 			return approvals.submit(
 					SubjectRef.of("expense-claim", claimId),
-					3,               // the severity level, decided by your domain
-					requester);
+					3,                            // the severity level, decided by your domain
+					requester,
+					"Expense claim " + claimId);  // what approvers see in their queue
 		}
 
 		// 2. React to the outcome

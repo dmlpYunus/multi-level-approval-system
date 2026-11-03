@@ -367,8 +367,9 @@ Klonlanıp olduğu gibi çalıştırıldığında sistem e-posta, SMS ya da push
 // 1. Onay iste
 RequestId request = approvals.submit(
         SubjectRef.of("expense-claim", claimId),
-        3,               // önem seviyesi, alanın kendisi belirler
-        requester);
+        3,                            // önem seviyesi, alanın kendisi belirler
+        requester,
+        "Expense claim " + claimId);  // onaycıların listesinde gördüğü başlık
 
 // 2. Sonuca tepki ver
 @ApplicationModuleListener

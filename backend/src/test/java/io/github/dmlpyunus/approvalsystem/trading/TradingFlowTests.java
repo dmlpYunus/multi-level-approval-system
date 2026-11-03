@@ -5,7 +5,9 @@ import static org.awaitility.Awaitility.await;
 
 import io.github.dmlpyunus.approvalsystem.TestcontainersConfiguration;
 import io.github.dmlpyunus.approvalsystem.approval.ApprovalService;
+import io.github.dmlpyunus.approvalsystem.approval.ApprovalView;
 import io.github.dmlpyunus.approvalsystem.approval.ApproverDirectory;
+import io.github.dmlpyunus.approvalsystem.approval.Detail;
 import io.github.dmlpyunus.approvalsystem.approval.RequestId;
 import io.github.dmlpyunus.approvalsystem.approval.UserId;
 import io.github.dmlpyunus.approvalsystem.execution.ExecutionEvents.OrderExecuted;
@@ -83,6 +85,22 @@ class TradingFlowTests {
 		scenario.stimulate(() -> approvals.approve(new RequestId(order.approvalRequestId()), ALICE))
 			.andWaitForStateChange(() -> trading.find(order.id()).status(), OrderStatus.APPROVED::equals)
 			.andVerify(status -> assertThat(status).isEqualTo(OrderStatus.APPROVED));
+	}
+
+	@Test
+	void anOrderAsksForApprovalWithItsOwnTitleAndDetails() {
+		// a trader of its own: this order stays pending, and the shared trader's list must not show it
+		OrderView order = trading.placeOrder(UserId.random(), buy(1000, "60.00"));
+
+		ApprovalView request = approvals.view(new RequestId(order.approvalRequestId()));
+
+		assertThat(request.title()).isEqualTo("THYAO BUY 1000 @ 60.00");
+		assertThat(request.details()).containsExactly(
+				new Detail("Symbol", "THYAO"),
+				new Detail("Side", "BUY"),
+				new Detail("Quantity", "1000"),
+				new Detail("Price", "60.00"),
+				new Detail("Amount", "60000.00"));
 	}
 
 	@Test
