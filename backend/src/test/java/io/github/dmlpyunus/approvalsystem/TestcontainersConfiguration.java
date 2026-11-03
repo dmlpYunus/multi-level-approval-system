@@ -23,6 +23,9 @@ public class TestcontainersConfiguration {
 	static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer(DockerImageName.parse("postgres:18-alpine"));
 
 	static {
+		// Spring keeps every test context it has started, each with a pool of ten connections: more than PostgreSQL's
+		// default of a hundred once a dozen contexts are open.
+		POSTGRES.setCommand("postgres", "-c", "fsync=off", "-c", "max_connections=300");
 		Startables.deepStart(KAFKA, POSTGRES).join();
 	}
 

@@ -3,6 +3,7 @@ package io.github.dmlpyunus.approvalsystem;
 import static io.github.dmlpyunus.approvalsystem.DemoLogin.read;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.dmlpyunus.approvalsystem.identity.DemoUsers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -12,7 +13,16 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.JwsHeader;
+import org.springframework.security.oauth2.jwt.JwtClaimsSet;
+import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
+
+import java.time.Instant;
+import java.util.List;
 
 /** Who may do what. See the Security section of the README. */
 @SpringBootTest
@@ -23,6 +33,8 @@ class SecurityTests {
 	static final String ORDER = "{\"symbol\":\"GARAN\",\"side\":\"BUY\",\"quantity\":1000,\"price\":60.00}";
 
 	@Autowired MockMvcTester mvc;
+	@Autowired JwtEncoder jwt;
+	@Autowired JdbcTemplate jdbc;
 	DemoLogin demo;
 
 	@BeforeEach
@@ -45,6 +57,22 @@ class SecurityTests {
 	void wrongPasswordsAreUnauthorized() {
 		assertThat(demo.login("trader", "wrong")).hasStatus(HttpStatus.UNAUTHORIZED);
 		assertThat(demo.login("nobody", "demo")).hasStatus(HttpStatus.UNAUTHORIZED);
+	}
+
+	@Test
+	void passwordsAreStoredAsBcryptHashes() {
+		assertThat(jdbc.queryForObject("SELECT password_hash FROM app_user WHERE username = 'trader'", String.class))
+			.startsWith("{bcrypt}$2");
+	}
+
+	@Test
+	void expiredTokensAreUnauthorized() {
+		Instant now = Instant.now();
+
+		assertThat(mvc.get().uri("/api/orders").header(HttpHeaders.AUTHORIZATION, "Bearer " + traderToken(now.plusSeconds(600))))
+			.hasStatusOk();
+		assertThat(mvc.get().uri("/api/orders").header(HttpHeaders.AUTHORIZATION, "Bearer " + traderToken(now.minusSeconds(600))))
+			.hasStatus(HttpStatus.UNAUTHORIZED);
 	}
 
 	@Test
@@ -116,5 +144,16 @@ class SecurityTests {
 		assertThat(mvc.get().uri("/v3/api-docs"))
 			.hasStatusOk()
 			.bodyText().contains("/api/orders", "/api/auth/login", "bearer");
+	}
+
+	/** A token for the demo trader, signed with the application's key, that expires at {@code expiresAt}. */
+	private String traderToken(Instant expiresAt) {
+		JwtClaimsSet claims = JwtClaimsSet.builder()
+			.subject(DemoUsers.TRADER.toString())
+			.issuedAt(expiresAt.minusSeconds(3600))
+			.expiresAt(expiresAt)
+			.claim("roles", List.of("TRADER"))
+			.build();
+		return jwt.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims)).getTokenValue();
 	}
 }
