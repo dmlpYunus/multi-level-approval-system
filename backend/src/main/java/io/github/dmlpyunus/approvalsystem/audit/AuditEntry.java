@@ -35,10 +35,12 @@ import java.util.stream.Collectors;
  * escaped, times are ISO-8601 instants kept to the microsecond like the database, numbers and booleans are bare,
  * and missing values are null. Anyone holding the rows can recompute it.
  * <p>
- * A submission recorded with a title adds two values after previousHash: the title, and the details as a JSON array
- * of {@code [label, value]} pairs, quoted and escaped the same way, {@code []} when there are none. The details are
- * hashed exactly as the entry stores them. An entry without a title, that is any other entry and any submission
- * recorded before titles existed, adds nothing, so the entries written before keep the hash they were given.
+ * An entry that has a title or details, either of them, adds two values after previousHash: the title, and the details
+ * as a JSON array of {@code [label, value]} pairs, quoted and escaped the same way and hashed exactly as the entry
+ * stores them. A value the entry lacks is null, so details on an entry without a title are hashed too and cannot be
+ * added unnoticed. A submission recorded with a title has both, with {@code []} when it has no details. An entry with
+ * neither, that is any other entry and any submission recorded before titles existed, adds nothing, so the entries
+ * written before keep the hash they were given.
  */
 @Entity
 @Table(name = "audit_entry")
@@ -145,9 +147,9 @@ class AuditEntry implements Persistable<Long> {
 		List<Object> fields = new ArrayList<>(Arrays.asList(seq, eventKey, occurredAt, recordedAt, action, requestId,
 				subjectType, subjectId, actorId, level, requiredApprovals, eligibleApprovers, deadline, verdict, reason,
 				bypass, previousHash));
-		if (title != null) {
+		if (title != null || details != null) {
 			fields.add(title);
-			fields.add(new Json(details));
+			fields.add(details == null ? null : new Json(details));
 		}
 		return jsonArray(fields.toArray());
 	}

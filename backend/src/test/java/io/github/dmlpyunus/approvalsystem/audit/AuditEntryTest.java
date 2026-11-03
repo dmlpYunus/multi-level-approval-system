@@ -6,6 +6,7 @@ import io.github.dmlpyunus.approvalsystem.approval.Decision.Verdict;
 import io.github.dmlpyunus.approvalsystem.approval.Detail;
 import io.github.dmlpyunus.approvalsystem.approval.SubjectRef;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Instant;
@@ -149,6 +150,19 @@ class AuditEntryTest {
 				submitted()).map(fact -> AuditEntry.after(null, fact, NOW).expectedHash()).toList();
 
 		assertThat(alteredHashes).doesNotContain(original.hash());
+	}
+
+	@Test
+	void detailsAddedToAnEntryWithoutATitleBreakTheHash() {
+		AuditEntry entry = AuditEntry.after(null, submitted(), NOW);
+		assertThat(entry.expectedHash()).isEqualTo(entry.hash());
+
+		// what someone who turned the triggers off could do to the row: the entry is read with details it never had
+		ReflectionTestUtils.setField(entry, "details", "[[\"Alıcı\",\"1.200.000\"]]");
+
+		assertThat(entry.expectedHash()).isNotEqualTo(entry.hash());
+		// a title that is missing is null
+		assertThat(entry.canonical()).endsWith("\"" + AuditEntry.GENESIS + "\",null,[[\"Alıcı\",\"1.200.000\"]]]");
 	}
 
 	/** SHA-256 of the canonical form above, computed outside this code base. */
