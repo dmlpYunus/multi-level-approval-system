@@ -9,7 +9,7 @@ import { I18n } from '../../core/i18n/i18n.service';
 import { MessageKey } from '../../core/i18n/tr';
 import { LevelBadge } from '../../ui/level-badge';
 
-/** The severity levels and what each asks for. Editing is planned. */
+/** The severity levels and what each asks for. */
 @Component({
   selector: 'g-policies-page',
   imports: [TableModule, LevelBadge],
@@ -18,7 +18,7 @@ import { LevelBadge } from '../../ui/level-badge';
     <section class="g-panel" aria-labelledby="pol-h">
       <header><h1 id="pol-h">{{ i18n.t('nav.policies') }}</h1></header>
       <div class="g-scroll" role="region" tabindex="0" [attr.aria-label]="i18n.t('nav.policies')">
-      <p-table [rowTrackBy]="trackByLevel" [value]="policies()" dataKey="level" styleClass="g-table" [tableStyle]="{ 'table-layout': 'fixed', 'min-width': '760px' }">
+      <p-table [rowTrackBy]="trackByLevel" [value]="policies()" dataKey="level" styleClass="g-table" [tableStyle]="{ 'table-layout': 'fixed', 'min-width': '750px' }">
         <ng-template #header>
           <tr>
             <th style="width: 150px">{{ i18n.t('col.level') }}</th>
@@ -26,7 +26,6 @@ import { LevelBadge } from '../../ui/level-badge';
             <th style="width: 120px">{{ i18n.t('col.timeout') }}</th>
             <th style="width: 100px">{{ i18n.t('col.code') }}</th>
             <th style="width: 100px">{{ i18n.t('col.sms') }}</th>
-            <th style="width: 170px" class="planned">{{ i18n.t('policies.edit') }}</th>
           </tr>
         </ng-template>
         <ng-template #body let-p>
@@ -36,7 +35,6 @@ import { LevelBadge } from '../../ui/level-badge';
             <td>{{ minutes(p) ? i18n.t('common.minutes', { n: minutes(p) }) : i18n.t('policies.noTimeout') }}</td>
             <td>{{ i18n.t(p.policy.otpRequired ? 'common.yes' : 'common.no') }}</td>
             <td>{{ i18n.t(p.policy.smsEnabled ? 'common.yes' : 'common.no') }}</td>
-            <td></td>
           </tr>
         </ng-template>
       </p-table>
@@ -44,7 +42,6 @@ import { LevelBadge } from '../../ui/level-badge';
       <p class="note">{{ i18n.t('policies.note') }}</p>
     </section>`,
   styles: `:host { display: block; min-width: 0; }
-    .planned { font-weight: 400; font-style: normal; }
     .note { padding: 8px 16px 12px; color: var(--g-muted); font-size: 12.5px; border-top: 1px solid var(--g-rule-soft); }`
 })
 export class PoliciesPage {

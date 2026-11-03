@@ -202,7 +202,6 @@ export const tr = {
   'profile.frequent': 'Sık işlem gören',
   'profile.outcomes': 'Son {n} emrin sonuçları',
   'profile.outcomesOne': 'Son emrin sonucu',
-  'profile.fullHistory': 'Tüm emir geçmişi (planlandı)',
 
   'leaf.requester': 'Talep sahibi',
   'leaf.submitted': 'Gönderim',
@@ -227,7 +226,6 @@ export const tr = {
   'decide.willCountReject': 'Reddiniz kaydedilecek. Talep açık kalacak.',
   'decide.conflict': 'Talep, kararınızdan önce sonuçlandı.',
   'decide.failed': 'Karar kaydedilemedi.',
-  'decide.code': 'Tek kullanımlık kod doğrulaması (planlandı)',
 
   'receipt.title': 'Kararınız kaydedildi, {time}',
   'receipt.status': 'Durum',
@@ -293,7 +291,6 @@ export const tr = {
   'audit.deadline': 'süre sonu {time}',
   'audit.noApproval': 'onay gerekmez',
 
-  'policies.edit': 'Düzenleme (planlandı)',
   'policies.note': 'Kod ve SMS doğrulaması (planlandı).',
   'policies.noTimeout': 'Süre yok'
 } as const;

@@ -204,7 +204,6 @@ export const en: Record<MessageKey, string> = {
   'profile.frequent': 'Most traded',
   'profile.outcomes': 'Outcomes of the last {n} orders',
   'profile.outcomesOne': 'Outcome of the last order',
-  'profile.fullHistory': 'Full order history (planned)',
 
   'leaf.requester': 'Requester',
   'leaf.submitted': 'Submitted',
@@ -229,7 +228,6 @@ export const en: Record<MessageKey, string> = {
   'decide.willCountReject': 'Your rejection will be recorded. The request stays open.',
   'decide.conflict': 'The request was decided before your decision.',
   'decide.failed': 'The decision could not be recorded.',
-  'decide.code': 'One-time code check (planned)',
 
   'receipt.title': 'Your decision was recorded at {time}',
   'receipt.status': 'Status',
@@ -295,7 +293,6 @@ export const en: Record<MessageKey, string> = {
   'audit.deadline': 'deadline {time}',
   'audit.noApproval': 'no approval needed',
 
-  'policies.edit': 'Editing (planned)',
   'policies.note': 'Code and SMS checks (planned).',
   'policies.noTimeout': 'No limit'
 };

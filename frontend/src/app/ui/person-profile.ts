@@ -40,7 +40,6 @@ const ORDER: ChipStatus[] = ['EXECUTED', 'APPROVED', 'AUTO', 'FAILED', 'REJECTED
           </ul>
         </div>
       </div>
-      <p class="cap">{{ i18n.t('profile.fullHistory') }}</p>
     </div>`
 })
 export class PersonProfile {

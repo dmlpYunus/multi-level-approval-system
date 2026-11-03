@@ -7,9 +7,8 @@ textarea { width: 100%; border: 1px solid var(--g-field); border-radius: 6px; ba
 textarea:hover { border-color: var(--g-ink); }
 textarea:focus-visible { outline-offset: 0; border-color: var(--g-acc); }
 textarea::placeholder { color: var(--g-muted); opacity: 1; }
-.final, .code { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; line-height: 1.4; }
-.final .pi, .code .pi { margin-top: 2px; color: var(--g-muted); font-size: 12px; }
-.code { color: var(--g-muted); font-size: 12.5px; }
+.final { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; line-height: 1.4; }
+.final .pi { margin-top: 2px; color: var(--g-muted); font-size: 12px; }
 .error { color: var(--g-no); font-weight: 600; font-size: 13px; }
 .actions { display: flex; gap: 10px; }
 .actions.reverse { flex-direction: row-reverse; }
