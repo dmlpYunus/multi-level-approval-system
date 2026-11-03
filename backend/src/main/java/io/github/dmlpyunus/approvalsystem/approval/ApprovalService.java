@@ -1,6 +1,7 @@
 package io.github.dmlpyunus.approvalsystem.approval;
 
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -12,6 +13,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /** The engine's entry point: submit requests, record decisions, expire what is due. */
 @Service
@@ -111,16 +113,46 @@ public class ApprovalService {
 		return requests.findByStatusOrderByDeadline(status).stream().map(request -> view(request, null, true)).toList();
 	}
 
+	/**
+	 * The requests {@code requester} opened, without any vote: the pending ones, the closest deadline first,
+	 * then up to {@code settledShown} others, the latest submitted first.
+	 */
+	@Transactional(readOnly = true)
+	public List<ApprovalView> requestedBy(UserId requester, int settledShown) {
+		List<ApprovalRequest> pending = requests.findByRequesterIdAndStatusOrderByDeadline(requester.value(),
+				ApprovalStatus.PENDING_APPROVAL);
+		// Spring Data takes no limit below one
+		List<ApprovalRequest> settled = settledShown < 1 ? List.of()
+				: requests.findByRequesterIdAndStatusNotOrderBySubmittedAtDesc(requester.value(),
+						ApprovalStatus.PENDING_APPROVAL, Limit.of(settledShown));
+		return Stream.concat(pending.stream(), settled.stream()).map(request -> view(request, null, false)).toList();
+	}
+
+	/** Whether {@code level} has a policy, so that a request can be submitted at it. */
+	@Transactional(readOnly = true)
+	public boolean definesLevel(int level) {
+		return policies.defines(level);
+	}
+
 	/** The request without any vote, for other modules. */
 	@Transactional(readOnly = true)
 	public ApprovalView view(RequestId id) {
 		return view(load(id), null, false);
 	}
 
-	/** The request as {@code viewer} may see it: votes once they have decided, everything for an admin. */
+	/**
+	 * The request as {@code viewer} may see it: votes once they have decided, everything for an admin.
+	 * A viewer who is not an admin does not find a request they made themselves.
+	 *
+	 * @throws UnknownApprovalRequest when there is no such request, or {@code viewer} made it and is not an admin
+	 */
 	@Transactional(readOnly = true)
 	public ApprovalView view(RequestId id, UserId viewer, boolean admin) {
-		return view(load(id), viewer, admin);
+		ApprovalRequest request = load(id);
+		if (!admin && viewer != null && request.requesterId().equals(viewer.value())) {
+			throw new UnknownApprovalRequest(id);
+		}
+		return view(request, viewer, admin);
 	}
 
 	/** Who may decide on the request, for modules that keep them informed. */

@@ -4,6 +4,10 @@ import static io.github.dmlpyunus.approvalsystem.DemoLogin.read;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
+import io.github.dmlpyunus.approvalsystem.approval.ApprovalService;
+import io.github.dmlpyunus.approvalsystem.approval.SubjectRef;
+import io.github.dmlpyunus.approvalsystem.approval.UserId;
+import io.github.dmlpyunus.approvalsystem.identity.DemoUsers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -28,6 +32,7 @@ class ApiTests {
 	static final String LEVEL_3_ORDER = "{\"symbol\":\"GARAN\",\"side\":\"BUY\",\"quantity\":1000,\"price\":60.00}";
 
 	@Autowired MockMvcTester mvc;
+	@Autowired ApprovalService approvals;
 	DemoLogin demo;
 
 	@BeforeEach
@@ -220,6 +225,22 @@ class ApiTests {
 
 		assertThat(again).hasStatus(HttpStatus.CONFLICT);
 		assertThat(again).bodyJson().extractingPath("$.violation").isEqualTo("ALREADY_DECIDED");
+	}
+
+	@Test
+	void anApproverCannotOpenOrDecideTheirOwnRequest() {
+		String requestId = approvals.submit(SubjectRef.of("expense-claim", UUID.randomUUID().toString()), 1,
+				new UserId(DemoUsers.APPROVER_LEVEL_4), "Approver's own request").value().toString();
+
+		assertThat(demo.as("approver4", mvc.get().uri("/api/approvals/{id}", requestId))).hasStatus(HttpStatus.NOT_FOUND);
+		assertThat(demo.as("approver4", mvc.post().uri("/api/approvals/{id}/approve", requestId)))
+			.hasStatus(HttpStatus.NOT_FOUND);
+		assertThat(demo.as("approver4", mvc.post().uri("/api/approvals/{id}/reject", requestId)))
+			.hasStatus(HttpStatus.NOT_FOUND);
+		assertThat(demo.as("approver4", mvc.get().uri("/api/approvals/pending")))
+			.bodyJson().extractingPath("$[*].id").asArray().doesNotContain(requestId);
+		assertThat(demo.as("approver5", mvc.get().uri("/api/approvals/{id}", requestId))).hasStatusOk();
+		assertThat(demo.as("admin", mvc.get().uri("/api/approvals/{id}", requestId))).hasStatusOk();
 	}
 
 	@Test

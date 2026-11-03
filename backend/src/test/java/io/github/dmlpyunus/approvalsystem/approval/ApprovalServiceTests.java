@@ -25,10 +25,12 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -122,6 +124,33 @@ class ApprovalServiceTests {
 	}
 
 	@Test
+	void requestedByListsPendingFirstThenTheLatestSettled() {
+		// not the shared field: the requests of the other tests would be listed too
+		UserId owner = UserId.random();
+		policies.set(1, new ApprovalPolicy(new Count(1), Duration.ofHours(1), false, false));
+		// level 3 times out in 30 minutes and level 1 in an hour, so the later submission has the closer deadline
+		RequestId level1 = approvals.submit(SubjectRef.of("trade-order", "50"), 1, owner, TITLE);
+		RequestId level3 = approvals.submit(SubjectRef.of("trade-order", "51"), 3, owner, TITLE);
+		List<UUID> cancelled = new ArrayList<>();
+		for (int i = 0; i < 12; i++) {
+			clock.advance(Duration.ofMinutes(1));
+			RequestId id = approvals.submit(SubjectRef.of("trade-order", "6" + i), 3, owner, TITLE);
+			approvals.cancel(id, owner);
+			cancelled.add(id.value());
+		}
+
+		List<ApprovalView> listed = approvals.requestedBy(owner, 10);
+
+		List<UUID> expected = new ArrayList<>(List.of(level3.value(), level1.value()));
+		expected.addAll(cancelled.reversed().subList(0, 10));
+		assertThat(listed).extracting(ApprovalView::id).containsExactlyElementsOf(expected);
+		assertThat(listed).extracting(ApprovalView::id).doesNotContain(cancelled.get(0), cancelled.get(1));
+		assertThat(listed).extracting(ApprovalView::votes).containsOnlyNulls();
+		assertThat(approvals.requestedBy(owner, 0)).extracting(ApprovalView::id)
+			.containsExactly(level3.value(), level1.value());
+	}
+
+	@Test
 	void viewShowsTheProgressOfARequest() {
 		RequestId id = approvals.submit(ORDER, 3, requester, TITLE);
 		approvals.reject(id, approvers.get(1));
@@ -144,6 +173,23 @@ class ApprovalServiceTests {
 
 		assertThat(view.title()).isEqualTo("Kulaklık indirimi");
 		assertThat(view.details()).containsExactly(new Detail("İndirim", "%20"));
+	}
+
+	@Test
+	void aRequesterFindsTheirOwnRequestOnlyAsAnAdmin() {
+		RequestId id = approvals.submit(ORDER, 3, requester, TITLE);
+
+		assertThatThrownBy(() -> approvals.view(id, requester, false)).isInstanceOf(UnknownApprovalRequest.class);
+		assertThat(approvals.view(id, requester, true).id()).isEqualTo(id.value());
+		assertThat(approvals.view(id, approvers.get(0), false).id()).isEqualTo(id.value());
+	}
+
+	@Test
+	void definesOnlyTheLevelsWithAPolicy() {
+		policies.set(5, new ApprovalPolicy(new Count(2), Duration.ofHours(1), false, false));
+
+		assertThat(approvals.definesLevel(5)).isTrue();
+		assertThat(approvals.definesLevel(9)).isFalse();
 	}
 
 	@Test

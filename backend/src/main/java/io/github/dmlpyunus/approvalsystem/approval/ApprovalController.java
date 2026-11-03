@@ -1,5 +1,6 @@
 package io.github.dmlpyunus.approvalsystem.approval;
 
+import io.github.dmlpyunus.approvalsystem.approval.ApprovalRuleViolation.Violation;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -55,7 +56,8 @@ class ApprovalController {
 		return approvals.decidedBy(userOf(caller), since);
 	}
 
-	@Operation(summary = "A request and its progress", description = "Votes appear once the caller has decided; admins see everything.")
+	@Operation(summary = "A request and its progress", description = "Votes appear once the caller has decided; admins see everything. "
+			+ "An approver's own request is not found.")
 	@PreAuthorize("hasAnyRole('APPROVER', 'ADMIN')")
 	@GetMapping("/{id}")
 	ApprovalView get(@PathVariable UUID id, @AuthenticationPrincipal Jwt caller, Authentication auth) {
@@ -63,21 +65,27 @@ class ApprovalController {
 		return approvals.view(new RequestId(id), userOf(caller), admin);
 	}
 
-	@Operation(summary = "Approve", description = "A reason is optional, at most 500 characters.")
+	@Operation(summary = "Approve", description = "A reason is optional, at most 500 characters. "
+			+ "An approver's own request is not found.")
 	@PreAuthorize("hasRole('APPROVER')")
 	@PostMapping("/{id}/approve")
 	ResponseEntity<Void> approve(@PathVariable UUID id, @AuthenticationPrincipal Jwt caller,
 			@Valid @RequestBody(required = false) OptionalReason body) {
-		approvals.approve(new RequestId(id), userOf(caller), body == null ? null : body.reason());
+		RequestId requestId = new RequestId(id);
+		String reason = body == null ? null : body.reason();
+		decideAsApprover(requestId, () -> approvals.approve(requestId, userOf(caller), reason));
 		return ResponseEntity.noContent().build();
 	}
 
-	@Operation(summary = "Reject", description = "A reason is optional, at most 500 characters.")
+	@Operation(summary = "Reject", description = "A reason is optional, at most 500 characters. "
+			+ "An approver's own request is not found.")
 	@PreAuthorize("hasRole('APPROVER')")
 	@PostMapping("/{id}/reject")
 	ResponseEntity<Void> reject(@PathVariable UUID id, @AuthenticationPrincipal Jwt caller,
 			@Valid @RequestBody(required = false) OptionalReason body) {
-		approvals.reject(new RequestId(id), userOf(caller), body == null ? null : body.reason());
+		RequestId requestId = new RequestId(id);
+		String reason = body == null ? null : body.reason();
+		decideAsApprover(requestId, () -> approvals.reject(requestId, userOf(caller), reason));
 		return ResponseEntity.noContent().build();
 	}
 
@@ -97,6 +105,19 @@ class ApprovalController {
 			@Valid @RequestBody Reason body) {
 		approvals.rejectAsAdmin(new RequestId(id), userOf(caller), body.reason());
 		return ResponseEntity.noContent().build();
+	}
+
+	/** An approver does not find a request they made, so deciding on it answers like a request that does not exist. */
+	private static void decideAsApprover(RequestId id, Runnable decision) {
+		try {
+			decision.run();
+		}
+		catch (ApprovalRuleViolation e) {
+			if (e.violation() == Violation.OWN_REQUEST) {
+				throw new UnknownApprovalRequest(id);
+			}
+			throw e;
+		}
 	}
 
 	private static UserId userOf(Jwt caller) {

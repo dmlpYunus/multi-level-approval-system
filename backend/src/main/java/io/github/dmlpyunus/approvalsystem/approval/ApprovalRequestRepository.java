@@ -1,5 +1,6 @@
 package io.github.dmlpyunus.approvalsystem.approval;
 
+import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 
@@ -12,6 +13,11 @@ interface ApprovalRequestRepository extends JpaRepository<ApprovalRequest, UUID>
 	List<ApprovalRequest> findByStatusAndDeadlineLessThanEqual(ApprovalStatus status, Instant now);
 
 	List<ApprovalRequest> findByStatusOrderByDeadline(ApprovalStatus status);
+
+	List<ApprovalRequest> findByRequesterIdAndStatusOrderByDeadline(UUID requesterId, ApprovalStatus status);
+
+	List<ApprovalRequest> findByRequesterIdAndStatusNotOrderBySubmittedAtDesc(UUID requesterId, ApprovalStatus status,
+			Limit limit);
 
 	@Query("""
 			select r from ApprovalRequest r
