@@ -15,6 +15,8 @@
 ![Docker](https://img.shields.io/badge/Docker%20Compose-2496ED?logo=docker&logoColor=white)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 [![Backend](https://github.com/dmlpYunus/multi-level-approval-system/actions/workflows/backend.yml/badge.svg)](https://github.com/dmlpYunus/multi-level-approval-system/actions/workflows/backend.yml)
+[![Frontend](https://github.com/dmlpYunus/multi-level-approval-system/actions/workflows/frontend.yml/badge.svg)](https://github.com/dmlpYunus/multi-level-approval-system/actions/workflows/frontend.yml)
+[![End-to-end](https://github.com/dmlpYunus/multi-level-approval-system/actions/workflows/e2e.yml/badge.svg)](https://github.com/dmlpYunus/multi-level-approval-system/actions/workflows/e2e.yml)
 
 <img src="docs/images/demo.gif" alt="On the left, a trader sends an order from a phone. On the right, the request reaches the approver at once; the approver approves it, and the trader's order turns Executed." width="880">
 
@@ -22,33 +24,26 @@
 
 </div>
 
-> [!NOTE]
-> 🚧 **Under active development.** This README is written first and acts as the project's specification. Sections marked *planned* describe work that is not finished yet.
-
 ---
 
 ## What is this?
 
-Some actions are too dangerous for one person to trigger alone. Before they run, the right people, and the right *number* of them, have to approve them within a time limit.
+**Multi-Level Approval System is an approval gate.** Some actions are too dangerous for one person to trigger alone: before they run, the right people, and the right *number* of them, have to approve them within a time limit. Banks call this *maker-checker*, or the four-eyes principle: whoever makes a request never approves it.
 
-**Multi-Level Approval System** is that gate:
-
-- Every request carries a **severity level**. The scale is configurable (a national alert system might use 0–10); the demo uses **0–5**.
+- Every request carries a **severity level**. The scale is configurable; the demo uses **0–5**.
 - A **policy** per level decides who may approve, how many approvals are needed, how long approvers have, and what happens when time runs out.
 - The request runs only after the policy is satisfied. If it is not, the request is blocked. **Nothing is ever auto-approved on timeout.**
 
-The approval engine knows nothing about any particular business. This repository shows it on a **stock trading platform**: a buy or sell order gets a severity level from its amount, and large orders must be approved before they are sent to the (simulated) exchange. The same engine can protect payments, production deployments, access requests or public warning messages.
+The gate is built for two goals that pull against each other:
 
-### Motivation
-
-The idea comes from **national public warning systems** (cell broadcast). A message such as *"Earthquake in Istanbul"* can be pushed to every phone in the country within seconds. That leads to two hard requirements that pull against each other:
-
-| Requirement | Why it matters |
+| Goal | What it means |
 |---|---|
-| **A false alert must be impossible** | One compromised or careless operator must not be able to reach millions of people. Every message needs approval from several authorised people. |
-| **A real alert must not be delayed** | During an emergency, minutes matter. Approvers must be reached instantly and decide quickly. |
+| **Security** | No single person, careless or with a stolen account, can push a risky request through: the requester never approves it, and the riskier it is, the more approvers it needs. |
+| **Speed** | A legitimate request is not held up: approvers see it in the web app the moment it arrives and decide in a few clicks. |
 
-So the system is built around two goals: **speed** and **security**.
+The gate knows nothing about the actions it protects. Payments, production deployments, access requests, or a national emergency alert system, where one approved message reaches every phone in the country within seconds, are the kind of systems that could put their dangerous actions behind it.
+
+**This repository shows the gate inside a stock trading platform.** A buy or sell order gets a severity level from its amount, and large orders must be approved before they are sent to the (simulated) exchange. The trading code is only a client of the gate.
 
 ---
 
@@ -67,7 +62,6 @@ So the system is built around two goals: **speed** and **security**.
 - [Testing](#testing)
 - [Project structure](#project-structure)
 - [Configuration](#configuration)
-- [Roadmap](#roadmap)
 - [License](#license)
 
 ---
@@ -101,9 +95,11 @@ Log in with `POST /api/auth/login`, copy the `accessToken` into **Authorize**, a
 
 Try it: as `trader`, `POST /api/orders` with `{"symbol":"THYAO","side":"BUY","quantity":1000,"price":60.00}` (60,000 TL, level 3; the trader does not see the level). Log in as two approvers at level 3 or above, find the request in `GET /api/approvals/pending` and approve it. Back as `trader`, `GET /api/orders/{id}` shows `EXECUTED`: the exchange simulator has filled the order.
 
-### Development
+### Running from source
 
-Run PostgreSQL and Kafka in Docker, and the backend and the web app on your machine. You need Java 25 and Node.js 22 or newer.
+To step through the code or change it, run the backend and the web app on your machine. You need Java 25 and Node.js 22 or newer. The dev server on port 4200 reloads on every change and forwards `/api` to the backend on port 8080.
+
+**With PostgreSQL and Kafka in Docker.** If the full stack is running, stop its backend and web app first, since they use the same ports: `docker compose stop backend frontend`.
 
 ```bash
 docker compose up -d postgres kafka exchange
@@ -112,7 +108,26 @@ cd backend && ./mvnw spring-boot:run
 cd frontend && npm install && npm start
 ```
 
-The dev server on port 4200 reloads on every change and forwards `/api` to the backend on port 8080. If the full stack is running, stop its backend and web app first, since they use the same ports: `docker compose stop backend frontend`.
+**Without Docker.**
+
+1. In PostgreSQL (tested with 18), as a superuser:
+
+   ```sql
+   CREATE USER approval WITH PASSWORD 'approval';
+   CREATE DATABASE approval OWNER approval;
+   ```
+
+   The backend creates its tables when it starts.
+2. Start a single Kafka broker in KRaft mode on `localhost:9092` (tested with 4.3), as in [Kafka's quickstart](https://kafka.apache.org/quickstart). The topics are created on first use.
+3. From the repository's folder, start the exchange simulator, the backend and the web app, each in a terminal of its own:
+
+   ```bash
+   java exchange-simulator/ExchangeSimulator.java
+   cd backend && ./mvnw spring-boot:run
+   cd frontend && npm install && npm start
+   ```
+
+For other hosts, ports or credentials, set environment variables before you start the backend; `.env.example` lists them with their defaults. The backend's tests start their own PostgreSQL and Kafka with Testcontainers, so they need Docker; the web app's tests do not.
 
 ---
 
@@ -122,25 +137,21 @@ The dev server on port 4200 reloads on every change and forwards `/api` to the b
 - Places buy/sell orders. The system sets each order's severity level from its amount; the trader neither chooses nor sees it.
 - Can cancel an order while it waits for approval, and send again one that expired or was not executed.
 - Follows the order's status live: pending approval → approved → executed.
-- *Planned:* an email or SMS at every step.
 
 **Approver**
 - Sees a request the moment it needs a decision: pending requests update live, with a countdown to each deadline.
 - Sees who is behind each request: their recent orders and hints such as an unusual amount or an order split in several.
 - Approves or rejects in the web app, with an optional reason.
-- *Planned:* email and SMS with a signed link, and a one-time code for high-severity decisions.
 
 **Admin**
 - Follows every pending request with each eligible approver's vote, and rejects one with a mandatory reason.
-- Sees the policy of each severity level: quorum, timeout, one-time code, SMS.
+- Sees the policy of each severity level: how many approvals it needs and how long approvers have.
 - Browses the tamper-evident audit trail and checks the chain on demand.
 - Can approve a stuck request alone (bypass) through the API, with a mandatory reason. Admins cannot bypass their own requests.
-- *Planned:* managing approvers and temporary assignments (for example during someone's leave), editing policies, and bypass in the web app behind a one-time code and an instant alert to every other admin.
 
 **Platform**
 - Event-driven from end to end: screens follow a live stream and poll only while it is down.
 - An event that does not reach its listener, because Kafka is down or the listener failed, is handed over again until it does.
-- *Planned:* decision latency (request → final decision) measured and shown per severity level.
 
 ---
 
@@ -171,7 +182,7 @@ Playwright takes these from the demo data, so they match the current UI: `cd e2e
 | **Request** | Something that needs approval before it may run, such as a trade order. |
 | **Severity level** | `0` to a configurable maximum (`5` in the demo). Decides which policy applies. Level `0` passes without approval. |
 | **Approval level** | Each approver has one. Approval is hierarchical: an approver may decide on any request whose level is less than or equal to theirs. |
-| **Policy** | The rules for one level: required approvals (quorum), timeout, one-time code, SMS. |
+| **Policy** | The rules for one level: how many approvals it needs (quorum) and how long approvers have (timeout). |
 | **Decision** | One approver's approve/reject on one request. |
 | **Outcome** | `APPROVED`, `REJECTED`, `EXPIRED` or `CANCELLED`. Expired requests never run; they can be resubmitted as a new request. |
 
@@ -184,20 +195,19 @@ The complete rules, with worked examples, are in [`docs/business-rules.md`](docs
 - **Rejected** the moment approval becomes mathematically impossible. There is no waiting for the deadline.
 - **Not enough approvers?** The quorum falls back to a majority of those available. If nobody is eligible, an admin decides. The requester is never blocked.
 - **Expired requests never run**, not even with an admin's approval. They can be resubmitted.
-- **Reminders** *(planned)* at 50% of the deadline, and by SMS at 90%.
 
 ### Default policies (trading demo)
 
-> Starting values. The amounts will be tuned, and admins can change every value.
+The amounts are in the `trading_level_threshold` table and the policies in `severity_policy`, both seeded by the database migrations.
 
-| Level | Order amount (TL) | Required approvals | Timeout | One-time code | SMS |
-|---|---|---|---|---|---|
-| 0 | below 1,000 | none (passes automatically) | – | – | – |
-| 1 | 1,000+ | 1 | 60 min | – | – |
-| 2 | 10,000+ | 1 | 45 min | – | – |
-| 3 | 50,000+ | 2 | 30 min | – | – |
-| 4 | 250,000+ | majority of eligible approvers | 15 min | ✓ | ✓ |
-| 5 | 1,000,000+ | all eligible approvers | 10 min | ✓ | ✓ |
+| Level | Order amount (TL) | Required approvals | Timeout |
+|---|---|---|---|
+| 0 | below 1,000 | none (passes automatically) | – |
+| 1 | 1,000+ | 1 | 60 min |
+| 2 | 10,000+ | 1 | 45 min |
+| 3 | 50,000+ | 2 | 30 min |
+| 4 | 250,000+ | majority of eligible approvers | 15 min |
+| 5 | 1,000,000+ | all eligible approvers | 10 min |
 
 ### Request lifecycle
 
@@ -206,37 +216,39 @@ stateDiagram-v2
     [*] --> PENDING_APPROVAL: submitted (level ≥ 1)
     [*] --> APPROVED: submitted (level 0)
     PENDING_APPROVAL --> APPROVED: quorum reached or admin bypass
-    PENDING_APPROVAL --> REJECTED: approval impossible
+    PENDING_APPROVAL --> REJECTED: approval impossible or admin rejection
     PENDING_APPROVAL --> EXPIRED: deadline passed
     PENDING_APPROVAL --> CANCELLED: trader cancelled
     APPROVED --> EXECUTED: exchange filled it
     APPROVED --> FAILED: exchange refused it, or never answered
-    REJECTED --> [*]
-    EXPIRED --> [*]
-    CANCELLED --> [*]
-    EXECUTED --> [*]
-    FAILED --> [*]
 ```
 
 ### End-to-end flow
 
 ```mermaid
+---
+config:
+  sequence:
+    messageAlign: left
+---
 sequenceDiagram
     actor T as Trader
+    actor A as Approvers
     participant App as Backend
     participant K as Kafka
-    actor A as Approvers
+    participant E as execution
     participant X as Exchange simulator
 
-    T->>App: Place order (amount → level 4)
-    App->>App: Save order + policy snapshot (one transaction)
-    App-->>A: Live update (email and SMS planned)
-    A->>App: Approve (with one-time code)
-    App->>App: Quorum reached → APPROVED
+    T->>App: Place order
+    Note over App,K: amount → level 4<br/>order and policy snapshot<br/>saved in one transaction
+    App-->>A: Live update
+    A->>App: Approve
+    Note over App,K: quorum reached → APPROVED
     App-->>K: OrderApproved (order-events)
-    K-->>App: The execution module reads it
-    App->>X: NEW order over TCP
-    X-->>App: FILLED
+    K-->>E: Read
+    E->>X: NEW order over TCP
+    X-->>E: FILLED
+    E-->>App: OrderExecuted
     App-->>T: Live update: executed
 ```
 
@@ -249,32 +261,37 @@ The backend is a **modular monolith** built with Spring Modulith: one deployable
 Every event of the approval engine is published to the Kafka topic `approval-events`, keyed by the subject's id, so all events about one order stay in order. Pending requests whose deadline has passed are expired by a scheduled job.
 
 ```mermaid
-flowchart LR
-    UI[Angular web app] -->|REST + SSE| API
+flowchart TB
+    UI[Angular web app] <-->|REST + SSE| API
 
     subgraph Backend [Spring Boot backend]
         API[REST API]
+        trading[trading<br/>orders, the demo domain]
+        approval[approval<br/>the generic engine]
+        policy[policy<br/>severity rules]
+        identity[identity<br/>users, login]
+        audit[audit<br/>hash-chained trail]
+        notification[notification<br/>live updates]
+        execution[execution<br/>sends orders on]
         API --> trading
         API --> approval
-        trading[trading<br/>orders · demo domain]
-        approval[approval<br/>generic engine]
-        rules[policy<br/>severity rules]
-        notification[notification]
-        execution[execution]
-        audit[audit]
-        identity[identity]
-        approval --> rules
-        approval -.->|events| audit
-        approval -.->|events| notification
-        trading -.->|events| notification
+        trading --> approval
+        approval --> policy
+        approval --> identity
+        approval -.-> trading
+        approval -.-> audit
+        approval -.-> notification
+        trading -.-> notification
     end
 
-    Backend -->|outbox| DB[(PostgreSQL)]
-    Backend <-->|approval-events| Kafka{{Kafka · KRaft}}
-    Kafka --> execution
-    execution <-->|TCP| SIM[Exchange simulator]
-    notification --> Channels[Live updates · email and SMS planned]
+    Backend --- DB[(PostgreSQL)]
+    trading -.->|order-events| Kafka{{Kafka}}
+    approval -.->|approval-events| Kafka
+    Kafka -.->|order-events| execution
+    execution -->|TCP| SIM[Exchange simulator]
 ```
+
+Solid arrows are calls, dotted arrows events. The exchange's answer reaches `trading` as an event of `execution`.
 
 | Module | Responsibility |
 |---|---|
@@ -282,9 +299,16 @@ flowchart LR
 | `policy` | Severity levels and their policies. |
 | `trading` | Demo domain: orders and severity calculation from amount. |
 | `execution` | Reads approved orders from Kafka and sends them to the exchange simulator over TCP. An order the exchange does not answer for is tried again through retry topics, without holding up the others, and ends on a dead-letter topic. |
-| `notification` | Live updates in the web app, over server-sent events. Email and SMS are planned. |
+| `notification` | Live updates in the web app, over server-sent events. |
 | `audit` | Append-only, hash-chained record of every step of every request, written in the same transaction as the step. |
 | `identity` | Users, roles, authentication. |
+
+### Notifications
+
+Cloned and run as it is, the system sends no email, SMS or push notification: everyone sees what concerns them live in the web app. Reaching people elsewhere is left to the notification system an organisation already runs, and there are two places to connect one:
+
+- **Kafka, from outside.** Every event of the approval engine is published to the `approval-events` topic. `ApprovalRequested` carries the eligible approvers' user ids and the deadline; the events after it report each decision and how the request ended. A test checks what reaches the topic ([`KafkaExternalizationTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/approval/KafkaExternalizationTests.java)). A notification service can subscribe to the topic and send email, SMS or chat messages without a change to this application.
+- **A listener, inside.** A new channel is one more listener in the `notification` module, next to the one that turns events into live updates (`LiveMessages`).
 
 ---
 
@@ -308,49 +332,44 @@ flowchart LR
 
 ## Design decisions
 
-Each decision is recorded as an Architecture Decision Record in [`docs/adr`](docs/adr).
-
-| ADR | Decision |
+| Decision | Why |
 |---|---|
-| 0001 | *Planned:* Modular monolith instead of microservices |
-| 0002 | *Planned:* Kafka instead of RabbitMQ |
-| 0003 | *Planned:* Transactional outbox via Spring Modulith |
-| 0004 | *Planned:* Expired requests never run and cannot be revived |
-| [0005](docs/adr/0005-hash-chained-audit-trail.md) | Hash-chained audit trail, written in the same transaction as each step |
+| A modular monolith, not microservices | One deployable and one database: a step, its events and its audit entry are committed together. Spring Modulith checks the module boundaries on every build, so a module can still move out into a service of its own. |
+| Events through a transactional outbox | An event is stored in the same transaction as the change behind it and published after the commit, so neither a crash nor a Kafka outage loses it. |
+| Kafka, not RabbitMQ | An ordered, replayable log: the events about one order keep their order, and systems outside the application can read them again later. Retry topics and a dead-letter topic keep an exchange that does not answer from holding up other orders. |
+| Expired requests never run | A request that waited past its deadline may no longer be wanted. Sending it again makes a new request, with a new deadline and new approvals. |
+| The audit trail is written inside each step's transaction, not read from Kafka | Events reach Kafka after the commit and in no fixed order, so a trail read from Kafka could miss a step or show an approval before the decision behind it. The full record: [ADR 0001](docs/adr/0001-hash-chained-audit-trail.md). |
 
 ---
 
 ## Security
 
-| Threat | Countermeasure |
-|---|---|
-| Calls from someone who is not logged in, or in the wrong role | Short-lived signed JWTs (HS256). Each endpoint checks the caller's role: only traders place orders, only approvers decide, only admins bypass. Traders see only their own orders. |
-| One person pushes a dangerous request through | Multi-party quorum. Requesters can never approve their own request. |
-| Stolen or forwarded approval link | *Planned with the email and SMS links:* signed, single-use, short-lived tokens, and login still required. |
-| Stolen approver password | Passwords are stored as bcrypt hashes and tokens expire. *Planned:* a one-time code for high-severity decisions. |
-| Two approvers decide at the same moment | Optimistic locking. Every decision is counted exactly once. |
-| Approvers are unreachable | The request expires and is blocked. It is never auto-approved, and an expired request cannot be revived. |
-| Admin bypass is abused | Mandatory reason and a flagged audit entry. Admins cannot bypass their own requests. *Planned:* a one-time code and an instant alert to every other admin. |
-| Too few approvers to reach the quorum | Quorum falls back to a majority of the eligible approvers, and the request shows it. *Planned:* notifying the admins. |
-| Someone edits history afterwards | Each audit entry stores the hash of the previous one, so any change breaks the chain. The database also refuses to change or delete entries. |
-| Message delivered twice | Idempotent consumers: the exchange answers an order it has seen with its first answer, and an order ignores an outcome it already has. |
-| Kafka is down, or a listener fails | The event waits in the database and is handed over again, a minute later at first and less often after each failure. |
-| A deployment keeps the development signing key | The backend refuses to start with it unless the demo data is on. |
-| Backing services reachable from the network | `docker-compose.yml` opens PostgreSQL, Kafka, the exchange simulator and the API on 127.0.0.1 only. |
+| Threat | Countermeasure | Evidence |
+|---|---|---|
+| Calls from someone who is not logged in, or in the wrong role | Short-lived signed JWTs (HS256). Each endpoint checks the caller's role: only traders place orders, only approvers decide, only admins bypass. Traders see only their own orders. | [`SecurityTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/SecurityTests.java) |
+| One person pushes a dangerous request through | Multi-party quorum. Requesters can never approve their own request. | [`ApprovalRequestTest`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/approval/ApprovalRequestTest.java) |
+| Stolen approver password | Passwords are stored as bcrypt hashes and tokens expire. | [`SecurityTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/SecurityTests.java) |
+| Two approvers decide at the same moment | Optimistic locking: one decision is recorded; the other is refused, and its approver is asked to reload and decide again. No decision is counted twice. | [`ApprovalServiceTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/approval/ApprovalServiceTests.java) |
+| Approvers are unreachable | The request expires and is blocked. It is never auto-approved, and an expired request cannot be revived. | [`ApprovalRequestTest`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/approval/ApprovalRequestTest.java), [`ExpiryJobTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/approval/ExpiryJobTests.java) |
+| Admin bypass is abused | Mandatory reason and a flagged audit entry. Admins cannot bypass their own requests. | [`ApprovalRequestTest`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/approval/ApprovalRequestTest.java), [`AuditTrailTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/audit/AuditTrailTests.java) |
+| Too few approvers to reach the quorum | Quorum falls back to a majority of the eligible approvers, and the request shows it. | [`QuorumTest`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/approval/QuorumTest.java) |
+| Someone edits history afterwards | Each audit entry stores the hash of the previous one, so any change breaks the chain. The database also refuses to change or delete entries. | [`AuditTrailTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/audit/AuditTrailTests.java) |
+| Message delivered twice | Idempotent consumers: the exchange answers an order it has seen with its first answer, and an order ignores an outcome it already has. | [`TradeOrderTest`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/trading/TradeOrderTest.java), [`ExchangeSimulator`](exchange-simulator/ExchangeSimulator.java) |
+| Kafka is down, or a listener fails | The event waits in the database and is handed over again, a minute later at first and less often after each failure. | [`EventResubmissionTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/EventResubmissionTests.java) |
+| A deployment keeps the development signing key | The backend refuses to start with it unless the demo data is on. | [`SigningKeyTest`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/identity/SigningKeyTest.java) |
+| Backing services reachable from the network | PostgreSQL, Kafka, the exchange simulator and the API are opened on 127.0.0.1 only. | [`docker-compose.yml`](docker-compose.yml) |
 
 ---
 
 ## Using the engine in another domain
 
-> *API sketch, subject to change.*
-
-The trading module is only a client of the engine. Any other domain plugs in the same way:
+The trading module is only a client of the engine. Any other domain plugs in the same way, here with expense claims:
 
 ```java
 // 1. Ask for approval
-ApprovalRequest request = approvals.submit(
-        SubjectRef.of("expense-claim", claim.id()),
-        SeverityLevel.of(6),
+RequestId request = approvals.submit(
+        SubjectRef.of("expense-claim", claimId),
+        3,               // the severity level, decided by your domain
         requester);
 
 // 2. React to the outcome
@@ -362,25 +381,38 @@ void on(ApprovalGranted event) {
 }
 ```
 
-A build-time test (`ApplicationModules.verify()`) fails if the `approval` module ever depends on trading code.
+[`ExpenseClaimTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/expenses/ExpenseClaimTests.java) runs this code: a claim is paid once two approvers have approved it. Rejections, expiry and cancellation arrive the same way, as `ApprovalRejected`, `ApprovalExpired` and `ApprovalCancelled`. A build-time test (`ApplicationModules.verify()`) fails if the `approval` module ever depends on trading code.
 
 ---
 
 ## API
 
-> *Planned.* The full, always up-to-date API reference is served by Swagger UI at `/swagger-ui.html`.
+Every endpoint below but login needs a bearer token. Swagger UI at `/swagger-ui.html` describes each one with its request and response, generated from the code.
 
-| Method | Endpoint | Description |
-|---|---|---|
-| `POST` | `/api/orders` | Place an order |
-| `GET` | `/api/orders/{id}` | Order details and status history |
-| `GET` | `/api/approvals/pending` | Requests waiting for my decision |
-| `GET` | `/api/live` | What changed for me, as server-sent events |
-| `GET` | `/api/audit` | Admin: the audit trail, latest entry first |
-| `GET` | `/api/audit/check` | Admin: walk the chain and recompute every hash |
-| `POST` | `/api/approvals/{id}/approve` | Approve |
-| `POST` | `/api/approvals/{id}/reject` | Reject |
-| `PUT` | `/api/admin/policies/{level}` | Update a severity policy |
+| Method | Endpoint | Who | What it does |
+|---|---|---|---|
+| `POST` | `/api/auth/login` | anyone | Log in; returns a bearer token |
+| `GET` | `/api/auth/me` | any user | Who I am |
+| `POST` | `/api/orders` | trader | Place an order |
+| `GET` | `/api/orders` | trader | My orders, newest first |
+| `GET` | `/api/orders/{id}` | trader, staff | An order and its status; a trader sees only their own |
+| `POST` | `/api/orders/{id}/cancel` | trader | Cancel an order that is waiting for approval |
+| `GET` | `/api/orders/{id}/requester-context` | staff | Who is behind an order: their last ten settled orders and signals such as an unusual amount |
+| `GET` | `/api/approvals/pending` | approver | Requests waiting for my decision, the most urgent first |
+| `GET` | `/api/approvals/decided?since=` | approver | Requests I decided since a moment |
+| `GET` | `/api/approvals/{id}` | staff | A request and its progress; votes appear once the caller has decided |
+| `POST` | `/api/approvals/{id}/approve` | approver | Approve, with an optional reason |
+| `POST` | `/api/approvals/{id}/reject` | approver | Reject, with an optional reason |
+| `GET` | `/api/approvals?status=` | admin | Every request with a status, the most urgent first |
+| `POST` | `/api/approvals/{id}/bypass` | admin | Approve alone, with a reason |
+| `POST` | `/api/approvals/{id}/admin-reject` | admin | Reject alone, with a reason |
+| `GET` | `/api/policies` | staff | Every severity level and its policy |
+| `GET` | `/api/users` | staff | Every user, by display name |
+| `GET` | `/api/live` | any user | What changed for me, as server-sent events |
+| `GET` | `/api/audit` | admin | The audit trail, latest entry first |
+| `GET` | `/api/audit/check` | admin | Walk the chain and recompute every hash |
+
+Staff means approvers and admins.
 
 ---
 
@@ -393,7 +425,7 @@ A build-time test (`ApplicationModules.verify()`) fails if the `approval` module
 | Integration | Real PostgreSQL and Kafka; the exchange path with its retries and dead-letter topic; events handed over again after a failure | Testcontainers |
 | Architecture | Module boundaries, on every build | `ApplicationModules.verify()` |
 | Web app | Components, stores and the live stream | Vitest |
-| End to end | Every role in a real browser against the whole stack; WCAG 2.2 AA on every page; phone width | Playwright, axe |
+| End to end | Every role in a real browser against the whole stack; axe's automated WCAG 2.2 AA checks on every page; phone width | Playwright, axe |
 | Load | 50 traders sending orders at once | k6 |
 
 ```bash
@@ -432,22 +464,6 @@ multi-level-approval-system/
 ## Configuration
 
 All settings come from environment variables; `.env.example` lists them with their defaults. Outside a local demo, set `JWT_SECRET` to a secret of your own: with `DEMO_DATA=false` the backend refuses the development secret.
-
----
-
-## Roadmap
-
-- [x] Approval engine with severity policies
-- [x] Trading demo domain, through to the exchange simulator
-- [x] Event flow with Kafka and outbox
-- [x] Live updates in the web app (server-sent events)
-- [ ] Notifications (email, SMS)
-- [x] Angular web app
-- [x] Hash-chained audit trail
-- [x] End-to-end and load tests
-- [ ] Live demo
-
-**Out of scope for now:** FIX protocol connectivity, partial fills, market data feeds, real brokerage integration.
 
 ---
 

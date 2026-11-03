@@ -6,39 +6,44 @@
 
 [English](README.md) · [Türkçe](README.tr.md)
 
+![Java](https://img.shields.io/badge/Java-25-007396?logo=openjdk&logoColor=white)
+![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.1-6DB33F?logo=springboot&logoColor=white)
+![Spring Modulith](https://img.shields.io/badge/Spring%20Modulith-6DB33F?logo=spring&logoColor=white)
+![Apache Kafka](https://img.shields.io/badge/Apache%20Kafka-KRaft-231F20?logo=apachekafka&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white)
+![Angular](https://img.shields.io/badge/Angular-DD0031?logo=angular&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker%20Compose-2496ED?logo=docker&logoColor=white)
+![License](https://img.shields.io/badge/license-MIT-blue)
+[![Backend](https://github.com/dmlpYunus/multi-level-approval-system/actions/workflows/backend.yml/badge.svg)](https://github.com/dmlpYunus/multi-level-approval-system/actions/workflows/backend.yml)
+[![Frontend](https://github.com/dmlpYunus/multi-level-approval-system/actions/workflows/frontend.yml/badge.svg)](https://github.com/dmlpYunus/multi-level-approval-system/actions/workflows/frontend.yml)
+[![End-to-end](https://github.com/dmlpYunus/multi-level-approval-system/actions/workflows/e2e.yml/badge.svg)](https://github.com/dmlpYunus/multi-level-approval-system/actions/workflows/e2e.yml)
+
 <img src="docs/images/tr/demo.gif" alt="Solda yatırımcı telefondan emir veriyor. Sağda talep onaycıya anında ulaşıyor; onaycı onaylıyor ve yatırımcının emri Gerçekleşti oluyor." width="880">
 
 <sub>Hiçbir sayfa yenilenmiyor; iki ekran da kendiliğinden güncelleniyor.</sub>
 
 </div>
 
-> [!NOTE]
-> 🚧 **Aktif geliştirme aşamasında.** Bu README önce yazıldı ve projenin spesifikasyonu olarak kullanılıyor. *Planlandı* olarak işaretlenen bölümler henüz tamamlanmadı.
-
 ---
 
 ## Bu proje nedir?
 
-Bazı işlemler, tek bir kişinin başlatamayacağı kadar tehlikelidir. Çalışmadan önce doğru kişilerin, doğru *sayıda* ve belirli bir süre içinde onay vermesi gerekir.
+**Multi-Level Approval System bir onay kapısıdır.** Bazı işlemler, tek bir kişinin başlatamayacağı kadar tehlikelidir: çalışmadan önce doğru kişilerin, doğru *sayıda* ve belirli bir süre içinde onay vermesi gerekir. Bankalar buna *maker-checker* ya da dört göz ilkesi der: isteği yapan kişi onu asla onaylamaz.
 
-**Multi-Level Approval System** tam olarak bu kapıdır:
-
-- Her isteğin bir **önem seviyesi** vardır. Ölçek ayarlanabilir (ulusal bir uyarı sistemi 0–10 kullanabilir); demo **0–5** kullanır.
+- Her isteğin bir **önem seviyesi** vardır. Ölçek ayarlanabilir; demo **0–5** kullanır.
 - Her seviyenin bir **kuralı (policy)** vardır. Kural şunları belirler: kimler onaylayabilir, kaç onay gerekir, onaycıların ne kadar süresi var ve süre dolunca ne olur.
 - İstek ancak kural karşılandığında çalışır. Karşılanmazsa engellenir. **Süre dolduğunda hiçbir istek otomatik onaylanmaz.**
 
-Onay motoru belirli bir iş alanına bağlı değildir. Bu repoda bir **borsa alım-satım platformu** üzerinde gösteriliyor: alım veya satım emri tutarına göre bir önem seviyesi alır ve büyük emirler (simüle edilmiş) borsaya gönderilmeden önce onaylanmak zorundadır. Aynı motor ödemeleri, production deploy'larını, yetki taleplerini ya da kamuya yönelik uyarı mesajlarını da koruyabilir.
+Kapı, birbirine ters düşen iki hedef için tasarlandı:
 
-### Motivasyon
-
-Fikir, **ulusal acil durum uyarı sistemlerinden** (cell broadcast) geliyor. *"İstanbul'da deprem"* gibi bir mesaj saniyeler içinde ülkedeki tüm telefonlara gönderilebilir. Bu da birbirine ters düşen iki zorunluluk doğurur:
-
-| Zorunluluk | Neden önemli |
+| Hedef | Anlamı |
 |---|---|
-| **Sahte bir uyarı imkânsız olmalı** | Hesabı ele geçirilmiş ya da dikkatsiz tek bir operatör milyonlarca kişiye ulaşamamalı. Her mesaj birden fazla yetkilinin onayından geçmeli. |
-| **Gerçek bir uyarı gecikmemeli** | Acil bir durumda dakikalar önemlidir. Onaycılara anında ulaşılmalı ve hızlı karar verebilmeliler. |
+| **Güvenlik** | Dikkatsiz ya da hesabı ele geçirilmiş tek bir kişi riskli bir isteği geçiremez: isteği yapan kişi onu onaylayamaz ve istek ne kadar riskliyse o kadar çok onaycı gerekir. |
+| **Hız** | Geçerli bir istek bekletilmez: onaycılar onu web uygulamasında geldiği anda görür ve birkaç tıkla karar verir. |
 
-Bu yüzden sistem iki hedef üzerine kurulu: **hız** ve **güvenlik**.
+Onay kapısı, koruduğu işlemin ne olduğunu bilmez. Ödemeler, production deploy'ları, yetki talepleri ya da onaylanan tek bir mesajın saniyeler içinde ülkedeki bütün telefonlara ulaştığı ulusal acil durum uyarı sistemleri, tehlikeli işlemlerini bu kapının arkasına koyabilecek sistemlerdendir.
+
+**Bu repoda kapı, bir borsa alım-satım platformunun içinde gösteriliyor.** Alım veya satım emri tutarına göre bir önem seviyesi alır; büyük emirler (simüle edilmiş) borsaya gönderilmeden önce onaylanmak zorundadır. Borsa kodu, kapının yalnızca bir istemcisidir.
 
 ---
 
@@ -57,7 +62,6 @@ Bu yüzden sistem iki hedef üzerine kurulu: **hız** ve **güvenlik**.
 - [Testler](#testler)
 - [Proje yapısı](#proje-yapısı)
 - [Yapılandırma](#yapılandırma)
-- [Yol haritası](#yol-haritası)
 - [Lisans](#lisans)
 
 ---
@@ -72,13 +76,13 @@ cd multi-level-approval-system
 docker compose up --build --wait
 ```
 
-İlk çalıştırmada imajlar derlendiği için birkaç dakika sürer. Ardından **http://localhost:4200** adresini aç ve yatırımcı, onaycı ya da yönetici olarak tek tıkla giriş yap. Web uygulaması varsayılan olarak İngilizce açılır; TR/EN düğmesiyle Türkçeye geçebilirsin. API Swagger UI'da da duruyor: **http://localhost:8080/swagger-ui.html**.
+İlk çalıştırmada imajlar derlendiği için birkaç dakika sürer. Ardından **http://localhost:4200** adresini açın ve yatırımcı, onaycı ya da yönetici olarak tek tıkla giriş yapın. Web uygulaması varsayılan olarak İngilizce açılır; TR/EN düğmesiyle Türkçeye geçebilirsiniz. API'yi Swagger UI'dan da deneyebilirsiniz: **http://localhost:8080/swagger-ui.html**.
 
 `docker compose down` her şeyi durdurur; `docker compose down -v` veritabanını da siler.
 
-Bilgisayarında bu portlardan birini (4200, 8080, 5432, 9092 ya da 9876) başka bir program kullanıyorsa `docker compose up` o portu belirten bir hatayla durur. `WEB_PORT`, `BACKEND_PORT`, `DB_PORT`, `KAFKA_PORT` ya da `EXCHANGE_PORT` ile başka bir port seç: `WEB_PORT=4300 docker compose up --build --wait` web uygulamasını **http://localhost:4300** adresine taşır. Ayarı kalıcı yapmak için `.env.example`'daki gibi bir `.env` dosyasına yaz.
+Bilgisayarınızda bu portlardan birini (4200, 8080, 5432, 9092 ya da 9876) başka bir program kullanıyorsa `docker compose up` o portu belirten bir hatayla durur. `WEB_PORT`, `BACKEND_PORT`, `DB_PORT`, `KAFKA_PORT` ya da `EXCHANGE_PORT` ile başka bir port seçin: `WEB_PORT=4300 docker compose up --build --wait` web uygulamasını **http://localhost:4300** adresine taşır. Ayarı kalıcı yapmak için `.env.example`'daki gibi bir `.env` dosyasına yazın.
 
-`POST /api/auth/login` ile giriş yap, dönen `accessToken`'ı **Authorize** düğmesine yapıştır ve API'yi o kullanıcı olarak çağır. Tüm demo kullanıcıların şifresi `demo`:
+`POST /api/auth/login` ile giriş yapın, dönen `accessToken`'ı **Authorize** düğmesine yapıştırın ve API'yi o kullanıcı olarak çağırın. Tüm demo kullanıcıların şifresi `demo`:
 
 | Kullanıcı adı | İsim | Rol |
 |---|---|---|
@@ -89,11 +93,13 @@ Bilgisayarında bu portlardan birini (4200, 8080, 5432, 9092 ya da 9876) başka 
 | `approver2` | Can Öztürk | Onaycı, seviye 2 |
 | `admin` | Umut Aydın | Yönetici |
 
-Dene: `trader` kullanıcısıyla `POST /api/orders` ile `{"symbol":"THYAO","side":"BUY","quantity":1000,"price":60.00}` gönder (60.000 TL, seviye 3; yatırımcı seviyeyi görmez). Seviyesi 3 veya üstü olan iki onaycıyla giriş yap, isteği `GET /api/approvals/pending` içinde bul ve onayla. Tekrar `trader` kullanıcısıyla `GET /api/orders/{id}` emrin `EXECUTED` olduğunu gösterir: borsa simülatörü emri gerçekleştirmiştir.
+Deneyin: `trader` kullanıcısıyla `POST /api/orders` ile `{"symbol":"THYAO","side":"BUY","quantity":1000,"price":60.00}` gönderin (60.000 TL, seviye 3; yatırımcı seviyeyi görmez). Seviyesi 3 veya üstü olan iki onaycıyla giriş yapın, isteği `GET /api/approvals/pending` içinde bulun ve onaylayın. Tekrar `trader` kullanıcısıyla `GET /api/orders/{id}` emrin `EXECUTED` olduğunu gösterir: borsa simülatörü emri gerçekleştirmiştir.
 
-### Geliştirme
+### Kaynak koddan çalıştırma
 
-PostgreSQL ile Kafka'yı Docker'da, backend ile web uygulamasını kendi makinende çalıştır. Java 25 ve Node.js 22 veya üstü gerekiyor.
+Kodu adım adım izlemek ya da değiştirmek için backend'i ve web uygulamasını kendi makinenizde çalıştırın. Java 25 ve Node.js 22 veya üstü gerekir. 4200 portundaki geliştirme sunucusu her değişiklikte yenilenir ve `/api` isteklerini 8080 portundaki backend'e iletir.
+
+**PostgreSQL ve Kafka Docker'da.** Tüm yığın çalışıyorsa önce onun backend'ini ve web uygulamasını durdurun, çünkü aynı portları kullanırlar: `docker compose stop backend frontend`.
 
 ```bash
 docker compose up -d postgres kafka exchange
@@ -102,7 +108,26 @@ cd backend && ./mvnw spring-boot:run
 cd frontend && npm install && npm start
 ```
 
-4200 portundaki geliştirme sunucusu her değişiklikte yenilenir ve `/api` isteklerini 8080 portundaki backend'e iletir. Tüm yığın çalışıyorsa önce onun backend'ini ve web uygulamasını durdur, çünkü aynı portları kullanıyorlar: `docker compose stop backend frontend`.
+**Docker olmadan.**
+
+1. PostgreSQL'de (18 ile denendi), süper kullanıcı (superuser) olarak şunları çalıştırın:
+
+   ```sql
+   CREATE USER approval WITH PASSWORD 'approval';
+   CREATE DATABASE approval OWNER approval;
+   ```
+
+   Tabloları backend başlarken kendisi oluşturur.
+2. `localhost:9092` üzerinde KRaft modunda tek bir Kafka broker'ı başlatın (4.3 ile denendi); [Kafka'nın hızlı başlangıç rehberinde](https://kafka.apache.org/quickstart) anlatıldığı gibi. Topic'ler ilk kullanıldıklarında oluşur.
+3. Reponun klasöründen borsa simülatörünü, backend'i ve web uygulamasını, her birini ayrı bir terminalde başlatın:
+
+   ```bash
+   java exchange-simulator/ExchangeSimulator.java
+   cd backend && ./mvnw spring-boot:run
+   cd frontend && npm install && npm start
+   ```
+
+Başka bir sunucu, port ya da kullanıcı için backend'i başlatmadan önce ortam değişkenlerini ayarlayın; `.env.example` hepsini varsayılan değerleriyle listeler. Backend testleri kendi PostgreSQL ve Kafka'larını Testcontainers ile başlattığı için Docker gerektirir; web uygulamasının testleri gerektirmez.
 
 ---
 
@@ -112,31 +137,27 @@ cd frontend && npm install && npm start
 - Alım/satım emri verir. Sistem her emrin önem seviyesini tutarına göre kendisi belirler; yatırımcı seviyeyi ne seçer ne de görür.
 - Onay bekleyen emrini iptal edebilir; süresi dolan ya da gerçekleşmeyen emri yeniden gönderebilir.
 - Emrin durumunu canlı izler: onay bekliyor → onaylandı → gerçekleşti.
-- *Planlandı:* her adımda e-posta veya SMS.
 
 **Onaycı**
 - Bir istek karar beklediği anda onu görür: bekleyen istekler canlı güncellenen bir listede, her birinin son tarihine geri sayımla durur.
 - Her isteğin arkasında kim olduğunu görür: son emirlerini ve olağandışı tutar ya da parçalara bölünmüş emir gibi ipuçlarını.
 - Web uygulamasından, isteğe bağlı bir gerekçeyle onaylar veya reddeder.
-- *Planlandı:* imzalı linkli e-posta ve SMS, yüksek seviyeli kararlarda tek kullanımlık kod.
 
 **Yönetici**
 - Bekleyen her isteği, her uygun onaycının oyuyla birlikte izler; bir isteği zorunlu gerekçeyle reddeder.
-- Her önem seviyesinin kuralını görür: gereken onay sayısı, süre, tek kullanımlık kod, SMS.
+- Her önem seviyesinin kuralını görür: kaç onay gerektiğini ve onaycıların ne kadar süresi olduğunu.
 - Değiştirilemez denetim kaydını inceler ve zinciri istediği an doğrular.
 - Takılan bir isteği API üzerinden, zorunlu gerekçeyle tek başına onaylayabilir (bypass). Yönetici kendi isteğini bypass edemez.
-- *Planlandı:* onaycıları ve geçici atamaları yönetmek (örneğin bir onaycının izinli olduğu dönem için), kuralları düzenlemek ve tek kullanımlık kod ile diğer yöneticilere anında bildirimle korunan web üzerinden bypass.
 
 **Platform**
 - Baştan sona olay tabanlı: ekranlar canlı akışı izler, yalnızca akış kesikken kendileri sorar.
 - Dinleyicisine ulaşamayan bir olay (Kafka kapalıysa ya da dinleyici hata verdiyse) ulaşana kadar yeniden iletilir.
-- *Planlandı:* karar süresinin (istek → nihai karar) ölçülüp seviye bazında gösterilmesi.
 
 ---
 
 ## Ekran görüntüleri
 
-Ekran görüntülerini Playwright demo verisinden çeker, bu yüzden güncel arayüzle eşleşirler: yığın çalışırken `cd e2e && npm run screenshots`. ffmpeg kuruluysa aynı komut sayfanın başındaki GIF'i de kaydeder.
+Ekran görüntülerini Playwright demo verisinden çeker, bu yüzden güncel arayüzle eşleşirler. Yığın çalışırken `cd e2e && npm run screenshots` ile yeniden çekebilirsiniz; ffmpeg kuruluysa aynı komut sayfanın başındaki GIF'i de kaydeder.
 
 | Yatırımcı: emirler ve ilerleyişleri | Onaycı: talep ve arkasındaki kişi |
 |---|---|
@@ -161,7 +182,7 @@ Ekran görüntülerini Playwright demo verisinden çeker, bu yüzden güncel ara
 | **İstek (Request)** | Çalışmadan önce onay gereken şey, örneğin bir alım-satım emri. |
 | **Önem seviyesi** | `0`'dan ayarlanabilir bir üst sınıra kadar (demoda `5`). Hangi kuralın uygulanacağını belirler. Seviye `0` onaysız geçer. |
 | **Onay seviyesi** | Her onaycının bir onay seviyesi vardır. Onay hiyerarşiktir: onaycı, seviyesi kendi seviyesine eşit veya daha düşük olan her isteğe karar verebilir. |
-| **Kural (Policy)** | Bir seviyenin kuralları: gereken onay sayısı (quorum), süre, tek kullanımlık kod, SMS. |
+| **Kural (Policy)** | Bir seviyenin kuralları: kaç onay gerektiği (quorum) ve onaycıların ne kadar süresi olduğu (timeout). |
 | **Karar (Decision)** | Bir onaycının bir istek için verdiği onay/red. |
 | **Sonuç** | `APPROVED`, `REJECTED`, `EXPIRED` veya `CANCELLED`. Süresi dolan istekler asla çalışmaz; yeni bir istek olarak yeniden gönderilebilir. |
 
@@ -174,22 +195,62 @@ Kuralların tamamı, örnekleriyle birlikte [`docs/business-rules.md`](docs/busi
 - **Red:** onay matematiksel olarak imkânsız hale geldiği anda istek reddedilir. Sürenin dolması beklenmez.
 - **Yeterli onaycı yoksa** gereken onay sayısı, mevcut onaycıların çoğunluğuna düşer. Hiç uygun onaycı yoksa kararı yönetici verir. İsteği oluşturan kişi asla engellenmez.
 - **Süresi dolan istek asla çalışmaz**, yönetici onayıyla bile. Yeniden gönderilebilir.
-- **Hatırlatmalar** *(planlandı)* sürenin %50'sinde, %90'ında ise SMS ile gider.
 
 ### Varsayılan kurallar (borsa demosu)
 
-> Başlangıç değerleri. Tutarlar ileride ayarlanacak; yönetici tüm değerleri değiştirebilir.
+Tutarlar `trading_level_threshold`, kurallar `severity_policy` tablosunda; ikisini de veritabanı migration'ları doldurur.
 
-| Seviye | Emir tutarı (TL) | Gereken onay | Süre | Tek kullanımlık kod | SMS |
-|---|---|---|---|---|---|
-| 0 | 1.000'in altı | yok (otomatik geçer) | – | – | – |
-| 1 | 1.000+ | 1 | 60 dk | – | – |
-| 2 | 10.000+ | 1 | 45 dk | – | – |
-| 3 | 50.000+ | 2 | 30 dk | – | – |
-| 4 | 250.000+ | uygun onaycıların çoğunluğu | 15 dk | ✓ | ✓ |
-| 5 | 1.000.000+ | tüm uygun onaycılar | 10 dk | ✓ | ✓ |
+| Seviye | Emir tutarı (TL) | Gereken onay | Süre |
+|---|---|---|---|
+| 0 | 1.000'in altı | yok (otomatik geçer) | – |
+| 1 | 1.000+ | 1 | 60 dk |
+| 2 | 10.000+ | 1 | 45 dk |
+| 3 | 50.000+ | 2 | 30 dk |
+| 4 | 250.000+ | uygun onaycıların çoğunluğu | 15 dk |
+| 5 | 1.000.000+ | tüm uygun onaycılar | 10 dk |
 
-Durum diyagramı ve uçtan uca akış için [İngilizce README](README.md#how-approval-works)'ye bakın.
+### İsteğin yaşam döngüsü
+
+```mermaid
+stateDiagram-v2
+    [*] --> PENDING_APPROVAL: gönderildi (seviye ≥ 1)
+    [*] --> APPROVED: gönderildi (seviye 0)
+    PENDING_APPROVAL --> APPROVED: yeterli onay ya da yönetici bypass'ı
+    PENDING_APPROVAL --> REJECTED: onay imkânsız ya da yönetici reddi
+    PENDING_APPROVAL --> EXPIRED: süre doldu
+    PENDING_APPROVAL --> CANCELLED: yatırımcı iptal etti
+    APPROVED --> EXECUTED: borsa gerçekleştirdi
+    APPROVED --> FAILED: borsa reddetti ya da hiç yanıt vermedi
+```
+
+### Uçtan uca akış
+
+```mermaid
+---
+config:
+  sequence:
+    messageAlign: left
+---
+sequenceDiagram
+    actor T as Yatırımcı
+    actor A as Onaycılar
+    participant App as Backend
+    participant K as Kafka
+    participant E as execution
+    participant X as Borsa simülatörü
+
+    T->>App: Emir verir
+    Note over App,K: tutar → seviye 4<br/>emir ve kuralın kopyası<br/>tek transaction'da kaydedilir
+    App-->>A: Canlı güncelleme
+    A->>App: Onaylar
+    Note over App,K: yeterli onay → APPROVED
+    App-->>K: OrderApproved (order-events)
+    K-->>E: Okur
+    E->>X: TCP üzerinden NEW emri
+    X-->>E: FILLED
+    E-->>App: OrderExecuted
+    App-->>T: Emir gerçekleşti
+```
 
 ---
 
@@ -197,17 +258,55 @@ Durum diyagramı ve uçtan uca akış için [İngilizce README](README.md#how-ap
 
 Backend, Spring Modulith ile kurulmuş bir **modüler monolith**: sınırları zorunlu kılınmış modüllere ayrılmış, tek parça deploy edilen bir uygulama. Modüller birbirleriyle sadece olaylar (events) üzerinden konuşur. Olaylar önce veritabanına yazılır (transactional outbox), ardından Kafka'ya yayınlanır; iletilemeyen olay iletilene kadar yeniden gönderilir. Denetim kaydı, motorun her olayını onu üreten işlemin (transaction) içinde yazar; web uygulaması değişiklikleri server-sent events ile öğrenir. Onay motorunun her olayı, konunun kimliğiyle anahtarlanarak `approval-events` topic'ine yayınlanır; böylece bir emirle ilgili tüm olaylar sırasını korur. Süresi dolan bekleyen istekler zamanlanmış bir görevle kapatılır.
 
+```mermaid
+flowchart TB
+    UI[Angular web uygulaması] <-->|REST + SSE| API
+
+    subgraph Backend [Spring Boot backend]
+        API[REST API]
+        trading[trading<br/>emirler, demo alanı]
+        approval[approval<br/>genel onay motoru]
+        policy[policy<br/>önem seviyesi kuralları]
+        identity[identity<br/>kullanıcılar, giriş]
+        audit[audit<br/>hash zincirli kayıt]
+        notification[notification<br/>canlı güncellemeler]
+        execution[execution<br/>emirleri borsaya iletir]
+        API --> trading
+        API --> approval
+        trading --> approval
+        approval --> policy
+        approval --> identity
+        approval -.-> trading
+        approval -.-> audit
+        approval -.-> notification
+        trading -.-> notification
+    end
+
+    Backend --- DB[(PostgreSQL)]
+    trading -.->|order-events| Kafka{{Kafka}}
+    approval -.->|approval-events| Kafka
+    Kafka -.->|order-events| execution
+    execution -->|TCP| SIM[Borsa simülatörü]
+```
+
+Düz oklar çağrı, kesikli oklar olaydır. Borsanın yanıtı `trading`'e, `execution`'ın bir olayı olarak ulaşır.
+
 | Modül | Sorumluluk |
 |---|---|
 | `approval` | Genel onay motoru: istekler, kararlar, quorum, süre dolumu. Borsaya dair hiçbir şey bilmez. |
 | `policy` | Önem seviyeleri ve kuralları. |
 | `trading` | Demo alanı: emirler ve tutardan önem seviyesi hesaplama. |
 | `execution` | Onaylanan emirleri Kafka'dan okur ve TCP ile borsa simülatörüne gönderir. Borsanın yanıt vermediği emri, diğerlerini bekletmeden retry topic'leriyle yeniden dener; sonunda dead-letter topic'e düşer. |
-| `notification` | Web uygulamasına server-sent events ile canlı güncellemeler. E-posta ve SMS planlandı. |
+| `notification` | Web uygulamasına server-sent events ile canlı güncellemeler. |
 | `audit` | Her talebin her adımının sadece eklenebilen, hash zincirli kaydı; adımla aynı işlemde yazılır. |
 | `identity` | Kullanıcılar, roller, kimlik doğrulama. |
 
-Mimari diyagramı için [İngilizce README](README.md#architecture)'ye bakın.
+### Bildirimler
+
+Klonlanıp olduğu gibi çalıştırıldığında sistem e-posta, SMS ya da push bildirimi göndermez; herkes kendisini ilgilendiren değişikliği web uygulamasında canlı görür. Kişilere başka kanallardan ulaşmak, kurumun zaten kullandığı bildirim sistemine bırakılmıştır ve onu bağlamak için iki yer var:
+
+- **Dışarıdan, Kafka ile.** Onay motorunun her olayı `approval-events` topic'ine yayınlanır. `ApprovalRequested` uygun onaycıların kullanıcı kimliklerini ve son tarihi taşır; ondan sonraki olaylar her kararı ve isteğin nasıl sonuçlandığını bildirir. Topic'e ne ulaştığını bir test denetler ([`KafkaExternalizationTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/approval/KafkaExternalizationTests.java)). Bir bildirim servisi bu topic'e abone olup e-posta, SMS ya da mesajlaşma uygulaması üzerinden bildirim gönderebilir; bunun için bu uygulamada hiçbir değişiklik gerekmez.
+- **İçeriden, bir dinleyiciyle.** Yeni bir kanal, `notification` modülünde olayları canlı güncellemelere çeviren dinleyicinin (`LiveMessages`) yanına eklenen bir dinleyici daha demektir.
 
 ---
 
@@ -231,49 +330,44 @@ Mimari diyagramı için [İngilizce README](README.md#architecture)'ye bakın.
 
 ## Tasarım kararları
 
-Her karar, [`docs/adr`](docs/adr) klasöründe bir Architecture Decision Record (ADR) olarak tutulur.
-
-| ADR | Karar |
+| Karar | Neden |
 |---|---|
-| 0001 | *Planlandı:* Mikroservis yerine modüler monolith |
-| 0002 | *Planlandı:* RabbitMQ yerine Kafka |
-| 0003 | *Planlandı:* Spring Modulith ile transactional outbox |
-| 0004 | *Planlandı:* Süresi dolan istekler asla çalışmaz ve canlandırılamaz |
-| [0005](docs/adr/0005-hash-chained-audit-trail.md) | Hash zincirli denetim kaydı, her adımla aynı işlemde yazılır |
+| Mikroservis değil, modüler monolith | Tek deploy, tek veritabanı: bir adım, olayları ve denetim kaydı birlikte commit edilir. Spring Modulith modül sınırlarını her build'de denetler; bu yüzden bir modül yine de kendi servisine taşınabilir. |
+| Olaylar transactional outbox üzerinden | Bir olay, onu doğuran değişiklikle aynı transaction'da saklanır ve commit'ten sonra yayınlanır; uygulama çökse de Kafka kapalı olsa da kaybolmaz. |
+| RabbitMQ değil, Kafka | Sıralı ve yeniden okunabilen bir kayıt: bir emre dair olaylar sırasını korur, uygulamanın dışındaki sistemler onları sonradan yeniden okuyabilir. Retry topic'leri ve dead-letter topic, yanıt vermeyen bir borsanın diğer emirleri bekletmesini önler. |
+| Süresi dolan istek asla çalışmaz | Son tarihini geçen bir istek artık istenmiyor olabilir. Yeniden göndermek yeni bir istek açar: yeni bir son tarih, yeni onaylar. |
+| Denetim kaydı Kafka'dan okunmaz, her adımın transaction'ı içinde yazılır | Olaylar Kafka'ya commit'ten sonra ve belirli bir sıra olmadan ulaşır; Kafka'dan okunan bir kayıt bir adımı atlayabilir ya da bir onayı, onu doğuran karardan önce gösterebilir. Kararın tam kaydı: [ADR 0001](docs/adr/0001-hash-chained-audit-trail.md) (İngilizce). |
 
 ---
 
 ## Güvenlik
 
-| Tehdit | Önlem |
-|---|---|
-| Giriş yapmamış veya yanlış rolde birinin çağrısı | Kısa ömürlü, imzalı JWT'ler (HS256). Her endpoint çağıranın rolünü kontrol eder: emri sadece yatırımcı verir, kararı sadece onaycı verir, bypass'ı sadece yönetici yapar. Yatırımcı sadece kendi emirlerini görür. |
-| Tek bir kişinin tehlikeli bir isteği geçirmesi | Çok onaycılı quorum. İsteği oluşturan kişi kendi isteğini asla onaylayamaz. |
-| Çalınan veya iletilen onay linki | *E-posta ve SMS linkleriyle birlikte planlandı:* imzalı, tek kullanımlık, kısa ömürlü token'lar; ayrıca giriş yapmak zorunlu. |
-| Çalınan onaycı şifresi | Şifreler bcrypt ile saklanır, token'ların süresi dolar. *Planlandı:* yüksek seviyeli kararlarda tek kullanımlık kod. |
-| İki onaycının aynı anda karar vermesi | Optimistic locking. Her karar tam olarak bir kez sayılır. |
-| Onaycılara ulaşılamaması | İstek süresi dolunca engellenir. Asla otomatik onaylanmaz; süresi dolan istek sonradan canlandırılamaz. |
-| Yönetici bypass'ının kötüye kullanılması | Zorunlu gerekçe ve denetim kaydında işaret. Yönetici kendi isteğini bypass edemez. *Planlandı:* tek kullanımlık kod ve diğer tüm yöneticilere anında bildirim. |
-| Quorum için yeterli onaycı olmaması | Gereken onay sayısı, uygun onaycıların çoğunluğuna düşer ve istekte görünür. *Planlandı:* yöneticilere bildirim. |
-| Geçmişin sonradan değiştirilmesi | Her denetim kaydı bir öncekinin hash'ini tutar; herhangi bir değişiklik zinciri bozar. Veritabanı kayıtların değiştirilmesini ve silinmesini de reddeder. |
-| Mesajın iki kez iletilmesi | Idempotent tüketiciler: borsa daha önce gördüğü emre ilk cevabını verir, emir zaten aldığı bir sonucu yok sayar. |
-| Kafka'nın kapalı olması ya da bir dinleyicinin hata vermesi | Olay veritabanında bekler ve yeniden iletilir: ilk kez bir dakika sonra, her başarısız denemeden sonra daha seyrek. |
-| Bir kurulumun geliştirme imza anahtarıyla kalması | Demo verisi açık değilse backend bu anahtarla başlamayı reddeder. |
-| Arka plan servislerine ağdan erişilmesi | `docker-compose.yml`, PostgreSQL'i, Kafka'yı, borsa simülatörünü ve API'yi yalnızca 127.0.0.1'de açar. |
+| Tehdit | Önlem | Kanıt |
+|---|---|---|
+| Giriş yapmamış veya yanlış rolde birinin çağrısı | Kısa ömürlü, imzalı JWT'ler (HS256). Her endpoint çağıranın rolünü kontrol eder: emri sadece yatırımcı verir, kararı sadece onaycı verir, bypass'ı sadece yönetici yapar. Yatırımcı sadece kendi emirlerini görür. | [`SecurityTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/SecurityTests.java) |
+| Tek bir kişinin tehlikeli bir isteği geçirmesi | Çok onaycılı quorum. İsteği oluşturan kişi kendi isteğini asla onaylayamaz. | [`ApprovalRequestTest`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/approval/ApprovalRequestTest.java) |
+| Çalınan onaycı şifresi | Şifreler bcrypt ile saklanır, token'ların süresi dolar. | [`SecurityTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/SecurityTests.java) |
+| İki onaycının aynı anda karar vermesi | Optimistic locking: kararlardan biri kaydedilir; diğeri reddedilir ve onaycısından sayfayı yenileyip yeniden karar vermesi istenir. Hiçbir karar iki kez sayılmaz. | [`ApprovalServiceTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/approval/ApprovalServiceTests.java) |
+| Onaycılara ulaşılamaması | İstek süresi dolunca engellenir. Asla otomatik onaylanmaz; süresi dolan istek sonradan canlandırılamaz. | [`ApprovalRequestTest`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/approval/ApprovalRequestTest.java), [`ExpiryJobTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/approval/ExpiryJobTests.java) |
+| Yönetici bypass'ının kötüye kullanılması | Zorunlu gerekçe ve denetim kaydında işaret. Yönetici kendi isteğini bypass edemez. | [`ApprovalRequestTest`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/approval/ApprovalRequestTest.java), [`AuditTrailTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/audit/AuditTrailTests.java) |
+| Quorum için yeterli onaycı olmaması | Gereken onay sayısı, uygun onaycıların çoğunluğuna düşer ve istekte görünür. | [`QuorumTest`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/approval/QuorumTest.java) |
+| Geçmişin sonradan değiştirilmesi | Her denetim kaydı bir öncekinin hash'ini tutar; herhangi bir değişiklik zinciri bozar. Veritabanı kayıtların değiştirilmesini ve silinmesini de reddeder. | [`AuditTrailTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/audit/AuditTrailTests.java) |
+| Mesajın iki kez iletilmesi | Idempotent tüketiciler: borsa daha önce gördüğü emre ilk cevabını verir, emir zaten aldığı bir sonucu yok sayar. | [`TradeOrderTest`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/trading/TradeOrderTest.java), [`ExchangeSimulator`](exchange-simulator/ExchangeSimulator.java) |
+| Kafka'nın kapalı olması ya da bir dinleyicinin hata vermesi | Olay veritabanında bekler ve yeniden iletilir: ilk kez bir dakika sonra, her başarısız denemeden sonra daha seyrek. | [`EventResubmissionTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/EventResubmissionTests.java) |
+| Bir kurulumun geliştirme imza anahtarıyla kalması | Demo verisi açık değilse backend bu anahtarla başlamayı reddeder. | [`SigningKeyTest`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/identity/SigningKeyTest.java) |
+| Arka plan servislerine ağdan erişilmesi | PostgreSQL, Kafka, borsa simülatörü ve API yalnızca 127.0.0.1'de açılır. | [`docker-compose.yml`](docker-compose.yml) |
 
 ---
 
 ## Motoru başka bir alanda kullanmak
 
-> *API taslağı, değişebilir.*
-
-`trading` modülü, motorun yalnızca bir istemcisi. Başka herhangi bir alan da aynı şekilde bağlanır:
+`trading` modülü, motorun yalnızca bir istemcisi. Başka herhangi bir alan da aynı şekilde bağlanır; burada masraf talepleriyle:
 
 ```java
 // 1. Onay iste
-ApprovalRequest request = approvals.submit(
-        SubjectRef.of("expense-claim", claim.id()),
-        SeverityLevel.of(6),
+RequestId request = approvals.submit(
+        SubjectRef.of("expense-claim", claimId),
+        3,               // önem seviyesi, alanın kendisi belirler
         requester);
 
 // 2. Sonuca tepki ver
@@ -285,25 +379,38 @@ void on(ApprovalGranted event) {
 }
 ```
 
-`approval` modülü bir gün borsa koduna bağımlı hale gelirse, build sırasında çalışan bir test (`ApplicationModules.verify()`) kırılır.
+[`ExpenseClaimTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/expenses/ExpenseClaimTests.java) bu kodu çalıştırır: iki onaycı onayladığında masraf ödenir. Ret, süre dolumu ve iptal de aynı yoldan gelir: `ApprovalRejected`, `ApprovalExpired` ve `ApprovalCancelled`. `approval` modülü bir gün borsa koduna bağımlı hale gelirse, build sırasında çalışan bir test (`ApplicationModules.verify()`) kırılır.
 
 ---
 
 ## API
 
-> *Planlandı.* Tam ve her zaman güncel API referansı `/swagger-ui.html` adresinde Swagger UI ile sunulur.
+Girişin dışındaki her endpoint bir bearer token ister. `/swagger-ui.html` adresindeki Swagger UI her birini isteği ve yanıtıyla anlatır; koddan üretilir.
 
-| Metot | Endpoint | Açıklama |
-|---|---|---|
-| `POST` | `/api/orders` | Emir ver |
-| `GET` | `/api/orders/{id}` | Emir detayı ve durum geçmişi |
-| `GET` | `/api/approvals/pending` | Kararımı bekleyen istekler |
-| `GET` | `/api/live` | Bana dair değişiklikler, server-sent events olarak |
-| `GET` | `/api/audit` | Yönetici: denetim kaydı, en yeni kayıt önce |
-| `GET` | `/api/audit/check` | Yönetici: zinciri baştan yürü, her hash'i yeniden hesapla |
-| `POST` | `/api/approvals/{id}/approve` | Onayla |
-| `POST` | `/api/approvals/{id}/reject` | Reddet |
-| `PUT` | `/api/admin/policies/{level}` | Bir önem seviyesi kuralını güncelle |
+| Metot | Endpoint | Kim | Ne yapar |
+|---|---|---|---|
+| `POST` | `/api/auth/login` | herkes | Giriş yapar; bearer token döndürür |
+| `GET` | `/api/auth/me` | her kullanıcı | Giriş yapan kullanıcının bilgileri |
+| `POST` | `/api/orders` | yatırımcı | Emir verir |
+| `GET` | `/api/orders` | yatırımcı | Emirlerim, en yenisi önce |
+| `GET` | `/api/orders/{id}` | yatırımcı, yetkili | Bir emir ve durumu; yatırımcı yalnızca kendi emrini görür |
+| `POST` | `/api/orders/{id}/cancel` | yatırımcı | Onay bekleyen bir emri iptal eder |
+| `GET` | `/api/orders/{id}/requester-context` | yetkili | Emrin arkasındaki kişi: sonuçlanmış son 10 emri ve olağandışı tutar gibi ipuçları |
+| `GET` | `/api/approvals/pending` | onaycı | Kararımı bekleyen istekler, en acili önce |
+| `GET` | `/api/approvals/decided?since=` | onaycı | Belirli bir andan beri karar verdiğim istekler |
+| `GET` | `/api/approvals/{id}` | yetkili | Bir istek ve ilerleyişi; oylar, çağıran karar verdikten sonra görünür |
+| `POST` | `/api/approvals/{id}/approve` | onaycı | Onaylar; gerekçe isteğe bağlı |
+| `POST` | `/api/approvals/{id}/reject` | onaycı | Reddeder; gerekçe isteğe bağlı |
+| `GET` | `/api/approvals?status=` | yönetici | Belirli durumdaki tüm istekler, en acili önce |
+| `POST` | `/api/approvals/{id}/bypass` | yönetici | Gerekçeyle tek başına onaylar |
+| `POST` | `/api/approvals/{id}/admin-reject` | yönetici | Gerekçeyle tek başına reddeder |
+| `GET` | `/api/policies` | yetkili | Her önem seviyesi ve kuralı |
+| `GET` | `/api/users` | yetkili | Tüm kullanıcılar, görünen adlarıyla |
+| `GET` | `/api/live` | her kullanıcı | Bana dair değişiklikler, server-sent events olarak |
+| `GET` | `/api/audit` | yönetici | Denetim kaydı, en yeni kayıt önce |
+| `GET` | `/api/audit/check` | yönetici | Zinciri baştan yürür, her hash'i yeniden hesaplar |
+
+Yetkili: onaycılar ve yöneticiler.
 
 ---
 
@@ -316,7 +423,7 @@ void on(ApprovalGranted event) {
 | Entegrasyon | Gerçek PostgreSQL ve Kafka; yeniden denemeleri ve dead-letter topic'iyle borsa yolu; bir hatadan sonra yeniden iletilen olaylar | Testcontainers |
 | Mimari | Modül sınırları, her build'de | `ApplicationModules.verify()` |
 | Web uygulaması | Bileşenler, store'lar ve canlı akış | Vitest |
-| Uçtan uca | Bütün yığına karşı gerçek tarayıcıda her rol; her sayfada WCAG 2.2 AA; telefon genişliği | Playwright, axe |
+| Uçtan uca | Bütün yığına karşı gerçek tarayıcıda her rol; her sayfada axe ile otomatik WCAG 2.2 AA denetimi; telefon genişliği | Playwright, axe |
 | Yük | Aynı anda emir gönderen 50 yatırımcı | k6 |
 
 ```bash
@@ -355,22 +462,6 @@ multi-level-approval-system/
 ## Yapılandırma
 
 Tüm ayarlar ortam değişkenlerinden okunur; `.env.example` hepsini varsayılan değerleriyle listeler. Yerel demo dışında `JWT_SECRET` için kendi anahtarınızı verin: `DEMO_DATA=false` iken backend geliştirme anahtarını reddeder.
-
----
-
-## Yol haritası
-
-- [x] Önem seviyesi kurallarıyla onay motoru
-- [x] Borsa demo alanı, borsa simülatörüne iletime kadar
-- [x] Kafka ve outbox ile olay akışı
-- [x] Web uygulamasında canlı güncellemeler (server-sent events)
-- [ ] Bildirimler (e-posta, SMS)
-- [x] Angular web uygulaması
-- [x] Hash zincirli denetim kaydı
-- [x] Uçtan uca testler ve yük testi
-- [ ] Canlı demo
-
-**Şimdilik kapsam dışı:** FIX protokolü bağlantısı, kısmi gerçekleşme, piyasa verisi akışı, gerçek aracı kurum entegrasyonu.
 
 ---
 

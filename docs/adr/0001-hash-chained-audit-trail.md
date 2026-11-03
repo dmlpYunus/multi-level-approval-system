@@ -1,4 +1,4 @@
-# 0005. Hash-chained audit trail, written in the same transaction as each step
+# 0001. Hash-chained audit trail, written in the same transaction as each step
 
 ## Context
 
