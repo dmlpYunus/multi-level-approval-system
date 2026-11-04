@@ -8,9 +8,11 @@ import { LoginResponse, Role, UserProfile } from '../../api/models';
 const TOKEN_KEY = 'mlas.token';
 const USER_KEY = 'mlas.user';
 
+const HOMES: Record<Role, string> = { TRADER: '/orders', REQUESTER: '/my-requests', APPROVER: '/approvals', ADMIN: '/admin' };
+
 /** Where each role lands after logging in. */
 export function homeOf(role: Role): string {
-  return role === 'TRADER' ? '/orders' : role === 'APPROVER' ? '/approvals' : '/admin';
+  return HOMES[role];
 }
 
 /** Who is logged in. The token lives in sessionStorage, so it ends with the tab. */

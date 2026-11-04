@@ -13,6 +13,7 @@ export const tr = {
   'role.ADMIN': 'Yönetici',
 
   'nav.orders': 'Emirlerim',
+  'nav.myRequests': 'Taleplerim',
   'nav.queue': 'Onay bekleyen talepler',
   'nav.decisions': 'Karar geçmişi',
   'nav.adminPending': 'Bekleyen talepler',
@@ -68,6 +69,7 @@ export const tr = {
   'login.title': 'Giriş',
   'login.demo': 'Demo kullanıcıyla giriş',
   'login.asTrader': 'Yatırımcı',
+  'login.asRequester': 'Talep sahibi',
   'login.asApprover': 'Onaycı',
   'login.asAdmin': 'Yönetici',
   'login.or': 'Kullanıcı adı ve şifreyle',
@@ -115,6 +117,12 @@ export const tr = {
   'trader.noHistory': 'Henüz emriniz yok.',
   'trader.resend': 'Yeniden gönder',
   'trader.qtyPrice': '{qty} adet × {price}',
+
+  'mine.pending': 'Onay aşamasındaki talepler',
+  'mine.pendingEmpty': 'Onay aşamasında talebiniz yok.',
+  'mine.history': 'Talep geçmişi',
+  'mine.last': 'Son 10 talep',
+  'mine.empty': 'Sonuçlanan talebiniz yok.',
 
   'col.order': 'Emir',
   'col.amount': 'Tutar',

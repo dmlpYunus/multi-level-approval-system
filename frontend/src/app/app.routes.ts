@@ -12,6 +12,7 @@ export const routes: Routes = [
     component: AppShell,
     children: [
       { path: 'orders', canActivate: [roleGuard('TRADER')], loadComponent: () => import('./features/trader/trader.page').then(m => m.TraderPage) },
+      { path: 'my-requests', canActivate: [roleGuard('REQUESTER')], loadComponent: () => import('./features/requester/my-requests.page').then(m => m.MyRequestsPage) },
       { path: 'decisions', canActivate: [roleGuard('APPROVER')], loadComponent: () => import('./features/approver/decided.page').then(m => m.DecidedPage) },
       { path: 'approvals', canActivate: [roleGuard('APPROVER')], loadComponent: () => import('./features/approver/approvals.page').then(m => m.ApprovalsPage) },
       { path: 'admin', canActivate: [roleGuard('ADMIN')], loadComponent: () => import('./features/admin/admin-pending.page').then(m => m.AdminPendingPage) },

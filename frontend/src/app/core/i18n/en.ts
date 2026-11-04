@@ -15,6 +15,7 @@ export const en: Record<MessageKey, string> = {
   'role.ADMIN': 'Admin',
 
   'nav.orders': 'My orders',
+  'nav.myRequests': 'My requests',
   'nav.queue': 'Requests awaiting approval',
   'nav.decisions': 'Decision history',
   'nav.adminPending': 'Pending requests',
@@ -70,6 +71,7 @@ export const en: Record<MessageKey, string> = {
   'login.title': 'Log in',
   'login.demo': 'Log in as a demo user',
   'login.asTrader': 'Trader',
+  'login.asRequester': 'Requester',
   'login.asApprover': 'Approver',
   'login.asAdmin': 'Admin',
   'login.or': 'With a username and password',
@@ -117,6 +119,12 @@ export const en: Record<MessageKey, string> = {
   'trader.noHistory': 'No orders yet.',
   'trader.resend': 'Send again',
   'trader.qtyPrice': '{qty} × {price}',
+
+  'mine.pending': 'Requests awaiting approval',
+  'mine.pendingEmpty': 'You have no requests awaiting approval.',
+  'mine.history': 'Request history',
+  'mine.last': 'Last 10 requests',
+  'mine.empty': 'None of your requests has been settled.',
 
   'col.order': 'Order',
   'col.amount': 'Amount',

@@ -30,6 +30,7 @@ export class LoginPage {
 
   protected readonly demos: Demo[] = [
     { username: 'trader', role: 'login.asTrader', name: 'Deniz Yılmaz' },
+    { username: 'requester', role: 'login.asRequester', name: 'Ayşe Şahin' },
     { username: 'approver5', role: 'login.asApprover', name: 'Elif Demir', detail: '5' },
     { username: 'admin', role: 'login.asAdmin', name: 'Umut Aydın' }
   ];
