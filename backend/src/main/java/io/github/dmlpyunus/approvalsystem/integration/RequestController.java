@@ -43,10 +43,12 @@ class RequestController {
 		try {
 			submitted = requests.submit(system, request);
 		}
-		catch (DataIntegrityViolationException raced) {
+		catch (DataIntegrityViolationException failed) {
 			// Another call with this id committed first, and this call's transaction, with the request and the audit
 			// entry it began, was rolled back. The request is looked up in a new transaction, as a retry would find it.
-			return ResponseEntity.ok(requests.existing(system, request));
+			// Where the system has none under the id nothing was lost to a race: the database refused something else,
+			// and that failure is what is told, not a request that is missing.
+			return ResponseEntity.ok(requests.existing(system, request).orElseThrow(() -> failed));
 		}
 		SystemRequestView view = submitted.view();
 		if (!submitted.created()) {

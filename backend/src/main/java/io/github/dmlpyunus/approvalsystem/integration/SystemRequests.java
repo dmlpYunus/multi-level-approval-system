@@ -76,13 +76,14 @@ public class SystemRequests {
 
 	/**
 	 * The answer to a call that lost the race to open a request: the request the other call opened, found as a retry
-	 * would find it.
+	 * would find it. Empty when {@code system} has no request under the id, so that the call lost no race.
 	 *
 	 * @throws ConflictingRequest when that request was sent with other content
 	 */
 	@Transactional(readOnly = true)
-	public SystemRequestView existing(SystemPrincipal system, NewRequest request) {
-		return repeat(load(system, request.id()), fingerprintOf(request));
+	public Optional<SystemRequestView> existing(SystemPrincipal system, NewRequest request) {
+		return requests.findBySystemIdAndExternalId(system.id(), request.id())
+			.map(sent -> repeat(sent, fingerprintOf(request)));
 	}
 
 	/** @throws UnknownSystemRequest when {@code system} sent no request with this id */

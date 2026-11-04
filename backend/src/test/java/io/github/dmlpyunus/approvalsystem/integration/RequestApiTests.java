@@ -182,6 +182,15 @@ class RequestApiTests {
 			assertThat(send(PRICE_CHANGES_KEY, body(fresh(), 1, "requester", title, details)))
 				.hasStatus(HttpStatus.BAD_REQUEST);
 		}
+		// JSON allows the NUL character and PostgreSQL's TEXT does not: it is refused up front, in the title, the
+		// requester, a label and a value, and is not mistaken for the other call of a race
+		for (String nul : List.of(
+				body(fresh(), 1, "requester", "Kulaklık\0", null),
+				body(fresh(), 1, "requester\0", title, null),
+				body(fresh(), 1, "requester", title, "{\"l\\u0000\":\"v\"}"),
+				body(fresh(), 1, "requester", title, "{\"l\":\"v\\u0000\"}"))) {
+			assertThat(send(PRICE_CHANGES_KEY, nul)).hasStatus(HttpStatus.BAD_REQUEST);
+		}
 		// The id: letters, digits and . _ : - up to 100 characters, the first a letter or a digit, so that it is never
 		// a dot segment ("." or "..") in the URL it is read and cancelled at
 		String longest = (fresh() + "-".repeat(100)).substring(0, 100);
