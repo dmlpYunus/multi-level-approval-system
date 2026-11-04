@@ -13,8 +13,8 @@ import java.util.UUID;
 
 @Tag(name = "Audit trail",
 		description = "Everything the approval engine did and every change an admin made, in one append-only, "
-				+ "hash-chained record. An admin's change records who made it, when, what it changed and the values "
-				+ "before and after, never a secret.")
+				+ "hash-chained record. A change an admin makes to a user, a connected system or a level's rule "
+				+ "records who made it, when, what it changed and the values before and after, never a secret.")
 @RestController
 @RequestMapping("/api/audit")
 class AuditController {
