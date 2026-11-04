@@ -64,7 +64,7 @@ public class SystemRequests {
 		UserSummary requester = users.activeByUsername(request.requestedBy())
 			.orElseThrow(() -> new UnprocessableRequest("requestedBy must be the username of an active user"));
 		if (!approvals.definesLevel(request.level())) {
-			throw new UnprocessableRequest("There is no policy for level " + request.level());
+			throw new UnprocessableRequest("The level has no policy.");
 		}
 		UserId requesterId = new UserId(requester.id());
 		RequestId opened = approvals.submit(new SubjectRef(system.code(), request.id()), request.level(), requesterId,

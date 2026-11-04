@@ -126,9 +126,13 @@ class RequestApiTests {
 
 	@Test
 	void anUndefinedLevelIsUnprocessable() {
-		assertThat(send(PRICE_CHANGES_KEY, body(id, 9, "requester", "Kulaklık indirimi %20", null)))
-			.hasStatus(HttpStatus.UNPROCESSABLE_CONTENT)
+		MvcTestResult refused = send(PRICE_CHANGES_KEY, body(id, 9, "requester", "Kulaklık indirimi %20", null));
+
+		assertThat(refused).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT)
 			.hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON);
+		// The answer does not repeat the level: no level is in what a system reads
+		assertThat(refused).bodyJson().extractingPath("$.detail").isEqualTo("The level has no policy.");
+		assertThat(refused).bodyText().doesNotContain("9");
 		assertThat(send(PRICE_CHANGES_KEY, body(id, -1, "requester", "Kulaklık indirimi %20", null)))
 			.hasStatus(HttpStatus.BAD_REQUEST);
 
@@ -178,10 +182,11 @@ class RequestApiTests {
 			assertThat(send(PRICE_CHANGES_KEY, body(fresh(), 1, "requester", title, details)))
 				.hasStatus(HttpStatus.BAD_REQUEST);
 		}
-		// The id: letters, digits and . _ : - up to 100 characters
+		// The id: letters, digits and . _ : - up to 100 characters, the first a letter or a digit, so that it is never
+		// a dot segment ("." or "..") in the URL it is read and cancelled at
 		String longest = (fresh() + "-".repeat(100)).substring(0, 100);
 		assertThat(send(PRICE_CHANGES_KEY, body(longest, 1, "requester", title, null))).hasStatus(HttpStatus.CREATED);
-		for (String badId : List.of(longest + "x", "has space", "ürün-1", "a/b", "")) {
+		for (String badId : List.of(longest + "x", "has space", "ürün-1", "a/b", "", ".", "..", "-x")) {
 			assertThat(send(PRICE_CHANGES_KEY, body(badId, 1, "requester", title, null)))
 				.hasStatus(HttpStatus.BAD_REQUEST);
 		}
