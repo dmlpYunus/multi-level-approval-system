@@ -68,6 +68,25 @@ describe('AdminStore', () => {
     expect(store.failed()).toBe(false);
   });
 
+  it('gives a request that is not an order neither an order nor a context, whatever its id', async () => {
+    const store = TestBed.inject(AdminStore);
+    // one id is an order's, the other is a name every object has
+    const sameId = request('r3', { type: 'price-change', id: 'o1' }, 'Kulaklık indirimi %20');
+    const inherited = request('r4', { type: 'price-change', id: 'constructor' }, 'Kulaklık indirimi %30');
+
+    await answer('/api/approvals', [orderRequest, sameId, inherited]);
+    await answer('/api/users', []);
+    await answer('/api/orders/o1', order);
+    await answer('/api/orders/o1/requester-context', context);
+    await answer('/api/request-types', TYPES);
+    await settle();
+
+    const [own, ...others] = store.rows();
+    expect(own.order).toEqual(order);
+    expect(own.context).toEqual(context);
+    expect(others.map(row => [row.approval.id, row.order, row.context])).toEqual([['r3', null, null], ['r4', null, null]]);
+  });
+
   it('an order that fails leaves the other pending requests', async () => {
     const store = TestBed.inject(AdminStore);
 

@@ -126,6 +126,7 @@ export const en: Record<MessageKey, string> = {
   'col.action': 'Action',
   'col.date': 'Date',
   'col.level': 'Level',
+  'col.kind': 'Type',
   'col.request': 'Request',
   'col.requester': 'Requester',
   'col.votes': 'Votes',
@@ -149,6 +150,7 @@ export const en: Record<MessageKey, string> = {
   'counts': '{approvals} / {needed} approvals, {rejections} rejections',
 
   'queue.sorted': 'Sorted by time left',
+  'queue.order': '{symbol} {side} {amount}',
   'queue.empty': 'No requests are waiting for you.',
   'queue.ratioWarn': 'Warning: {ratio} times the average amount',
 

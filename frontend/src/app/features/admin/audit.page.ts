@@ -6,6 +6,7 @@ import { AuditEntryView, OrderView } from '../../api/models';
 import { trackBySeq } from '../../core/track';
 import { I18n } from '../../core/i18n/i18n.service';
 import { MessageKey } from '../../core/i18n/tr';
+import { isOrder, requestText } from '../../core/subject';
 import { ChipStatus, StatusChip } from '../../ui/status-chip';
 import { shortRef } from '../approver/request-spread';
 import { AuditStore } from './audit.store';
@@ -55,7 +56,7 @@ import { AuditStore } from './audit.store';
                 <th style="width: 132px">{{ i18n.t('col.when') }}</th>
                 <th style="width: 200px">{{ i18n.t('col.event') }}</th>
                 <th style="width: 150px">{{ i18n.t('col.actor') }}</th>
-                <th style="width: 170px">{{ i18n.t('col.request') }}</th>
+                <th style="width: 250px">{{ i18n.t('col.request') }}</th>
                 <th class="num" style="width: 140px">{{ i18n.t('col.amount') }}</th>
                 <th>{{ i18n.t('col.detail') }}</th>
                 <th style="width: 120px">{{ i18n.t('col.hash') }}</th>
@@ -79,12 +80,12 @@ import { AuditStore } from './audit.store';
                 </td>
                 <td>@if (e.actorId) { {{ name(e.actorId) }} } @else { <span class="g-mut">{{ i18n.t('audit.system') }}</span> }</td>
                 <td>
-                  @if (store.request()) { <span class="req"><span class="ref">{{ ref(e.requestId) }}</span>{{ order(e) }}</span> }
-                  @else { <button type="button" class="g-pick req" (click)="only(e.requestId)"><span class="ref">{{ ref(e.requestId) }}</span>{{ order(e) }}</button> }
+                  @if (store.request()) { <span class="req"><span class="ref">{{ ref(e.requestId) }}</span>{{ text(e) }}</span> }
+                  @else { <button type="button" class="g-pick req" (click)="only(e.requestId)"><span class="ref">{{ ref(e.requestId) }}</span><span class="txt">{{ text(e) }}</span></button> }
                 </td>
                 <td class="num">{{ amount(e) }}</td>
                 <td class="wrap">
-                  @if (e.action === 'SUBMITTED') { {{ submitted(e) }} }
+                  @if (e.action === 'SUBMITTED') { {{ submitted(e) }} @if (facts(e); as list) { <span class="facts">{{ list }}</span> } }
                   @else if (e.reason) { <q>{{ e.reason }}</q> }
                 </td>
                 <td class="hash" [attr.title]="e.hash">{{ short(e.hash) }}</td>
@@ -121,7 +122,9 @@ import { AuditStore } from './audit.store';
     .flag { display: inline-flex; align-items: center; gap: 5px; margin-left: 6px; padding: 1px 8px 1px 6px; border-radius: 4px; font-size: 12.5px; font-weight: 600; line-height: 20px; color: var(--g-warn); background: var(--g-warn-tint); box-shadow: inset 0 0 0 1px var(--g-warn); }
     .flag .pi { font-size: 11px; }
     .req { gap: 0; }
-    .ref { color: var(--g-muted); margin-right: 8px; font-variant-numeric: tabular-nums; }
+    .ref { flex: none; color: var(--g-muted); margin-right: 8px; font-variant-numeric: tabular-nums; }
+    .txt { overflow: hidden; text-overflow: ellipsis; }
+    .facts { display: block; }
     .hash { color: var(--g-muted); font-variant-numeric: tabular-nums; letter-spacing: .02em; }
     q { quotes: '“' '”'; }
     tr.is-broken td { background: var(--g-no-tint); font-weight: 600; }
@@ -166,9 +169,8 @@ export class AuditPage {
     return this.store.users()[id]?.displayName ?? shortRef(id);
   }
 
-  protected order(e: AuditEntryView): string {
-    const o = this.orderOf(e);
-    return o ? `${o.symbol} ${this.i18n.t(o.side === 'BUY' ? 'side.BUY' : 'side.SELL')}` : '';
+  protected text(e: AuditEntryView): string {
+    return requestText(this.i18n, e, this.orderOf(e));
   }
 
   protected amount(e: AuditEntryView): string {
@@ -176,8 +178,9 @@ export class AuditPage {
     return o ? this.i18n.money(o.amount) : '';
   }
 
+  /** Only an entry about an order has an order: the id of any other kind of request is a system's. */
   private orderOf(e: AuditEntryView): OrderView | null {
-    return this.store.orders()[e.subject.id] ?? null;
+    return isOrder(e.subject) ? this.store.orders()[e.subject.id] ?? null : null;
   }
 
   protected chip(e: AuditEntryView): ChipStatus {
@@ -194,5 +197,10 @@ export class AuditPage {
       : this.i18n.t('audit.noApproval'));
     if (e.deadline) parts.push(this.i18n.t('audit.deadline', { time: this.i18n.time(e.deadline) }));
     return parts.join(', ');
+  }
+
+  /** What a connected system sent with its request, as label: value; an order shows its own data in the row instead. */
+  protected facts(e: AuditEntryView): string {
+    return isOrder(e.subject) ? '' : (e.details ?? []).map(d => `${d.label}: ${d.value}`).join('; ');
   }
 }

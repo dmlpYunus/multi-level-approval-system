@@ -1,0 +1,94 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { providePrimeNG } from 'primeng/config';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { ApprovalView, OrderView, RequesterContext, UserSummary } from '../../api/models';
+import { AdminPendingPage } from './admin-pending.page';
+
+function request(id: string, subject: ApprovalView['subject'], title: string): ApprovalView {
+  return {
+    id, subject, title, details: [], level: 3, status: 'PENDING_APPROVAL', requesterId: 'u1',
+    submittedAt: '2026-11-04T09:00:00Z', deadline: '2099-01-01T00:00:00Z', eligibleApprovers: 2, requiredApprovals: 2,
+    approvals: 1, rejections: 0, quorumReduced: false, adminOnly: false, otpRequired: false, decidedByMe: false,
+    eligibleApproverIds: [], votes: []
+  };
+}
+
+const orderRequest = request('r1', { type: 'trade-order', id: 'o1' }, 'THYAO BUY 1000 @ 60.00');
+const priceChange = request('r2', { type: 'price-change', id: 'shop-17' }, 'Kulaklık indirimi %20');
+const order: OrderView = {
+  id: 'o1', traderId: 't', symbol: 'THYAO', side: 'BUY', quantity: 1000, price: 60, amount: 60000,
+  status: 'PENDING_APPROVAL', createdAt: '2026-11-04T09:00:00Z', level: 3
+};
+const context: RequesterContext = { requester: null, recent: [], averageAmount: 25000, ratio: 2.4, otherPending: [], signals: [] };
+const users = [{ id: 'u1', username: 'requester', displayName: 'Ayşe Şahin', role: 'REQUESTER', approvalLevel: null, memberSince: '2024-03-04T09:00:00Z' }];
+const TYPES = [{ type: 'price-change', name: 'Fiyat değişikliği', system: 'Online mağaza' }];
+
+describe('AdminPendingPage', () => {
+  let backend: HttpTestingController;
+
+  beforeEach(() => {
+    localStorage.setItem('mlas.lang', 'tr');
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), providePrimeNG({ theme: 'none' })]
+    });
+    backend = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => TestBed.resetTestingModule());
+
+  const settle = () => new Promise(resolve => setTimeout(resolve));
+
+  /** Answers the request the page's store has made to {@code url}. */
+  async function answer(url: string, body: unknown): Promise<void> {
+    await settle();
+    backend.expectOne(r => r.url === url).flush(body);
+  }
+
+  async function render(): Promise<ComponentFixture<AdminPendingPage>> {
+    const fixture = TestBed.createComponent(AdminPendingPage);
+    await answer('/api/approvals', [orderRequest, priceChange]);
+    await answer('/api/users', users as UserSummary[]);
+    await answer('/api/orders/o1', order);
+    await answer('/api/orders/o1/requester-context', context);
+    await answer('/api/request-types', TYPES);
+    await settle();
+    fixture.detectChanges();
+    return fixture;
+  }
+
+  const texts = (cells: ArrayLike<Element>) => Array.from(cells).map(cell => cell.textContent?.trim());
+  const rows = (fixture: ComponentFixture<AdminPendingPage>) =>
+    Array.from<HTMLTableRowElement>(fixture.nativeElement.querySelector('p-table').querySelectorAll('tbody tr'));
+
+  it('heads the columns with the level, the kind, the request, its requester, the eligible approvers, the approvals and the time left', async () => {
+    const fixture = await render();
+
+    expect(texts(fixture.nativeElement.querySelector('p-table').querySelectorAll('thead th')))
+      .toEqual(['Seviye', 'Tür', 'Talep', 'Talep sahibi', 'Yetkili onaycılar ve oyları', 'Onay', 'Kalan süre']);
+  });
+
+  it('lists an order and another kind of request side by side, each by its kind and its text', async () => {
+    const fixture = await render();
+
+    const [first, second] = rows(fixture).map(row => {
+      const cells = row.querySelectorAll('td');
+      return [cells[1].textContent?.trim(), cells[2].querySelector('.txt')?.textContent?.trim(), cells[3].textContent?.trim()];
+    });
+    expect(first).toEqual(['Emir', 'THYAO Al ₺60.000,00', 'Ayşe Şahin']);
+    expect(second).toEqual(['Fiyat değişikliği', 'Kulaklık indirimi %20', 'Ayşe Şahin']);
+  });
+
+  it('warns of a high amount in the button of the order, before its text', async () => {
+    const fixture = await render();
+
+    const [warned, plain] = rows(fixture);
+    const button = warned.querySelectorAll('td')[2].querySelector('button') as HTMLElement;
+    expect(button.querySelector('.x')?.textContent).toContain('Dikkat: ortalama tutarın 2,4 katı');
+    expect(button.querySelector('.txt')?.textContent?.trim()).toBe('THYAO Al ₺60.000,00');
+    expect(plain.querySelector('.x')).toBeNull();
+  });
+});

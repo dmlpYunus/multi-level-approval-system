@@ -5,6 +5,8 @@ import { ApprovalView, OrderView, UserSummary, VoteView } from '../../api/models
 import { Auth } from '../../core/auth/auth.service';
 import { trackById } from '../../core/track';
 import { I18n } from '../../core/i18n/i18n.service';
+import { RequestTypes } from '../../core/request-types';
+import { isOrder, requestText } from '../../core/subject';
 import { StatusChip } from '../../ui/status-chip';
 
 /** What I decided, with every vote on those requests and the reasons given. */
@@ -19,18 +21,18 @@ import { StatusChip } from '../../ui/status-chip';
         <p-table [rowTrackBy]="trackById" [value]="decided()" dataKey="id" styleClass="g-table" [resizableColumns]="true" columnResizeMode="expand" [tableStyle]="{ 'table-layout': 'fixed' }">
           <ng-template #header>
             <tr>
-              <th pResizableColumn style="width: 150px">{{ i18n.t('col.request') }}</th>
-              <th pResizableColumn class="num" style="width: 150px">{{ i18n.t('col.amount') }}</th>
+              <th pResizableColumn style="width: 140px">{{ i18n.t('col.kind') }}</th>
+              <th pResizableColumn style="width: 280px">{{ i18n.t('col.request') }}</th>
               <th pResizableColumn style="width: 110px">{{ i18n.t('col.yourDecision') }}</th>
               <th pResizableColumn style="width: 130px">{{ i18n.t('col.result') }}</th>
               <th pResizableColumn class="num" style="width: 90px">{{ i18n.t('col.time') }}</th>
-              <th pResizableColumn style="width: 520px">{{ i18n.t('col.votesReasons') }}</th>
+              <th pResizableColumn style="width: 460px">{{ i18n.t('col.votesReasons') }}</th>
             </tr>
           </ng-template>
           <ng-template #body let-a>
             <tr>
-              <td><b>{{ orders()[a.subject.id]?.symbol }}</b> {{ side(a) }}</td>
-              <td class="num">{{ orders()[a.subject.id] ? i18n.money(orders()[a.subject.id].amount) : '' }}</td>
+              <td>{{ types.kind(a.subject.type) }}</td>
+              <td>{{ text(a) }}</td>
               <td>@if (mine(a); as v) { <g-status-chip [status]="v.verdict === 'APPROVE' ? 'APPROVED' : 'REJECTED'" [label]="i18n.t(v.verdict === 'APPROVE' ? 'today.approve' : 'today.reject')" /> }</td>
               <td><g-status-chip [status]="a.status" /></td>
               <td class="num">@if (mine(a); as v) { {{ i18n.day(v.decidedAt) }} {{ i18n.time(v.decidedAt) }} }</td>
@@ -47,6 +49,7 @@ import { StatusChip } from '../../ui/status-chip';
 export class DecisionsTable {
   protected readonly trackById = trackById;
   protected readonly i18n = inject(I18n);
+  protected readonly types = inject(RequestTypes);
   private readonly auth = inject(Auth);
   readonly decided = input.required<ApprovalView[]>();
   readonly orders = input<Record<string, OrderView>>({});
@@ -54,9 +57,8 @@ export class DecisionsTable {
   readonly heading = input<'today.title' | 'nav.decisions'>('today.title');
   protected readonly title = computed(() => this.i18n.t(this.heading()));
 
-  protected side(a: ApprovalView): string {
-    const o = this.orders()[a.subject.id];
-    return o ? this.i18n.t(o.side === 'BUY' ? 'side.BUY' : 'side.SELL') : '';
+  protected text(a: ApprovalView): string {
+    return requestText(this.i18n, a, isOrder(a.subject) ? this.orders()[a.subject.id] ?? null : null);
   }
 
   protected mine(a: ApprovalView): VoteView | undefined {

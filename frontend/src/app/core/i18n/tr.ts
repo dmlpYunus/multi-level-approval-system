@@ -124,6 +124,7 @@ export const tr = {
   'col.action': 'İşlem',
   'col.date': 'Tarih',
   'col.level': 'Seviye',
+  'col.kind': 'Tür',
   'col.request': 'Talep',
   'col.requester': 'Talep sahibi',
   'col.votes': 'Onay',
@@ -147,6 +148,7 @@ export const tr = {
   'counts': '{approvals} / {needed} onay, {rejections} ret',
 
   'queue.sorted': 'Kalan süreye göre sıralı',
+  'queue.order': '{symbol} {side} {amount}',
   'queue.empty': 'Onayınızı bekleyen talep yok.',
   'queue.ratioWarn': 'Dikkat: ortalama tutarın {ratio} katı',
 

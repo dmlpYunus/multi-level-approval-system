@@ -52,8 +52,11 @@ export class AdminStore {
     }
   }
 
+  /** Only an order has an order and a context: the id of any other kind of request is a system's, and means nothing here. */
   row(approval: ApprovalView): Row {
-    return { approval, order: this.orders()[approval.subject.id] ?? null, context: this.contexts()[approval.subject.id] ?? null };
+    if (!isOrder(approval.subject)) return { approval, order: null, context: null };
+    const orderId = approval.subject.id;
+    return { approval, order: this.orders()[orderId] ?? null, context: this.contexts()[orderId] ?? null };
   }
 
   /** The pending request with {@code id}, or the closed one kept on screen. */

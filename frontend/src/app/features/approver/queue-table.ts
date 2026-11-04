@@ -4,6 +4,8 @@ import { TableModule } from 'primeng/table';
 import { UserSummary } from '../../api/models';
 import { trackByApproval } from '../../core/track';
 import { I18n } from '../../core/i18n/i18n.service';
+import { RequestTypes } from '../../core/request-types';
+import { requestText } from '../../core/subject';
 import { Countdown } from '../../ui/countdown';
 import { LevelBadge } from '../../ui/level-badge';
 import { Row } from './approver.store';
@@ -21,8 +23,8 @@ import { Row } from './approver.store';
           <ng-template #header>
             <tr>
               <th pResizableColumn style="width: 120px">{{ i18n.t('col.level') }}</th>
-              <th pResizableColumn style="width: 170px">{{ i18n.t('col.request') }}</th>
-              <th pResizableColumn class="num" style="width: 210px">{{ i18n.t('col.amount') }}</th>
+              <th pResizableColumn style="width: 140px">{{ i18n.t('col.kind') }}</th>
+              <th pResizableColumn style="width: 290px">{{ i18n.t('col.request') }}</th>
               <th pResizableColumn style="width: 170px">{{ i18n.t('col.requester') }}</th>
               <th pResizableColumn style="width: 220px">{{ i18n.t('col.votes') }}</th>
               <th pResizableColumn class="num" style="width: 110px">{{ i18n.t('col.left') }}</th>
@@ -31,11 +33,10 @@ import { Row } from './approver.store';
           <ng-template #body let-r>
             <tr [class.is-current]="r.approval.id === selectedId()">
               <td><g-level-badge [level]="r.approval.level" /></td>
+              <td>{{ types.kind(r.approval.subject.type) }}</td>
               <td><button type="button" class="g-pick" [attr.aria-current]="r.approval.id === selectedId()" (click)="selected.emit(r.approval.id)">
-                {{ r.order?.symbol }} {{ r.order ? i18n.t(r.order.side === 'BUY' ? 'side.BUY' : 'side.SELL') : '' }}</button></td>
-              <td class="num">
                 @if (r.context?.ratio >= 2) { <span class="x"><i class="pi pi-exclamation-triangle" aria-hidden="true"></i><span class="sr-only">{{ i18n.t('queue.ratioWarn', { ratio: i18n.number(r.context.ratio, 1) }) }}</span><span aria-hidden="true">{{ i18n.number(r.context.ratio, 1) }}×</span></span> }
-                {{ r.order ? i18n.money(r.order.amount) : '' }}</td>
+                <span class="txt">{{ text(r) }}</span></button></td>
               <td>{{ users()[r.approval.requesterId]?.displayName }}</td>
               <td>{{ i18n.t('counts', { approvals: r.approval.approvals, needed: r.approval.requiredApprovals, rejections: r.approval.rejections }) }}</td>
               <td class="num"><g-countdown [deadline]="r.approval.deadline" /></td>
@@ -48,16 +49,22 @@ import { Row } from './approver.store';
     </section>`,
   styles: `
     :host { display: block; min-width: 0; }
-    .x { display: inline-flex; align-items: center; gap: 3px; color: var(--g-warn); font-weight: 700; margin-right: 8px; font-size: 12px; }
+    .x { display: inline-flex; flex: none; align-items: center; gap: 3px; color: var(--g-warn); font-weight: 700; font-size: 12px; }
     .x .pi { font-size: 11px; }
+    .txt { overflow: hidden; text-overflow: ellipsis; }
   `
 })
 export class QueueTable {
   protected readonly trackByApproval = trackByApproval;
   protected readonly i18n = inject(I18n);
+  protected readonly types = inject(RequestTypes);
   readonly rows = input.required<Row[]>();
   readonly users = input<Record<string, UserSummary>>({});
   readonly selectedId = input<string | null>(null);
   readonly loaded = input(false);
   readonly selected = output<string>();
+
+  protected text(row: Row): string {
+    return requestText(this.i18n, row.approval, row.order);
+  }
 }
