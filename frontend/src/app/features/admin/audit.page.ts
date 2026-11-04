@@ -57,7 +57,6 @@ import { AuditStore } from './audit.store';
                 <th style="width: 200px">{{ i18n.t('col.event') }}</th>
                 <th style="width: 150px">{{ i18n.t('col.actor') }}</th>
                 <th style="width: 250px">{{ i18n.t('col.request') }}</th>
-                <th class="num" style="width: 140px">{{ i18n.t('col.amount') }}</th>
                 <th>{{ i18n.t('col.detail') }}</th>
                 <th style="width: 120px">{{ i18n.t('col.hash') }}</th>
               </tr>
@@ -83,7 +82,6 @@ import { AuditStore } from './audit.store';
                   @if (store.request()) { <span class="req"><span class="ref">{{ ref(e.requestId) }}</span>{{ text(e) }}</span> }
                   @else { <button type="button" class="g-pick req" (click)="only(e.requestId)"><span class="ref">{{ ref(e.requestId) }}</span><span class="txt">{{ text(e) }}</span></button> }
                 </td>
-                <td class="num">{{ amount(e) }}</td>
                 <td class="wrap">
                   @if (e.action === 'SUBMITTED') { {{ submitted(e) }} @if (facts(e); as list) { <span class="facts">{{ list }}</span> } }
                   @else if (e.reason) { <q>{{ e.reason }}</q> }
@@ -171,11 +169,6 @@ export class AuditPage {
 
   protected text(e: AuditEntryView): string {
     return requestText(this.i18n, e, this.orderOf(e));
-  }
-
-  protected amount(e: AuditEntryView): string {
-    const o = this.orderOf(e);
-    return o ? this.i18n.money(o.amount) : '';
   }
 
   /** Only an entry about an order has an order: the id of any other kind of request is a system's. */

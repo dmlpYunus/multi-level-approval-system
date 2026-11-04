@@ -108,6 +108,14 @@ describe('AuditPage', () => {
   const rowsOf = (fixture: ComponentFixture<AuditPage>) =>
     Array.from<HTMLTableRowElement>(fixture.nativeElement.querySelectorAll('tbody tr')).map(row => Array.from(row.querySelectorAll('td')));
 
+  it('heads the columns without an amount of its own, the request carrying it', async () => {
+    const fixture = await render(intact);
+
+    const heads = Array.from<HTMLTableCellElement>(fixture.nativeElement.querySelectorAll('thead th')).map(th => th.textContent?.trim());
+    expect(heads).toEqual(['No', 'Zaman', 'Olay', 'Kişi', 'Talep', 'Ayrıntı', 'Özet değeri']);
+    expect(heads).not.toContain('Tutar');
+  });
+
   it('shows a request that is not an order by its title, with its details after how it was opened', async () => {
     const fixture = await render(intact, [
       priceChange(3, { action: 'DECIDED', actorId: 'p', verdict: 'APPROVE' }),
@@ -120,16 +128,15 @@ describe('AuditPage', () => {
     const [decided, submitted] = rowsOf(fixture);
     expect(submitted[4].textContent).toContain('A1B2C3');
     expect(submitted[4].textContent).toContain('Kulaklık indirimi %20');
-    expect(submitted[5].textContent?.trim()).toBe('');
-    const opened = submitted[6].textContent as string;
+    const opened = submitted[5].textContent as string;
     expect(opened).toContain('Seviye 3 (Orta), 2 / 3 yetkili onaycı');
     expect(opened).toContain('Ürün: Kulaklık; İndirim: %20');
     expect(opened.indexOf('Ürün')).toBeGreaterThan(opened.indexOf('yetkili onaycı'));
     expect(decided[4].textContent).toContain('Kulaklık indirimi %20');
-    expect(decided[6].textContent).not.toContain('Ürün');
+    expect(decided[5].textContent).not.toContain('Ürün');
   });
 
-  it('shows an order as its own text and leaves its details out', async () => {
+  it('shows an order as its own text, its amount once, and leaves its details out', async () => {
     const fixture = await render(intact, [
       entry(2, {
         action: 'SUBMITTED', actorId: 't', level: 3, requiredApprovals: 2, eligibleApprovers: 3,
@@ -137,8 +144,10 @@ describe('AuditPage', () => {
       })
     ]);
 
-    const [[, , , , request, , detail]] = rowsOf(fixture);
+    const [row] = rowsOf(fixture);
+    const [request, detail] = [row[4], row[5]];
     expect(request.textContent).toContain('GARAN Al ₺120.000,00');
+    expect(row.map(cell => cell.textContent).join(' ').match(/₺120\.000,00/g)).toHaveLength(1);
     expect(detail.textContent).toContain('Seviye 3 (Orta), 2 / 3 yetkili onaycı');
     expect(detail.textContent).not.toContain('Adet');
   });
