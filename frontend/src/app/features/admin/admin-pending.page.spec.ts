@@ -71,6 +71,17 @@ describe('AdminPendingPage', () => {
       .toEqual(['Seviye', 'Tür', 'Talep', 'Talep sahibi', 'Yetkili onaycılar ve oyları', 'Onay', 'Kalan süre']);
   });
 
+  it('sets its columns to fit a 1280-pixel window, which leaves the table 1230 pixels', async () => {
+    const fixture = await render();
+
+    const widths = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('p-table thead th'))
+      .map(th => Number.parseInt(th.style.width, 10));
+    expect(widths.every(Number.isFinite)).toBe(true);
+    // The page has 1232 pixels there, 1230 inside the panel's borders. Wider columns scroll the last one, the time
+    // left, out of sight.
+    expect(widths.reduce((sum, width) => sum + width, 0)).toBeLessThanOrEqual(1230);
+  });
+
   it('lists an order and another kind of request side by side, each by its kind and its text', async () => {
     const fixture = await render();
 

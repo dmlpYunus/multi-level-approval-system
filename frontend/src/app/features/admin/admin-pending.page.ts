@@ -25,14 +25,15 @@ import { AdminStore } from './admin.store';
       @if (store.rows().length) {
         <p-table [rowTrackBy]="trackByApproval" [value]="store.rows()" dataKey="approval.id" styleClass="g-table" [resizableColumns]="true" columnResizeMode="expand" [tableStyle]="{ 'table-layout': 'fixed' }">
           <ng-template #header>
+            <!-- The widths add up to 1230 pixels, what a 1280-pixel window leaves the table, so that the time left stays in view -->
             <tr>
-              <th pResizableColumn style="width: 110px">{{ i18n.t('col.level') }}</th>
-              <th pResizableColumn style="width: 140px">{{ i18n.t('col.kind') }}</th>
-              <th pResizableColumn style="width: 250px">{{ i18n.t('col.request') }}</th>
-              <th pResizableColumn style="width: 140px">{{ i18n.t('col.requester') }}</th>
-              <th pResizableColumn style="width: 380px">{{ i18n.t('col.eligibleVotes') }}</th>
-              <th pResizableColumn style="width: 190px">{{ i18n.t('col.votes') }}</th>
-              <th pResizableColumn class="num" style="width: 90px">{{ i18n.t('col.left') }}</th>
+              <th pResizableColumn style="width: 118px">{{ i18n.t('col.level') }}</th>
+              <th pResizableColumn style="width: 124px">{{ i18n.t('col.kind') }}</th>
+              <th pResizableColumn style="width: 238px">{{ i18n.t('col.request') }}</th>
+              <th pResizableColumn style="width: 116px">{{ i18n.t('col.requester') }}</th>
+              <th pResizableColumn style="width: 350px">{{ i18n.t('col.eligibleVotes') }}</th>
+              <th pResizableColumn style="width: 198px">{{ i18n.t('col.votes') }}</th>
+              <th pResizableColumn class="num" style="width: 86px">{{ i18n.t('col.left') }}</th>
             </tr>
           </ng-template>
           <ng-template #body let-r>
