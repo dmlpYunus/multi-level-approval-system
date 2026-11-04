@@ -33,13 +33,15 @@ class PolicyEditor {
 	/**
 	 * Gives level {@code level} the rule {@code change} asks for, on behalf of the admin {@code adminId}, and returns
 	 * the level as it is now. What changed goes to the audit trail, which records it in this transaction; a rule the
-	 * level already has is no change, and records nothing.
+	 * level already has is no change, and records nothing. The level is locked from the moment it is read until the
+	 * commit, so admins who save the same level at the same moment take turns, and the trail shows what each one
+	 * replaced.
 	 *
 	 * @throws UnknownLevel when no policy has this level
 	 * @throws FixedLevel for level 0
 	 */
 	PolicyView change(UUID adminId, int level, PolicyChange change) {
-		SeverityPolicy policy = policies.findById(level).orElseThrow(() -> new UnknownLevel(level));
+		SeverityPolicy policy = policies.findForUpdateByLevel(level).orElseThrow(() -> new UnknownLevel(level));
 		List<Change> changes = policy.change(change.toApprovalPolicy());
 		PolicyView changed = policy.view();
 		if (!changes.isEmpty()) {

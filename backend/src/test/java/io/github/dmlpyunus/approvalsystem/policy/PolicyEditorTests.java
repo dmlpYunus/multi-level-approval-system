@@ -2,9 +2,12 @@ package io.github.dmlpyunus.approvalsystem.policy;
 
 import static io.github.dmlpyunus.approvalsystem.DemoLogin.read;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 import io.github.dmlpyunus.approvalsystem.DemoLogin;
 import io.github.dmlpyunus.approvalsystem.TestcontainersConfiguration;
+import io.github.dmlpyunus.approvalsystem.approval.QuorumRule;
+import io.github.dmlpyunus.approvalsystem.identity.DemoUsers;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -17,8 +20,16 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
+import org.springframework.transaction.support.TransactionTemplate;
 
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 /**
  * An admin changes the rule of a level through the API, and the audit trail keeps what it was and what it became.
@@ -41,6 +52,8 @@ class PolicyEditorTests {
 
 	@Autowired MockMvcTester mvc;
 	@Autowired JdbcTemplate jdbc;
+	@Autowired PolicyEditor editor;
+	@Autowired TransactionTemplate transactions;
 	DemoLogin demo;
 	Map<String, Object> level3;
 
@@ -141,6 +154,35 @@ class PolicyEditorTests {
 		assertThat(request(next)).bodyJson().extractingPath("$.status").isEqualTo("APPROVED");
 	}
 
+	/**
+	 * Two admins save level 3 at the same moment: the first commits only once the second is waiting behind it, so the
+	 * two overlap every time. The second then replaces what the first made, not what the first replaced, and the trail
+	 * says so.
+	 */
+	@Test
+	void concurrentChangesRecordWhatEachOneReplaced() throws Exception {
+		PolicyChange toThreeApprovals = new PolicyChange(new QuorumRule.Count(3), 1800, false, false);
+		PolicyChange toMajority = new PolicyChange(new QuorumRule.Majority(), 1800, false, false);
+		List<Future<PolicyView>> second = new ArrayList<>();
+		try (ExecutorService admins = Executors.newSingleThreadExecutor()) {
+			transactions.executeWithoutResult(first -> {
+				editor.change(DemoUsers.ADMIN, 3, toThreeApprovals);
+				second.add(admins.submit(() -> editor.change(DemoUsers.ADMIN, 3, toMajority)));
+				int me = jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class);
+				await().atMost(Duration.ofSeconds(15)).until(() -> jdbc.queryForObject(
+						"SELECT count(*) FROM pg_locks WHERE NOT granted AND ? = ANY(pg_blocking_pids(pid))",
+						Integer.class, me) >= 1);
+			});
+			second.getFirst().get(30, TimeUnit.SECONDS);
+		}
+
+		// the latest entry is the second change, the one before it the first: the second replaced what the first made
+		assertThat(demo.as("admin", mvc.get().uri("/api/audit?limit=50")))
+			.bodyJson().extractingPath("$[?(@.action == 'RULE_CHANGED' && @.subject.id == '3')].changes[0]").asArray()
+			.startsWith(Map.of("field", "quorum", "before", "COUNT 3", "after", "MAJORITY"),
+					Map.of("field", "quorum", "before", "COUNT 2", "after", "COUNT 3"));
+	}
+
 	@Test
 	void levelZeroCannotChange() {
 		long end = endOfTrail();
@@ -169,6 +211,11 @@ class PolicyEditorTests {
 		assertThat(change("admin", 3, "{\"timeoutSeconds\":600,\"otpRequired\":false,\"smsEnabled\":false}"))
 			.hasStatus(HttpStatus.BAD_REQUEST);
 		assertThat(change("admin", 3, rule("{\"type\":\"SOME\"}", 600, false, false))).hasStatus(HttpStatus.BAD_REQUEST);
+		// the code and the SMS are said either way: a body without one would switch it off
+		assertThat(change("admin", 3, "{\"quorum\":" + COUNT_3 + ",\"timeoutSeconds\":600,\"smsEnabled\":false}"))
+			.hasStatus(HttpStatus.BAD_REQUEST);
+		assertThat(change("admin", 3, "{\"quorum\":" + COUNT_3 + ",\"timeoutSeconds\":600,\"otpRequired\":false}"))
+			.hasStatus(HttpStatus.BAD_REQUEST);
 		// a level that does not exist
 		assertThat(change("admin", 9, rule(COUNT_3, 600, false, false))).hasStatus(HttpStatus.NOT_FOUND);
 
