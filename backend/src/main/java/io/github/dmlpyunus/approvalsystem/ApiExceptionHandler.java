@@ -2,6 +2,7 @@ package io.github.dmlpyunus.approvalsystem;
 
 import io.github.dmlpyunus.approvalsystem.approval.ApprovalRuleViolation;
 import io.github.dmlpyunus.approvalsystem.approval.UnknownApprovalRequest;
+import io.github.dmlpyunus.approvalsystem.identity.SetupRefused;
 import io.github.dmlpyunus.approvalsystem.integration.ConflictingRequest;
 import io.github.dmlpyunus.approvalsystem.integration.UnknownSystemRequest;
 import io.github.dmlpyunus.approvalsystem.integration.UnprocessableRequest;
@@ -30,6 +31,17 @@ class ApiExceptionHandler {
 		ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, e.getMessage());
 		problem.setProperty("violation", e.violation().name());
 		return problem;
+	}
+
+	@ExceptionHandler
+	ProblemDetail setupRefused(SetupRefused e) {
+		HttpStatus status = switch (e.reason()) {
+			case NO_ACCOUNT -> HttpStatus.UNAUTHORIZED;
+			case WRONG_PASSWORD, CODE_REFUSED -> HttpStatus.FORBIDDEN;
+			case DEMO_DATA, CODE_LINKED -> HttpStatus.CONFLICT;
+			case CODE_LOCKED -> HttpStatus.TOO_MANY_REQUESTS;
+		};
+		return ProblemDetail.forStatusAndDetail(status, e.getMessage());
 	}
 
 	@ExceptionHandler

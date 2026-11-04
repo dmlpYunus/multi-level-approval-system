@@ -54,6 +54,17 @@ class Base32Test {
 	}
 
 	@Test
+	void aKeyIsShownInGroupsOfFourThatReadBack() {
+		assertThat(Base32.inGroupsOfFour(ENCODED)).isEqualTo("GEZD GNBV GY3T QOJQ GEZD GNBV GY3T QOJQ");
+		assertThat(Base32.decode(Base32.inGroupsOfFour(ENCODED))).isEqualTo(DIGITS);
+		// the last group holds what is left
+		assertThat(Base32.inGroupsOfFour("MZXW6YTBOI")).isEqualTo("MZXW 6YTB OI");
+		assertThat(Base32.inGroupsOfFour("MZXW")).isEqualTo("MZXW");
+		assertThat(Base32.inGroupsOfFour("M")).isEqualTo("M");
+		assertThat(Base32.inGroupsOfFour("")).isEmpty();
+	}
+
+	@Test
 	void theRefusalDoesNotRepeatTheText() {
 		assertThatIllegalArgumentException().isThrownBy(() -> Base32.decode("SECRETKEY1"))
 			.satisfies(e -> assertThat(e.getMessage()).doesNotContain("SECRETKEY"));

@@ -83,6 +83,26 @@ class TotpTest {
 	}
 
 	@Test
+	void theSetupLinkNamesTheIssuerTheAccountAndTheSettingsOfTheCodes() {
+		String link = Totp.setupLink("Multi-Level Approval System", "first.admin", "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ");
+
+		// what authenticator apps open: the settings are the ones the codes are worked out with
+		assertThat(link).isEqualTo("otpauth://totp/Multi-Level%20Approval%20System:first.admin"
+				+ "?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=Multi-Level%20Approval%20System"
+				+ "&algorithm=SHA1&digits=6&period=30");
+		assertThat(link).contains("digits=" + Totp.DIGITS, "period=" + Totp.STEP.toSeconds());
+	}
+
+	@Test
+	void theSetupLinkEncodesWhatCannotStandInALink() {
+		String link = Totp.setupLink("Ayşe & Co", "ayşe şahin:admin@example.com", "MZXW6YTB");
+
+		assertThat(link).startsWith("otpauth://totp/Ay%C5%9Fe%20%26%20Co:ay%C5%9Fe%20%C5%9Fahin%3Aadmin%40example.com?")
+			.contains("&issuer=Ay%C5%9Fe%20%26%20Co&")
+			.doesNotContain(" ", "+");
+	}
+
+	@Test
 	void anotherSecretShowsAnotherCode() {
 		byte[] other = "98765432109876543210".getBytes(StandardCharsets.US_ASCII);
 

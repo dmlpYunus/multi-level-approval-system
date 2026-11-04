@@ -1,0 +1,82 @@
+package io.github.dmlpyunus.approvalsystem.identity;
+
+import io.github.dmlpyunus.approvalsystem.identity.AccountSetup.CodeSetup;
+import io.github.dmlpyunus.approvalsystem.identity.AuthController.LoginResponse;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.UUID;
+
+@Tag(name = "Account setup", description = "A person's first login: a password of their own, and a phone for one-time "
+		+ "codes")
+@RestController
+@RequestMapping("/api/auth")
+class SetupController {
+
+	private final AccountSetup setup;
+
+	SetupController(AccountSetup setup) {
+		this.setup = setup;
+	}
+
+	@Operation(summary = "Choose a password of my own",
+			description = "Replaces the password the caller has with a new one. The current password must be given "
+					+ "(403 otherwise), and the new one must differ from it (400), take 10 to 128 characters, at "
+					+ "most 72 bytes in UTF-8, and hold no NUL character (400). Open to a token that has a password "
+					+ "to choose, and to anyone else. Not available while the demo data is on: the demo people "
+					+ "share their passwords (409). The answer is the same as a login's: a token, with setup naming "
+					+ "the step that is next (CODE, for an approver or admin who has no phone linked), or without "
+					+ "it, with the caller's role. The token the caller used so far is not the one to go on with.")
+	@PostMapping("/password")
+	LoginResponse changePassword(@AuthenticationPrincipal Jwt caller, @Valid @RequestBody PasswordChange body) {
+		return LoginResponse.of(setup.choosePassword(userOf(caller), body.current(), body.password()));
+	}
+
+	@Operation(summary = "Start linking my phone",
+			description = "Gives the key to take into an authenticator app: key, in groups of four to type, and uri, "
+					+ "the same secret as an otpauth link that a QR code can carry or the phone can open. This is "
+					+ "the only time the key is shown, and each call makes a new one: it replaces a setup that was "
+					+ "not confirmed. The phone is linked by /api/auth/code/confirm. A caller who has a phone "
+					+ "linked already gets 409. Open to a token that has a step of the first login to take.")
+	@PostMapping("/code/setup")
+	CodeSetup startCodeSetup(@AuthenticationPrincipal Jwt caller) {
+		return setup.startCodeSetup(userOf(caller));
+	}
+
+	@Operation(summary = "Finish linking my phone",
+			description = "Links the phone with a code that the app shows for the key of /api/auth/code/setup. The "
+					+ "code is checked as a decision's is, and may have spaces in it: a code that is wrong, or was "
+					+ "used before, or a call without a setup to confirm, is a 403; after too many wrong codes in a "
+					+ "row, code entry is closed for a while and the answer is 429, to the right code too. A "
+					+ "linked phone gives the code that approving at some levels and every bypass ask for. The "
+					+ "answer is the same as a login's: a token, with setup naming the step that is next (PASSWORD, "
+					+ "if the caller still has a password to choose), or without it, with the caller's role.")
+	@PostMapping("/code/confirm")
+	LoginResponse confirmCode(@AuthenticationPrincipal Jwt caller, @Valid @RequestBody CodeConfirmation body) {
+		return LoginResponse.of(setup.confirmCode(userOf(caller), body.code()));
+	}
+
+	private static UUID userOf(Jwt caller) {
+		return UUID.fromString(caller.getSubject());
+	}
+
+	/** The password of the caller, and the one they choose in its place, which no login would refuse. */
+	record PasswordChange(@NotBlank String current,
+			@NotBlank @Size(min = UserRules.PASSWORD_MIN, max = UserRules.PASSWORD_MAX)
+			@Pattern(regexp = UserRules.NO_NUL) String password) {
+	}
+
+	/** The code the caller's phone shows. */
+	record CodeConfirmation(@NotBlank String code) {
+	}
+}

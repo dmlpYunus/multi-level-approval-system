@@ -13,6 +13,9 @@ final class Base32 {
 	/** Each character stands for five bits. */
 	private static final int BITS = 5;
 
+	/** A key is shown this many characters at a time. */
+	private static final int GROUP = 4;
+
 	private Base32() {
 	}
 
@@ -35,6 +38,21 @@ final class Base32 {
 			text.append(ALPHABET.charAt((buffer << (BITS - pending)) & 0x1F));
 		}
 		return text.toString();
+	}
+
+	/**
+	 * The text in groups of four characters with a space between them, the last group shorter if need be: how a setup
+	 * key is shown to be typed into an app. {@link #decode} reads it back.
+	 */
+	static String inGroupsOfFour(String text) {
+		StringBuilder grouped = new StringBuilder(text.length() + text.length() / GROUP);
+		for (int start = 0; start < text.length(); start += GROUP) {
+			if (start > 0) {
+				grouped.append(' ');
+			}
+			grouped.append(text, start, Math.min(start + GROUP, text.length()));
+		}
+		return grouped.toString();
 	}
 
 	/**

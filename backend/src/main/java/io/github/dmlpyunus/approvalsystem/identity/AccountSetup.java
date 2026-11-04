@@ -1,0 +1,130 @@
+package io.github.dmlpyunus.approvalsystem.identity;
+
+import io.github.dmlpyunus.approvalsystem.approval.CodeVerdict;
+import io.github.dmlpyunus.approvalsystem.identity.SetupRefused.Reason;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Clock;
+import java.util.UUID;
+
+/**
+ * The steps of a person's first login: choosing a password of their own to replace the one-time password they were
+ * given, and linking a phone, which approvers and admins do before they get their roles. Each step that is taken
+ * answers with the token the person has now, issued by {@link AuthService} by the same rule as at a login, so a step
+ * that is done never hands out the roles while another is still to take.
+ * <p>
+ * Nothing here writes a password, a key or a code into a message.
+ */
+@Service
+class AccountSetup {
+
+	/** What an authenticator app calls the codes of this system. */
+	static final String ISSUER = "Multi-Level Approval System";
+
+	/**
+	 * A phone's setup, shown to the person once.
+	 *
+	 * @param key the secret in Base32 in groups of four, to type into an app
+	 * @param uri the same secret as a link that apps open, and a QR code is made of
+	 */
+	record CodeSetup(String key, String uri) {
+
+		/** Leaves the secret out: a setup may end up in a log line. */
+		@Override
+		public String toString() {
+			return "CodeSetup[]";
+		}
+	}
+
+	private final AppUserRepository users;
+	private final PasswordEncoder passwords;
+	private final OneTimeCodes codes;
+	private final AuthService auth;
+	private final Clock clock;
+	private final boolean demo;
+
+	AccountSetup(AppUserRepository users, PasswordEncoder passwords, OneTimeCodes codes, AuthService auth, Clock clock,
+			@Value("${app.demo.enabled}") boolean demo) {
+		this.users = users;
+		this.passwords = passwords;
+		this.codes = codes;
+		this.auth = auth;
+		this.clock = clock;
+		this.demo = demo;
+	}
+
+	/**
+	 * Gives the person the password they chose, in place of the one they have, and answers with the token they have
+	 * now: for the next step, or with their roles. The moment is noted ({@link AppUser#credentialsChangedAt}), so that
+	 * the tokens issued before it can be told from the ones issued after.
+	 *
+	 * @throws SetupRefused with the demo data on, where the demo people share their passwords and one visitor could
+	 * lock the others out; when {@code current} is not the person's password; or when the user can no longer log in
+	 * @throws IllegalArgumentException when the new password is the current one, or the hash cannot take it
+	 */
+	@Transactional
+	AuthService.IssuedToken choosePassword(UUID userId, String current, String password) {
+		if (demo) {
+			throw new SetupRefused(Reason.DEMO_DATA, "Not available with the demo data.");
+		}
+		AppUser user = loggingIn(userId);
+		if (!passwords.matches(current, user.passwordHash())) {
+			throw new SetupRefused(Reason.WRONG_PASSWORD, "The current password is wrong.");
+		}
+		if (password.equals(current)) {
+			throw new IllegalArgumentException("The new password must differ from the current one.");
+		}
+		user.choosePassword(passwords.encode(password), clock.instant());
+		return auth.issue(user);
+	}
+
+	/**
+	 * Starts linking the person's phone, or starts again if they did not finish: a new secret each time, shown here and
+	 * never again. The phone is linked by {@link #confirmCode}.
+	 *
+	 * @throws SetupRefused when the person has a linked code, or can no longer log in
+	 */
+	@Transactional
+	CodeSetup startCodeSetup(UUID userId) {
+		AppUser user = loggingIn(userId);
+		String key = codes.startSetup(user.id())
+			.orElseThrow(() -> new SetupRefused(Reason.CODE_LINKED, "A phone is linked already."));
+		return new CodeSetup(Base32.inGroupsOfFour(key), Totp.setupLink(ISSUER, user.username(), key));
+	}
+
+	/**
+	 * Links the person's phone when {@code code} is right, and answers with the token they have now. The code is
+	 * checked as a decision's is, see {@link OneTimeCodes#confirm}: a wrong one is counted and the fifth in a row
+	 * closes code entry.
+	 * <p>
+	 * No transaction is open around the check, which has one of its own and keeps its count whatever happens here, so
+	 * the step never holds two connections at once, as a decision does not.
+	 *
+	 * @throws SetupRefused when the code is refused, or code entry is closed, or the user can no longer log in
+	 */
+	@Transactional(propagation = Propagation.NOT_SUPPORTED)
+	AuthService.IssuedToken confirmCode(UUID userId, String code) {
+		AppUser user = loggingIn(userId);
+		CodeVerdict verdict = codes.confirm(user.id(), code);
+		if (verdict == CodeVerdict.LOCKED) {
+			throw new SetupRefused(Reason.CODE_LOCKED,
+					"Too many wrong one-time codes in a row: code entry is closed for a while");
+		}
+		if (verdict != CodeVerdict.ACCEPTED) {
+			throw new SetupRefused(Reason.CODE_REFUSED, "The one-time code was not accepted");
+		}
+		// read again: what the person has to do now is what is stored now
+		return auth.issue(loggingIn(userId));
+	}
+
+	/** The user of a token, who must still be able to log in: a closed user's token is of no use to them. */
+	private AppUser loggingIn(UUID userId) {
+		return users.findById(userId)
+			.filter(AppUser::canLogIn)
+			.orElseThrow(() -> new SetupRefused(Reason.NO_ACCOUNT, "Nobody can log in as the person of this token."));
+	}
+}

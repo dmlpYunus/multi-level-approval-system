@@ -36,6 +36,10 @@ class AppUser {
 
 	private String passwordHash;
 
+	private boolean passwordChangeRequired;
+
+	private Instant credentialsChangedAt;
+
 	private Instant createdAt;
 
 	protected AppUser() {
@@ -93,8 +97,33 @@ class AppUser {
 		this.passwordHash = Objects.requireNonNull(encodedPassword, "encodedPassword");
 	}
 
+	/**
+	 * Notes that the password the person has is a one-time one, which they replace with a password of their own at
+	 * their next login. Until they do, their token has no roles, see {@link AuthService#issue}.
+	 */
+	void requirePasswordChange() {
+		this.passwordChangeRequired = true;
+	}
+
+	/**
+	 * The person chooses their own password. They no longer have one to replace. {@code at} is noted as the moment
+	 * their credentials changed, for telling the tokens issued before it from the ones issued after.
+	 *
+	 * @param encodedPassword an already encoded password, never a plain one
+	 */
+	void choosePassword(String encodedPassword, Instant at) {
+		changePassword(encodedPassword);
+		this.passwordChangeRequired = false;
+		this.credentialsChangedAt = Objects.requireNonNull(at, "at");
+	}
+
 	boolean canLogIn() {
 		return active && passwordHash != null;
+	}
+
+	/** Whether the person gives a one-time code with their decisions, and so must link a phone: approvers and admins. */
+	boolean givesCodes() {
+		return role == Role.APPROVER || role == Role.ADMIN;
 	}
 
 	/** Sets when the user joined. Used for the demo users, whose history starts before the database does. */
@@ -108,6 +137,15 @@ class AppUser {
 
 	String passwordHash() {
 		return passwordHash;
+	}
+
+	boolean passwordChangeRequired() {
+		return passwordChangeRequired;
+	}
+
+	/** When the person's credentials last changed, or null if they never did. */
+	Instant credentialsChangedAt() {
+		return credentialsChangedAt;
 	}
 
 	String username() {

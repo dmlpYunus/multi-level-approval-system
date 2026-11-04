@@ -72,6 +72,19 @@ class SecurityTests {
 	}
 
 	@Test
+	void aNulInTheLoginIsABadRequest() {
+		// PostgreSQL takes no NUL in text, so a username with one used to come back as a 401 with nothing in it
+		for (String body : List.of("{\"username\":\"trader\\u0000\",\"password\":\"demo\"}",
+				"{\"username\":\"\\u0000\",\"password\":\"demo\"}",
+				"{\"username\":\"trader\",\"password\":\"de\\u0000mo\"}")) {
+			MvcTestResult refused = mvc.post().uri("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+				.content(body).exchange();
+
+			assertThat(refused).as(body).hasStatus(HttpStatus.BAD_REQUEST);
+		}
+	}
+
+	@Test
 	void passwordsAreStoredAsBcryptHashes() {
 		assertThat(jdbc.queryForObject("SELECT password_hash FROM app_user WHERE username = 'trader'", String.class))
 			.startsWith("{bcrypt}$2");
@@ -246,6 +259,32 @@ class SecurityTests {
 	@Test
 	void theConfigTellsTheDemo() {
 		assertThat(mvc.get().uri("/api/config")).hasStatusOk().bodyJson().isStrictlyEqualTo("{\"demo\":true}");
+	}
+
+	@Test
+	void thePasswordIsNotChangedWithTheDemoData() {
+		// the demo accounts are shared: one visitor could lock the others out
+		MvcTestResult refused = demo.as("trader", mvc.post().uri("/api/auth/password")
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"current\":\"demo\",\"password\":\"a-password-of-my-own\"}"));
+
+		assertThat(refused).hasStatus(HttpStatus.CONFLICT);
+		assertThat(refused).bodyJson().extractingPath("$.detail").isEqualTo("Not available with the demo data.");
+		assertThat(demo.login("trader", "demo")).hasStatusOk();
+		assertThat(demo.login("trader", "a-password-of-my-own")).hasStatus(HttpStatus.UNAUTHORIZED);
+	}
+
+	@Test
+	void theDemoPeopleHaveNothingToSetUp() {
+		// they log in with their roles at once, no step before them
+		MvcTestResult login = demo.login("approver5", "demo");
+		assertThat(login).hasStatusOk();
+		assertThat(login).bodyJson().doesNotHavePath("$.setup");
+		assertThat(demo.as("approver5", mvc.get().uri("/api/approvals/pending"))).hasStatusOk();
+
+		// and their codes are linked already
+		assertThat(demo.as("approver5", mvc.post().uri("/api/auth/code/setup"))).hasStatus(HttpStatus.CONFLICT);
+		assertThat(demo.as("admin", mvc.post().uri("/api/auth/code/setup"))).hasStatus(HttpStatus.CONFLICT);
 	}
 
 	@Test

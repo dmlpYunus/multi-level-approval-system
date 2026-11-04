@@ -4,12 +4,18 @@ import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.security.authorization.AuthenticatedAuthorizationManager;
+import org.springframework.security.authorization.AuthorizationDecision;
+import org.springframework.security.authorization.AuthorizationManager;
+import org.springframework.security.authorization.AuthorizationManagers;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
@@ -17,6 +23,7 @@ import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.RequestAuthorizationContext;
 
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
@@ -25,6 +32,10 @@ import java.nio.charset.StandardCharsets;
 /**
  * Stateless API security: callers log in once and send the returned JWT as a bearer token.
  * Each module states who may call its endpoints with {@code @PreAuthorize}.
+ * <p>
+ * A token with the claim {@code setup} belongs to a person who has a step of their first login to take, see
+ * {@link Setup}. It has no roles, and it opens the setup steps and nothing else: not even an endpoint that asks for no
+ * role, such as the live stream, which an authenticated caller may otherwise open.
  */
 @Configuration(proxyBeanMethods = false)
 @EnableMethodSecurity
@@ -32,8 +43,20 @@ class SecurityConfiguration {
 
 	static final String ROLES_CLAIM = "roles";
 
+	/** The claim that marks a setup token, with the step that is next as its value. */
+	static final String SETUP_CLAIM = "setup";
+
 	/** What application.yml falls back to without JWT_SECRET, for local runs. */
 	static final String DEVELOPMENT_SECRET = "local-development-secret-change-me-0123456789";
+
+	/** What a setup token may call, besides what is open to everyone: who the person is, and the steps themselves. */
+	private static final String[] SETUP_STEPS = { "/api/auth/me", "/api/auth/password", "/api/auth/code/setup",
+			"/api/auth/code/confirm" };
+
+	/** Authenticated, and not with a setup token: whatever is not a setup step is for someone who has finished theirs. */
+	private static final AuthorizationManager<RequestAuthorizationContext> AFTER_SETUP = AuthorizationManagers.allOf(
+			AuthenticatedAuthorizationManager.authenticated(),
+			(authentication, request) -> new AuthorizationDecision(!isSetupToken(authentication.get())));
 
 	@Bean
 	SecurityFilterChain apiSecurity(HttpSecurity http, JwtAuthenticationConverter tokens) throws Exception {
@@ -45,9 +68,15 @@ class SecurityConfiguration {
 				.requestMatchers("/api/auth/login", "/api/config", "/v3/api-docs/**", "/swagger-ui/**",
 						"/swagger-ui.html", "/actuator/health")
 				.permitAll()
-				.anyRequest().authenticated())
+				.requestMatchers(SETUP_STEPS).authenticated()
+				.anyRequest().access(AFTER_SETUP))
 			.oauth2ResourceServer(server -> server.jwt(jwt -> jwt.jwtAuthenticationConverter(tokens)))
 			.build();
+	}
+
+	private static boolean isSetupToken(Authentication authentication) {
+		return authentication != null && authentication.getPrincipal() instanceof Jwt token
+				&& token.hasClaim(SETUP_CLAIM);
 	}
 
 	@Bean

@@ -1,0 +1,31 @@
+package io.github.dmlpyunus.approvalsystem.identity;
+
+/** Thrown when a step of a person's first login, or a change of their own password, is refused. */
+public class SetupRefused extends RuntimeException {
+
+	public enum Reason {
+		/** The token belongs to nobody who can log in: the user is gone, or closed. */
+		NO_ACCOUNT,
+		/** The step is not there while the demo data is on, where the demo people share their passwords. */
+		DEMO_DATA,
+		/** The current password given is not the person's. */
+		WRONG_PASSWORD,
+		/** The person has a linked code already, so there is no phone to set up. */
+		CODE_LINKED,
+		/** The code is wrong, or was used before, or no setup waits for one. */
+		CODE_REFUSED,
+		/** Too many wrong codes in a row: code entry is closed for the person for a while. */
+		CODE_LOCKED
+	}
+
+	private final Reason reason;
+
+	SetupRefused(Reason reason, String message) {
+		super(message);
+		this.reason = reason;
+	}
+
+	public Reason reason() {
+		return reason;
+	}
+}

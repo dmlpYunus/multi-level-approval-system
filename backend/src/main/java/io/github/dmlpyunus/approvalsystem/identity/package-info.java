@@ -9,6 +9,11 @@
  * Only an approver who has linked a code is eligible for new requests. With the demo data every approver and admin has
  * a code that is ready, which its owner reads from {@code GET /api/auth/code/demo}: an endpoint that exists only then,
  * and shows a code the server accepts.
+ * <p>
+ * Without the demo data the first admin is created from the environment when there is no active admin, and people
+ * begin with a one-time password. At their first login they choose a password of their own and, as approvers and
+ * admins, link a phone: until they have, their token carries a {@code setup} claim instead of roles, and opens only
+ * those steps.
  */
 @org.springframework.modulith.ApplicationModule(displayName = "Identity")
 package io.github.dmlpyunus.approvalsystem.identity;

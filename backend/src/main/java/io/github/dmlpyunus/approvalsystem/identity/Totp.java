@@ -2,7 +2,9 @@ package io.github.dmlpyunus.approvalsystem.identity;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import java.net.URLEncoder;
 import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.time.Duration;
 import java.time.Instant;
@@ -68,6 +70,23 @@ final class Totp {
 			digits.append(character);
 		}
 		return digits.length() == DIGITS ? Optional.of(digits.toString()) : Optional.empty();
+	}
+
+	/**
+	 * The link that authenticator apps take a secret from, as a QR code or when it is opened on the phone itself: the
+	 * Key URI Format of Google Authenticator, which names the issuer and the account and states the settings the codes
+	 * are worked out with, so that an app need not assume them.
+	 *
+	 * @param key the secret in Base32, without spaces
+	 */
+	static String setupLink(String issuer, String account, String key) {
+		return "otpauth://totp/" + encoded(issuer) + ":" + encoded(account) + "?secret=" + key + "&issuer="
+				+ encoded(issuer) + "&algorithm=SHA1&digits=" + DIGITS + "&period=" + STEP.toSeconds();
+	}
+
+	/** Percent-encoded, a space as %20: the plus sign that a form uses for it means a plus sign in a link. */
+	private static String encoded(String text) {
+		return URLEncoder.encode(text, StandardCharsets.UTF_8).replace("+", "%20");
 	}
 
 	private static byte[] hmacSha1(byte[] secret, byte[] message) {

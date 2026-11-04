@@ -15,7 +15,9 @@ import java.util.UUID;
  * codes it was given, to refuse a code it has already accepted and to close code entry after too many wrong ones.
  * <p>
  * The secret is kept only as sealed by the SecretCipher, in the Base32 a phone app takes. A code without
- * {@code linkedAt} is a setup that waits for its first code: it is not linked, so nothing is checked against it yet.
+ * {@code linkedAt} is a setup that waits for its first code: it is not linked, so no decision's code is checked
+ * against it, and only the code that confirms the setup is. A setup that is started again is given a new secret and
+ * forgets what was tried on the old one.
  * This class has no {@code toString}, so that a log line cannot print the sealed secret.
  */
 @Entity
@@ -56,6 +58,11 @@ class UserCode {
 		return new UserCode(user.value(), sealedSecret, Objects.requireNonNull(now, "now"));
 	}
 
+	/** A setup that waits for its first code, as {@code OneTimeCodes.startSetup} makes it. */
+	static UserCode waiting(UserId user, String sealedSecret) {
+		return new UserCode(user.value(), sealedSecret, null);
+	}
+
 	/** Whether the person's phone is linked. A setup that waits for its first code is not. */
 	boolean linked() {
 		return linkedAt != null;
@@ -79,6 +86,27 @@ class UserCode {
 	/** The secret as sealed by the SecretCipher. */
 	String sealedSecret() {
 		return secret;
+	}
+
+	/**
+	 * Gives a setup that was not confirmed a new secret. What was tried on the old one says nothing of the new, so the
+	 * wrong codes, the last step used and a closed code entry are forgotten with it.
+	 *
+	 * @throws IllegalStateException when the code is linked: a phone that is linked is not replaced this way
+	 */
+	void restart(String sealedSecret) {
+		if (linked()) {
+			throw new IllegalStateException("A linked code is not set up again");
+		}
+		this.secret = Objects.requireNonNull(sealedSecret, "sealedSecret");
+		this.lastStep = null;
+		this.failures = 0;
+		this.lockedUntil = null;
+	}
+
+	/** Links the code: the person's phone showed a right code for it, which {@link #accepted} noted. */
+	void link(Instant now) {
+		this.linkedAt = Objects.requireNonNull(now, "now");
 	}
 
 	/** Notes that the code of {@code step} was accepted. Wrong codes before it no longer count. */

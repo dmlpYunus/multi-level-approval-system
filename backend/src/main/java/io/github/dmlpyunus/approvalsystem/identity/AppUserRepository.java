@@ -19,6 +19,9 @@ interface AppUserRepository extends Repository<AppUser, UUID> {
 
 	Optional<AppUser> findByUsername(String username);
 
+	/** Whether there is an active user with the role. */
+	boolean existsByRoleAndActiveTrue(Role role);
+
 	/** The active approvers at or above a level who have linked a one-time code. */
 	@Query("""
 			select u.id from AppUser u

@@ -1,9 +1,11 @@
 package io.github.dmlpyunus.approvalsystem.identity;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -29,25 +31,40 @@ class AuthController {
 		this.auth = auth;
 	}
 
-	@Operation(summary = "Log in", description = "Returns an access token. Send it as 'Authorization: Bearer <token>'.")
+	@Operation(summary = "Log in", description = "Returns an access token. Send it as 'Authorization: Bearer <token>'. "
+			+ "A person who has a step of their first login to take, choosing a password of their own or, for an "
+			+ "approver or an admin, linking a phone, gets a token that opens only the steps of the first login and "
+			+ "/api/auth/me; setup names the step that is next (PASSWORD or CODE). Without a step to take, setup is "
+			+ "not there and the token has the person's role. A username or a password with a NUL character is a 400.")
 	@PostMapping("/login")
 	ResponseEntity<?> login(@Valid @RequestBody Credentials credentials) {
 		return auth.logIn(credentials.username(), credentials.password())
-			.<ResponseEntity<?>>map(token -> ResponseEntity
-				.ok(new LoginResponse(token.accessToken(), "Bearer", token.expiresAt(), token.user())))
+			.<ResponseEntity<?>>map(token -> ResponseEntity.ok(LoginResponse.of(token)))
 			.orElseGet(() -> ResponseEntity.status(HttpStatus.UNAUTHORIZED)
 				.body(ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, "Wrong username or password")));
 	}
 
-	@Operation(summary = "Who am I")
+	@Operation(summary = "Who am I", description = "Also open to a token that has a step of the first login to take.")
 	@GetMapping("/me")
 	ResponseEntity<UserProfile> me(@AuthenticationPrincipal Jwt jwt) {
 		return ResponseEntity.of(auth.profile(UUID.fromString(jwt.getSubject())));
 	}
 
-	record Credentials(@NotBlank String username, @NotBlank String password) {
+	/** A NUL character is refused in both: PostgreSQL takes none in text, and no password a person chooses has one. */
+	record Credentials(@NotBlank @Pattern(regexp = UserRules.NO_NUL) String username,
+			@NotBlank @Pattern(regexp = UserRules.NO_NUL) String password) {
 	}
 
-	record LoginResponse(String accessToken, String tokenType, Instant expiresAt, UserProfile user) {
+	/**
+	 * What a login, and each step of the first login, answers with.
+	 *
+	 * @param setup the step to take before the person gets their roles, see {@link Setup}; not there when none is left
+	 */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	record LoginResponse(String accessToken, String tokenType, Instant expiresAt, UserProfile user, Setup setup) {
+
+		static LoginResponse of(AuthService.IssuedToken token) {
+			return new LoginResponse(token.accessToken(), "Bearer", token.expiresAt(), token.user(), token.setup());
+		}
 	}
 }

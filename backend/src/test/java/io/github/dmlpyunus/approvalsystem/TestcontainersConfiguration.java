@@ -10,7 +10,9 @@ import org.testcontainers.utility.DockerImageName;
 
 /**
  * One PostgreSQL and one Kafka for the whole test run, shared by every test context.
- * Tests therefore never assume an empty database.
+ * Tests therefore never assume an empty database; the one that needs one makes a database of its own on this
+ * PostgreSQL and points its context at it itself, without importing this class, whose properties would win
+ * (RealModeTests).
  * <p>
  * They are not beans: Spring Boot stops container beans with the first context that closes, and the contexts still
  * open would then wait on them at shutdown. They stop when the test JVM exits.
@@ -18,9 +20,9 @@ import org.testcontainers.utility.DockerImageName;
 @TestConfiguration(proxyBeanMethods = false)
 public class TestcontainersConfiguration {
 
-	static final KafkaContainer KAFKA = new KafkaContainer(DockerImageName.parse("apache/kafka-native:4.3.2"));
+	public static final KafkaContainer KAFKA = new KafkaContainer(DockerImageName.parse("apache/kafka-native:4.3.2"));
 
-	static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer(DockerImageName.parse("postgres:18-alpine"));
+	public static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer(DockerImageName.parse("postgres:18-alpine"));
 
 	static {
 		// Spring keeps every test context it has started, each with a pool of ten connections: more than PostgreSQL's

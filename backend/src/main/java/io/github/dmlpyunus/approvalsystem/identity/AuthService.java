@@ -17,23 +17,32 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-/** Checks passwords and issues access tokens. */
+/**
+ * Checks passwords and issues access tokens. Every token is issued by {@link #issue}, whether it answers a login or a
+ * step of the first login, so one rule decides what a token opens.
+ */
 @Service
 @Transactional(readOnly = true)
 class AuthService {
 
-	record IssuedToken(String accessToken, Instant expiresAt, UserProfile user) {
+	/**
+	 * @param setup the step the person has to take before they get their roles, or null when they have none: the token
+	 * has their roles then
+	 */
+	record IssuedToken(String accessToken, Instant expiresAt, UserProfile user, Setup setup) {
 	}
 
 	private final AppUserRepository users;
+	private final OneTimeCodes codes;
 	private final PasswordEncoder passwords;
 	private final JwtEncoder jwt;
 	private final Clock clock;
 	private final Duration tokenLifetime;
 
-	AuthService(AppUserRepository users, PasswordEncoder passwords, JwtEncoder jwt, Clock clock,
+	AuthService(AppUserRepository users, OneTimeCodes codes, PasswordEncoder passwords, JwtEncoder jwt, Clock clock,
 			@Value("${app.security.token-lifetime}") Duration tokenLifetime) {
 		this.users = users;
+		this.codes = codes;
 		this.passwords = passwords;
 		this.jwt = jwt;
 		this.clock = clock;
@@ -52,19 +61,44 @@ class AuthService {
 		return users.findById(userId).map(UserProfile::of);
 	}
 
-	private IssuedToken issue(AppUser user) {
+	/**
+	 * The token a person gets now. A person who has a password to choose gets a setup token for that step; failing
+	 * that, an approver or admin who has no phone linked gets one for linking it. Everyone else gets their role. The
+	 * order is the same wherever a token is issued, so linking a phone never skips a password that is still to choose.
+	 * A setup token has no roles, and the security configuration lets it call the setup steps and nothing else.
+	 * <p>
+	 * The issue time of a token is written in whole seconds, and has to stay so: the tokens that a change of someone's
+	 * credentials ends are told from the ones issued after it by comparing the two, second by second.
+	 */
+	IssuedToken issue(AppUser user) {
+		Setup setup = setupOf(user);
 		Instant now = clock.instant();
 		Instant expiresAt = now.plus(tokenLifetime);
-		JwtClaimsSet claims = JwtClaimsSet.builder()
+		JwtClaimsSet.Builder claims = JwtClaimsSet.builder()
 			.issuer("multi-level-approval-system")
 			.subject(user.id().value().toString())
 			.issuedAt(now)
 			.expiresAt(expiresAt)
-			.claim("username", user.username())
-			.claim(SecurityConfiguration.ROLES_CLAIM, List.of(user.role().name()))
-			.build();
-		String token = jwt.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims))
+			.claim("username", user.username());
+		if (setup == null) {
+			claims.claim(SecurityConfiguration.ROLES_CLAIM, List.of(user.role().name()));
+		}
+		else {
+			claims.claim(SecurityConfiguration.SETUP_CLAIM, setup.name());
+		}
+		String token = jwt.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims.build()))
 			.getTokenValue();
-		return new IssuedToken(token, expiresAt, UserProfile.of(user));
+		return new IssuedToken(token, expiresAt, UserProfile.of(user), setup);
+	}
+
+	/** The step the person has to take before they get their roles, or null when they have none. */
+	private Setup setupOf(AppUser user) {
+		if (user.passwordChangeRequired()) {
+			return Setup.PASSWORD;
+		}
+		if (user.givesCodes() && !codes.linked(user.id())) {
+			return Setup.CODE;
+		}
+		return null;
 	}
 }

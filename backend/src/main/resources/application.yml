@@ -43,6 +43,15 @@ app:
   demo:
     # Creates the demo users of identity.DemoUsers on startup (password: demo)
     enabled: ${DEMO_DATA:true}
+  first-admin:
+    # Without the demo data, the admin the system starts with when it has no active admin. All five are needed then,
+    # or the backend refuses to start. The admin chooses a password of their own and links a phone at the first login,
+    # so the password here is a one-time one, 10 to 128 characters.
+    username: ${ADMIN_USERNAME:}
+    password: ${ADMIN_PASSWORD:}
+    name: ${ADMIN_NAME:}
+    email: ${ADMIN_EMAIL:}
+    phone: ${ADMIN_PHONE:}
   exchange:
     # The exchange simulator, see exchange-simulator/ at the root of the repository
     host: ${EXCHANGE_HOST:localhost}

@@ -21,7 +21,8 @@ import java.util.Optional;
 /**
  * The one-time codes of people: RFC 6238 codes from a secret that the person's phone shares with the server, checked
  * with a tolerance for a clock that is a step off, never accepted twice, and closed for five minutes after five wrong
- * ones in a row. Secrets are made here and kept sealed. Nothing in this class logs a secret or a code.
+ * ones in a row. Secrets are made here and kept sealed; a person links their phone by taking the secret of a setup
+ * into an app and giving the first code from it. Nothing in this class logs a secret or a code.
  */
 @Service
 @Transactional(readOnly = true)
@@ -66,11 +67,44 @@ class OneTimeCodes implements CodeVerifier {
 		Instant now = clock.instant();
 		// The row stays locked until this transaction ends, so two attempts at the same moment are checked one after
 		// the other: the second sees what the first made of the code
-		Optional<UserCode> found = codes.findForUpdateByUserId(user.value()).filter(UserCode::linked);
-		if (found.isEmpty()) {
+		return codes.findForUpdateByUserId(user.value())
+			.filter(UserCode::linked)
+			.map(code -> check(code, given, now))
+			.orElse(CodeVerdict.REFUSED);
+	}
+
+	/**
+	 * Checks the first code of a setup that waits for one, and links the person's phone when it is accepted. The code
+	 * is read and checked as {@link #verify} does, with the same tolerance for a clock that is a step off, the same
+	 * refusal of a code that was used, and the same five wrong codes in a row that close code entry, so a phone is
+	 * not linked by a guess. A person with no setup waiting, or with a linked code already, is refused whatever they
+	 * give: there is nothing to confirm, and nothing is counted.
+	 * <p>
+	 * Like {@link #verify} it runs in a transaction of its own, so that a wrong code stays counted whatever becomes of
+	 * the caller's transaction, and is reached through the Spring bean from another bean.
+	 *
+	 * @return {@code ACCEPTED} when the code was right and the phone is linked now
+	 */
+	@Transactional(propagation = Propagation.REQUIRES_NEW)
+	CodeVerdict confirm(UserId user, String given) {
+		Instant now = clock.instant();
+		Optional<UserCode> waiting = codes.findForUpdateByUserId(user.value()).filter(code -> !code.linked());
+		if (waiting.isEmpty()) {
 			return CodeVerdict.REFUSED;
 		}
-		UserCode code = found.get();
+		CodeVerdict verdict = check(waiting.get(), given, now);
+		if (verdict == CodeVerdict.ACCEPTED) {
+			waiting.get().link(now);
+		}
+		return verdict;
+	}
+
+	/**
+	 * The verdict on a code given for a person's {@code code}, which {@link #verify} and {@link #confirm} share: closed
+	 * code entry first, then the right code that is not yet used, the right code that is, and the wrong one. What it
+	 * learns, a step used or a wrong code, it notes on {@code code}.
+	 */
+	private CodeVerdict check(UserCode code, String given, Instant now) {
 		if (code.lockedAt(now)) {
 			return CodeVerdict.LOCKED;
 		}
@@ -123,9 +157,39 @@ class OneTimeCodes implements CodeVerifier {
 	 */
 	@Transactional
 	void linkNow(UserId user) {
+		codes.save(UserCode.linked(user, cipher.encrypt(Base32.encode(newSecret())), clock.instant()));
+	}
+
+	/**
+	 * Starts linking a person's phone: makes a secret that nobody has seen but the person, who takes it into an app, and
+	 * keeps it sealed in a setup that waits for its first code, see {@link #confirm}. A setup that was started and not
+	 * confirmed is replaced, with a secret of its own and nothing remembered of the old one.
+	 *
+	 * @return the secret in Base32, which the caller shows to the person once, or empty when the person has a linked
+	 * code already: a phone that is linked is not replaced by starting again
+	 */
+	@Transactional
+	Optional<String> startSetup(UserId user) {
+		// Locked as a code is when it is checked, so that a setup started at the moment another is confirmed does not
+		// replace the secret that was just linked
+		Optional<UserCode> found = codes.findForUpdateByUserId(user.value());
+		if (found.filter(UserCode::linked).isPresent()) {
+			return Optional.empty();
+		}
+		String key = Base32.encode(newSecret());
+		if (found.isPresent()) {
+			found.get().restart(cipher.encrypt(key));
+		}
+		else {
+			codes.save(UserCode.waiting(user, cipher.encrypt(key)));
+		}
+		return Optional.of(key);
+	}
+
+	private byte[] newSecret() {
 		byte[] secret = new byte[SECRET_BYTES];
 		random.nextBytes(secret);
-		codes.save(UserCode.linked(user, cipher.encrypt(Base32.encode(secret)), clock.instant()));
+		return secret;
 	}
 
 	/** Whether the person has a linked code. A setup that waits for its first code is not one. */
