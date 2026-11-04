@@ -2,12 +2,19 @@ package io.github.dmlpyunus.approvalsystem.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.core.Authentication;
@@ -15,11 +22,13 @@ import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.context.RequestAttributeSecurityContextRepository;
+import org.springframework.transaction.CannotCreateTransactionException;
 
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Stream;
 
 /** What the system key filter makes of a call, with no application around it. */
 class SystemKeyFilterTest {
@@ -85,5 +94,40 @@ class SystemKeyFilterTest {
 		assertThat(continued).isTrue();
 		assertThat(seen.get()).isNull();
 		assertThat(new RequestAttributeSecurityContextRepository().containsContext(request)).isFalse();
+	}
+
+	static Stream<RuntimeException> lookupFailures() {
+		return Stream.of(
+				// A database that is down can surface as a transaction that cannot begin, which is no DataAccessException
+				new CannotCreateTransactionException("Could not open JPA EntityManager for transaction"),
+				new DataAccessResourceFailureException("Unable to acquire JDBC Connection"),
+				new IllegalStateException("The connection pool is closed"));
+	}
+
+	@ParameterizedTest
+	@MethodSource("lookupFailures")
+	@ExtendWith(OutputCaptureExtension.class)
+	void aKeyThatCannotBeCheckedIsAnswered503NotTakenForABadKey(RuntimeException failure, CapturedOutput output)
+			throws Exception {
+		SystemKeyFilter unreachable = new SystemKeyFilter(key -> {
+			throw failure;
+		});
+		MockHttpServletResponse response = new MockHttpServletResponse();
+		request.addHeader(HttpHeaders.AUTHORIZATION, "Bearer mlas_good");
+
+		unreachable.doFilter(request, response, (req, res) -> continued.set(true));
+
+		// The system may be retrying with a key that is good: it must not read 401 and think the key was revoked
+		assertThat(continued).isFalse();
+		assertThat(response.getStatus()).isEqualTo(503);
+		assertThat(response.getHeader(HttpHeaders.WWW_AUTHENTICATE)).isNull();
+		assertThat(response.getContentType()).isEqualTo(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
+		assertThat(JsonPath.<String>read(response.getContentAsString(), "$.detail"))
+			.isEqualTo("System keys cannot be checked right now. Try again later.");
+		assertThat(new RequestAttributeSecurityContextRepository().containsContext(request)).isFalse();
+		// One line is logged, and it names neither the header nor the key
+		assertThat(output.getAll().lines().filter(line -> line.contains("WARN"))).hasSize(1)
+			.allSatisfy(line -> assertThat(line).contains("System keys cannot be checked"));
+		assertThat(output.getAll()).doesNotContain("mlas_good").doesNotContain("Bearer").doesNotContain("Authorization");
 	}
 }
