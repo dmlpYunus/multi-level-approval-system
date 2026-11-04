@@ -41,6 +41,8 @@ export const en: Record<MessageKey, string> = {
   'sideNoun.BUY': 'buy',
   'sideNoun.SELL': 'sell',
 
+  'kind.order': 'Order',
+
   'status.PENDING_APPROVAL': 'Awaiting approval',
   'status.APPROVED': 'Approved',
   'status.AUTO': 'Automatic',

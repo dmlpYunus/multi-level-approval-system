@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 
-import { ApprovalView, AuditEntryView, ChainCheck, OrderView, PlaceOrder, PolicyView, RequesterContext, UserSummary } from '../api/models';
+import { ApprovalView, AuditEntryView, ChainCheck, MyRequest, OrderView, PlaceOrder, PolicyView, RequestType, RequesterContext, UserSummary } from '../api/models';
 
 /** Every backend call the screens make, typed by the models generated from the OpenAPI document. */
 @Injectable({ providedIn: 'root' })
@@ -46,4 +46,9 @@ export class Api {
 
   users(): Observable<UserSummary[]> { return this.http.get<UserSummary[]>('/api/users'); }
   policies(): Observable<PolicyView[]> { return this.http.get<PolicyView[]>('/api/policies'); }
+
+  /** What the requests of each connected system are called, and the system that sends them. */
+  requestTypes(): Observable<RequestType[]> { return this.http.get<RequestType[]>('/api/request-types'); }
+  /** The requester's requests: those awaiting approval, then the latest settled ones. */
+  myRequests(): Observable<MyRequest[]> { return this.http.get<MyRequest[]>('/api/my-requests'); }
 }

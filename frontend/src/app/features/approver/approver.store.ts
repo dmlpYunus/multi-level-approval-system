@@ -5,7 +5,10 @@ import { ApprovalView, OrderView, RequesterContext, UserSummary } from '../../ap
 import { Api } from '../../core/api.service';
 import { refreshOnChange } from '../../core/live.service';
 import { QueueCount } from '../../core/queue-count';
+import { RequestTypes } from '../../core/request-types';
+import { isOrder } from '../../core/subject';
 
+/** The order and the requester context are there for an order only, and only once they have loaded. */
 export type Row = { approval: ApprovalView; order: OrderView | null; context: RequesterContext | null };
 
 function startOfToday(): Date {
@@ -15,13 +18,14 @@ function startOfToday(): Date {
 }
 
 /**
- * What an approver works with: the requests waiting for them, the order and requester context behind each,
- * and what they decided. Reloaded when a request arrives, or one on screen gets a vote or closes;
+ * What an approver works with: the requests waiting for them, the order and requester context behind each one that
+ * is an order, and what they decided. Reloaded when a request arrives, or one on screen gets a vote or closes;
  * a request that leaves the queue while open stays open.
  */
 @Injectable()
 export class ApproverStore {
   private readonly api = inject(Api);
+  private readonly types = inject(RequestTypes);
   private readonly queueCount = inject(QueueCount);
 
   readonly queue = signal<ApprovalView[]>([]);
@@ -68,7 +72,7 @@ export class ApproverStore {
         const users = await firstValueFrom(this.api.users());
         this.users.set(Object.fromEntries(users.map(u => [u.id, u])));
       }
-      await this.loadOrders([...queue, ...decided]);
+      await this.loadSubjects([...queue, ...decided]);
       const extra = await this.kept([...queue, ...decided]);
       // set together, so the request on screen never drops out between two lists
       this.queue.set(queue);
@@ -88,9 +92,9 @@ export class ApproverStore {
     if (this.find(id)) return;
     try {
       const approval = await firstValueFrom(this.api.approval(id));
-      await this.loadOrders([approval]);
+      await this.loadSubjects([approval]);
       // a request opened from a link keeps its counterfoil even after it closed
-      await this.context(approval.subject.id);
+      if (isOrder(approval.subject)) await this.context(approval.subject.id);
       this.extra.set(approval);
       this.notFound.set(false);
     } catch {
@@ -106,7 +110,7 @@ export class ApproverStore {
     if (known && known.status !== 'PENDING_APPROVAL') return known;
     try {
       const approval = await firstValueFrom(this.api.approval(id));
-      await this.loadOrders([approval]);
+      await this.loadSubjects([approval]);
       return approval;
     } catch {
       return known;
@@ -121,20 +125,39 @@ export class ApproverStore {
     return approval;
   }
 
-  private async loadOrders(approvals: ApprovalView[]): Promise<void> {
-    const missing = [...new Set(approvals.map(a => a.subject.id))].filter(id => !this.orders()[id]);
-    const pendingIds = approvals.filter(a => a.status === 'PENDING_APPROVAL').map(a => a.subject.id);
+  /**
+   * Loads what stands behind the requests: for an order, the order and, while it is pending, its requester context;
+   * for any other kind, the name of its type. A call that fails leaves just its request without it.
+   */
+  private async loadSubjects(approvals: ApprovalView[]): Promise<void> {
+    const aboutOrders = approvals.filter(a => isOrder(a.subject));
+    const missing = [...new Set(aboutOrders.map(a => a.subject.id))].filter(id => !this.orders()[id]);
+    const pendingIds = aboutOrders.filter(a => a.status === 'PENDING_APPROVAL').map(a => a.subject.id);
     const [orders, contexts] = await Promise.all([
-      Promise.all(missing.map(id => firstValueFrom(this.api.order(id)))),
-      Promise.all(pendingIds.filter(id => !this.contexts()[id]).map(async id => [id, await firstValueFrom(this.api.requesterContext(id))] as const))
+      Promise.allSettled(missing.map(id => firstValueFrom(this.api.order(id)))),
+      Promise.allSettled(pendingIds.filter(id => !this.contexts()[id]).map(async id => [id, await firstValueFrom(this.api.requesterContext(id))] as const)),
+      this.types.ensure(approvals.map(a => a.subject.type))
     ]);
-    if (orders.length) this.orders.update(m => ({ ...m, ...Object.fromEntries(orders.map(o => [o.id, o])) }));
-    if (contexts.length) this.contexts.update(m => ({ ...m, ...Object.fromEntries(contexts) }));
+    const loadedOrders = orders.filter(r => r.status === 'fulfilled').map(r => r.value);
+    const loadedContexts = contexts.filter(r => r.status === 'fulfilled').map(r => r.value);
+    if (loadedOrders.length) this.orders.update(m => ({ ...m, ...Object.fromEntries(loadedOrders.map(o => [o.id, o])) }));
+    if (loadedContexts.length) this.contexts.update(m => ({ ...m, ...Object.fromEntries(loadedContexts) }));
   }
 
+  /** Loads the requester context of an order. A request that is not an order has none, and one that cannot be loaded shows without it. */
   async context(orderId: string): Promise<void> {
-    if (this.contexts()[orderId]) return;
-    const context = await firstValueFrom(this.api.requesterContext(orderId));
-    this.contexts.update(m => ({ ...m, [orderId]: context }));
+    if (this.contexts()[orderId] || this.isOtherKind(orderId)) return;
+    try {
+      const context = await firstValueFrom(this.api.requesterContext(orderId));
+      this.contexts.update(m => ({ ...m, [orderId]: context }));
+    } catch {
+      // the request shows without its counterfoil
+    }
+  }
+
+  /** Whether {@code subjectId} is the subject of a request this store holds that is not about an order. */
+  private isOtherKind(subjectId: string): boolean {
+    const known = [...this.queue(), ...this.decided(), this.extra()].find(a => a?.subject.id === subjectId);
+    return !!known && !isOrder(known.subject);
   }
 }

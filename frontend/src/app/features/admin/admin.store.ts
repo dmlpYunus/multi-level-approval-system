@@ -4,12 +4,15 @@ import { firstValueFrom } from 'rxjs';
 import { ApprovalView, OrderView, RequesterContext, UserSummary } from '../../api/models';
 import { Api } from '../../core/api.service';
 import { refreshOnChange } from '../../core/live.service';
+import { RequestTypes } from '../../core/request-types';
+import { isOrder } from '../../core/subject';
 import { Row } from '../approver/approver.store';
 
 /** Every pending request with every vote, for the admin, reloaded when a request arrives, gets a vote or closes. */
 @Injectable()
 export class AdminStore {
   private readonly api = inject(Api);
+  private readonly types = inject(RequestTypes);
 
   readonly pending = signal<ApprovalView[]>([]);
   readonly orders = signal<Record<string, OrderView>>({});
@@ -36,13 +39,7 @@ export class AdminStore {
         const users = await firstValueFrom(this.api.users());
         this.users.set(Object.fromEntries(users.map(u => [u.id, u])));
       }
-      const ids = pending.map(a => a.subject.id);
-      const [orders, contexts] = await Promise.all([
-        Promise.all(ids.filter(id => !this.orders()[id]).map(id => firstValueFrom(this.api.order(id)))),
-        Promise.all(ids.filter(id => !this.contexts()[id]).map(async id => [id, await firstValueFrom(this.api.requesterContext(id))] as const))
-      ]);
-      if (orders.length) this.orders.update(m => ({ ...m, ...Object.fromEntries(orders.map(o => [o.id, o])) }));
-      if (contexts.length) this.contexts.update(m => ({ ...m, ...Object.fromEntries(contexts) }));
+      await this.loadSubjects(pending);
       const extra = await this.kept(pending);
       // set together, so the request on screen never drops out
       this.pending.set(pending);
@@ -64,6 +61,23 @@ export class AdminStore {
     if (!id) return null;
     const approval = this.pending().find(a => a.id === id) ?? (this.extra()?.id === id ? this.extra() : null);
     return approval ? this.row(approval) : null;
+  }
+
+  /**
+   * Loads what stands behind the pending requests: for an order, the order and its requester context; for any other
+   * kind, the name of its type. A call that fails leaves just its request without it.
+   */
+  private async loadSubjects(pending: ApprovalView[]): Promise<void> {
+    const ids = pending.filter(a => isOrder(a.subject)).map(a => a.subject.id);
+    const [orders, contexts] = await Promise.all([
+      Promise.allSettled(ids.filter(id => !this.orders()[id]).map(id => firstValueFrom(this.api.order(id)))),
+      Promise.allSettled(ids.filter(id => !this.contexts()[id]).map(async id => [id, await firstValueFrom(this.api.requesterContext(id))] as const)),
+      this.types.ensure(pending.map(a => a.subject.type))
+    ]);
+    const loadedOrders = orders.filter(r => r.status === 'fulfilled').map(r => r.value);
+    const loadedContexts = contexts.filter(r => r.status === 'fulfilled').map(r => r.value);
+    if (loadedOrders.length) this.orders.update(m => ({ ...m, ...Object.fromEntries(loadedOrders.map(o => [o.id, o])) }));
+    if (loadedContexts.length) this.contexts.update(m => ({ ...m, ...Object.fromEntries(loadedContexts) }));
   }
 
   /** The request on screen once it left the pending list, loaded once to show how it ended. */

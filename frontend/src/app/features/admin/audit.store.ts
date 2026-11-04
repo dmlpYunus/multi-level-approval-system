@@ -4,6 +4,8 @@ import { firstValueFrom } from 'rxjs';
 import { AuditEntryView, ChainCheck, OrderView, UserSummary } from '../../api/models';
 import { Api } from '../../core/api.service';
 import { refreshOnChange } from '../../core/live.service';
+import { RequestTypes } from '../../core/request-types';
+import { isOrder } from '../../core/subject';
 
 /** A page of the trail, as the backend sends it by default. */
 const PAGE = 50;
@@ -16,9 +18,10 @@ const PAGE = 50;
 @Injectable()
 export class AuditStore {
   private readonly api = inject(Api);
+  private readonly types = inject(RequestTypes);
 
   readonly entries = signal<AuditEntryView[]>([]);
-  /** Orders by id; null when the subject is not an order this app can show. */
+  /** Orders by id; null for an order that could not be loaded. */
   readonly orders = signal<Record<string, OrderView | null>>({});
   readonly users = signal<Record<string, UserSummary>>({});
   readonly loaded = signal(false);
@@ -54,7 +57,7 @@ export class AuditStore {
         this.users.set(Object.fromEntries(users.map(u => [u.id, u])));
       }
       const entries = request ? [...page].reverse() : this.joined(page);
-      await this.loadOrders(entries);
+      await this.loadSubjects(entries);
       // the admin chose another request while this one loaded
       if (request !== this.request()) return;
       this.entries.set(entries);
@@ -73,7 +76,7 @@ export class AuditStore {
     if (!last) return;
     try {
       const page = await firstValueFrom(this.api.audit(last.seq));
-      await this.loadOrders(page);
+      await this.loadSubjects(page);
       this.entries.update(entries => [...entries, ...page.filter(e => e.seq < (entries.at(-1)?.seq ?? Infinity))]);
       this.more.set(page.length === PAGE);
     } catch {
@@ -102,11 +105,17 @@ export class AuditStore {
     return [...latest, ...older];
   }
 
-  private async loadOrders(entries: AuditEntryView[]): Promise<void> {
+  /**
+   * Loads the order behind each entry about an order, and the names of the other kinds of request. An order that
+   * cannot be loaded is kept as null, so it is not asked for again and the trail still shows.
+   */
+  private async loadSubjects(entries: AuditEntryView[]): Promise<void> {
     const known = this.orders();
-    const ids = [...new Set(entries.filter(e => e.subject.type === 'trade-order').map(e => e.subject.id))].filter(id => !(id in known));
-    if (!ids.length) return;
-    const found = await Promise.all(ids.map(id => firstValueFrom(this.api.order(id)).catch(() => null)));
-    this.orders.update(m => ({ ...m, ...Object.fromEntries(ids.map((id, i) => [id, found[i]])) }));
+    const ids = [...new Set(entries.filter(e => isOrder(e.subject)).map(e => e.subject.id))].filter(id => !(id in known));
+    const [found] = await Promise.all([
+      Promise.all(ids.map(id => firstValueFrom(this.api.order(id)).catch(() => null))),
+      this.types.ensure(entries.map(e => e.subject.type))
+    ]);
+    if (ids.length) this.orders.update(m => ({ ...m, ...Object.fromEntries(ids.map((id, i) => [id, found[i]])) }));
   }
 }

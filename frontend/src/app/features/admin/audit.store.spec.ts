@@ -1,0 +1,88 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { AuditEntryView, ChainCheck, OrderView } from '../../api/models';
+import { AuditStore } from './audit.store';
+
+function entry(seq: number, subject: AuditEntryView['subject'], title: string): AuditEntryView {
+  return {
+    seq, occurredAt: '2026-11-04T09:00:00Z', recordedAt: '2026-11-04T09:00:00Z', action: 'SUBMITTED', requestId: 'r' + seq,
+    subject, actorId: 'u1', level: 3, requiredApprovals: 2, eligibleApprovers: 3, deadline: '2026-11-04T09:30:00Z',
+    verdict: null, reason: null, bypass: false, previousHash: '0'.repeat(64), hash: String(seq).repeat(64).slice(0, 64),
+    title, details: [{ label: 'Ürün', value: 'Kulaklık' }]
+  };
+}
+
+const priceChange = entry(2, { type: 'price-change', id: 'shop-17' }, 'Kulaklık indirimi %20');
+const orderEntry = entry(1, { type: 'trade-order', id: 'o1' }, 'ASELS BUY 2000 @ 142.30');
+const order: OrderView = {
+  id: 'o1', traderId: 't', symbol: 'ASELS', side: 'BUY', quantity: 2000, price: 142.3, amount: 284600,
+  status: 'PENDING_APPROVAL', createdAt: '2026-11-04T09:00:00Z', level: 3
+};
+const check: ChainCheck = { intact: true, entries: 2, lastHash: '2'.repeat(64), brokenAt: null, checkedAt: '2026-11-04T09:01:00Z' };
+const TYPES = [
+  { type: 'announcement', name: 'Toplu duyuru', system: 'Duyuru sistemi' },
+  { type: 'price-change', name: 'Fiyat değişikliği', system: 'Online mağaza' }
+];
+
+describe('AuditStore', () => {
+  let backend: HttpTestingController;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), AuditStore]
+    });
+    backend = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => TestBed.resetTestingModule());
+
+  const settle = () => new Promise(resolve => setTimeout(resolve));
+
+  /** Answers the request the store has made to {@code url}. */
+  async function answer(url: string, body: unknown): Promise<void> {
+    await settle();
+    backend.expectOne(r => r.url === url).flush(body);
+  }
+
+  async function fail(url: string): Promise<void> {
+    await settle();
+    backend.expectOne(r => r.url === url).flush(null, { status: 500, statusText: 'Internal Server Error' });
+  }
+
+  it('loads an order for the entries of an order only, and asks for the names of the other kinds', async () => {
+    const store = TestBed.inject(AuditStore);
+    await answer('/api/audit/check', check);
+
+    const loaded = store.load();
+    await answer('/api/audit', [priceChange, orderEntry]);
+    await answer('/api/users', []);
+    await answer('/api/orders/o1', order);
+    await answer('/api/request-types', TYPES);
+    await loaded;
+
+    backend.expectNone('/api/orders/shop-17');
+    expect(store.entries().map(e => e.seq)).toEqual([2, 1]);
+    expect(store.orders()).toEqual({ o1: order });
+    expect(store.failed()).toBe(false);
+  });
+
+  it('an order that fails leaves its entries without it and the rest of the trail', async () => {
+    const store = TestBed.inject(AuditStore);
+    await answer('/api/audit/check', check);
+
+    const loaded = store.load();
+    await answer('/api/audit', [priceChange, orderEntry]);
+    await answer('/api/users', []);
+    await fail('/api/orders/o1');
+    await answer('/api/request-types', TYPES);
+    await loaded;
+
+    expect(store.entries().map(e => e.seq)).toEqual([2, 1]);
+    expect(store.orders()).toEqual({ o1: null });
+    expect(store.failed()).toBe(false);
+  });
+});

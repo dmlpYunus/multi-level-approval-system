@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Multi-Level Approval System",
-    "description": "A multi-party approval gate, shown on a stock trading demo. Log in with POST /api/auth/login (demo users: password 'demo'), then use Authorize with the returned access token.",
+    "description": "A multi-party approval gate, shown on a stock trading demo. Log in with POST /api/auth/login (demo users: password 'demo'), then use Authorize with the returned access token. Connected systems call /api/requests with the key of their system (systemKey) instead.",
     "license": {
       "name": "MIT",
       "url": "https://opensource.org/licenses/MIT"
@@ -34,12 +34,24 @@
       "description": "Tells the web app what changed, as server-sent events"
     },
     {
+      "name": "Request types",
+      "description": "What the requests of each connected system are called"
+    },
+    {
       "name": "Audit trail",
       "description": "Everything the approval engine did, append-only and hash-chained"
     },
     {
       "name": "Approvals",
       "description": "Decide on requests that wait for approval"
+    },
+    {
+      "name": "My requests",
+      "description": "What a requester sent through the connected systems, and where it stands"
+    },
+    {
+      "name": "Connected systems",
+      "description": "Put requests behind the gate with a system key, and follow them"
     },
     {
       "name": "Orders",
@@ -51,6 +63,73 @@
     }
   ],
   "paths": {
+    "/api/requests": {
+      "post": {
+        "tags": [
+          "Connected systems"
+        ],
+        "summary": "Put a request behind the gate",
+        "description": "The id is the system's own and is unique among its requests. Sending an id again with the same content opens nothing new and answers 200 with the request found, so a call whose answer was lost can be sent again; the same id with other content is 409. The answer is 422 when requestedBy is not the username of an active user or the level has no policy. Level 0 is approved at once.",
+        "operationId": "open",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemRequestView"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "systemKey": []
+          }
+        ]
+      }
+    },
+    "/api/requests/{id}/cancel": {
+      "post": {
+        "tags": [
+          "Connected systems"
+        ],
+        "summary": "Cancel a request that is waiting for approval",
+        "description": "Cancels it on behalf of the person it was sent for. A request that is no longer waiting answers 409, and a request of another system is not found.",
+        "operationId": "cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "systemKey": []
+          }
+        ]
+      }
+    },
     "/api/orders": {
       "get": {
         "tags": [
@@ -111,7 +190,7 @@
           "Orders"
         ],
         "summary": "Cancel an order that is waiting for approval",
-        "operationId": "cancel",
+        "operationId": "cancel_1",
         "parameters": [
           {
             "name": "id",
@@ -168,7 +247,7 @@
           "Approvals"
         ],
         "summary": "Reject",
-        "description": "A reason is optional, at most 500 characters.",
+        "description": "A reason is optional, at most 500 characters. An approver's own request is not found.",
         "operationId": "reject",
         "parameters": [
           {
@@ -239,7 +318,7 @@
           "Approvals"
         ],
         "summary": "Approve",
-        "description": "A reason is optional, at most 500 characters.",
+        "description": "A reason is optional, at most 500 characters. An approver's own request is not found.",
         "operationId": "approve",
         "parameters": [
           {
@@ -329,6 +408,68 @@
         }
       }
     },
+    "/api/requests/{id}": {
+      "get": {
+        "tags": [
+          "Connected systems"
+        ],
+        "summary": "Where a request stands",
+        "description": "The status and, while the request waits for approval, the time by which it must be decided. A request of another system is not found.",
+        "operationId": "get",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemRequestView"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "systemKey": []
+          }
+        ]
+      }
+    },
+    "/api/request-types": {
+      "get": {
+        "tags": [
+          "Request types"
+        ],
+        "summary": "Every request type, by the name of its system",
+        "description": "The type a request is filed under, what a request of that type is called and the system that sends it. Closed systems are listed too. Requesters, approvers and admins only.",
+        "operationId": "requestTypes",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RequestTypeView"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/policies": {
       "get": {
         "tags": [
@@ -361,7 +502,7 @@
         ],
         "summary": "An order",
         "description": "Traders see only their own orders, without the level; approvers and admins see all.",
-        "operationId": "get",
+        "operationId": "get_1",
         "parameters": [
           {
             "name": "id",
@@ -420,13 +561,38 @@
         }
       }
     },
+    "/api/my-requests": {
+      "get": {
+        "tags": [
+          "My requests"
+        ],
+        "summary": "My requests: the ones awaiting approval, then the last 10 settled",
+        "description": "The requests waiting for approval, the closest deadline first, then the 10 latest settled ones, the latest submitted first. Of each: its id, its type, what a request of that type is called (missing when no system sends the type), its title, its status, when it was submitted and, while it waits, the time by which it must be decided. Nothing of how a request is decided: no level, approval counts, approvers or reasons.",
+        "operationId": "myRequests",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MyRequestView"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/live": {
       "get": {
         "tags": [
           "Live updates"
         ],
         "summary": "A stream of what changed for me",
-        "description": "`request` when a request I may decide on (any request, for an admin) is submitted, gets a decision or closes: `{\"requestId\": \"…\", \"change\": \"SUBMITTED\" | \"DECIDED\" | \"CLOSED\"}`. `order` when one of my orders is placed or settles: `{\"orderId\": \"…\"}`. Load what changed through the API. The stream ends when the token expires.",
+        "description": "`request` when a request I may decide on (any request, for an admin) is submitted, gets a decision or closes: `{\"requestId\": \"…\", \"change\": \"SUBMITTED\" | \"DECIDED\" | \"CLOSED\"}`. `order` when one of my orders is placed or settles: `{\"orderId\": \"…\"}`. `mine` when a request I sent is submitted or closes (approved, rejected, expired or cancelled), and not when someone decides on it: `{}`. Load what changed through the API. The stream ends when the token expires.",
         "operationId": "liveStream",
         "responses": {
           "200": {
@@ -586,8 +752,8 @@
           "Approvals"
         ],
         "summary": "A request and its progress",
-        "description": "Votes appear once the caller has decided; admins see everything.",
-        "operationId": "get_1",
+        "description": "Votes appear once the caller has decided; admins see everything. An approver's own request is not found.",
+        "operationId": "get_2",
         "parameters": [
           {
             "name": "id",
@@ -676,6 +842,68 @@
   },
   "components": {
     "schemas": {
+      "NewRequest": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "[A-Za-z0-9][A-Za-z0-9._:-]{0,99}"
+          },
+          "level": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "requestedBy": {
+            "type": "string",
+            "minLength": 1
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 0
+          },
+          "details": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "level",
+          "requestedBy",
+          "title"
+        ]
+      },
+      "SystemRequestView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING_APPROVAL",
+              "APPROVED",
+              "REJECTED",
+              "EXPIRED",
+              "CANCELLED"
+            ]
+          },
+          "decideBy": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "PlaceOrder": {
         "type": "object",
         "properties": {
@@ -828,6 +1056,7 @@
             "type": "string",
             "enum": [
               "TRADER",
+              "REQUESTER",
               "APPROVER",
               "ADMIN"
             ]
@@ -839,6 +1068,20 @@
           "memberSince": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "RequestTypeView": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "system": {
+            "type": "string"
           }
         }
       },
@@ -985,6 +1228,42 @@
           }
         }
       },
+      "MyRequestView": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "type": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PENDING_APPROVAL",
+              "APPROVED",
+              "REJECTED",
+              "EXPIRED",
+              "CANCELLED"
+            ]
+          },
+          "submittedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decideBy": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "UserProfile": {
         "type": "object",
         "properties": {
@@ -1002,6 +1281,7 @@
             "type": "string",
             "enum": [
               "TRADER",
+              "REQUESTER",
               "APPROVER",
               "ADMIN"
             ]
@@ -1083,6 +1363,26 @@
           },
           "hash": {
             "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "details": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Detail"
+            }
+          }
+        }
+      },
+      "Detail": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
           }
         }
       },
@@ -1129,6 +1429,15 @@
           },
           "subject": {
             "$ref": "#/components/schemas/SubjectRef"
+          },
+          "title": {
+            "type": "string"
+          },
+          "details": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Detail"
+            }
           },
           "level": {
             "type": "integer",
@@ -1228,6 +1537,12 @@
         "type": "http",
         "scheme": "bearer",
         "bearerFormat": "JWT"
+      },
+      "systemKey": {
+        "type": "http",
+        "description": "The key of a connected system, for /api/requests",
+        "scheme": "bearer",
+        "bearerFormat": "mlas_…"
       }
     }
   }

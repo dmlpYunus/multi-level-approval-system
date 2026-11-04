@@ -1,0 +1,49 @@
+import { Injectable, inject, signal } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
+
+import { RequestType } from '../api/models';
+import { Api } from './api.service';
+import { I18n } from './i18n/i18n.service';
+import { isOrder } from './subject';
+
+/**
+ * What each kind of request is called, and which connected system sends it. An order is named here; any other
+ * type is looked up in the list the server keeps, which is fetched when a type not yet seen turns up.
+ */
+@Injectable({ providedIn: 'root' })
+export class RequestTypes {
+  private readonly api = inject(Api);
+  private readonly i18n = inject(I18n);
+  private readonly known = signal<ReadonlyMap<string, RequestType>>(new Map());
+  private loading: Promise<void> | null = null;
+
+  /**
+   * Fetches the list if a type in {@code types} that is not an order is not known yet. A type the list does not have
+   * is asked for again with the next call, as a system may have been added since. A list that cannot be fetched
+   * leaves the names unknown and fails nothing.
+   */
+  async ensure(types: string[]): Promise<void> {
+    if (types.every(type => isOrder({ type }) || this.known().has(type))) return;
+    this.loading ??= this.load().finally(() => { this.loading = null; });
+    await this.loading;
+  }
+
+  /** What a request of {@code type} is called: an order, or else what its system calls it, or else the type itself. */
+  kind(type: string): string {
+    return isOrder({ type }) ? this.i18n.t('kind.order') : this.known().get(type)?.name ?? type;
+  }
+
+  /** The system that sends requests of {@code type}, or null while that is unknown. */
+  system(type: string): string | null {
+    return this.known().get(type)?.system ?? null;
+  }
+
+  private async load(): Promise<void> {
+    try {
+      const list = await firstValueFrom(this.api.requestTypes());
+      this.known.set(new Map(list.map(entry => [entry.type, entry])));
+    } catch {
+      // the names stay unknown
+    }
+  }
+}

@@ -39,6 +39,8 @@ export const tr = {
   'sideNoun.BUY': 'alış',
   'sideNoun.SELL': 'satış',
 
+  'kind.order': 'Emir',
+
   'status.PENDING_APPROVAL': 'Onay aşamasında',
   'status.APPROVED': 'Onaylandı',
   'status.AUTO': 'Otomatik',

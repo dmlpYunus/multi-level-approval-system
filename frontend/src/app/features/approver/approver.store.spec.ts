@@ -1,0 +1,130 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { ApprovalView, OrderView, RequesterContext } from '../../api/models';
+import { ApproverStore } from './approver.store';
+
+function request(id: string, subject: ApprovalView['subject'], title: string): ApprovalView {
+  return {
+    id, subject, title, details: [{ label: 'Ürün', value: 'Kulaklık' }], level: 3, status: 'PENDING_APPROVAL', requesterId: 'u1',
+    submittedAt: '2026-11-04T09:00:00Z', deadline: '2099-01-01T00:00:00Z', eligibleApprovers: 2, requiredApprovals: 2,
+    approvals: 0, rejections: 0, quorumReduced: false, adminOnly: false, otpRequired: false, decidedByMe: false,
+    eligibleApproverIds: null, votes: null
+  };
+}
+
+const priceChange = request('r1', { type: 'price-change', id: 'shop-17' }, 'Kulaklık indirimi %20');
+const orderRequest = (id: string, orderId: string) => request(id, { type: 'trade-order', id: orderId }, 'ASELS BUY 2000 @ 142.30');
+const order = (id: string): OrderView => ({
+  id, traderId: 't', symbol: 'ASELS', side: 'BUY', quantity: 2000, price: 142.3, amount: 284600,
+  status: 'PENDING_APPROVAL', createdAt: '2026-11-04T09:00:00Z', level: 3
+});
+const context: RequesterContext = { requester: null, recent: [], averageAmount: null, ratio: null, otherPending: [], signals: [] };
+const TYPES = [
+  { type: 'announcement', name: 'Toplu duyuru', system: 'Duyuru sistemi' },
+  { type: 'price-change', name: 'Fiyat değişikliği', system: 'Online mağaza' }
+];
+
+describe('ApproverStore', () => {
+  let backend: HttpTestingController;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), ApproverStore]
+    });
+    backend = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => TestBed.resetTestingModule());
+
+  const settle = () => new Promise(resolve => setTimeout(resolve));
+
+  /** Answers the request the store has made to {@code url}. */
+  async function answer(url: string, body: unknown): Promise<void> {
+    await settle();
+    backend.expectOne(r => r.url === url).flush(body);
+  }
+
+  async function fail(url: string): Promise<void> {
+    await settle();
+    backend.expectOne(r => r.url === url).flush(null, { status: 500, statusText: 'Internal Server Error' });
+  }
+
+  it('loads no order for a request that is not an order', async () => {
+    const store = TestBed.inject(ApproverStore);
+
+    await answer('/api/approvals/pending', [priceChange]);
+    await answer('/api/approvals/decided', []);
+    await answer('/api/users', []);
+    await answer('/api/request-types', TYPES);
+    await settle();
+
+    backend.expectNone(r => r.url.startsWith('/api/orders'), 'a request for an order');
+    expect(store.rows()).toHaveLength(1);
+    expect(store.rows()[0].order).toBeNull();
+    expect(store.rows()[0].context).toBeNull();
+    expect(store.failed()).toBe(false);
+  });
+
+  it('one order that fails leaves the rest of the queue', async () => {
+    const store = TestBed.inject(ApproverStore);
+
+    await answer('/api/approvals/pending', [orderRequest('r1', 'o1'), orderRequest('r2', 'o2')]);
+    await answer('/api/approvals/decided', []);
+    await answer('/api/users', []);
+    await fail('/api/orders/o1');
+    await answer('/api/orders/o2', order('o2'));
+    await answer('/api/orders/o1/requester-context', context);
+    await answer('/api/orders/o2/requester-context', context);
+    await settle();
+
+    expect(store.rows().map(r => r.approval.id)).toEqual(['r1', 'r2']);
+    expect(store.rows()[0].order).toBeNull();
+    expect(store.rows()[1].order).toEqual(order('o2'));
+    expect(store.failed()).toBe(false);
+  });
+
+  it('a context that fails leaves just its row without it', async () => {
+    const store = TestBed.inject(ApproverStore);
+
+    await answer('/api/approvals/pending', [orderRequest('r1', 'o1'), orderRequest('r2', 'o2')]);
+    await answer('/api/approvals/decided', []);
+    await answer('/api/users', []);
+    await answer('/api/orders/o1', order('o1'));
+    await answer('/api/orders/o2', order('o2'));
+    await fail('/api/orders/o1/requester-context');
+    await answer('/api/orders/o2/requester-context', context);
+    await settle();
+
+    expect(store.rows().map(r => r.approval.id)).toEqual(['r1', 'r2']);
+    expect(store.rows()[0].order).toEqual(order('o1'));
+    expect(store.rows()[0].context).toBeNull();
+    expect(store.rows()[1].context).toEqual(context);
+    expect(store.failed()).toBe(false);
+  });
+
+  it('opens a request that is not an order from a link without asking for an order', async () => {
+    const store = TestBed.inject(ApproverStore);
+    await answer('/api/approvals/pending', []);
+    await answer('/api/approvals/decided', []);
+    await answer('/api/users', []);
+    await settle();
+
+    const opened = store.open('r1');
+    await answer('/api/approvals/r1', priceChange);
+    await answer('/api/request-types', TYPES);
+    await settle();
+    backend.expectNone(r => r.url.startsWith('/api/orders'), 'a request for an order');
+    await opened;
+
+    // the desk asks for the counterfoil of whatever is on screen
+    void store.context('shop-17');
+    await settle();
+    backend.expectNone(r => r.url.startsWith('/api/orders'), 'a request for an order');
+    expect(store.extra()).toEqual(priceChange);
+    expect(store.notFound()).toBe(false);
+  });
+});

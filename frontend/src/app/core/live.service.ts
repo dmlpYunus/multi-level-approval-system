@@ -7,6 +7,8 @@ import { SseEvent, SseParser } from './sse';
 export type LiveMessage =
   | { kind: 'request'; requestId: string; change: 'SUBMITTED' | 'DECIDED' | 'CLOSED' }
   | { kind: 'order'; orderId: string }
+  /** For requesters: one of their requests opened or closed. */
+  | { kind: 'mine' }
   /** For admins: an entry joined the audit trail. */
   | { kind: 'audit'; seq: number }
   /** The stream (re)opened: anything may have changed while it was closed. */
@@ -20,7 +22,7 @@ const FALLBACK_MS = 10_000;
 const SILENCE_MS = 45_000;
 
 /**
- * The server's live stream: says what changed (a request or an order) while someone is logged in.
+ * The server's live stream: says what changed (a request, an order or a requester's own requests) while someone is logged in.
  * The app shell opens it; screens subscribe through {@link refreshOnChange}.
  */
 @Injectable({ providedIn: 'root' })
@@ -93,6 +95,7 @@ export class Live {
       const body = JSON.parse(data);
       if (event === 'request') this.messages.next({ kind: 'request', requestId: body.requestId, change: body.change });
       else if (event === 'order') this.messages.next({ kind: 'order', orderId: body.orderId });
+      else if (event === 'mine') this.messages.next({ kind: 'mine' });
       else if (event === 'audit') this.messages.next({ kind: 'audit', seq: body.seq });
     } catch {
       // not a message this app knows

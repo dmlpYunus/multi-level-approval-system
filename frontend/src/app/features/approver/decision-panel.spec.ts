@@ -13,7 +13,7 @@ const order: OrderView = {
   status: 'PENDING_APPROVAL', createdAt: '2026-10-31T10:56:00Z', level: 4, approvalRequestId: 'r1'
 };
 const approval: ApprovalView = {
-  id: 'r1', subject: { type: 'trade-order', id: 'o1' }, level: 4, status: 'PENDING_APPROVAL', requesterId: 't',
+  id: 'r1', subject: { type: 'trade-order', id: 'o1' }, title: 'ASELS BUY 2000 @ 142.30', details: [], level: 4, status: 'PENDING_APPROVAL', requesterId: 't',
   submittedAt: '2026-10-31T10:56:00Z', deadline: '2099-01-01T00:00:00Z', eligibleApprovers: 2, requiredApprovals: 2,
   approvals: 1, rejections: 0, quorumReduced: false, adminOnly: false, otpRequired: true, decidedByMe: false,
   eligibleApproverIds: null, votes: null

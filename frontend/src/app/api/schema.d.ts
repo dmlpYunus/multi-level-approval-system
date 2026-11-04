@@ -4,6 +4,46 @@
  */
 
 export interface paths {
+    "/api/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Put a request behind the gate
+         * @description The id is the system's own and is unique among its requests. Sending an id again with the same content opens nothing new and answers 200 with the request found, so a call whose answer was lost can be sent again; the same id with other content is 409. The answer is 422 when requestedBy is not the username of an active user or the level has no policy. Level 0 is approved at once.
+         */
+        post: operations["open"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/requests/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel a request that is waiting for approval
+         * @description Cancels it on behalf of the person it was sent for. A request that is no longer waiting answers 409, and a request of another system is not found.
+         */
+        post: operations["cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/orders": {
         parameters: {
             query?: never;
@@ -35,7 +75,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Cancel an order that is waiting for approval */
-        post: operations["cancel"];
+        post: operations["cancel_1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -73,7 +113,7 @@ export interface paths {
         put?: never;
         /**
          * Reject
-         * @description A reason is optional, at most 500 characters.
+         * @description A reason is optional, at most 500 characters. An approver's own request is not found.
          */
         post: operations["reject"];
         delete?: never;
@@ -113,7 +153,7 @@ export interface paths {
         put?: never;
         /**
          * Approve
-         * @description A reason is optional, at most 500 characters.
+         * @description A reason is optional, at most 500 characters. An approver's own request is not found.
          */
         post: operations["approve"];
         delete?: never;
@@ -162,6 +202,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/requests/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Where a request stands
+         * @description The status and, while the request waits for approval, the time by which it must be decided. A request of another system is not found.
+         */
+        get: operations["get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/request-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every request type, by the name of its system
+         * @description The type a request is filed under, what a request of that type is called and the system that sends it. Closed systems are listed too. Requesters, approvers and admins only.
+         */
+        get: operations["requestTypes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/policies": {
         parameters: {
             query?: never;
@@ -193,7 +273,7 @@ export interface paths {
          * An order
          * @description Traders see only their own orders, without the level; approvers and admins see all.
          */
-        get: operations["get"];
+        get: operations["get_1"];
         put?: never;
         post?: never;
         delete?: never;
@@ -222,6 +302,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/my-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My requests: the ones awaiting approval, then the last 10 settled
+         * @description The requests waiting for approval, the closest deadline first, then the 10 latest settled ones, the latest submitted first. Of each: its id, its type, what a request of that type is called (missing when no system sends the type), its title, its status, when it was submitted and, while it waits, the time by which it must be decided. Nothing of how a request is decided: no level, approval counts, approvers or reasons.
+         */
+        get: operations["myRequests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/live": {
         parameters: {
             query?: never;
@@ -231,7 +331,7 @@ export interface paths {
         };
         /**
          * A stream of what changed for me
-         * @description `request` when a request I may decide on (any request, for an admin) is submitted, gets a decision or closes: `{"requestId": "…", "change": "SUBMITTED" | "DECIDED" | "CLOSED"}`. `order` when one of my orders is placed or settles: `{"orderId": "…"}`. Load what changed through the API. The stream ends when the token expires.
+         * @description `request` when a request I may decide on (any request, for an admin) is submitted, gets a decision or closes: `{"requestId": "…", "change": "SUBMITTED" | "DECIDED" | "CLOSED"}`. `order` when one of my orders is placed or settles: `{"orderId": "…"}`. `mine` when a request I sent is submitted or closes (approved, rejected, expired or cancelled), and not when someone decides on it: `{}`. Load what changed through the API. The stream ends when the token expires.
          */
         get: operations["liveStream"];
         put?: never;
@@ -322,9 +422,9 @@ export interface paths {
         };
         /**
          * A request and its progress
-         * @description Votes appear once the caller has decided; admins see everything.
+         * @description Votes appear once the caller has decided; admins see everything. An approver's own request is not found.
          */
-        get: operations["get_1"];
+        get: operations["get_2"];
         put?: never;
         post?: never;
         delete?: never;
@@ -374,6 +474,25 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        NewRequest: {
+            id: string;
+            /** Format: int32 */
+            level: number;
+            requestedBy: string;
+            title: string;
+            details?: {
+                [key: string]: string;
+            };
+        };
+        SystemRequestView: {
+            id?: string;
+            /** Format: uuid */
+            requestId?: string;
+            /** @enum {string} */
+            status?: "PENDING_APPROVAL" | "APPROVED" | "REJECTED" | "EXPIRED" | "CANCELLED";
+            /** Format: date-time */
+            decideBy?: string;
+        };
         PlaceOrder: {
             symbol: string;
             /** @enum {string} */
@@ -423,11 +542,16 @@ export interface components {
             username?: string;
             displayName?: string;
             /** @enum {string} */
-            role?: "TRADER" | "APPROVER" | "ADMIN";
+            role?: "TRADER" | "REQUESTER" | "APPROVER" | "ADMIN";
             /** Format: int32 */
             approvalLevel?: number;
             /** Format: date-time */
             memberSince?: string;
+        };
+        RequestTypeView: {
+            type?: string;
+            name?: string;
+            system?: string;
         };
         All: {
             type: "All";
@@ -475,13 +599,26 @@ export interface components {
             otherPending?: components["schemas"]["OrderView"][];
             signals?: components["schemas"]["ContextSignal"][];
         };
+        MyRequestView: {
+            /** Format: uuid */
+            requestId?: string;
+            type?: string;
+            kind?: string;
+            title?: string;
+            /** @enum {string} */
+            status?: "PENDING_APPROVAL" | "APPROVED" | "REJECTED" | "EXPIRED" | "CANCELLED";
+            /** Format: date-time */
+            submittedAt?: string;
+            /** Format: date-time */
+            decideBy?: string;
+        };
         UserProfile: {
             /** Format: uuid */
             id?: string;
             username?: string;
             displayName?: string;
             /** @enum {string} */
-            role?: "TRADER" | "APPROVER" | "ADMIN";
+            role?: "TRADER" | "REQUESTER" | "APPROVER" | "ADMIN";
             /** Format: int32 */
             approvalLevel?: number;
         };
@@ -513,6 +650,12 @@ export interface components {
             bypass?: boolean;
             previousHash?: string;
             hash?: string;
+            title?: string;
+            details?: components["schemas"]["Detail"][];
+        };
+        Detail: {
+            label?: string;
+            value?: string;
         };
         SubjectRef: {
             type?: string;
@@ -532,6 +675,8 @@ export interface components {
             /** Format: uuid */
             id?: string;
             subject?: components["schemas"]["SubjectRef"];
+            title?: string;
+            details?: components["schemas"]["Detail"][];
             /** Format: int32 */
             level?: number;
             /** @enum {string} */
@@ -575,6 +720,50 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    open: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SystemRequestView"];
+                };
+            };
+        };
+    };
+    cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     mine: {
         parameters: {
             query?: never;
@@ -619,7 +808,7 @@ export interface operations {
             };
         };
     };
-    cancel: {
+    cancel_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -779,6 +968,48 @@ export interface operations {
             };
         };
     };
+    get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SystemRequestView"];
+                };
+            };
+        };
+    };
+    requestTypes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RequestTypeView"][];
+                };
+            };
+        };
+    };
     all_1: {
         parameters: {
             query?: never;
@@ -799,7 +1030,7 @@ export interface operations {
             };
         };
     };
-    get: {
+    get_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -839,6 +1070,26 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["RequesterContext"];
+                };
+            };
+        };
+    };
+    myRequests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["MyRequestView"][];
                 };
             };
         };
@@ -949,7 +1200,7 @@ export interface operations {
             };
         };
     };
-    get_1: {
+    get_2: {
         parameters: {
             query?: never;
             header?: never;

@@ -46,6 +46,15 @@ describe('Live', () => {
     }));
   });
 
+  it('tells a requester that one of their requests opened or closed', async () => {
+    const service = live(stream(':open\n\nevent:mine\ndata:{}\n\n'));
+    const received = firstValueFrom(service.changes.pipe(take(2), toArray()));
+
+    service.start();
+
+    expect(await received).toEqual([{ kind: 'resync' }, { kind: 'mine' }]);
+  });
+
   it('opens the stream again when it falls silent without closing', async () => {
     vi.useFakeTimers();
     const service = live(stream(':open\n\n'));
