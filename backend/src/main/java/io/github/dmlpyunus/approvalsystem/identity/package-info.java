@@ -4,10 +4,11 @@
  * <p>
  * A code is an RFC 6238 code from a secret that the person's phone shares with the server. The secret is made here, kept
  * sealed by the {@code secrets} module, and never given back. The code of the current 30-second step is accepted, and so
- * is the code of the step before or after it; a person's code is accepted once; and five wrong codes in a row close code
- * entry for that person for five minutes. Only an approver who has linked a code is eligible for new requests. With the
- * demo data every approver and admin has a code that is ready, which its owner reads from
- * {@code GET /api/auth/code/demo}.
+ * is the code of the step before or after it; a person's code is accepted once, and a code that was used is refused
+ * without counting against the person; five wrong codes in a row close code entry for that person for five minutes.
+ * Only an approver who has linked a code is eligible for new requests. With the demo data every approver and admin has
+ * a code that is ready, which its owner reads from {@code GET /api/auth/code/demo}: an endpoint that exists only then,
+ * and shows a code the server accepts.
  */
 @org.springframework.modulith.ApplicationModule(displayName = "Identity")
 package io.github.dmlpyunus.approvalsystem.identity;

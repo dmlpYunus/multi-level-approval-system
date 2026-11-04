@@ -173,17 +173,56 @@ class SecurityTests {
 			// a code is not kept by a browser or a proxy
 			assertThat(shown.getResponse().getHeader(HttpHeaders.CACHE_CONTROL)).contains("no-store");
 			String code = read(shown, "$.code");
-			Instant validUntil = Instant.parse(read(shown, "$.validUntil"));
 			assertThat(code).matches("[0-9]{6}");
-			// the end of the 30-second step the code was worked out in
-			assertThat(validUntil.getEpochSecond() % 30).isZero();
-			assertThat(validUntil).isAfter(before).isBeforeOrEqualTo(after.plusSeconds(30));
+			assertEndsTheStepOfTheAnswer(read(shown, "$.validUntil"), before, after);
 
 			assertThat(codes.verify(approver4, code)).isEqualTo(REFUSED);
 			assertThat(codes.verify(approver5, code)).isEqualTo(ACCEPTED);
 		}
 		finally {
 			forgetWhatWasUsed(approver5, approver4);
+		}
+	}
+
+	@Test
+	void theDemoShowsTheNextCodeAfterOneIsUsed() {
+		UserId approver5 = new UserId(DemoUsers.APPROVER_LEVEL_5);
+		forgetWhatWasUsed(approver5);
+		try {
+			String shown = read(demo.as("approver5", mvc.get().uri("/api/auth/code/demo")), "$.code");
+			assertThat(codes.verify(approver5, shown)).isEqualTo(ACCEPTED);
+
+			// The code that was used would be refused: the screen is given the code of the next step, which the
+			// server accepts in advance. This holds whether or not the step turned between the calls.
+			String next = read(demo.as("approver5", mvc.get().uri("/api/auth/code/demo")), "$.code");
+			assertThat(codes.verify(approver5, next)).isEqualTo(ACCEPTED);
+		}
+		finally {
+			forgetWhatWasUsed(approver5);
+		}
+	}
+
+	@Test
+	void theDemoShowsNoCodeUntilTheStepTurns() {
+		UserId approver5 = new UserId(DemoUsers.APPROVER_LEVEL_5);
+		forgetWhatWasUsed(approver5);
+		try {
+			// No code can be accepted before the step turns: the last one used is the next step's. A step well ahead
+			// stands for it, so that the step turning during the test changes nothing.
+			jdbc.update("UPDATE user_code SET last_step = ? WHERE user_id = ?", Instant.now().getEpochSecond() / 30 + 10,
+					approver5.value());
+
+			Instant before = Instant.now();
+			MvcTestResult shown = demo.as("approver5", mvc.get().uri("/api/auth/code/demo"));
+			Instant after = Instant.now();
+
+			// still there, with no code, and the screen asks again when the step ends
+			assertThat(shown).hasStatusOk();
+			assertThat(shown).bodyJson().extractingPath("$.code").isNull();
+			assertEndsTheStepOfTheAnswer(read(shown, "$.validUntil"), before, after);
+		}
+		finally {
+			forgetWhatWasUsed(approver5);
 		}
 	}
 
@@ -264,6 +303,13 @@ class SecurityTests {
 			.hasHeader(HttpHeaders.WWW_AUTHENTICATE, "Bearer")
 			.hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
 			.bodyJson().extractingPath("$.detail").isEqualTo("A valid system key is required.");
+	}
+
+	/** The end of the 30-second step that an answer between {@code before} and {@code after} was worked out in. */
+	private static void assertEndsTheStepOfTheAnswer(String validUntil, Instant before, Instant after) {
+		Instant end = Instant.parse(validUntil);
+		assertThat(end.getEpochSecond() % 30).isZero();
+		assertThat(end).isAfter(before).isBeforeOrEqualTo(after.plusSeconds(30));
 	}
 
 	/** Makes the codes of these people ones that no one has used, and no wrong code was tried on. */

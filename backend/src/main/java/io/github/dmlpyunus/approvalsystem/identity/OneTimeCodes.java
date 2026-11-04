@@ -14,6 +14,8 @@ import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -48,9 +50,10 @@ class OneTimeCodes implements CodeVerifier {
 	/**
 	 * Checks the code a person gave. A person without a linked code is refused, and a person whose code entry is
 	 * closed is told so, whatever they give. Otherwise the code is right when it is the code of the current step, or of
-	 * one step before or after, and later than the last one the person used; a right code is used up. Anything else,
-	 * also a code that is not six ASCII digits, is a wrong one, and the fifth in a row closes code entry for five
-	 * minutes.
+	 * one step before or after, and later than the last one the person used; a right code is used up. A right code that
+	 * was used already, or is older than the last one used, is refused but is not a wrong one: nobody was guessing, so
+	 * trying it again does not count. Anything else, also a code that is not six ASCII digits, is a wrong one, and the
+	 * fifth in a row closes code entry for five minutes.
 	 * <p>
 	 * The check runs in a transaction of its own, so what it records stays when the caller's transaction rolls back: a
 	 * wrong code is not forgiven because the decision it came with failed, and a right one cannot be tried again. The
@@ -70,33 +73,37 @@ class OneTimeCodes implements CodeVerifier {
 		if (code.lockedAt(now)) {
 			return CodeVerdict.LOCKED;
 		}
-		Optional<Long> step = acceptedStep(code, given, now);
-		if (step.isPresent()) {
-			code.accepted(step.get());
+		List<Long> shown = stepsShowing(code, given, now);
+		// A code that two steps show, which happens one time in a million, uses up the latest of them
+		Optional<Long> unused = shown.reversed().stream().filter(code::allows).findFirst();
+		if (unused.isPresent()) {
+			code.accepted(unused.get());
 			return CodeVerdict.ACCEPTED;
+		}
+		if (!shown.isEmpty()) {
+			// A right code that was used: refused, but nobody was guessing, so it does not count against the person
+			return CodeVerdict.REFUSED;
 		}
 		return code.refused(now) ? CodeVerdict.LOCKED : CodeVerdict.REFUSED;
 	}
 
 	/**
-	 * The step whose code {@code given} is, among the steps that count now and are later than the last one used. Every
-	 * step is compared in constant time and none is skipped once another matched, so the time taken tells nothing about
-	 * the code. A code that is the code of more than one step, which happens one time in a million, uses up the latest.
+	 * The steps, among those that count now, whose code is {@code given}: none for a wrong code. Every step is compared
+	 * in constant time and none is skipped once another matched, so the time taken tells nothing about the code.
 	 */
-	private Optional<Long> acceptedStep(UserCode code, String given, Instant now) {
+	private List<Long> stepsShowing(UserCode code, String given, Instant now) {
 		if (!isSixDigits(given)) {
-			return Optional.empty();
+			return List.of();
 		}
 		byte[] secret = secretOf(code);
 		long current = Totp.stepAt(now);
-		Long accepted = null;
+		List<Long> steps = new ArrayList<>();
 		for (long step = current - TOLERANCE_STEPS; step <= current + TOLERANCE_STEPS; step++) {
-			boolean same = sameDigits(Totp.code(secret, step), given);
-			if (same && code.allows(step)) {
-				accepted = step;
+			if (sameDigits(Totp.code(secret, step), given)) {
+				steps.add(step);
 			}
 		}
-		return Optional.ofNullable(accepted);
+		return steps;
 	}
 
 	/** ASCII digits only: {@code Character.isDigit} would take the digits of other scripts too. */
@@ -136,15 +143,24 @@ class OneTimeCodes implements CodeVerifier {
 	}
 
 	/**
-	 * The code the person's phone shows now, for the demo, where the screen shows it beside the field. Empty without
-	 * the demo data, and for a person without a linked code.
+	 * The code the demo shows a person beside the field, which is one the server accepts, never one that was used: the
+	 * code of the current step, or the code of the next step when the current one was used, which the tolerance lets
+	 * in early. When both were used there is none until the step turns. Then the answer is empty, as it is without the
+	 * demo data and for a person without a linked code; {@link #linked} tells these apart.
 	 */
 	Optional<String> demoCode(UserId user) {
 		if (!demo) {
 			return Optional.empty();
 		}
-		return codes.findById(user.value())
-			.filter(UserCode::linked)
-			.map(code -> Totp.code(secretOf(code), Totp.stepAt(clock.instant())));
+		return codes.findById(user.value()).filter(UserCode::linked).flatMap(this::acceptableCode);
+	}
+
+	private Optional<String> acceptableCode(UserCode code) {
+		long current = Totp.stepAt(clock.instant());
+		long step = code.firstAllowedFrom(current);
+		if (step > current + TOLERANCE_STEPS) {
+			return Optional.empty();
+		}
+		return Optional.of(Totp.code(secretOf(code), step));
 	}
 }

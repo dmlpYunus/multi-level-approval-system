@@ -32,6 +32,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -89,6 +90,24 @@ class OneTimeCodesTests {
 		assertThat(codes.verify(person, codeOf(person, step + 1))).isEqualTo(ACCEPTED);
 		assertThat(codes.verify(person, codeOf(person, step))).isEqualTo(REFUSED);
 		assertThat(codes.verify(person, codeOf(person, step + 1))).isEqualTo(REFUSED);
+		// the codes that were refused were right, only used: not wrong ones
+		assertThat(failuresOf(person)).isZero();
+	}
+
+	@Test
+	void aUsedCodeIsNotAWrongCode() {
+		UserId person = linkedPerson();
+		String code = codeOf(person, step());
+		assertThat(codes.verify(person, code)).isEqualTo(ACCEPTED);
+
+		// tried again and again, it is refused every time and code entry stays open
+		for (int retry = 1; retry <= 6; retry++) {
+			assertThat(codes.verify(person, code)).as("retry %d", retry).isEqualTo(REFUSED);
+		}
+		assertThat(failuresOf(person)).isZero();
+
+		// a right code that is not used yet is accepted at once
+		assertThat(codes.verify(person, codeOf(person, step() + 1))).isEqualTo(ACCEPTED);
 	}
 
 	/**
@@ -106,6 +125,7 @@ class OneTimeCodesTests {
 
 		assertThat(codes.verify(person, "911617")).isEqualTo(ACCEPTED);
 		assertThat(codes.verify(person, "911617")).isEqualTo(REFUSED);
+		assertThat(failuresOf(person)).isZero();
 	}
 
 	@ParameterizedTest
@@ -242,8 +262,7 @@ class OneTimeCodesTests {
 			assertThat(codes.verify(person, wrong)).isEqualTo(REFUSED);
 			status.setRollbackOnly();
 		});
-		assertThat(jdbc.queryForObject("SELECT failures FROM user_code WHERE user_id = ?", Integer.class,
-				person.value())).isEqualTo(1);
+		assertThat(failuresOf(person)).isEqualTo(1);
 
 		tx.executeWithoutResult(status -> {
 			assertThat(codes.verify(person, code)).isEqualTo(ACCEPTED);
@@ -280,6 +299,8 @@ class OneTimeCodesTests {
 
 		assertThat(verdicts).containsOnlyOnce(ACCEPTED);
 		assertThat(verdicts).filteredOn(verdict -> verdict != ACCEPTED).containsOnly(REFUSED);
+		// the others found the code used: they were not guessing
+		assertThat(failuresOf(person)).isZero();
 	}
 
 	@Test
@@ -351,6 +372,51 @@ class OneTimeCodesTests {
 	}
 
 	@Test
+	void theDemoCodeMovesOnWhenOneIsUsed() {
+		UserId person = linkedPerson();
+		long step = step();
+		String shown = codes.demoCode(person).orElseThrow();
+		assertThat(shown).isEqualTo(codeOf(person, step));
+		assertThat(codes.verify(person, shown)).isEqualTo(ACCEPTED);
+
+		// the code that was used is not shown again: the next step's is, which the server accepts in advance
+		String next = codes.demoCode(person).orElseThrow();
+		assertThat(next).isEqualTo(codeOf(person, step + 1));
+		assertThat(codes.verify(person, next)).isEqualTo(ACCEPTED);
+	}
+
+	@Test
+	void theDemoCodeIsTheCurrentOneOnceTheUsedOnesAreBehind() {
+		UserId person = linkedPerson();
+		long step = step();
+		assertThat(codes.verify(person, codes.demoCode(person).orElseThrow())).isEqualTo(ACCEPTED);
+
+		clock.advance(Totp.STEP);
+		assertThat(codes.demoCode(person)).contains(codeOf(person, step + 1));
+
+		clock.advance(Totp.STEP.multipliedBy(2));
+		assertThat(codes.demoCode(person)).contains(codeOf(person, step + 3));
+	}
+
+	@Test
+	void aThirdDecisionInOneStepWaitsForTheNextStep() {
+		UserId person = linkedPerson();
+		long step = step();
+		assertThat(codes.verify(person, codes.demoCode(person).orElseThrow())).isEqualTo(ACCEPTED);
+		assertThat(codes.verify(person, codes.demoCode(person).orElseThrow())).isEqualTo(ACCEPTED);
+
+		// the codes of this step and of the next are used: the server has none to accept before the step turns
+		assertThat(codes.demoCode(person)).isEmpty();
+		assertThat(codes.linked(person)).isTrue();
+
+		// once the step turns, the code the phone shows is the one used already: the demo shows the next, which the
+		// server accepts in advance
+		clock.advance(Totp.STEP);
+		assertThat(codes.demoCode(person)).contains(codeOf(person, step + 2));
+		assertThat(codes.verify(person, codes.demoCode(person).orElseThrow())).isEqualTo(ACCEPTED);
+	}
+
+	@Test
 	void theDemoCodeIsNotGivenWithoutTheDemoData() {
 		UserId person = linkedPerson();
 
@@ -394,6 +460,11 @@ class OneTimeCodesTests {
 		return Totp.stepAt(clock.instant());
 	}
 
+	/** How many wrong codes in a row the person has. */
+	private int failuresOf(UserId person) {
+		return jdbc.queryForObject("SELECT failures FROM user_code WHERE user_id = ?", Integer.class, person.value());
+	}
+
 	/** The Base32 key the person's phone was given, opened from the database. */
 	private String keyOf(UserId person) {
 		String sealed = jdbc.queryForObject("SELECT secret FROM user_code WHERE user_id = ?", String.class,
@@ -411,7 +482,7 @@ class OneTimeCodesTests {
 		Set<String> right = Set.copyOf(List.of(codeOf(person, step() - 1), codeOf(person, step()),
 				codeOf(person, step() + 1)));
 		return IntStream.iterate(0, n -> n + 1)
-			.mapToObj(n -> "%06d".formatted(n))
+			.mapToObj(n -> String.format(Locale.ROOT, "%06d", n))
 			.filter(code -> !right.contains(code))
 			.findFirst()
 			.orElseThrow();

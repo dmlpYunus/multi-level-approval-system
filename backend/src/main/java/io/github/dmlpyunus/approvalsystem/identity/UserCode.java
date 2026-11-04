@@ -71,6 +71,11 @@ class UserCode {
 		return lastStep == null || step > lastStep;
 	}
 
+	/** The first step from {@code step} on whose code may be accepted: {@code step}, or the one after the last used. */
+	long firstAllowedFrom(long step) {
+		return lastStep == null ? step : Math.max(step, lastStep + 1);
+	}
+
 	/** The secret as sealed by the SecretCipher. */
 	String sealedSecret() {
 		return secret;
