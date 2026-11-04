@@ -13,7 +13,7 @@ test('a wrong password is refused', async ({ page }) => {
 });
 
 test('each demo user lands on their own desk and can log out', async ({ page }) => {
-  for (const [role, desk] of [['trader', 'My orders'], ['approver', 'Requests awaiting approval'], ['admin', 'Pending requests']] as const) {
+  for (const [role, desk] of [['trader', 'My orders'], ['requester', 'My requests'], ['approver', 'Requests awaiting approval'], ['admin', 'Pending requests']] as const) {
     await logIn(page, role);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(desk);
 
@@ -25,6 +25,20 @@ test('each demo user lands on their own desk and can log out', async ({ page }) 
 test("another role's desk sends you back to your own", async ({ page }) => {
   await logIn(page, 'trader');
   await page.goto('/admin/audit');
+
+  await expect(page).toHaveURL(/\/orders$/);
+});
+
+test("a requester who opens the trader's desk is sent back to their own", async ({ page }) => {
+  await logIn(page, 'requester');
+  await page.goto('/orders');
+
+  await expect(page).toHaveURL(/\/my-requests$/);
+});
+
+test("a trader who opens the requester's desk is sent back to their own", async ({ page }) => {
+  await logIn(page, 'trader');
+  await page.goto('/my-requests');
 
   await expect(page).toHaveURL(/\/orders$/);
 });

@@ -1,4 +1,4 @@
-import { DESKS, expect, openDesk, test } from './support';
+import { DESKS, expect, logIn, openDesk, quantity, systemRequest, test } from './support';
 
 test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
@@ -16,3 +16,25 @@ for (const [role, path] of DESKS) {
     expect(await page.evaluate(overflow)).toBe(0);
   });
 }
+
+test('a request that is not an order fits a phone screen', async ({ page, request }) => {
+  // a long title and a value with no place to break, which a system may send as well as a short one
+  const sent = await systemRequest(request, {
+    level: 1,
+    title: `Kulaklık indirimi %${quantity(100_000, 999_999)}: yılbaşı kampanyası kapsamında tüm ses ve kulaklık ürünlerinde geçerli`,
+    details: {
+      'Ürün grubu': 'Kulaklık',
+      İndirim: '%20',
+      'Kampanya sayfası': 'https://magaza.example.com/kampanyalar/yilbasi/ses-ve-kulaklik?kaynak=eposta&kampanya=yilbasi-indirimi-2026&grup=kulaklik'
+    }
+  });
+  try {
+    await logIn(page, 'approver');
+    await page.goto(`/approvals/${sent.requestId}`);
+    await expect(page.locator('g-request-facts')).toBeVisible();
+    await expect(page.locator('g-decision-panel')).toBeVisible();
+    expect(await page.evaluate(overflow)).toBe(0);
+  } finally {
+    await sent.cancel();
+  }
+});

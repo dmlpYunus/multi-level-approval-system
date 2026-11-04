@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 
-import { DESKS, expect, logIn, openDesk, pendingOrder, test } from './support';
+import { DESKS, expect, logIn, openDesk, pendingOrder, quantity, systemRequest, test } from './support';
 
 /** WCAG 2.2 level A and AA rules that axe can check, one line per failing rule. */
 async function violations(page: Page): Promise<string[]> {
@@ -30,6 +30,23 @@ test('a request open at the approver meets WCAG 2.2 AA', async ({ page, request 
     expect(await violations(page)).toEqual([]);
   } finally {
     await order.cancel();
+  }
+});
+
+test('a request that is not an order, open at the approver, meets WCAG 2.2 AA', async ({ page, request }) => {
+  const sent = await systemRequest(request, {
+    level: 1,
+    title: `Kulaklık indirimi %${quantity(100_000, 999_999)}`,
+    details: { Ürün: 'Kulaklık', İndirim: '%20' }
+  });
+  try {
+    await logIn(page, 'approver');
+    await page.goto(`/approvals/${sent.requestId}`);
+    await expect(page.locator('g-request-facts')).toBeVisible();
+    await expect(page.locator('g-decision-panel')).toBeVisible();
+    expect(await violations(page)).toEqual([]);
+  } finally {
+    await sent.cancel();
   }
 });
 
