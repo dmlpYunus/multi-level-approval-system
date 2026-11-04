@@ -38,6 +38,7 @@ import { RequestTypes } from '../core/request-types';
     .facts { display: grid; grid-template-columns: fit-content(45%) 1fr; gap: 3px 14px; font-size: 13px; }
     .facts dt { color: var(--g-muted); overflow-wrap: anywhere; }
     .facts dd { min-width: 0; overflow-wrap: anywhere; }
+    .details dd { white-space: pre-line; }
   `
 })
 export class RequestFacts {

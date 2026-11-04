@@ -122,7 +122,7 @@ import { AuditStore } from './audit.store';
     .req { gap: 0; }
     .ref { flex: none; color: var(--g-muted); margin-right: 8px; font-variant-numeric: tabular-nums; }
     .txt { overflow: hidden; text-overflow: ellipsis; }
-    .facts { display: block; }
+    .facts { display: block; white-space: pre-line; }
     .hash { color: var(--g-muted); font-variant-numeric: tabular-nums; letter-spacing: .02em; }
     q { quotes: '“' '”'; }
     tr.is-broken td { background: var(--g-no-tint); font-weight: 600; }

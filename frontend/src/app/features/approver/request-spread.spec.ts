@@ -110,6 +110,16 @@ describe('RequestSpread', () => {
       expect(pairs(details)).toEqual([['Ürün', 'Kulaklık'], ['İndirim', '%20']]);
     });
 
+    it('keeps the line break of a value the system sent', async () => {
+      await nameKinds();
+      const fixture = render({ approval: { ...priceChange, details: [{ label: 'Not', value: 'satır 1\nsatır 2' }] }, users });
+
+      const [, details] = fixture.nativeElement.querySelectorAll('g-request-facts dl');
+      expect(pairs(details)).toEqual([['Not', 'satır 1\nsatır 2']]);
+      // The text has its line break in any case; the eye sees it only when the style keeps it
+      expect(getComputedStyle(details.querySelector('dd')).whiteSpace).toBe('pre-line');
+    });
+
     it('has no Ayrıntılar when the system sent no details', async () => {
       await nameKinds();
       const fixture = render({ approval: { ...priceChange, details: [] }, users });

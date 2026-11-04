@@ -136,6 +136,20 @@ describe('AuditPage', () => {
     expect(decided[5].textContent).not.toContain('Ürün');
   });
 
+  it('keeps the line break of a detail value in the row that opened the request', async () => {
+    const fixture = await render(intact, [
+      priceChange(2, {
+        action: 'SUBMITTED', actorId: 't', level: 3, requiredApprovals: 2, eligibleApprovers: 3,
+        details: [{ label: 'Not', value: 'satır 1\nsatır 2' }]
+      })
+    ]);
+
+    const facts: HTMLElement = rowsOf(fixture)[0][5].querySelector('.facts')!;
+    expect(facts.textContent).toBe('Not: satır 1\nsatır 2');
+    // The text has its line break in any case; the eye sees it only when the style keeps it
+    expect(getComputedStyle(facts).whiteSpace).toBe('pre-line');
+  });
+
   it('shows an order as its own text, its amount once, and leaves its details out', async () => {
     const fixture = await render(intact, [
       entry(2, {
