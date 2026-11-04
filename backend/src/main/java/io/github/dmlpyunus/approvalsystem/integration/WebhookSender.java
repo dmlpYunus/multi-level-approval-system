@@ -73,7 +73,8 @@ class WebhookSender {
 			throw new WebhookFailed("Webhook " + messageId + " got no answer in time", e);
 		}
 		catch (IOException e) {
-			// The exception's text is left out: what it quotes is up to the JDK
+			// The message carries only the request id and the kind of failure. The cause is chained for diagnosis, and
+			// keeps the JDK's own text, which may name the host
 			throw new WebhookFailed("Webhook " + messageId + " could not be sent: " + e.getClass().getSimpleName(), e);
 		}
 		catch (InterruptedException e) {
