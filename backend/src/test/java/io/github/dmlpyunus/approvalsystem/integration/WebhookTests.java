@@ -1,0 +1,189 @@
+package io.github.dmlpyunus.approvalsystem.integration;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
+
+import com.jayway.jsonpath.JsonPath;
+import io.github.dmlpyunus.approvalsystem.TestcontainersConfiguration;
+import io.github.dmlpyunus.approvalsystem.approval.ApprovalEvents.ApprovalGranted;
+import io.github.dmlpyunus.approvalsystem.approval.ApprovalService;
+import io.github.dmlpyunus.approvalsystem.approval.RequestId;
+import io.github.dmlpyunus.approvalsystem.approval.SubjectRef;
+import io.github.dmlpyunus.approvalsystem.approval.UserId;
+import io.github.dmlpyunus.approvalsystem.identity.DemoUsers;
+import io.github.dmlpyunus.approvalsystem.integration.ConnectedSystems.RegisteredSystem;
+import io.github.dmlpyunus.approvalsystem.integration.WebhookReceiver.Call;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.modulith.events.IncompleteEventPublications;
+
+import java.io.IOException;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+
+/**
+ * The outcome of a request reaching the webhook of the system it came from, signed, over real HTTP, to receivers that
+ * answer as each test tells them to. The database is shared with the other tests, so every test registers systems of
+ * its own and sends requests under ids of its own.
+ */
+@SpringBootTest
+@Import(TestcontainersConfiguration.class)
+class WebhookTests {
+
+	static final Duration PATIENCE = Duration.ofSeconds(30);
+
+	@Autowired ConnectedSystems systems;
+	@Autowired ApprovalService approvals;
+	@Autowired IncompleteEventPublications publications;
+	@Autowired JdbcTemplate jdbc;
+
+	// Level 1 asks for one approval, from an approver at level 1 or above
+	final UserId requester = new UserId(DemoUsers.REQUESTER);
+	final UserId approver = new UserId(DemoUsers.APPROVER_LEVEL_2);
+
+	@Test
+	void theOutcomeReachesTheWebhookSigned() throws IOException {
+		try (WebhookReceiver receiver = WebhookReceiver.answering(204)) {
+			RegisteredSystem system = register(receiver);
+			String id = "w-" + UUID.randomUUID();
+			Instant before = Instant.now();
+			RequestId request = submit(system, id);
+
+			approvals.approve(request, approver);
+
+			await().atMost(PATIENCE).until(() -> receiver.calls().size() == 1);
+			Call call = receiver.calls().getFirst();
+			Map<String, Object> body = JsonPath.read(call.body(), "$");
+			// Exactly this: no level, no approver, no reason
+			assertThat(body).containsOnlyKeys("event", "requestId", "type", "id", "occurredAt")
+				.containsEntry("event", "APPROVED")
+				.containsEntry("requestId", request.value().toString())
+				.containsEntry("type", system.code())
+				.containsEntry("id", id);
+			assertThat(Instant.parse((String) body.get("occurredAt"))).isBetween(before, Instant.now());
+			assertThat(call.contentType()).isEqualTo("application/json");
+			assertThat(call.id()).isEqualTo(request.value().toString());
+			assertThat(Long.parseLong(call.timestamp())).isBetween(before.getEpochSecond(),
+					Instant.now().getEpochSecond());
+			assertThat(call.signature()).isEqualTo(signatureOf(call, system));
+			// Answered with a 2xx: nothing is left to hand over again
+			await().atMost(PATIENCE).until(() -> delivered(request));
+		}
+	}
+
+	@Test
+	void aFailedDeliveryIsHandedOverAgain() throws IOException {
+		try (WebhookReceiver receiver = WebhookReceiver.answering(503, 204)) {
+			RegisteredSystem system = register(receiver);
+			RequestId request = submit(system, "w-" + UUID.randomUUID());
+			approvals.approve(request, approver);
+			// The first delivery came back with an error, and is left for a later try
+			await().atMost(PATIENCE).until(() -> receiver.calls().size() == 1 && failed(request));
+
+			// Only this request's event: the failures of the other tests share the database
+			resubmit(request);
+
+			await().atMost(PATIENCE).until(() -> receiver.calls().size() == 2);
+			// The same message again, signed anew, so that the receiver can tell it has seen it
+			assertThat(receiver.calls()).extracting(Call::id).containsOnly(request.value().toString());
+			assertThat(receiver.calls()).extracting(Call::body).containsOnly(receiver.calls().getFirst().body());
+			assertThat(receiver.calls())
+				.allSatisfy(call -> assertThat(call.signature()).isEqualTo(signatureOf(call, system)));
+
+			// Delivered: it is not handed over a third time
+			await().atMost(PATIENCE).until(() -> delivered(request));
+			resubmit(request);
+			await().during(Duration.ofSeconds(1)).atMost(Duration.ofSeconds(5))
+				.until(() -> receiver.calls().size() == 2);
+		}
+	}
+
+	@Test
+	void aHangingWebhookDoesNotHoldUpAnother() throws IOException {
+		CountDownLatch answer = new CountDownLatch(1);
+		try (WebhookReceiver hanging = WebhookReceiver.hangingUntil(answer, Duration.ofSeconds(15));
+				WebhookReceiver prompt = WebhookReceiver.answering(204)) {
+			RequestId held = submit(register(hanging), "w-" + UUID.randomUUID());
+			RequestId other = submit(register(prompt), "w-" + UUID.randomUUID());
+			long start = System.nanoTime();
+
+			approvals.approve(held, approver);
+
+			// The decision does not wait for the receiver, which has 10 seconds to answer
+			assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(5));
+			// The delivery is under way, and stays so
+			await().atMost(PATIENCE).until(() -> hanging.calls().size() == 1);
+			// ... without a database connection held in a transaction meanwhile
+			assertThat(jdbc.queryForObject("SELECT count(*) FROM pg_stat_activity WHERE state = 'idle in transaction' "
+					+ "AND query LIKE '%connected_system%'", Integer.class)).isZero();
+
+			approvals.approve(other, approver);
+
+			await().atMost(Duration.ofSeconds(3)).until(() -> prompt.calls().size() == 1);
+			assertThat(prompt.calls().getFirst().id()).isEqualTo(other.value().toString());
+
+			// The first receiver answers after all, in time, and that delivery is done too
+			answer.countDown();
+			await().atMost(PATIENCE).until(() -> delivered(held));
+		}
+	}
+
+	@Test
+	void aClosedSystemStillHearsHowItsRequestEnded() throws IOException {
+		try (WebhookReceiver receiver = WebhookReceiver.answering(204)) {
+			RegisteredSystem system = register(receiver);
+			RequestId request = submit(system, "w-" + UUID.randomUUID());
+			systems.close(system.id());
+
+			approvals.approve(request, approver);
+
+			await().atMost(PATIENCE).until(() -> receiver.calls().size() == 1);
+			assertThat(receiver.calls().getFirst().id()).isEqualTo(request.value().toString());
+			await().atMost(PATIENCE).until(() -> delivered(request));
+		}
+	}
+
+	/** Registers a system of its own, whose webhook is {@code receiver}. */
+	private RegisteredSystem register(WebhookReceiver receiver) {
+		return systems.register("Webhook testi", "Test talebi", "hook-" + UUID.randomUUID().toString().substring(0, 8),
+				receiver.url());
+	}
+
+	/** Opens the system's request {@code id}, which one approval grants. */
+	private RequestId submit(RegisteredSystem system, String id) {
+		return approvals.submit(SubjectRef.of(system.code(), id), 1, requester, "Test talebi");
+	}
+
+	/** The signature a receiver works out for a call from the system's secret and what it received. */
+	private static String signatureOf(Call call, RegisteredSystem system) {
+		return WebhookSignature.sign(system.webhookSecret(), call.id(), Long.parseLong(call.timestamp()), call.body());
+	}
+
+	/** Hands the request's granted event over again to the listeners that did not complete it. */
+	private void resubmit(RequestId request) {
+		publications.resubmitIncompletePublications(
+				publication -> publication.getEvent() instanceof ApprovalGranted granted
+						&& granted.requestId().equals(request));
+	}
+
+	/** Whether the request's webhook was tried and left to be sent again. */
+	private boolean failed(RequestId request) {
+		return webhookPublications(request, "status = 'FAILED'") == 1;
+	}
+
+	/** Whether the request's webhook was delivered, as far as the event publication registry knows. */
+	private boolean delivered(RequestId request) {
+		return webhookPublications(request, "completion_date IS NOT NULL") == 1;
+	}
+
+	private int webhookPublications(RequestId request, String condition) {
+		return jdbc.queryForObject("SELECT count(*) FROM event_publication WHERE listener_id LIKE '%Webhooks.on%' "
+				+ "AND serialized_event LIKE ? AND " + condition, Integer.class, "%" + request.value() + "%");
+	}
+}

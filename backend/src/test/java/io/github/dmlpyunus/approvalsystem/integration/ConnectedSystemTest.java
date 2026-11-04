@@ -99,7 +99,7 @@ class ConnectedSystemTest {
 
 	@ParameterizedTest
 	@ValueSource(strings = { "/hooks/approval", "example.com/hooks", "//example.com/hook", "ftp://example.com/hook",
-			"mailto:ops@example.com", "file:///etc/hosts" })
+			"mailto:ops@example.com", "file:///etc/hosts", "http:foo", "https:///hooks", "http:/hooks" })
 	void anyOtherWebhookAddressIsRefused(String address) {
 		assertThatIllegalArgumentException()
 			.isThrownBy(() -> register("Sistem", "Talep", "announcement", URI.create(address)));

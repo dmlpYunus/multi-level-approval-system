@@ -9,7 +9,10 @@ import java.time.Clock;
 import java.util.Optional;
 import java.util.UUID;
 
-/** Registers the systems that send requests to the gate, and tells which system a key belongs to. */
+/**
+ * Registers the systems that send requests to the gate, tells which system a key belongs to, and where the outcomes
+ * of a system's requests go.
+ */
 @Service
 @Transactional(readOnly = true)
 public class ConnectedSystems {
@@ -24,6 +27,19 @@ public class ConnectedSystems {
 		@Override
 		public String toString() {
 			return "RegisteredSystem[id=" + id + ", code=" + code + "]";
+		}
+	}
+
+	/**
+	 * Where the outcomes of a system's requests go, and the secret they are signed with, opened again. It stays
+	 * inside this module.
+	 */
+	record WebhookTarget(URI url, String secret) {
+
+		/** Leaves the secret out: a target may end up in a log line. */
+		@Override
+		public String toString() {
+			return "WebhookTarget[url=" + url + "]";
 		}
 	}
 
@@ -68,6 +84,16 @@ public class ConnectedSystems {
 		return systems.findByKeyHash(SystemKey.hash(key))
 			.filter(ConnectedSystem::active)
 			.map(system -> new SystemPrincipal(system.id(), system.code()));
+	}
+
+	/**
+	 * Finds where the outcomes of the requests filed under {@code code} go. A closed system's pending requests go on,
+	 * and so do their outcomes. Empty when no system has the code, or the system has no webhook address.
+	 */
+	Optional<WebhookTarget> webhookOf(String code) {
+		return systems.findByCode(code)
+			.filter(system -> system.webhookUrl() != null)
+			.map(system -> new WebhookTarget(system.webhookUrl(), cipher.decrypt(system.sealedSecret())));
 	}
 
 	/** Closes a system, so that its key is refused from now on. Closing a closed system changes nothing. */

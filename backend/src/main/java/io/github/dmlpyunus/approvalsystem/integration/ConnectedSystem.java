@@ -92,7 +92,8 @@ class ConnectedSystem {
 			throw new IllegalArgumentException("The code " + RESERVED_CODE + " is reserved for the trading demo");
 		}
 		if (webhookUrl != null && !isWebAddress(webhookUrl)) {
-			throw new IllegalArgumentException("The webhook address must be an absolute http or https address");
+			throw new IllegalArgumentException(
+					"The webhook address must be an absolute http or https address with a host");
 		}
 		return new ConnectedSystem(id, name, requestType, code, webhookUrl, keyHash, sealedSecret, now);
 	}
@@ -101,10 +102,13 @@ class ConnectedSystem {
 		return text == null || text.isBlank() || text.length() > MAX_TEXT_LENGTH;
 	}
 
-	/** An address with a scheme, and that scheme is http or https. A relative address has no scheme at all. */
+	/**
+	 * An address with a scheme that is http or https, and a host to call. A relative address has no scheme at all, and
+	 * {@code http:foo}, {@code https:///hooks} and {@code http:/hooks} have no host.
+	 */
 	private static boolean isWebAddress(URI address) {
 		String scheme = address.getScheme();
-		return "http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme);
+		return ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme)) && address.getHost() != null;
 	}
 
 	/** A closed system's key is refused. The system keeps its code, and its pending requests go on. */

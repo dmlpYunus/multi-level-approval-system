@@ -56,3 +56,8 @@ app:
     first-retry: 1s
     # Consumers reading order-events side by side; order-events and its retry topics get a partition for each
     consumers: 3
+  webhooks:
+    # How long a webhook receiver has to answer, connecting included. A delivery that times out, cannot connect or is
+    # answered with anything but 2xx is sent again with the events that did not reach a listener, see
+    # events.resubmission.
+    timeout: 10s

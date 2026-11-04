@@ -15,5 +15,7 @@ interface ConnectedSystemRepository extends Repository<ConnectedSystem, UUID> {
 
 	Optional<ConnectedSystem> findById(UUID id);
 
+	Optional<ConnectedSystem> findByCode(String code);
+
 	Optional<ConnectedSystem> findByKeyHash(String keyHash);
 }

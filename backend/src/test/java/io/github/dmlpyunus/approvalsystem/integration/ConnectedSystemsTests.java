@@ -12,6 +12,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 
+import java.net.URI;
 import java.util.List;
 import java.util.UUID;
 
@@ -93,6 +94,34 @@ class ConnectedSystemsTests {
 		// Its code stays with it: no other system takes it over
 		assertThatIllegalArgumentException()
 			.isThrownBy(() -> systems.register("Another", "Test talebi", registered.code(), null));
+	}
+
+	@Test
+	void theWebhookOfASystemIsItsAddressAndItsSecretClosedOrNot() {
+		URI address = URI.create("https://shop.example.com/hooks/approval");
+		RegisteredSystem registered = systems.register("Test", "Test talebi", uniqueCode(), address);
+
+		assertThat(systems.webhookOf(registered.code())).get().satisfies(target -> {
+			assertThat(target.url()).isEqualTo(address);
+			// The secret the system was handed, opened again
+			assertThat(target.secret()).isEqualTo(registered.webhookSecret());
+			// The target may end up in a log line
+			assertThat(target.toString()).doesNotContain(registered.webhookSecret());
+		});
+
+		// Its pending requests go on, and so do their outcomes
+		systems.close(registered.id());
+
+		assertThat(systems.webhookOf(registered.code())).isPresent();
+	}
+
+	@Test
+	void thereIsNoWebhookWithoutAnAddressOrASystem() {
+		RegisteredSystem registered = systems.register("Test", "Test talebi", uniqueCode(), null);
+
+		assertThat(systems.webhookOf(registered.code())).isEmpty();
+		assertThat(systems.webhookOf("no-such-system")).isEmpty();
+		assertThat(systems.webhookOf("trade-order")).isEmpty();
 	}
 
 	@Test
