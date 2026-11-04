@@ -11,7 +11,10 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 import java.util.UUID;
 
-@Tag(name = "Audit trail", description = "Everything the approval engine did, append-only and hash-chained")
+@Tag(name = "Audit trail",
+		description = "Everything the approval engine did and every change an admin made, in one append-only, "
+				+ "hash-chained record. An admin's change records who made it, when, what it changed and the values "
+				+ "before and after, never a secret.")
 @RestController
 @RequestMapping("/api/audit")
 class AuditController {
