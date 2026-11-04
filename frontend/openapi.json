@@ -83,11 +83,81 @@
         },
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "The id was sent before with the same content: the request that was found, and nothing new is opened.",
             "content": {
-              "*/*": {
+              "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SystemRequestView"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "The request is behind the gate. Location is where it is read.",
+            "headers": {
+              "Location": {
+                "description": "The URL of the request, /api/requests/{id}",
+                "style": "simple",
+                "schema": {
+                  "type": "string",
+                  "format": "uri"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemRequestView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is not valid: a field is missing or blank, a text is over its limit or has a NUL character, or there are more details than allowed.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The call carries no valid system key: none, an unknown one, the key of a closed system, or a user's token.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The id was sent before with other content.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "requestedBy is not the username of an active user, or the level has no policy.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The key could not be checked just now, so nothing is known of it. Send the call again later.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
                 }
               }
             }
@@ -119,8 +189,48 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "OK"
+          "204": {
+            "description": "The request is cancelled."
+          },
+          "401": {
+            "description": "The call carries no valid system key: none, an unknown one, the key of a closed system, or a user's token.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The system sent no request with this id.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The request is no longer waiting for approval.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The key could not be checked just now, so nothing is known of it. Send the call again later.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -428,11 +538,41 @@
         ],
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Where the request stands.",
             "content": {
-              "*/*": {
+              "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SystemRequestView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The call carries no valid system key: none, an unknown one, the key of a closed system, or a user's token.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The system sent no request with this id.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The key could not be checked just now, so nothing is known of it. Send the call again later.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
                 }
               }
             }
@@ -847,28 +987,36 @@
         "properties": {
           "id": {
             "type": "string",
+            "description": "The system's own id for the request, unique among its requests. 1 to 100 letters, digits and . _ : -, the first a letter or a digit. It is part of the URL the request is read and cancelled at.",
             "minLength": 1,
             "pattern": "[A-Za-z0-9][A-Za-z0-9._:-]{0,99}"
           },
           "level": {
             "type": "integer",
             "format": "int32",
+            "description": "How much approval the request needs, which the system decides: 0 is approved at once, and a level that has no policy is refused with 422.",
             "minimum": 0
           },
           "requestedBy": {
             "type": "string",
-            "minLength": 1
+            "description": "The username of the active user the request is for. Anyone else is refused with 422.",
+            "minLength": 1,
+            "pattern": "[^\\x00]*"
           },
           "title": {
             "type": "string",
+            "description": "What approvers read first, 1 to 120 characters.",
             "maxLength": 120,
-            "minLength": 0
+            "minLength": 1,
+            "pattern": "[^\\x00]*"
           },
           "details": {
             "type": "object",
             "additionalProperties": {
               "type": "string"
-            }
+            },
+            "description": "Labelled lines under the title, kept in the order sent. Optional. At most 12 lines; a label has 1 to 40 characters and a value 1 to 200, both text and not blank.",
+            "maxProperties": 12
           }
         },
         "required": [
@@ -901,6 +1049,33 @@
           "decideBy": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "ProblemDetail": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string",
+            "format": "uri"
+          },
+          "properties": {
+            "type": "object",
+            "additionalProperties": {}
           }
         }
       },

@@ -475,11 +475,18 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         NewRequest: {
+            /** @description The system's own id for the request, unique among its requests. 1 to 100 letters, digits and . _ : -, the first a letter or a digit. It is part of the URL the request is read and cancelled at. */
             id: string;
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description How much approval the request needs, which the system decides: 0 is approved at once, and a level that has no policy is refused with 422.
+             */
             level: number;
+            /** @description The username of the active user the request is for. Anyone else is refused with 422. */
             requestedBy: string;
+            /** @description What approvers read first, 1 to 120 characters. */
             title: string;
+            /** @description Labelled lines under the title, kept in the order sent. Optional. At most 12 lines; a label has 1 to 40 characters and a value 1 to 200, both text and not blank. */
             details?: {
                 [key: string]: string;
             };
@@ -492,6 +499,19 @@ export interface components {
             status?: "PENDING_APPROVAL" | "APPROVED" | "REJECTED" | "EXPIRED" | "CANCELLED";
             /** Format: date-time */
             decideBy?: string;
+        };
+        ProblemDetail: {
+            /** Format: uri */
+            type?: string;
+            title?: string;
+            /** Format: int32 */
+            status?: number;
+            detail?: string;
+            /** Format: uri */
+            instance?: string;
+            properties?: {
+                [key: string]: unknown;
+            };
         };
         PlaceOrder: {
             symbol: string;
@@ -733,13 +753,69 @@ export interface operations {
             };
         };
         responses: {
-            /** @description OK */
+            /** @description The id was sent before with the same content: the request that was found, and nothing new is opened. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["SystemRequestView"];
+                    "application/json": components["schemas"]["SystemRequestView"];
+                };
+            };
+            /** @description The request is behind the gate. Location is where it is read. */
+            201: {
+                headers: {
+                    /** @description The URL of the request, /api/requests/{id} */
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemRequestView"];
+                };
+            };
+            /** @description The body is not valid: a field is missing or blank, a text is over its limit or has a NUL character, or there are more details than allowed. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The call carries no valid system key: none, an unknown one, the key of a closed system, or a user's token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The id was sent before with other content. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description requestedBy is not the username of an active user, or the level has no policy. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The key could not be checked just now, so nothing is known of it. Send the call again later. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
         };
@@ -755,12 +831,48 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description OK */
-            200: {
+            /** @description The request is cancelled. */
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description The call carries no valid system key: none, an unknown one, the key of a closed system, or a user's token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The system sent no request with this id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The request is no longer waiting for approval. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The key could not be checked just now, so nothing is known of it. Send the call again later. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
             };
         };
     };
@@ -979,13 +1091,40 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description OK */
+            /** @description Where the request stands. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["SystemRequestView"];
+                    "application/json": components["schemas"]["SystemRequestView"];
+                };
+            };
+            /** @description The call carries no valid system key: none, an unknown one, the key of a closed system, or a user's token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The system sent no request with this id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description The key could not be checked just now, so nothing is known of it. Send the call again later. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
         };

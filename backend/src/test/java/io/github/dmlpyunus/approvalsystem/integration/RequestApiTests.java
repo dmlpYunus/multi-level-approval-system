@@ -319,6 +319,37 @@ class RequestApiTests {
 			.hasStatusOk().bodyJson().extractingPath("$[*].id").asArray().contains(requestId);
 	}
 
+	/** Until the README tells it, the API docs are what a system's developer reads. */
+	@Test
+	void theApiDocsTellWhatItAnswersAndWhatItTakes() {
+		MvcTestResult docs = mvc.get().uri("/v3/api-docs").exchange();
+		assertThat(docs).hasStatusOk();
+
+		// What each call is answered with, by status: the success of each, and the ways it fails
+		assertThat(docs).bodyJson().extractingPath("$.paths['/api/requests'].post.responses").asMap()
+			.containsOnlyKeys("200", "201", "400", "401", "409", "422", "503");
+		assertThat(docs).bodyJson().extractingPath("$.paths['/api/requests'].post.responses['201'].headers").asMap()
+			.containsOnlyKeys("Location");
+		assertThat(docs).bodyJson().extractingPath("$.paths['/api/requests/{id}'].get.responses").asMap()
+			.containsOnlyKeys("200", "401", "404", "503");
+		assertThat(docs).bodyJson().extractingPath("$.paths['/api/requests/{id}/cancel'].post.responses").asMap()
+			.containsOnlyKeys("204", "401", "404", "409", "503");
+		// A failure is not a request: its body is a problem
+		assertThat(docs).bodyJson().extractingPath("$.paths['/api/requests'].post.responses['409'].content").asMap()
+			.containsOnlyKeys("application/problem+json");
+		assertThat(docs).bodyJson().extractingPath("$.paths['/api/requests'].post.responses['201'].content").asMap()
+			.containsOnlyKeys("application/json");
+
+		// What a request may hold: the limits of the checks, as limits and in words for those that have no place
+		String request = "$.components.schemas.NewRequest.properties";
+		assertThat(docs).bodyJson().extractingPath(request + ".title.minLength").isEqualTo(1);
+		assertThat(docs).bodyJson().extractingPath(request + ".title.maxLength").isEqualTo(120);
+		assertThat(docs).bodyJson().extractingPath(request + ".id.pattern").isEqualTo("[A-Za-z0-9][A-Za-z0-9._:-]{0,99}");
+		assertThat(docs).bodyJson().extractingPath(request + ".details.maxProperties").isEqualTo(12);
+		assertThat(docs).bodyJson().extractingPath(request + ".details.description").asString()
+			.contains("At most 12 lines", "label has 1 to 40 characters", "value 1 to 200");
+	}
+
 	private MvcTestResult send(String key, String body) {
 		return mvc.post().uri("/api/requests")
 			.header(HttpHeaders.AUTHORIZATION, "Bearer " + key)
