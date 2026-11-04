@@ -1,0 +1,58 @@
+package io.github.dmlpyunus.approvalsystem.identity;
+
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+import java.nio.ByteBuffer;
+import java.security.GeneralSecurityException;
+import java.time.Duration;
+import java.time.Instant;
+
+/**
+ * The time-based one-time codes of RFC 6238, worked out with the JDK: HMAC-SHA1, six digits, steps of 30 seconds from
+ * the Unix epoch. These are the settings authenticator apps assume when they are given only a secret.
+ */
+final class Totp {
+
+	static final Duration STEP = Duration.ofSeconds(30);
+
+	/** How many digits a code has. */
+	static final int DIGITS = 6;
+
+	private static final int MODULUS = 1_000_000;
+
+	private Totp() {
+	}
+
+	/** The step an instant falls in: its Unix seconds divided by 30, rounded down. */
+	static long stepAt(Instant at) {
+		return Math.floorDiv(at.getEpochSecond(), STEP.toSeconds());
+	}
+
+	/** The instant a step ends, which is when the next one begins. */
+	static Instant endOf(long step) {
+		return Instant.ofEpochSecond((step + 1) * STEP.toSeconds());
+	}
+
+	/** The code of a step: {@value #DIGITS} digits, with the leading zeros kept. */
+	static String code(byte[] secret, long step) {
+		byte[] hash = hmacSha1(secret, ByteBuffer.allocate(Long.BYTES).putLong(step).array());
+		// dynamic truncation, RFC 4226 section 5.3: four bytes from where the last nibble points, without the top bit
+		int offset = hash[hash.length - 1] & 0x0F;
+		int binary = ((hash[offset] & 0x7F) << 24) | ((hash[offset + 1] & 0xFF) << 16)
+				| ((hash[offset + 2] & 0xFF) << 8) | (hash[offset + 3] & 0xFF);
+		String digits = Integer.toString(binary % MODULUS);
+		return "0".repeat(DIGITS - digits.length()) + digits;
+	}
+
+	private static byte[] hmacSha1(byte[] secret, byte[] message) {
+		try {
+			Mac mac = Mac.getInstance("HmacSHA1");
+			mac.init(new SecretKeySpec(secret, "HmacSHA1"));
+			return mac.doFinal(message);
+		}
+		catch (GeneralSecurityException e) {
+			// Not chained: the cause of a bad key may quote it
+			throw new IllegalStateException("A one-time code could not be worked out");
+		}
+	}
+}

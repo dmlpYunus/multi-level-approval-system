@@ -1,6 +1,6 @@
 /**
- * Keeps the secrets the application must read back, today the webhook signing secrets of connected systems,
- * encrypted in the database.
+ * Keeps the secrets the application must read back, the webhook signing secrets of connected systems and the
+ * one-time code secrets of people, encrypted in the database.
  * <p>
  * {@link io.github.dmlpyunus.approvalsystem.secrets.SecretCipher} seals a secret with AES-GCM under the key in
  * {@code ENCRYPTION_KEY} and opens it again; a value that was changed, or sealed under another key, is refused.

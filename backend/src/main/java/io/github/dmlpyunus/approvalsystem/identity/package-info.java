@@ -1,5 +1,13 @@
 /**
- * Users, their roles and approval levels. Tells the approval engine who may approve.
+ * Users, their roles and approval levels, and the one-time codes that approvers and admins give with a decision.
+ * Tells the approval engine who may approve, and checks the codes it is given.
+ * <p>
+ * A code is an RFC 6238 code from a secret that the person's phone shares with the server. The secret is made here, kept
+ * sealed by the {@code secrets} module, and never given back. The code of the current 30-second step is accepted, and so
+ * is the code of the step before or after it; a person's code is accepted once; and five wrong codes in a row close code
+ * entry for that person for five minutes. Only an approver who has linked a code is eligible for new requests. With the
+ * demo data every approver and admin has a code that is ready, which its owner reads from
+ * {@code GET /api/auth/code/demo}.
  */
 @org.springframework.modulith.ApplicationModule(displayName = "Identity")
 package io.github.dmlpyunus.approvalsystem.identity;

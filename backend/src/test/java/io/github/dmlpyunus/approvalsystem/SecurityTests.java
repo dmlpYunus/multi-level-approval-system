@@ -1,8 +1,12 @@
 package io.github.dmlpyunus.approvalsystem;
 
 import static io.github.dmlpyunus.approvalsystem.DemoLogin.read;
+import static io.github.dmlpyunus.approvalsystem.approval.CodeVerdict.ACCEPTED;
+import static io.github.dmlpyunus.approvalsystem.approval.CodeVerdict.REFUSED;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.dmlpyunus.approvalsystem.approval.CodeVerifier;
+import io.github.dmlpyunus.approvalsystem.approval.UserId;
 import io.github.dmlpyunus.approvalsystem.identity.DemoUsers;
 import io.github.dmlpyunus.approvalsystem.integration.ConnectedSystems;
 import io.github.dmlpyunus.approvalsystem.integration.ConnectedSystems.RegisteredSystem;
@@ -42,6 +46,7 @@ class SecurityTests {
 	@Autowired JwtEncoder jwt;
 	@Autowired JdbcTemplate jdbc;
 	@Autowired ConnectedSystems systems;
+	@Autowired CodeVerifier codes;
 	DemoLogin demo;
 
 	@BeforeEach
@@ -154,6 +159,49 @@ class SecurityTests {
 	}
 
 	@Test
+	void theDemoCodeIsTheCallersOwn() {
+		UserId approver5 = new UserId(DemoUsers.APPROVER_LEVEL_5);
+		UserId approver4 = new UserId(DemoUsers.APPROVER_LEVEL_4);
+		// The codes of the demo people belong to every test: start from a code no one has used, and leave one behind
+		forgetWhatWasUsed(approver5, approver4);
+		try {
+			Instant before = Instant.now();
+			MvcTestResult shown = demo.as("approver5", mvc.get().uri("/api/auth/code/demo"));
+			Instant after = Instant.now();
+
+			assertThat(shown).hasStatusOk();
+			// a code is not kept by a browser or a proxy
+			assertThat(shown.getResponse().getHeader(HttpHeaders.CACHE_CONTROL)).contains("no-store");
+			String code = read(shown, "$.code");
+			Instant validUntil = Instant.parse(read(shown, "$.validUntil"));
+			assertThat(code).matches("[0-9]{6}");
+			// the end of the 30-second step the code was worked out in
+			assertThat(validUntil.getEpochSecond() % 30).isZero();
+			assertThat(validUntil).isAfter(before).isBeforeOrEqualTo(after.plusSeconds(30));
+
+			assertThat(codes.verify(approver4, code)).isEqualTo(REFUSED);
+			assertThat(codes.verify(approver5, code)).isEqualTo(ACCEPTED);
+		}
+		finally {
+			forgetWhatWasUsed(approver5, approver4);
+		}
+	}
+
+	@Test
+	void theDemoCodeIsForPeopleWhoHaveOne() {
+		assertThat(mvc.get().uri("/api/auth/code/demo")).hasStatus(HttpStatus.UNAUTHORIZED);
+		// traders and requesters have no code
+		assertThat(demo.as("trader", mvc.get().uri("/api/auth/code/demo"))).hasStatus(HttpStatus.NOT_FOUND);
+		assertThat(demo.as("requester", mvc.get().uri("/api/auth/code/demo"))).hasStatus(HttpStatus.NOT_FOUND);
+		assertThat(demo.as("admin", mvc.get().uri("/api/auth/code/demo"))).hasStatusOk();
+	}
+
+	@Test
+	void theConfigTellsTheDemo() {
+		assertThat(mvc.get().uri("/api/config")).hasStatusOk().bodyJson().isStrictlyEqualTo("{\"demo\":true}");
+	}
+
+	@Test
 	void apiDocsArePublicAndDescribeBearerTokens() {
 		assertThat(mvc.get().uri("/v3/api-docs"))
 			.hasStatusOk()
@@ -216,6 +264,14 @@ class SecurityTests {
 			.hasHeader(HttpHeaders.WWW_AUTHENTICATE, "Bearer")
 			.hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
 			.bodyJson().extractingPath("$.detail").isEqualTo("A valid system key is required.");
+	}
+
+	/** Makes the codes of these people ones that no one has used, and no wrong code was tried on. */
+	private void forgetWhatWasUsed(UserId... people) {
+		for (UserId person : people) {
+			jdbc.update("UPDATE user_code SET last_step = NULL, failures = 0, locked_until = NULL WHERE user_id = ?",
+					person.value());
+		}
 	}
 
 	/** A token for the demo trader, signed with the application's key, that expires at {@code expiresAt}. */

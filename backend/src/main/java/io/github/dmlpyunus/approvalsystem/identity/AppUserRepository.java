@@ -19,6 +19,10 @@ interface AppUserRepository extends Repository<AppUser, UUID> {
 
 	Optional<AppUser> findByUsername(String username);
 
-	@Query("select u.id from AppUser u where u.active and u.approvalLevel >= :level")
-	List<UUID> findActiveApproverIdsAtOrAbove(int level);
+	/** The active approvers at or above a level who have linked a one-time code. */
+	@Query("""
+			select u.id from AppUser u
+			where u.active and u.approvalLevel >= :level
+			  and exists (select 1 from UserCode c where c.userId = u.id and c.linkedAt is not null)""")
+	List<UUID> findActiveApproverIdsWithLinkedCodeAtOrAbove(int level);
 }

@@ -38,7 +38,7 @@ import java.util.concurrent.atomic.AtomicReference;
  * An order travels through the approval engine and back, with the real severity policies
  * (levels 0-5 from the policy module) and a fixed set of approvers.
  */
-@ApplicationModuleTest(mode = BootstrapMode.DIRECT_DEPENDENCIES, extraIncludes = "policy")
+@ApplicationModuleTest(mode = BootstrapMode.DIRECT_DEPENDENCIES, extraIncludes = { "policy", "secrets" })
 @Import({ TestcontainersConfiguration.class, TradingFlowTests.Approvers.class })
 class TradingFlowTests {
 

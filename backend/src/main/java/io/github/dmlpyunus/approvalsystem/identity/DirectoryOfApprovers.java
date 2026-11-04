@@ -8,7 +8,12 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-/** Answers the approval engine's question: who may approve at this level? */
+/**
+ * Answers the approval engine's question: who may approve at this level? Active approvers at or above it who have
+ * linked a one-time code. One who has not, a new approver or one whose code was reset, could not give the code that
+ * some levels ask for and would only hold the requests up, so new requests do not count them until they link a phone.
+ * The requests that wait keep the approvers they were made with.
+ */
 @Component
 @Transactional(readOnly = true)
 class DirectoryOfApprovers implements ApproverDirectory {
@@ -21,6 +26,7 @@ class DirectoryOfApprovers implements ApproverDirectory {
 
 	@Override
 	public Set<UserId> approversAtOrAbove(int level) {
-		return users.findActiveApproverIdsAtOrAbove(level).stream().map(UserId::new).collect(Collectors.toSet());
+		return users.findActiveApproverIdsWithLinkedCodeAtOrAbove(level).stream().map(UserId::new)
+			.collect(Collectors.toSet());
 	}
 }

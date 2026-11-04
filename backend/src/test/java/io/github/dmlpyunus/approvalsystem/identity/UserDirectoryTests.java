@@ -11,7 +11,7 @@ import org.springframework.modulith.test.ApplicationModuleTest;
 import java.util.UUID;
 
 /** Finding a user by the name they log in with, for other modules. */
-@ApplicationModuleTest
+@ApplicationModuleTest(extraIncludes = "secrets")
 @Import(TestcontainersConfiguration.class)
 class UserDirectoryTests {
 

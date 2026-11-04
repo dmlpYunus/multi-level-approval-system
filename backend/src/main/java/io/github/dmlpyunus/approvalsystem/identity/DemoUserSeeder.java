@@ -1,5 +1,6 @@
 package io.github.dmlpyunus.approvalsystem.identity;
 
+import io.github.dmlpyunus.approvalsystem.approval.UserId;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
@@ -8,10 +9,12 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 /**
- * Creates the demo users of {@link DemoUsers}, all with the password {@value DemoUsers#PASSWORD}.
+ * Creates the demo users of {@link DemoUsers}, all with the password {@value DemoUsers#PASSWORD}, and gives every
+ * approver and admin a one-time code that is ready, as nobody in the demo has a phone to link.
  * Turned off with app.demo.enabled=false.
  */
 @Component
@@ -20,10 +23,12 @@ class DemoUserSeeder {
 
 	private final AppUserRepository users;
 	private final PasswordEncoder passwords;
+	private final OneTimeCodes codes;
 
-	DemoUserSeeder(AppUserRepository users, PasswordEncoder passwords) {
+	DemoUserSeeder(AppUserRepository users, PasswordEncoder passwords, OneTimeCodes codes) {
 		this.users = users;
 		this.passwords = passwords;
+		this.codes = codes;
 	}
 
 	@EventListener(ApplicationReadyEvent.class)
@@ -38,6 +43,9 @@ class DemoUserSeeder {
 		create(DemoUsers.APPROVER_LEVEL_3, AppUser.approver("approver3", "Zeynep Çelik", "approver3@example.com", "+905550000013", 3), "2024-01-08T09:00:00Z");
 		create(DemoUsers.APPROVER_LEVEL_2, AppUser.approver("approver2", "Can Öztürk", "approver2@example.com", "+905550000012", 2), "2024-01-08T09:00:00Z");
 		create(DemoUsers.ADMIN, AppUser.admin("admin", "Umut Aydın", "admin@example.com", "+905550000099"), "2024-01-02T09:00:00Z");
+
+		List.of(DemoUsers.APPROVER_LEVEL_5, DemoUsers.APPROVER_LEVEL_4, DemoUsers.APPROVER_LEVEL_3,
+				DemoUsers.APPROVER_LEVEL_2, DemoUsers.ADMIN).forEach(this::linkCode);
 	}
 
 	private void create(UUID id, AppUser user, String memberSince) {
@@ -47,5 +55,13 @@ class DemoUserSeeder {
 			existing.changePassword(passwords.encode(DemoUsers.PASSWORD));
 		}
 		users.save(existing);
+	}
+
+	/** Gives the user a code unless they have one, so that a restart keeps the codes the demo has shown. */
+	private void linkCode(UUID id) {
+		UserId user = new UserId(id);
+		if (!codes.linked(user)) {
+			codes.linkNow(user);
+		}
 	}
 }
