@@ -10,6 +10,7 @@ export const en: Record<MessageKey, string> = {
   'shell.requestsOne': '1 request',
 
   'role.TRADER': 'Trader',
+  'role.REQUESTER': 'Requester',
   'role.APPROVER': 'Approver, level {level}',
   'role.ADMIN': 'Admin',
 
@@ -210,6 +211,7 @@ export const en: Record<MessageKey, string> = {
   'profile.outcomesOne': 'Outcome of the last order',
 
   'leaf.requester': 'Requester',
+  'leaf.system': 'System',
   'leaf.submitted': 'Submitted',
   'leaf.rule': 'Approval rule',
   'leaf.ruleValue': '{required} of {eligible} eligible approvers',
@@ -217,6 +219,7 @@ export const en: Record<MessageKey, string> = {
   'leaf.verification': 'Verification',
   'leaf.otp': 'One-time code (planned)',
   'leaf.otpNone': 'Not required',
+  'leaf.details': 'Details',
 
   'decide.reason': 'Reason',
   'decide.optional': '(optional)',
@@ -227,8 +230,10 @@ export const en: Record<MessageKey, string> = {
   'decide.approveDone': 'Confirm approval',
   'decide.rejectDone': 'Confirm rejection',
   'decide.willApprove': 'The request will be approved and the {symbol} {side} order of {amount} will be sent.',
+  'decide.willApproveRequest': 'The request will be approved.',
   'decide.willCount': 'Your approval will be recorded. Approvals still needed: {n}.',
   'decide.willReject': 'The request will be rejected; the order will not be sent.',
+  'decide.willRejectRequest': 'The request will be rejected.',
   'decide.willCountReject': 'Your rejection will be recorded. The request stays open.',
   'decide.conflict': 'The request was decided before your decision.',
   'decide.failed': 'The decision could not be recorded.',

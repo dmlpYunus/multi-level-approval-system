@@ -4,9 +4,9 @@
     <p class="r-head"><i class="pi pi-check" aria-hidden="true"></i>{{ i18n.t('receipt.title', { time: i18n.time(myVoteAt()) }) }}</p>
     <p class="r-status">{{ i18n.t('receipt.status') }}: <g-status-chip [status]="approval().status" />
       @switch (approval().status) {
-        @case ('APPROVED') { {{ i18n.t('receipt.sent') }} }
+        @case ('APPROVED') { @if (aboutOrder()) { {{ i18n.t('receipt.sent') }} } }
         @case ('PENDING_APPROVAL') { {{ i18n.t('receipt.waiting') }} }
-        @default { {{ i18n.t('receipt.notSent') }} }
+        @default { @if (aboutOrder()) { {{ i18n.t('receipt.notSent') }} } }
       }
     </p>
     @if (approval().votes?.length) {

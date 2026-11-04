@@ -29,6 +29,8 @@ g-counterfoil-strip { overflow-x: auto; max-width: 100%; }
 .l-title small { color: var(--g-muted); font-weight: 400; font-size: 14px; }
 .facts { display: grid; grid-template-columns: auto 1fr; gap: 3px 14px; font-size: 13px; }
 .facts dt { color: var(--g-muted); }
+/* under the card of a request that is not an order, the admin's votes are a block of their own, not more of what the system sent */
+g-request-facts + .facts { padding-top: 12px; border-top: 1px solid var(--g-rule); }
 .counts { padding: 10px 12px; background: var(--g-paper); border-radius: 4px; font-size: 15px; }
 
 /* Phone: the leaf first, the counterfoil below, the decision fixed to the bottom */

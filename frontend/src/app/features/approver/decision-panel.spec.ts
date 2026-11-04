@@ -18,6 +18,10 @@ const approval: ApprovalView = {
   approvals: 1, rejections: 0, quorumReduced: false, adminOnly: false, otpRequired: true, decidedByMe: false,
   eligibleApproverIds: null, votes: null
 };
+const priceChange: ApprovalView = {
+  ...approval, subject: { type: 'price-change', id: 'shop-17' }, title: 'Kulaklık indirimi %20',
+  details: [{ label: 'Ürün', value: 'Kulaklık' }]
+};
 
 describe('DecisionPanel', () => {
   let backend: HttpTestingController;
@@ -34,10 +38,10 @@ describe('DecisionPanel', () => {
 
   afterEach(() => TestBed.resetTestingModule());
 
-  function render() {
+  function render(request: ApprovalView = approval, withOrder: OrderView | null = order) {
     const fixture = TestBed.createComponent(DecisionPanel);
-    fixture.componentRef.setInput('approval', approval);
-    fixture.componentRef.setInput('order', order);
+    fixture.componentRef.setInput('approval', request);
+    fixture.componentRef.setInput('order', withOrder);
     fixture.componentRef.setInput('cautious', true);
     fixture.detectChanges();
     return fixture;
@@ -84,5 +88,96 @@ describe('DecisionPanel', () => {
 
     expect(fixture.nativeElement.textContent).toContain('Talep, kararınızdan önce sonuçlandı.');
     expect(fixture.nativeElement.textContent).toContain('Onaylandı');
+  });
+
+  describe('a request that is not an order', () => {
+    it('says only that it will be approved, and its receipt has no word about an order', async () => {
+      const fixture = render(priceChange, null);
+      button(fixture.nativeElement, 'Onayla').click();
+      fixture.detectChanges();
+
+      expect(fixture.nativeElement.querySelector('.conseq').textContent).toBe('Talep onaylanacak.');
+
+      button(fixture.nativeElement, 'Onayı tamamla').click();
+      backend.expectOne('/api/approvals/r1/approve').flush(null);
+      await new Promise(resolve => setTimeout(resolve));
+      backend.expectOne('/api/approvals/r1').flush({ ...priceChange, status: 'APPROVED' });
+      fixture.componentRef.setInput('approval', { ...priceChange, status: 'APPROVED' });
+      await new Promise(resolve => setTimeout(resolve));
+      fixture.detectChanges();
+
+      const receipt: HTMLElement = fixture.nativeElement.querySelector('.receipt');
+      expect(receipt.textContent).toContain('Onaylandı');
+      expect(receipt.textContent).not.toContain('Emir iletildi.');
+    });
+
+    it('says only that it will be rejected', () => {
+      const fixture = render(priceChange, null);
+      button(fixture.nativeElement, 'Reddet').click();
+      fixture.detectChanges();
+
+      expect(fixture.nativeElement.querySelector('.conseq').textContent).toBe('Talep reddedilecek.');
+    });
+
+    it('still says how many approvals are needed, or that the request stays open', () => {
+      const fixture = render({ ...priceChange, approvals: 0, eligibleApprovers: 3 }, null);
+      button(fixture.nativeElement, 'Onayla').click();
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('.conseq').textContent).toBe('Onayınız kaydedilecek. Kalan gerekli onay: 1.');
+
+      button(fixture.nativeElement, 'Vazgeç').click();
+      fixture.detectChanges();
+      button(fixture.nativeElement, 'Reddet').click();
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('.conseq').textContent).toBe('Reddiniz kaydedilecek. Talep açık kalacak.');
+    });
+
+    it('shows a settled receipt as its status alone, and one that waits for the others as such', () => {
+      const receipt = (status: ApprovalView['status']) => {
+        const fixture = render({ ...priceChange, status, decidedByMe: true }, null);
+        return fixture.nativeElement.querySelector('.receipt').textContent as string;
+      };
+
+      expect(receipt('APPROVED')).toContain('Onaylandı');
+      expect(receipt('REJECTED')).toContain('Reddedildi');
+      expect(receipt('PENDING_APPROVAL')).toContain('Diğer onaycıların kararı bekleniyor.');
+      for (const status of ['APPROVED', 'REJECTED', 'EXPIRED', 'CANCELLED'] as const) {
+        expect(receipt(status), status).not.toMatch(/Emir iletil/);
+      }
+    });
+  });
+
+  describe('an order', () => {
+    it('says the order will not be sent when it is rejected', () => {
+      const fixture = render();
+      button(fixture.nativeElement, 'Reddet').click();
+      fixture.detectChanges();
+
+      expect(fixture.nativeElement.querySelector('.conseq').textContent).toBe('Talep reddedilecek; emir iletilmeyecek.');
+    });
+
+    it('ends its receipt with whether the order was sent', () => {
+      const receipt = (status: ApprovalView['status']) =>
+        render({ ...approval, status, decidedByMe: true }).nativeElement.querySelector('.receipt').textContent as string;
+
+      expect(receipt('APPROVED')).toContain('Emir iletildi.');
+      expect(receipt('REJECTED')).toContain('Emir iletilmedi.');
+    });
+
+    it('keeps its order texts when its order could not be loaded', () => {
+      const fixture = render(approval, null);
+      button(fixture.nativeElement, 'Onayla').click();
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('.conseq').textContent).toContain('emri iletilecek.');
+
+      button(fixture.nativeElement, 'Vazgeç').click();
+      fixture.detectChanges();
+      button(fixture.nativeElement, 'Reddet').click();
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('.conseq').textContent).toBe('Talep reddedilecek; emir iletilmeyecek.');
+
+      const settled = render({ ...approval, status: 'APPROVED', decidedByMe: true }, null);
+      expect(settled.nativeElement.querySelector('.receipt').textContent).toContain('Emir iletildi.');
+    });
   });
 });

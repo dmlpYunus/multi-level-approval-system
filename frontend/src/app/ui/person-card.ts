@@ -45,6 +45,7 @@ export class PersonCard {
   readonly expanded = input(false);
   readonly toggled = output<void>();
   protected roleKey(): MessageKey {
-    return this.user().role === 'TRADER' ? 'role.TRADER' : this.user().role === 'ADMIN' ? 'role.ADMIN' : 'login.asApprover';
+    const role = this.user().role;
+    return role === 'TRADER' ? 'role.TRADER' : role === 'REQUESTER' ? 'role.REQUESTER' : role === 'ADMIN' ? 'role.ADMIN' : 'login.asApprover';
   }
 }

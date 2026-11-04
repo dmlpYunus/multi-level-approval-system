@@ -7,12 +7,16 @@ import { ApprovalView, OrderView, UserSummary } from '../../api/models';
 import { Api } from '../../core/api.service';
 import { Auth } from '../../core/auth/auth.service';
 import { I18n } from '../../core/i18n/i18n.service';
+import { isOrder } from '../../core/subject';
 import { StatusChip } from '../../ui/status-chip';
 import { ApproverStore } from './approver.store';
 
 type Verdict = 'approve' | 'reject';
 
-/** Decide once: choose, see the consequence restated, confirm; then a receipt that shows every vote. */
+/**
+ * Decide once: choose, see the consequence restated, confirm; then a receipt that shows every vote.
+ * An order's consequence and receipt speak of the order sent to the exchange; any other request's, of the request alone.
+ */
 @Component({
   selector: 'g-decision-panel',
   imports: [FormsModule, StatusChip],
@@ -44,16 +48,23 @@ export class DecisionPanel {
   private readonly approveBtn = viewChild<ElementRef<HTMLButtonElement>>('approveBtn');
   private readonly receipt = viewChild<ElementRef<HTMLElement>>('receipt');
 
+  /** An order whose data could not be loaded is still an order, and keeps its texts. */
+  protected readonly aboutOrder = computed(() => isOrder(this.approval().subject));
   protected readonly done = computed(() => this.approval().decidedByMe || this.decidedAt() !== null);
   protected readonly consequence = computed(() => {
-    const a = this.approval(), o = this.order();
+    const a = this.approval(), o = this.order(), forOrder = this.aboutOrder();
     if (this.choice() === 'approve') {
-      return a.approvals + 1 >= a.requiredApprovals
-        ? this.i18n.t('decide.willApprove', { amount: this.i18n.money(o?.amount ?? 0), symbol: o?.symbol ?? '', side: this.i18n.t(o?.side === 'BUY' ? 'sideNoun.BUY' : 'sideNoun.SELL') })
-        : this.i18n.t('decide.willCount', { n: a.requiredApprovals - a.approvals - 1 });
+      if (a.approvals + 1 >= a.requiredApprovals) {
+        return forOrder
+          ? this.i18n.t('decide.willApprove', { amount: this.i18n.money(o?.amount ?? 0), symbol: o?.symbol ?? '', side: this.i18n.t(o?.side === 'BUY' ? 'sideNoun.BUY' : 'sideNoun.SELL') })
+          : this.i18n.t('decide.willApproveRequest');
+      }
+      return this.i18n.t('decide.willCount', { n: a.requiredApprovals - a.approvals - 1 });
     }
-    return a.rejections + 1 > a.eligibleApprovers - a.requiredApprovals
-      ? this.i18n.t('decide.willReject') : this.i18n.t('decide.willCountReject');
+    if (a.rejections + 1 > a.eligibleApprovers - a.requiredApprovals) {
+      return this.i18n.t(forOrder ? 'decide.willReject' : 'decide.willRejectRequest');
+    }
+    return this.i18n.t('decide.willCountReject');
   });
   protected readonly me = computed(() => this.auth.user()?.id);
   /** When I decided: my own vote's time, or the moment I confirmed while the refreshed request is on its way. */

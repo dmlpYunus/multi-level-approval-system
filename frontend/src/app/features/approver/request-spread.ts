@@ -5,6 +5,7 @@ import { ApprovalView, OrderView, RequesterContext, UserSummary } from '../../ap
 import { I18n } from '../../core/i18n/i18n.service';
 import { MessageKey } from '../../core/i18n/tr';
 import { media } from '../../core/media';
+import { isOrder } from '../../core/subject';
 import { AmountBlock } from '../../ui/amount-block';
 import { Countdown } from '../../ui/countdown';
 import { CounterfoilStrip } from '../../ui/counterfoil-strip';
@@ -12,6 +13,7 @@ import { LevelBadge } from '../../ui/level-badge';
 import { OrderDetail } from '../../ui/order-detail';
 import { PersonCard } from '../../ui/person-card';
 import { PersonProfile } from '../../ui/person-profile';
+import { RequestFacts } from '../../ui/request-facts';
 import { Signals } from '../../ui/signals';
 import { StatusChip } from '../../ui/status-chip';
 import { DecisionPanel } from './decision-panel';
@@ -23,11 +25,13 @@ export function shortRef(id: string): string {
 
 /**
  * The spread: the requester's counterfoil, a perforation, and the request's leaf with the decision.
+ * A request that is not an order has no order history to set beside it: its counterfoil is the requester alone, and
+ * its leaf carries a card with what the sending system says about it.
  * On a phone the leaf comes first and the decision sits in a bar fixed to the bottom.
  */
 @Component({
   selector: 'g-request-spread',
-  imports: [NgTemplateOutlet, AmountBlock, Countdown, CounterfoilStrip, LevelBadge, OrderDetail, PersonCard, PersonProfile, Signals, StatusChip, DecisionPanel],
+  imports: [NgTemplateOutlet, AmountBlock, Countdown, CounterfoilStrip, LevelBadge, OrderDetail, PersonCard, PersonProfile, RequestFacts, Signals, StatusChip, DecisionPanel],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './request-spread.html',
   styleUrl: './request-spread.css'
@@ -54,6 +58,8 @@ export class RequestSpread {
   protected readonly pickedId = signal<string | null>(null);
   protected readonly listOpen = signal(false);
 
+  /** Only an order has a counterfoil and a profile to open; it is one even while its data has not loaded. */
+  protected readonly aboutOrder = computed(() => isOrder(this.approval().subject));
   protected readonly pending = computed(() => this.approval().status === 'PENDING_APPROVAL');
   protected readonly ref = computed(() => shortRef(this.approval().id));
   protected readonly requester = computed(() => this.context()?.requester ?? this.users()[this.approval().requesterId] ?? null);
@@ -65,6 +71,11 @@ export class RequestSpread {
   protected readonly shownRecent = computed(() => (this.phone() ? this.recent().slice(0, 5) : this.recent()));
   protected readonly picked = computed(() => this.recent().find(o => o.id === this.pickedId()) ?? null);
   protected readonly others = computed(() => this.context()?.otherPending ?? []);
+  /** Every order the requester has waiting: this one, once it has loaded, and the others. */
+  protected readonly pendingOrders = computed(() => {
+    const order = this.order();
+    return order ? [order, ...this.others()] : this.others();
+  });
   protected readonly leaf = computed(() => ({
     amount: this.order()?.amount ?? 0,
     date: `${this.i18n.t('common.today')} ${this.i18n.time(this.approval().submittedAt)}`,

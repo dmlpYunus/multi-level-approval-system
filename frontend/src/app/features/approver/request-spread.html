@@ -2,11 +2,11 @@
   <div class="k-head">
     <h2 [id]="'req-h-' + ref()">{{ i18n.t('requester.title') }}</h2>
     @if (requester(); as r) {
-      <g-person-card [user]="r" [controls]="'profile-' + ref()" [expanded]="profileOpen()" (toggled)="profileOpen.set(!profileOpen())" />
+      <g-person-card [user]="r" [controls]="aboutOrder() ? 'profile-' + ref() : null" [expanded]="profileOpen()" (toggled)="profileOpen.set(!profileOpen())" />
     }
   </div>
   @if (profileOpen() && requester()) {
-    <g-person-profile [id]="'profile-' + ref()" [user]="requester()!" [recent]="recent()" [pending]="[order()!].concat(others())" [average]="context()?.averageAmount ?? null" (closed)="closeProfile()" />
+    <g-person-profile [id]="'profile-' + ref()" [user]="requester()!" [recent]="recent()" [pending]="pendingOrders()" [average]="context()?.averageAmount ?? null" (closed)="closeProfile()" />
   }
 </ng-template>
 
@@ -70,7 +70,9 @@
     <g-level-badge [level]="approval().level" [tag]="true" />
     @if (!phone()) { <span class="timer">@if (pending()) { <g-countdown [deadline]="approval().deadline" [suffix]="true" /> } @else { <g-status-chip [status]="approval().status" /> }</span> }
   </div>
-  @if (order(); as o) {
+  @if (!aboutOrder()) {
+    <g-request-facts [approval]="approval()" [requester]="requester()" [phone]="phone()" />
+  } @else if (order(); as o) {
     <h2 class="l-title" [attr.aria-level]="phone() ? 1 : 2" [attr.role]="phone() ? 'heading' : null">{{ o.symbol }} {{ i18n.t(o.side === 'BUY' ? 'sideNoun.BUY' : 'sideNoun.SELL') }} <small>{{ i18n.t('trader.qtyPrice', { qty: i18n.number(o.quantity), price: i18n.money(o.price) }) }}</small></h2>
     <g-amount-block [amount]="o.amount" />
   }
@@ -80,20 +82,24 @@
   <section class="spread" [attr.aria-label]="ref()">
     <section class="kocan" [attr.aria-labelledby]="'req-h-' + ref()">
       <ng-container *ngTemplateOutlet="requesterHead" />
-      @if (context()) {
-        <g-signals [signals]="signals()" [compact]="true" />
-        <ng-container *ngTemplateOutlet="counterfoil" />
-      } @else { <p class="loading">{{ i18n.t('common.loading') }}</p> }
+      @if (aboutOrder()) {
+        @if (context()) {
+          <g-signals [signals]="signals()" [compact]="true" />
+          <ng-container *ngTemplateOutlet="counterfoil" />
+        } @else { <p class="loading">{{ i18n.t('common.loading') }}</p> }
+      }
     </section>
     <div class="leaf">
       <ng-container *ngTemplateOutlet="leafBody" />
-      <dl class="facts">
-        <dt>{{ i18n.t('leaf.requester') }}</dt><dd>{{ requester()?.displayName }}</dd>
-        <dt>{{ i18n.t('leaf.submitted') }}</dt><dd>{{ i18n.time(approval().submittedAt) }}</dd>
-        <dt>{{ i18n.t('leaf.rule') }}</dt><dd>{{ ruleValue() }}</dd>
-        <dt>{{ i18n.t('leaf.deadline') }}</dt><dd>{{ i18n.time(approval().deadline) }}</dd>
-        <dt>{{ i18n.t('leaf.verification') }}</dt><dd>{{ i18n.t(approval().otpRequired ? 'leaf.otp' : 'leaf.otpNone') }}</dd>
-      </dl>
+      @if (aboutOrder()) {
+        <dl class="facts">
+          <dt>{{ i18n.t('leaf.requester') }}</dt><dd>{{ requester()?.displayName }}</dd>
+          <dt>{{ i18n.t('leaf.submitted') }}</dt><dd>{{ i18n.time(approval().submittedAt) }}</dd>
+          <dt>{{ i18n.t('leaf.rule') }}</dt><dd>{{ ruleValue() }}</dd>
+          <dt>{{ i18n.t('leaf.deadline') }}</dt><dd>{{ i18n.time(approval().deadline) }}</dd>
+          <dt>{{ i18n.t('leaf.verification') }}</dt><dd>{{ i18n.t(approval().otpRequired ? 'leaf.otp' : 'leaf.otpNone') }}</dd>
+        </dl>
+      }
       @if (admin()) {
         <dl class="facts">
           <dt>{{ i18n.t('admin.eligible') }}</dt>
@@ -116,13 +122,17 @@
   <div class="phone">
     <section class="leaf">
       <ng-container *ngTemplateOutlet="leafBody" />
-      <div class="ph-who">
-        <ng-container *ngTemplateOutlet="requesterHead" />
-        @if (strongest(); as s) { <g-signals [signals]="[s]" /> }
-      </div>
+      @if (aboutOrder()) {
+        <div class="ph-who">
+          <ng-container *ngTemplateOutlet="requesterHead" />
+          @if (strongest(); as s) { <g-signals [signals]="[s]" /> }
+        </div>
+      }
     </section>
     <section class="kocan">
-      @if (context()) {
+      @if (!aboutOrder()) {
+        <ng-container *ngTemplateOutlet="requesterHead" />
+      } @else if (context()) {
         @if (rest().length) { <g-signals [signals]="rest()" /> }
         <ng-container *ngTemplateOutlet="counterfoil" />
       } @else { <p class="loading">{{ i18n.t('common.loading') }}</p> }

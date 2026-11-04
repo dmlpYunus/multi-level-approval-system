@@ -8,6 +8,7 @@ export const tr = {
   'shell.requestsOne': '1 talep',
 
   'role.TRADER': 'Yatırımcı',
+  'role.REQUESTER': 'Talep sahibi',
   'role.APPROVER': 'Onaycı, seviye {level}',
   'role.ADMIN': 'Yönetici',
 
@@ -208,6 +209,7 @@ export const tr = {
   'profile.outcomesOne': 'Son emrin sonucu',
 
   'leaf.requester': 'Talep sahibi',
+  'leaf.system': 'Sistem',
   'leaf.submitted': 'Gönderim',
   'leaf.rule': 'Onay kuralı',
   'leaf.ruleValue': '{required} / {eligible} yetkili onaycı',
@@ -215,6 +217,7 @@ export const tr = {
   'leaf.verification': 'Doğrulama',
   'leaf.otp': 'Tek kullanımlık kod (planlandı)',
   'leaf.otpNone': 'Gerekmez',
+  'leaf.details': 'Ayrıntılar',
 
   'decide.reason': 'Gerekçe',
   'decide.optional': '(isteğe bağlı)',
@@ -225,8 +228,10 @@ export const tr = {
   'decide.approveDone': 'Onayı tamamla',
   'decide.rejectDone': 'Reddi tamamla',
   'decide.willApprove': 'Talep onaylanacak ve {amount} tutarındaki {symbol} {side} emri iletilecek.',
+  'decide.willApproveRequest': 'Talep onaylanacak.',
   'decide.willCount': 'Onayınız kaydedilecek. Kalan gerekli onay: {n}.',
   'decide.willReject': 'Talep reddedilecek; emir iletilmeyecek.',
+  'decide.willRejectRequest': 'Talep reddedilecek.',
   'decide.willCountReject': 'Reddiniz kaydedilecek. Talep açık kalacak.',
   'decide.conflict': 'Talep, kararınızdan önce sonuçlandı.',
   'decide.failed': 'Karar kaydedilemedi.',
