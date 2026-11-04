@@ -144,6 +144,17 @@ describe('RequestSpread', () => {
       expect(el.textContent).not.toContain('Yükleniyor');
     });
 
+    it('names its requester once on a desk: the heading of the stub is for assistive technology and is not shown', async () => {
+      await nameKinds();
+      const fixture = render({ approval: priceChange, users });
+
+      const stub = fixture.nativeElement.querySelector('.kocan');
+      const heading = stub.querySelector('h2');
+      expect(text(heading)).toBe('Talep sahibi');
+      expect(heading.classList.contains('sr-only')).toBe(true);
+      expect(stub.getAttribute('aria-labelledby')).toBe(heading.id);
+    });
+
     it('puts the counts and then the decision panel on the leaf, after the card', async () => {
       await nameKinds();
       const fixture = render({ approval: priceChange, users });
@@ -196,6 +207,7 @@ describe('RequestSpread', () => {
       const leaf = el.querySelector('.leaf')!, card = el.querySelector('g-person-card')!, dock = el.querySelector('.dock')!;
       expect(leaf.querySelector('g-request-facts')).not.toBeNull();
       expect(follows(leaf, card)).toBe(true);
+      expect(leaf.contains(card)).toBe(false);
       expect(follows(card, dock)).toBe(true);
       expect(dock.querySelector('g-countdown')).not.toBeNull();
       expect(text(dock.querySelector('.dock-stat b'))).toBe('1 / 2 onay, 0 ret');
@@ -220,6 +232,16 @@ describe('RequestSpread', () => {
       expect(pairs(el.querySelector('.leaf dl.facts') ?? undefined).map(([label]) => label))
         .toEqual(['Talep sahibi', 'Gönderim', 'Onay kuralı', 'Süre sonu', 'Doğrulama']);
       expect(el.querySelector('g-person-card button')).not.toBeNull();
+    });
+
+    it('keeps the heading of its requester in sight, as the label of the stub', () => {
+      const fixture = render({ approval: orderRequest, order: order('o1', 'ASELS', 284600), context, users });
+
+      const stub = fixture.nativeElement.querySelector('.kocan');
+      const heading = stub.querySelector('h2');
+      expect(text(heading)).toBe('Talep sahibi');
+      expect(heading.classList.contains('sr-only')).toBe(false);
+      expect(stub.getAttribute('aria-labelledby')).toBe(heading.id);
     });
 
     it('renders when its order could not be loaded, and opens the requester profile without error', () => {

@@ -1,6 +1,6 @@
 <ng-template #requesterHead>
   <div class="k-head">
-    <h2 [id]="'req-h-' + ref()">{{ i18n.t('requester.title') }}</h2>
+    <h2 [id]="'req-h-' + ref()" [class.sr-only]="!aboutOrder()">{{ i18n.t('requester.title') }}</h2>
     @if (requester(); as r) {
       <g-person-card [user]="r" [controls]="aboutOrder() ? 'profile-' + ref() : null" [expanded]="profileOpen()" (toggled)="profileOpen.set(!profileOpen())" />
     }
