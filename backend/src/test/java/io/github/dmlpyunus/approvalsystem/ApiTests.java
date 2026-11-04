@@ -165,6 +165,19 @@ class ApiTests {
 	}
 
 	@Test
+	void theDemoRequestersLogIn() {
+		MvcTestResult ayse = demo.login("requester", "demo");
+		assertThat(ayse).hasStatusOk();
+		assertThat(ayse).bodyJson().extractingPath("$.user.role").isEqualTo("REQUESTER");
+		assertThat(ayse).bodyJson().extractingPath("$.user.displayName").isEqualTo("Ayşe Şahin");
+
+		MvcTestResult burak = demo.login("requester2", "demo");
+		assertThat(burak).hasStatusOk();
+		assertThat(burak).bodyJson().extractingPath("$.user.role").isEqualTo("REQUESTER");
+		assertThat(burak).bodyJson().extractingPath("$.user.displayName").isEqualTo("Burak Aksoy");
+	}
+
+	@Test
 	void theDemoTraderHasAHistory() {
 		// trader2: no other test settles their orders, so the last ten are still the ones the demo started with
 		MvcTestResult mine = demo.as("trader2", mvc.get().uri("/api/orders"));

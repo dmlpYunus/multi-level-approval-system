@@ -24,6 +24,11 @@ class UserDirectory implements UserLookup {
 	}
 
 	@Override
+	public Optional<UserSummary> activeByUsername(String username) {
+		return users.findByUsername(username).filter(AppUser::active).map(UserSummary::of);
+	}
+
+	@Override
 	public List<UserSummary> all() {
 		return users.findAll().stream().map(UserSummary::of).sorted(Comparator.comparing(UserSummary::displayName)).toList();
 	}

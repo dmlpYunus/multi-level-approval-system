@@ -12,6 +12,8 @@ public final class DemoUsers {
 
 	public static final UUID TRADER = UUID.fromString("00000000-0000-0000-0000-000000000001");
 	public static final UUID TRADER_2 = UUID.fromString("00000000-0000-0000-0000-000000000002");
+	public static final UUID REQUESTER = UUID.fromString("00000000-0000-0000-0000-000000000021");
+	public static final UUID REQUESTER_2 = UUID.fromString("00000000-0000-0000-0000-000000000022");
 	public static final UUID APPROVER_LEVEL_5 = UUID.fromString("00000000-0000-0000-0000-000000000015");
 	public static final UUID APPROVER_LEVEL_4 = UUID.fromString("00000000-0000-0000-0000-000000000014");
 	public static final UUID APPROVER_LEVEL_3 = UUID.fromString("00000000-0000-0000-0000-000000000013");

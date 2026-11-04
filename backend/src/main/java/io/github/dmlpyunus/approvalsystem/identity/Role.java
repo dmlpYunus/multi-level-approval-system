@@ -1,5 +1,5 @@
 package io.github.dmlpyunus.approvalsystem.identity;
 
 public enum Role {
-	TRADER, APPROVER, ADMIN
+	TRADER, REQUESTER, APPROVER, ADMIN
 }

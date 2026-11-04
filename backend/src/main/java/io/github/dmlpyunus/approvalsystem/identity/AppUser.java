@@ -59,6 +59,10 @@ class AppUser {
 		return new AppUser(username, displayName, email, phoneNumber, Role.TRADER, null);
 	}
 
+	static AppUser requester(String username, String displayName, String email, String phoneNumber) {
+		return new AppUser(username, displayName, email, phoneNumber, Role.REQUESTER, null);
+	}
+
 	static AppUser approver(String username, String displayName, String email, String phoneNumber, int approvalLevel) {
 		if (approvalLevel < 1) {
 			throw new IllegalArgumentException("An approver's level must be at least 1");
@@ -120,5 +124,9 @@ class AppUser {
 
 	Integer approvalLevel() {
 		return approvalLevel;
+	}
+
+	boolean active() {
+		return active;
 	}
 }

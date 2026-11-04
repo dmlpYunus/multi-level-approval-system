@@ -110,6 +110,13 @@ class SecurityTests {
 	}
 
 	@Test
+	void requestersNeitherDecideNorPlaceOrders() {
+		assertThat(demo.as("requester", mvc.get().uri("/api/approvals/pending"))).hasStatus(HttpStatus.FORBIDDEN);
+		assertThat(demo.as("requester", mvc.post().uri("/api/orders").contentType(MediaType.APPLICATION_JSON).content(ORDER)))
+			.hasStatus(HttpStatus.FORBIDDEN);
+	}
+
+	@Test
 	void onlyAdminsCanBypass() {
 		String requestId = demo.approvalRequestOfNewOrder(ORDER);
 
