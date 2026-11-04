@@ -17,6 +17,19 @@ for (const [role, path] of DESKS) {
   });
 }
 
+test('/my-requests with a request in it fits a phone screen', async ({ page, request }) => {
+  // a title with a long word that has no place to break
+  const title = `Kulaklık indirimi %${quantity(100_000, 999_999)} yilbasi_kampanyasi_kulaklik_ses_urunleri_toplu_fiyat_degisikligi_2026`;
+  const sent = await systemRequest(request, { level: 1, title });
+  try {
+    await logIn(page, 'requester');
+    await expect(page.getByRole('region', { name: 'Requests awaiting approval' }).getByRole('listitem').filter({ hasText: title })).toBeVisible();
+    expect(await page.evaluate(overflow)).toBe(0);
+  } finally {
+    await sent.cancel();
+  }
+});
+
 test('a request that is not an order fits a phone screen', async ({ page, request }) => {
   // a long title and a value with no place to break, which a system may send as well as a short one
   const sent = await systemRequest(request, {

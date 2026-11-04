@@ -21,6 +21,18 @@ for (const [role, path] of DESKS) {
   });
 }
 
+test('/my-requests with a request in it meets WCAG 2.2 AA', async ({ page, request }) => {
+  const title = `Kulaklık indirimi %${quantity(100_000, 999_999)}`;
+  const sent = await systemRequest(request, { level: 1, title });
+  try {
+    await logIn(page, 'requester');
+    await expect(page.getByRole('region', { name: 'Requests awaiting approval' }).locator('tbody tr').filter({ hasText: title })).toBeVisible();
+    expect(await violations(page)).toEqual([]);
+  } finally {
+    await sent.cancel();
+  }
+});
+
 test('a request open at the approver meets WCAG 2.2 AA', async ({ page, request }) => {
   const order = await pendingOrder(request);
   try {
