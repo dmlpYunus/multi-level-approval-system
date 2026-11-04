@@ -2,6 +2,9 @@ package io.github.dmlpyunus.approvalsystem;
 
 import io.github.dmlpyunus.approvalsystem.approval.ApprovalRuleViolation;
 import io.github.dmlpyunus.approvalsystem.approval.UnknownApprovalRequest;
+import io.github.dmlpyunus.approvalsystem.integration.ConflictingRequest;
+import io.github.dmlpyunus.approvalsystem.integration.UnknownSystemRequest;
+import io.github.dmlpyunus.approvalsystem.integration.UnprocessableRequest;
 import io.github.dmlpyunus.approvalsystem.trading.OrderNotPending;
 import io.github.dmlpyunus.approvalsystem.trading.UnknownOrder;
 import org.springframework.http.HttpStatus;
@@ -31,9 +34,19 @@ class ApiExceptionHandler {
 		return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
 	}
 
-	@ExceptionHandler({ UnknownApprovalRequest.class, UnknownOrder.class })
+	@ExceptionHandler({ UnknownApprovalRequest.class, UnknownOrder.class, UnknownSystemRequest.class })
 	ProblemDetail notFound(RuntimeException e) {
 		return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());
+	}
+
+	@ExceptionHandler
+	ProblemDetail conflictingRequest(ConflictingRequest e) {
+		return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
+	}
+
+	@ExceptionHandler
+	ProblemDetail unprocessableRequest(UnprocessableRequest e) {
+		return ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_CONTENT, e.getMessage());
 	}
 
 	@ExceptionHandler

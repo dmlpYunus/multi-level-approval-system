@@ -11,8 +11,8 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 import java.io.UnsupportedEncodingException;
 
-/** Logs in as a demo user and sends requests with their token. */
-record DemoLogin(MockMvcTester mvc) {
+/** Logs in as a demo user and sends requests with their token. Public, for the tests of other packages. */
+public record DemoLogin(MockMvcTester mvc) {
 
 	static final String DEMO_PASSWORD = "demo";
 
@@ -29,7 +29,7 @@ record DemoLogin(MockMvcTester mvc) {
 		return read(result, "$.accessToken");
 	}
 
-	MvcTestResult as(String username, MockMvcRequestBuilder request) {
+	public MvcTestResult as(String username, MockMvcRequestBuilder request) {
 		return request.header(HttpHeaders.AUTHORIZATION, "Bearer " + token(username)).exchange();
 	}
 
@@ -39,7 +39,7 @@ record DemoLogin(MockMvcTester mvc) {
 		return read(as("admin", mvc.get().uri("/api/orders/{id}", orderId)), "$.approvalRequestId");
 	}
 
-	static String read(MvcTestResult result, String path) {
+	public static String read(MvcTestResult result, String path) {
 		try {
 			return JsonPath.read(result.getResponse().getContentAsString(), path).toString();
 		}
