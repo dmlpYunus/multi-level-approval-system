@@ -8,7 +8,7 @@ public final class AuditEvents {
 	private AuditEvents() {
 	}
 
-	/** An entry joined the trail. */
+	/** An entry joined the trail. {@code requestId} is null for an admin change, which concerns no request. */
 	public record EntryAppended(long seq, UUID requestId) {
 	}
 }

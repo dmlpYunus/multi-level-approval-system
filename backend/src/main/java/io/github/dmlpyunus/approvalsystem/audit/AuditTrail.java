@@ -12,6 +12,7 @@ import java.time.Clock;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -64,13 +65,19 @@ public class AuditTrail {
 		return views(entries.findByRequestIdOrderBySeq(requestId));
 	}
 
-	/** Each entry of {@code page} with the title its request was submitted with, which only the submission holds. */
+	/**
+	 * Each entry of {@code page} with the title its request was submitted with, which only the submission holds, or
+	 * with its own title when it concerns no request.
+	 */
 	private List<AuditEntryView> views(List<AuditEntry> page) {
-		Set<UUID> requests = page.stream().map(AuditEntry::requestId).collect(Collectors.toSet());
+		Set<UUID> requests = page.stream().map(AuditEntry::requestId).filter(Objects::nonNull)
+			.collect(Collectors.toSet());
 		Map<UUID, String> titles = new HashMap<>();
 		entries.findByActionAndRequestIdIn(AuditAction.SUBMITTED, requests)
 			.forEach(submission -> titles.put(submission.requestId(), submission.title()));
-		return page.stream().map(entry -> entry.view(titles.get(entry.requestId()))).toList();
+		return page.stream()
+			.map(entry -> entry.view(entry.requestId() == null ? entry.title() : titles.get(entry.requestId())))
+			.toList();
 	}
 
 	/** Walks the chain from the first entry and recomputes every hash. */

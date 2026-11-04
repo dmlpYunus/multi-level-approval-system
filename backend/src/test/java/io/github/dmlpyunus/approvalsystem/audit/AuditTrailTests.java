@@ -2,7 +2,9 @@ package io.github.dmlpyunus.approvalsystem.audit;
 
 import static io.github.dmlpyunus.approvalsystem.audit.AuditAction.APPROVED;
 import static io.github.dmlpyunus.approvalsystem.audit.AuditAction.DECIDED;
+import static io.github.dmlpyunus.approvalsystem.audit.AuditAction.PASSWORD_RESET;
 import static io.github.dmlpyunus.approvalsystem.audit.AuditAction.SUBMITTED;
+import static io.github.dmlpyunus.approvalsystem.audit.AuditAction.USER_CHANGED;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -13,14 +15,19 @@ import io.github.dmlpyunus.approvalsystem.approval.Detail;
 import io.github.dmlpyunus.approvalsystem.approval.RequestId;
 import io.github.dmlpyunus.approvalsystem.approval.SubjectRef;
 import io.github.dmlpyunus.approvalsystem.approval.UserId;
+import io.github.dmlpyunus.approvalsystem.audit.AdminChange.Change;
+import io.github.dmlpyunus.approvalsystem.audit.AdminChange.Target;
 import io.github.dmlpyunus.approvalsystem.identity.DemoUsers;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 
+import java.time.Clock;
 import java.util.List;
 import java.util.UUID;
 
@@ -41,6 +48,9 @@ class AuditTrailTests {
 	@Autowired ApprovalService approvals;
 	@Autowired AuditTrail trail;
 	@Autowired JdbcTemplate jdbc;
+	@Autowired ApplicationEventPublisher events;
+	@Autowired TransactionTemplate transactions;
+	@Autowired Clock clock;
 
 	@Test
 	void everyStepOfARequestIsRecordedInOrder() {
@@ -108,7 +118,7 @@ class AuditTrailTests {
 			assertThat(decided.title()).isEqualTo(title);
 			assertThat(decided.details()).isNull();
 		});
-		assertThat(trail.latest(null, 50)).filteredOn(entry -> entry.requestId().equals(id.value()))
+		assertThat(trail.latest(null, 50)).filteredOn(entry -> id.value().equals(entry.requestId()))
 			.hasSize(2).extracting(AuditEntryView::title).containsOnly(title);
 		// recomputed from the stored text, which has to be exactly what was sent
 		assertThat(trail.check().intact()).isTrue();
@@ -126,6 +136,69 @@ class AuditTrailTests {
 			assertThat(approved.bypass()).isTrue();
 			assertThat(approved.reason()).isEqualTo("No approver at level 5 this week");
 		});
+	}
+
+	@Test
+	void anAdminChangeIsRecordedInItsTransaction() {
+		String target = UUID.randomUUID().toString();
+		AdminChange change = ayseChanged(target);
+
+		transactions.executeWithoutResult(status -> events.publishEvent(change));
+
+		assertThat(adminEntries(target)).singleElement().satisfies(entry -> {
+			assertThat(entry.action()).isEqualTo(USER_CHANGED);
+			assertThat(entry.requestId()).isNull();
+			assertThat(entry.subject()).isEqualTo(SubjectRef.of("user", target));
+			assertThat(entry.actorId()).isEqualTo(DemoUsers.ADMIN);
+			assertThat(entry.occurredAt()).isEqualTo(change.occurredAt());
+			assertThat(entry.title()).isEqualTo("Ayşe Şahin");
+			assertThat(entry.details()).isNull();
+			assertThat(entry.changes()).containsExactly(new Change("email", "a@example.com", "b@example.com"),
+					new Change("approvalLevel", null, "3"));
+		});
+
+		// a transaction that rolls back takes its entry with it: it was there, inside, before
+		String undone = UUID.randomUUID().toString();
+		transactions.executeWithoutResult(status -> {
+			events.publishEvent(ayseChanged(undone));
+			assertThat(adminEntries(undone)).hasSize(1);
+			status.setRollbackOnly();
+		});
+
+		assertThat(adminEntries(undone)).isEmpty();
+		assertThat(trail.check().intact()).isTrue();
+	}
+
+	@Test
+	void aChangeWithoutValuesIsRecordedWithAnEmptyList() {
+		String target = UUID.randomUUID().toString();
+
+		transactions.executeWithoutResult(status -> events.publishEvent(new AdminChange(DemoUsers.ADMIN,
+				PASSWORD_RESET, new Target("user", target, "Ayşe Şahin"), List.of(), clock.instant())));
+
+		assertThat(adminEntries(target)).singleElement().satisfies(entry -> {
+			assertThat(entry.action()).isEqualTo(PASSWORD_RESET);
+			assertThat(entry.changes()).isEmpty();
+		});
+		assertThat(trail.check().intact()).isTrue();
+	}
+
+	@Test
+	void aPageHoldsRequestsAndAdminChangesEachUnderItsOwnTitle() {
+		RequestId id = approvals.submit(newOrder(), 3, TRADER, TITLE);
+		String target = UUID.randomUUID().toString();
+		transactions.executeWithoutResult(status -> events.publishEvent(ayseChanged(target)));
+
+		List<AuditEntryView> page = trail.latest(null, 50);
+
+		// a request's entries take the title of its submission, an admin change the name of what it changed
+		assertThat(page).filteredOn(entry -> id.value().equals(entry.requestId())).singleElement()
+			.satisfies(submitted -> {
+				assertThat(submitted.title()).isEqualTo(TITLE);
+				assertThat(submitted.changes()).isNull();
+			});
+		assertThat(page).filteredOn(entry -> entry.requestId() == null && target.equals(entry.subject().id()))
+			.singleElement().satisfies(changed -> assertThat(changed.title()).isEqualTo("Ayşe Şahin"));
 	}
 
 	@Test
@@ -181,5 +254,18 @@ class AuditTrailTests {
 
 	static SubjectRef newOrder() {
 		return SubjectRef.of("trade-order", UUID.randomUUID().toString());
+	}
+
+	/** The demo admin changes the e-mail and the level of a user who has none. */
+	private AdminChange ayseChanged(String userId) {
+		return new AdminChange(DemoUsers.ADMIN, USER_CHANGED, new Target("user", userId, "Ayşe Şahin"),
+				List.of(new Change("email", "a@example.com", "b@example.com"), new Change("approvalLevel", null, "3")),
+				clock.instant());
+	}
+
+	/** The entries of the latest page that are about one target, which no request holds. */
+	private List<AuditEntryView> adminEntries(String targetId) {
+		return trail.latest(null, 50).stream()
+			.filter(entry -> entry.requestId() == null && targetId.equals(entry.subject().id())).toList();
 	}
 }

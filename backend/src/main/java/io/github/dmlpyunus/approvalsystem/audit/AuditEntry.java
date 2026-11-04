@@ -3,6 +3,7 @@ package io.github.dmlpyunus.approvalsystem.audit;
 import io.github.dmlpyunus.approvalsystem.approval.Decision.Verdict;
 import io.github.dmlpyunus.approvalsystem.approval.Detail;
 import io.github.dmlpyunus.approvalsystem.approval.SubjectRef;
+import io.github.dmlpyunus.approvalsystem.audit.AdminChange.Change;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -38,9 +39,18 @@ import java.util.stream.Collectors;
  * An entry that has a title or details, either of them, adds two values after previousHash: the title, and the details
  * as a JSON array of {@code [label, value]} pairs, quoted and escaped the same way and hashed exactly as the entry
  * stores them. A value the entry lacks is null, so details on an entry without a title are hashed too and cannot be
- * added unnoticed. A submission recorded with a title has both, with {@code []} when it has no details. An entry with
- * neither, that is any other entry and any submission recorded before titles existed, adds nothing, so the entries
- * written before keep the hash they were given.
+ * added unnoticed. A submission recorded with a title has both, with {@code []} when it has no details.
+ * <p>
+ * An entry that has changes, which is an admin change, adds one more value after those two: the changes as a JSON array
+ * of {@code [field, before, after]} triples, in the order given, quoted and escaped the same way, with null for a value
+ * that was not there, and hashed exactly as the entry stores them. It adds the title and the details as well, null
+ * where it lacks them, so changes on an entry without either are hashed too and cannot be added unnoticed. An admin
+ * change concerns no request: its requestId is null, its subject is what was changed, its title is the name of that
+ * and it has no details, so its form ends with {@code previousHash, title, null, changes}, and {@code []} when it has
+ * no changes.
+ * <p>
+ * An entry with none of the three, that is any other entry and any submission recorded before titles existed, adds
+ * nothing, so the entries written before keep the hash they were given.
  */
 @Entity
 @Table(name = "audit_entry")
@@ -92,6 +102,9 @@ class AuditEntry implements Persistable<Long> {
 	/** The details as {@link #canonical()} hashes them: a JSON array of {@code [label, value]} pairs. */
 	private String details;
 
+	/** The changes as {@link #canonical()} hashes them: a JSON array of {@code [field, before, after]} triples. */
+	private String changes;
+
 	private String hash;
 
 	@Transient
@@ -120,7 +133,10 @@ class AuditEntry implements Persistable<Long> {
 		this.bypass = fact.bypass();
 		this.previousHash = previousHash;
 		this.title = fact.title();
-		this.details = fact.title() == null ? null : detailsJson(fact.details());
+		// a submission with a title records its details, an empty array when it has none; an admin change has the name
+		// of what it changed as its title, and no details
+		this.details = fact.title() == null || fact.changes() != null ? null : detailsJson(fact.details());
+		this.changes = fact.changes() == null ? null : changesJson(fact.changes());
 		this.hash = expectedHash();
 		this.added = true;
 	}
@@ -147,18 +163,24 @@ class AuditEntry implements Persistable<Long> {
 		List<Object> fields = new ArrayList<>(Arrays.asList(seq, eventKey, occurredAt, recordedAt, action, requestId,
 				subjectType, subjectId, actorId, level, requiredApprovals, eligibleApprovers, deadline, verdict, reason,
 				bypass, previousHash));
-		if (title != null || details != null) {
+		if (title != null || details != null || changes != null) {
 			fields.add(title);
 			fields.add(details == null ? null : new Json(details));
+			if (changes != null) {
+				fields.add(new Json(changes));
+			}
 		}
 		return jsonArray(fields.toArray());
 	}
 
-	/** The entry as an admin reads it. {@code requestTitle} is the title its request was submitted with, if any. */
-	AuditEntryView view(String requestTitle) {
+	/**
+	 * The entry as an admin reads it, under {@code title}: the one its request was submitted with, which only the
+	 * submission holds, or the entry's own when it concerns no request.
+	 */
+	AuditEntryView view(String title) {
 		return new AuditEntryView(seq, occurredAt, recordedAt, action, requestId, SubjectRef.of(subjectType, subjectId),
 				actorId, level, requiredApprovals, eligibleApprovers, deadline, verdict, reason, bypass, previousHash,
-				hash, requestTitle, readDetails());
+				hash, title, readDetails(), readChanges());
 	}
 
 	long seq() {
@@ -169,7 +191,10 @@ class AuditEntry implements Persistable<Long> {
 		return requestId;
 	}
 
-	/** The title the request was submitted with: on its submission only, and not on those from before titles. */
+	/**
+	 * The title the entry was recorded with: on a submission, the one its request was submitted with, and not on those
+	 * from before titles; on an admin change, the name of what it changed; on any other entry, none.
+	 */
 	String title() {
 		return title;
 	}
@@ -203,12 +228,27 @@ class AuditEntry implements Persistable<Long> {
 			.collect(Collectors.joining(",", "[", "]"));
 	}
 
+	/** The changes as the JSON array of {@code [field, before, after]} triples that the canonical form carries. */
+	private static String changesJson(List<Change> changes) {
+		return changes.stream()
+			.map(change -> jsonArray(change.field(), change.before(), change.after()))
+			.collect(Collectors.joining(",", "[", "]"));
+	}
+
 	private List<Detail> readDetails() {
 		if (details == null) {
 			return null;
 		}
 		return Arrays.stream(JsonMapper.shared().readValue(details, String[][].class))
 			.map(pair -> new Detail(pair[0], pair[1])).toList();
+	}
+
+	private List<Change> readChanges() {
+		if (changes == null) {
+			return null;
+		}
+		return Arrays.stream(JsonMapper.shared().readValue(changes, String[][].class))
+			.map(triple -> new Change(triple[0], triple[1], triple[2])).toList();
 	}
 
 	private static String jsonArray(Object... values) {

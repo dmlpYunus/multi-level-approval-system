@@ -20,6 +20,9 @@ class MigrationTests {
 	/** The pinned submission of {@code AuditEntryTest}, as it was stored before titles existed. */
 	static final String HASH_OF_OLD_SUBMISSION = "b51942199e6e08d33bdbd56fce300d4ee82388be0765d4b8cb3a41cc1363072b";
 
+	/** The pinned submission with a title and details of {@code AuditEntryTest}, as it was stored before admin changes. */
+	static final String HASH_OF_TITLED_SUBMISSION = "f8582f3158c0e4d316ce2b72c2a3ba0b05adb5dbb6e97dcc16ddd83f140da0d1";
+
 	final DriverManagerDataSource database = new DriverManagerDataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(),
 			POSTGRES.getPassword());
 	final JdbcTemplate jdbc = new JdbcTemplate(database);
@@ -50,10 +53,41 @@ class MigrationTests {
 
 		assertThat(jdbc.queryForObject("SELECT title FROM upgrade_check.approval_request", String.class))
 			.isEqualTo("trade-order 42");
-		assertThat(jdbc.queryForMap("SELECT title, details, hash FROM upgrade_check.audit_entry"))
+		assertThat(jdbc.queryForMap("SELECT title, details, changes, hash FROM upgrade_check.audit_entry"))
 			.containsEntry("title", null)
 			.containsEntry("details", null)
+			.containsEntry("changes", null)
 			.containsEntry("hash", HASH_OF_OLD_SUBMISSION);
+	}
+
+	@Test
+	void aChainFromBeforeAdminChangesKeepsItsEntriesAndOpensForThem() {
+		jdbc.execute("DROP SCHEMA IF EXISTS " + SCHEMA + " CASCADE");
+		flyway("12").migrate();
+		// the submission of AuditEntryTest with its title and details, as the chain held it when step 1 ended
+		jdbc.update("""
+				INSERT INTO upgrade_check.audit_entry (seq, event_key, occurred_at, recorded_at, action, request_id,
+						subject_type, subject_id, actor_id, level, required_approvals, eligible_approvers, deadline,
+						bypass, previous_hash, title, details, hash)
+				VALUES (1, 'request/5d1c3f7e-0000-4000-8000-000000000001/submitted', '2026-11-01T10:00:00.123456Z',
+						'2026-11-01T10:00:00.123456Z', 'SUBMITTED', '5d1c3f7e-0000-4000-8000-000000000001',
+						'trade-order', '42', '00000000-0000-0000-0000-000000000001', 3, 2, 3, '2026-11-01T10:30:00Z',
+						false, repeat('0', 64), ?, ?, ?)
+				""", "Bakım \"acil\" duyurusu \\ özel", "[[\"Alıcı\",\"1.200.000\"],[\"Not\",\"satır 1\\u000asatır 2\"]]",
+				HASH_OF_TITLED_SUBMISSION);
+
+		flyway("latest").migrate();
+
+		assertThat(jdbc.queryForMap("SELECT title, details, changes, hash FROM upgrade_check.audit_entry"))
+			.containsEntry("title", "Bakım \"acil\" duyurusu \\ özel")
+			.containsEntry("details", "[[\"Alıcı\",\"1.200.000\"],[\"Not\",\"satır 1\\u000asatır 2\"]]")
+			.containsEntry("changes", null)
+			.containsEntry("hash", HASH_OF_TITLED_SUBMISSION);
+		// an admin change concerns no request
+		assertThat(jdbc.queryForObject("""
+				SELECT is_nullable FROM information_schema.columns
+				WHERE table_schema = 'upgrade_check' AND table_name = 'audit_entry' AND column_name = 'request_id'
+				""", String.class)).isEqualTo("YES");
 	}
 
 	/** The application's migrations, up to {@code target}, applied to the schema of this test. */

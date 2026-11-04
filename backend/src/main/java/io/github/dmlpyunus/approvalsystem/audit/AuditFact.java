@@ -3,32 +3,34 @@ package io.github.dmlpyunus.approvalsystem.audit;
 import io.github.dmlpyunus.approvalsystem.approval.Decision.Verdict;
 import io.github.dmlpyunus.approvalsystem.approval.Detail;
 import io.github.dmlpyunus.approvalsystem.approval.SubjectRef;
+import io.github.dmlpyunus.approvalsystem.audit.AdminChange.Change;
 
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
 /**
- * What one event of the approval engine says happened, before it takes its place in the chain.
- * {@code eventKey} names the fact itself: a request has one submission, one decision per approver and one
- * outcome, and the database holds each of them once. {@code title} and {@code details} belong to a submission
- * alone.
+ * What one event of the approval engine, or one change an admin made, says happened, before it takes its place in the
+ * chain. {@code eventKey} names the fact itself: a request has one submission, one decision per approver and one
+ * outcome, and the database holds each of them once. {@code title} and {@code details} belong to a submission alone.
+ * An admin change concerns no request: it has no {@code requestId}, its subject is what was changed, its title is the
+ * name of that, and {@code changes} are the values before and after.
  */
 record AuditFact(String eventKey, Instant occurredAt, AuditAction action, UUID requestId, SubjectRef subject,
 		UUID actorId, Integer level, Integer requiredApprovals, Integer eligibleApprovers, Instant deadline,
-		Verdict verdict, String reason, boolean bypass, String title, List<Detail> details) {
+		Verdict verdict, String reason, boolean bypass, String title, List<Detail> details, List<Change> changes) {
 
 	/** {@code title} and {@code details} are what the sender wrote. Without a title, neither is recorded. */
 	static AuditFact submitted(UUID request, SubjectRef subject, Instant at, UUID requester, Integer level,
 			Integer requiredApprovals, Integer eligibleApprovers, Instant deadline, String title,
 			List<Detail> details) {
 		return new AuditFact(key(request, "submitted"), at, AuditAction.SUBMITTED, request, subject, requester, level,
-				requiredApprovals, eligibleApprovers, deadline, null, null, false, title, details);
+				requiredApprovals, eligibleApprovers, deadline, null, null, false, title, details, null);
 	}
 
 	static AuditFact decided(UUID request, SubjectRef subject, Instant at, UUID approver, Verdict verdict, String reason) {
 		return new AuditFact(key(request, "decision/" + approver), at, AuditAction.DECIDED, request, subject, approver,
-				null, null, null, null, verdict, reason, false, null, null);
+				null, null, null, null, verdict, reason, false, null, null, null);
 	}
 
 	/** {@code bypassedBy} is the admin who approved alone, or null when the quorum or the policy did. */
@@ -53,7 +55,20 @@ record AuditFact(String eventKey, Instant occurredAt, AuditAction action, UUID r
 	private static AuditFact outcome(AuditAction action, UUID request, SubjectRef subject, Instant at, UUID actor,
 			String reason, boolean bypass) {
 		return new AuditFact(key(request, "outcome"), at, action, request, subject, actor, null, null, null, null, null,
-				reason, bypass, null, null);
+				reason, bypass, null, null, null);
+	}
+
+	/** An admin's change. Nothing but the change itself says which one it is, so each gets a key of its own. */
+	static AuditFact adminChange(AdminChange change) {
+		return adminChange(UUID.randomUUID(), change);
+	}
+
+	/** An admin's change under the key {@code admin/<id>}. */
+	static AuditFact adminChange(UUID id, AdminChange change) {
+		AdminChange.Target target = change.target();
+		return new AuditFact("admin/" + id, change.occurredAt(), change.action(), null,
+				SubjectRef.of(target.type(), target.id()), change.actorId(), null, null, null, null, null, null, false,
+				target.name(), null, change.changes());
 	}
 
 	private static String key(UUID request, String what) {
