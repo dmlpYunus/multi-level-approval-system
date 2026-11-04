@@ -4,6 +4,9 @@ import static io.github.dmlpyunus.approvalsystem.DemoLogin.read;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.dmlpyunus.approvalsystem.identity.DemoUsers;
+import io.github.dmlpyunus.approvalsystem.integration.ConnectedSystems;
+import io.github.dmlpyunus.approvalsystem.integration.ConnectedSystems.RegisteredSystem;
+import io.github.dmlpyunus.approvalsystem.integration.DemoSystems;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -20,9 +23,12 @@ import org.springframework.security.oauth2.jwt.JwtClaimsSet;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
+import org.springframework.test.web.servlet.assertj.MockMvcTester.MockMvcRequestBuilder;
+import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 
 /** Who may do what. See the Security section of the README. */
 @SpringBootTest
@@ -35,6 +41,7 @@ class SecurityTests {
 	@Autowired MockMvcTester mvc;
 	@Autowired JwtEncoder jwt;
 	@Autowired JdbcTemplate jdbc;
+	@Autowired ConnectedSystems systems;
 	DemoLogin demo;
 
 	@BeforeEach
@@ -151,6 +158,64 @@ class SecurityTests {
 		assertThat(mvc.get().uri("/v3/api-docs"))
 			.hasStatusOk()
 			.bodyText().contains("/api/orders", "/api/auth/login", "bearer");
+	}
+
+	@Test
+	void apiDocsDescribeTheSystemKeyScheme() {
+		MvcTestResult docs = mvc.get().uri("/v3/api-docs").exchange();
+
+		assertThat(docs).hasStatusOk();
+		assertThat(docs).bodyJson().extractingPath("$.components.securitySchemes.systemKey").asMap()
+			.containsEntry("type", "http")
+			.containsEntry("scheme", "bearer")
+			.containsEntry("bearerFormat", "mlas_…")
+			.containsEntry("description", "The key of a connected system, for /api/requests");
+		// Users' tokens stay the default for everything else
+		assertThat(docs).bodyJson().extractingPath("$.security[*].bearer").asArray().hasSize(1);
+		assertThat(docs).bodyJson().extractingPath("$.security[*].systemKey").asArray().isEmpty();
+	}
+
+	@Test
+	void theRequestsApiTakesSystemKeysOnly() {
+		assertSystemKeyRequired(mvc.get().uri("/api/requests/nothing-here"));
+		assertSystemKeyRequired(mvc.get().uri("/api/requests"));
+		assertSystemKeyRequired(mvc.get().uri("/api/requests/nothing-here")
+			.header(HttpHeaders.AUTHORIZATION, "Bearer " + demo.token("trader")));
+		assertSystemKeyRequired(mvc.get().uri("/api/requests/nothing-here")
+			.header(HttpHeaders.AUTHORIZATION, "Bearer mlas_unknown"));
+
+		// A system key gets through to Spring MVC, which answers for what it finds there
+		assertThat(mvc.get().uri("/api/requests/nothing-here")
+				.header(HttpHeaders.AUTHORIZATION, "Bearer " + DemoSystems.PRICE_CHANGES_KEY))
+			.hasStatus(HttpStatus.NOT_FOUND);
+		// and opens nothing outside /api/requests
+		assertThat(mvc.get().uri("/api/approvals/pending")
+				.header(HttpHeaders.AUTHORIZATION, "Bearer " + DemoSystems.PRICE_CHANGES_KEY))
+			.hasStatus(HttpStatus.UNAUTHORIZED);
+	}
+
+	@Test
+	void aClosedSystemsKeyIsRefusedLikeAnUnknownOne() {
+		RegisteredSystem registered = systems.register("Test", "Test talebi",
+				"test-" + UUID.randomUUID().toString().substring(0, 8), null);
+		String authorization = "Bearer " + registered.key();
+
+		assertThat(mvc.get().uri("/api/requests/nothing-here").header(HttpHeaders.AUTHORIZATION, authorization))
+			.hasStatus(HttpStatus.NOT_FOUND);
+
+		systems.close(registered.id());
+
+		assertSystemKeyRequired(mvc.get().uri("/api/requests/nothing-here")
+			.header(HttpHeaders.AUTHORIZATION, authorization));
+	}
+
+	/** The answer to a call without a valid system key: 401, and a problem that says what is needed. */
+	private static void assertSystemKeyRequired(MockMvcRequestBuilder request) {
+		assertThat(request)
+			.hasStatus(HttpStatus.UNAUTHORIZED)
+			.hasHeader(HttpHeaders.WWW_AUTHENTICATE, "Bearer")
+			.hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+			.bodyJson().extractingPath("$.detail").isEqualTo("A valid system key is required.");
 	}
 
 	/** A token for the demo trader, signed with the application's key, that expires at {@code expiresAt}. */

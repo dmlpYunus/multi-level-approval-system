@@ -1,0 +1,80 @@
+package io.github.dmlpyunus.approvalsystem.integration;
+
+import io.github.dmlpyunus.approvalsystem.secrets.SecretCipher;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.net.URI;
+import java.time.Clock;
+import java.util.Optional;
+import java.util.UUID;
+
+/** Registers the systems that send requests to the gate, and tells which system a key belongs to. */
+@Service
+@Transactional(readOnly = true)
+public class ConnectedSystems {
+
+	/**
+	 * A system as registered. This is the only time its key and its webhook secret can be read: the database keeps
+	 * the key's hash and the secret sealed.
+	 */
+	public record RegisteredSystem(UUID id, String code, String key, String webhookSecret) {
+
+		/** Leaves the key and the secret out: a registration may end up in a log line. */
+		@Override
+		public String toString() {
+			return "RegisteredSystem[id=" + id + ", code=" + code + "]";
+		}
+	}
+
+	private final ConnectedSystemRepository systems;
+	private final SecretCipher cipher;
+	private final Clock clock;
+
+	ConnectedSystems(ConnectedSystemRepository systems, SecretCipher cipher, Clock clock) {
+		this.systems = systems;
+		this.cipher = cipher;
+		this.clock = clock;
+	}
+
+	/**
+	 * Registers a system with a key and a webhook secret made for it.
+	 *
+	 * @throws IllegalArgumentException when the code is taken, also by a closed system, or something is not valid
+	 */
+	@Transactional
+	public RegisteredSystem register(String name, String requestType, String code, URI webhookUrl) {
+		return register(UUID.randomUUID(), name, requestType, code, webhookUrl, SystemKey.generate());
+	}
+
+	/** Registers a system under an id and a key given, for the demo systems, whose keys are published. */
+	@Transactional
+	RegisteredSystem register(UUID id, String name, String requestType, String code, URI webhookUrl, String key) {
+		String webhookSecret = WebhookSecret.generate();
+		ConnectedSystem system = ConnectedSystem.register(id, name, requestType, code, webhookUrl,
+				SystemKey.hash(key), cipher.encrypt(webhookSecret), clock.instant());
+		if (systems.existsByCode(code)) {
+			throw new IllegalArgumentException("The code " + code + " is taken");
+		}
+		systems.save(system);
+		return new RegisteredSystem(id, code, key, webhookSecret);
+	}
+
+	/** Finds the active system a key belongs to. A closed system's key, an unknown key and a non-key find none. */
+	public Optional<SystemPrincipal> authenticate(String key) {
+		if (!key.startsWith(SystemKey.PREFIX)) {
+			return Optional.empty();
+		}
+		return systems.findByKeyHash(SystemKey.hash(key))
+			.filter(ConnectedSystem::active)
+			.map(system -> new SystemPrincipal(system.id(), system.code()));
+	}
+
+	/** Closes a system, so that its key is refused from now on. Closing a closed system changes nothing. */
+	@Transactional
+	public void close(UUID id) {
+		systems.findById(id)
+			.orElseThrow(() -> new IllegalArgumentException("There is no connected system " + id))
+			.close();
+	}
+}
