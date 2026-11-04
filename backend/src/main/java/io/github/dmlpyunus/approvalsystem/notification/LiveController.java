@@ -38,8 +38,10 @@ class LiveController {
 	@Operation(summary = "A stream of what changed for me",
 			description = "`request` when a request I may decide on (any request, for an admin) is submitted, gets a "
 					+ "decision or closes: `{\"requestId\": \"…\", \"change\": \"SUBMITTED\" | \"DECIDED\" | \"CLOSED\"}`. "
-					+ "`order` when one of my orders is placed or settles: `{\"orderId\": \"…\"}`. Load what changed through "
-					+ "the API. The stream ends when the token expires.")
+					+ "`order` when one of my orders is placed or settles: `{\"orderId\": \"…\"}`. "
+					+ "`mine` when a request I sent is submitted or closes (approved, rejected, expired or cancelled), "
+					+ "and not when someone decides on it: `{}`. Load what changed through the API. The stream ends "
+					+ "when the token expires.")
 	@ApiResponse(responseCode = "200", description = "Server-sent events",
 			content = @Content(mediaType = MediaType.TEXT_EVENT_STREAM_VALUE, schema = @Schema(type = "string")))
 	@PreAuthorize("isAuthenticated()")

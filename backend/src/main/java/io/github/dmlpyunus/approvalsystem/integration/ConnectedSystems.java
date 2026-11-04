@@ -6,12 +6,13 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.net.URI;
 import java.time.Clock;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Registers the systems that send requests to the gate, tells which system a key belongs to, and where the outcomes
- * of a system's requests go.
+ * Registers the systems that send requests to the gate, tells which system a key belongs to, what the requests of each
+ * system are called, and where their outcomes go.
  */
 @Service
 @Transactional(readOnly = true)
@@ -84,6 +85,16 @@ public class ConnectedSystems {
 		return systems.findByKeyHash(SystemKey.hash(key))
 			.filter(ConnectedSystem::active)
 			.map(system -> new SystemPrincipal(system.id(), system.code()));
+	}
+
+	/**
+	 * What the requests of every system are called, by the name of the system. Closed systems are listed too: their
+	 * pending requests go on, and whoever reads one still needs to know what it is.
+	 */
+	public List<RequestTypeView> requestTypes() {
+		return systems.findAllByOrderByNameAscCodeAsc().stream()
+			.map(system -> new RequestTypeView(system.code(), system.requestType(), system.name()))
+			.toList();
 	}
 
 	/**

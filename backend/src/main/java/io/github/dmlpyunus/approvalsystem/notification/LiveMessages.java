@@ -20,13 +20,18 @@ import java.util.UUID;
 
 /**
  * Turns the modules' events into live messages for the people they concern: a request's eligible approvers
- * and every admin hear about the request, a trader hears about their own orders, admins about the audit trail.
+ * and every admin hear about the request, whoever sent it hears when it opens and when it closes, a trader hears
+ * about their own orders, admins about the audit trail.
  */
 @Component
 class LiveMessages {
 
 	/** The {@code request} message. */
 	record RequestChanged(UUID requestId, Change change) {
+	}
+
+	/** The {@code mine} message, for whoever sent a request. It names nothing: the app loads their requests again. */
+	record MineChanged() {
 	}
 
 	/** The {@code order} message. */
@@ -55,6 +60,8 @@ class LiveMessages {
 		if (!event.quorum().automatic()) {
 			request(event.requestId(), event.eligibleApprovers(), Change.SUBMITTED);
 		}
+		// its requester hears of an automatic one too, and then that it was granted
+		mine(event.requester());
 	}
 
 	@ApplicationModuleListener
@@ -64,22 +71,22 @@ class LiveMessages {
 
 	@ApplicationModuleListener
 	void on(ApprovalGranted event) {
-		request(event.requestId(), Change.CLOSED);
+		closed(event.requestId());
 	}
 
 	@ApplicationModuleListener
 	void on(ApprovalRejected event) {
-		request(event.requestId(), Change.CLOSED);
+		closed(event.requestId());
 	}
 
 	@ApplicationModuleListener
 	void on(ApprovalExpired event) {
-		request(event.requestId(), Change.CLOSED);
+		closed(event.requestId());
 	}
 
 	@ApplicationModuleListener
 	void on(ApprovalCancelled event) {
-		request(event.requestId(), Change.CLOSED);
+		closed(event.requestId());
 	}
 
 	@ApplicationModuleListener
@@ -97,11 +104,21 @@ class LiveMessages {
 		live.toAdmins("audit", new AuditChanged(event.seq()));
 	}
 
+	/** A request ended. Its approvers hear it, and so does its requester, whom only the request names. */
+	private void closed(RequestId id) {
+		request(id, Change.CLOSED);
+		mine(new UserId(approvals.view(id).requesterId()));
+	}
+
 	private void request(RequestId id, Change change) {
 		request(id, approvals.eligibleApprovers(id), change);
 	}
 
 	private void request(RequestId id, Set<UserId> eligible, Change change) {
 		live.toApproversAndAdmins(eligible, "request", new RequestChanged(id.value(), change));
+	}
+
+	private void mine(UserId requester) {
+		live.toUser(requester, "mine", new MineChanged());
 	}
 }
