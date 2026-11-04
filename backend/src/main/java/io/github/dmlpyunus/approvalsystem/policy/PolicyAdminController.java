@@ -1,0 +1,42 @@
+package io.github.dmlpyunus.approvalsystem.policy;
+
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.UUID;
+
+@Tag(name = "Policies", description = "Severity levels and their approval rules")
+@RestController
+@RequestMapping("/api/admin/policies")
+class PolicyAdminController {
+
+	private final PolicyEditor editor;
+
+	PolicyAdminController(PolicyEditor editor) {
+		this.editor = editor;
+	}
+
+	@Operation(summary = "Admin: change the rule of a level",
+			description = "Gives a level its rule: how many approvals it needs (a number of at least 1, a majority or "
+					+ "all), the time limit in seconds (60 to 86400), whether approving asks for a code, and whether an "
+					+ "SMS is sent. Requests made afterwards follow it; a request that is waiting keeps the rule it was "
+					+ "made under. Level 0 always passes without approval and cannot change (409), no other level can "
+					+ "pass without approval (400), and a level that does not exist is not found (404). The change goes "
+					+ "into the audit trail with its values before and after; saving the rule a level already has "
+					+ "records nothing.")
+	@PreAuthorize("hasRole('ADMIN')")
+	@PutMapping("/{level}")
+	PolicyView changeRule(@PathVariable int level, @AuthenticationPrincipal Jwt caller,
+			@Valid @RequestBody PolicyChange change) {
+		return editor.change(UUID.fromString(caller.getSubject()), level, change);
+	}
+}

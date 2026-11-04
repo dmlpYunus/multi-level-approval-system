@@ -21,7 +21,7 @@ class PolicyCatalog implements ApprovalPolicyProvider {
 
 	List<PolicyView> all() {
 		return policies.findAll(Sort.by("level")).stream()
-			.map(p -> new PolicyView(p.level(), p.name(), p.toApprovalPolicy()))
+			.map(SeverityPolicy::view)
 			.toList();
 	}
 
