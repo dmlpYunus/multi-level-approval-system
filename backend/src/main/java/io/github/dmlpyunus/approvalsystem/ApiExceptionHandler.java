@@ -22,9 +22,10 @@ class ApiExceptionHandler {
 	@ExceptionHandler
 	ProblemDetail ruleViolation(ApprovalRuleViolation e) {
 		HttpStatus status = switch (e.violation()) {
-			case NOT_ELIGIBLE, OWN_REQUEST, NOT_REQUESTER -> HttpStatus.FORBIDDEN;
+			case NOT_ELIGIBLE, OWN_REQUEST, NOT_REQUESTER, CODE_REFUSED -> HttpStatus.FORBIDDEN;
 			case NOT_PENDING, DEADLINE_PASSED, ALREADY_DECIDED -> HttpStatus.CONFLICT;
 			case REASON_REQUIRED -> HttpStatus.BAD_REQUEST;
+			case CODE_LOCKED -> HttpStatus.TOO_MANY_REQUESTS;
 		};
 		ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, e.getMessage());
 		problem.setProperty("violation", e.violation().name());

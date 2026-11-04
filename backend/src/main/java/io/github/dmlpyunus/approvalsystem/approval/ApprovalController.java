@@ -66,18 +66,22 @@ class ApprovalController {
 	}
 
 	@Operation(summary = "Approve", description = "A reason is optional, at most 500 characters. "
-			+ "An approver's own request is not found.")
+			+ "The approver's one-time code is needed when the request asks for one (otpRequired). Without it, or "
+			+ "with a code that is wrong or was used before, the answer is 403 and the violation CODE_REFUSED. After too "
+			+ "many wrong codes in a row, code entry is closed for a while: the answer is 429 and CODE_LOCKED, to "
+			+ "the right code too. A code sent where none is asked is ignored. An approver's own request is not found.")
 	@PreAuthorize("hasRole('APPROVER')")
 	@PostMapping("/{id}/approve")
 	ResponseEntity<Void> approve(@PathVariable UUID id, @AuthenticationPrincipal Jwt caller,
-			@Valid @RequestBody(required = false) OptionalReason body) {
+			@Valid @RequestBody(required = false) Approval body) {
 		RequestId requestId = new RequestId(id);
 		String reason = body == null ? null : body.reason();
-		decideAsApprover(requestId, () -> approvals.approve(requestId, userOf(caller), reason));
+		String code = body == null ? null : body.code();
+		decideAsApprover(requestId, () -> approvals.approve(requestId, userOf(caller), reason, code));
 		return ResponseEntity.noContent().build();
 	}
 
-	@Operation(summary = "Reject", description = "A reason is optional, at most 500 characters. "
+	@Operation(summary = "Reject", description = "A reason is optional, at most 500 characters. No code is asked. "
 			+ "An approver's own request is not found.")
 	@PreAuthorize("hasRole('APPROVER')")
 	@PostMapping("/{id}/reject")
@@ -89,16 +93,18 @@ class ApprovalController {
 		return ResponseEntity.noContent().build();
 	}
 
-	@Operation(summary = "Admin: approve alone, skipping the quorum", description = "A reason is required.")
+	@Operation(summary = "Admin: approve alone, skipping the quorum", description = "A reason is required. "
+			+ "The admin's one-time code is needed on every bypass, whatever the request's level, and is answered "
+			+ "as an approver's is: 403 and CODE_REFUSED, 429 and CODE_LOCKED.")
 	@PreAuthorize("hasRole('ADMIN')")
 	@PostMapping("/{id}/bypass")
 	ResponseEntity<Void> bypass(@PathVariable UUID id, @AuthenticationPrincipal Jwt caller,
-			@Valid @RequestBody Reason body) {
-		approvals.bypass(new RequestId(id), userOf(caller), body.reason());
+			@Valid @RequestBody Bypass body) {
+		approvals.bypass(new RequestId(id), userOf(caller), body.reason(), body.code());
 		return ResponseEntity.noContent().build();
 	}
 
-	@Operation(summary = "Admin: reject alone", description = "A reason is required.")
+	@Operation(summary = "Admin: reject alone", description = "A reason is required. No code is asked.")
 	@PreAuthorize("hasRole('ADMIN')")
 	@PostMapping("/{id}/admin-reject")
 	ResponseEntity<Void> adminReject(@PathVariable UUID id, @AuthenticationPrincipal Jwt caller,
@@ -128,5 +134,12 @@ class ApprovalController {
 	}
 
 	record OptionalReason(@Size(max = Decision.MAX_REASON_LENGTH) String reason) {
+	}
+
+	/** The reason and the approver's one-time code, which only a request that asks for one needs. */
+	record Approval(@Size(max = Decision.MAX_REASON_LENGTH) String reason, String code) {
+	}
+
+	record Bypass(@NotBlank String reason, @NotBlank String code) {
 	}
 }

@@ -30,6 +30,8 @@ import java.util.UUID;
 class ApiTests {
 
 	static final String LEVEL_3_ORDER = "{\"symbol\":\"GARAN\",\"side\":\"BUY\",\"quantity\":1000,\"price\":60.00}";
+	// 5,000 x 60.00 = 300,000 TL: level 4, where an approval asks for the approver's one-time code
+	static final String LEVEL_4_ORDER = "{\"symbol\":\"GARAN\",\"side\":\"BUY\",\"quantity\":5000,\"price\":60.00}";
 
 	@Autowired MockMvcTester mvc;
 	@Autowired ApprovalService approvals;
@@ -259,13 +261,98 @@ class ApiTests {
 	@Test
 	void bypassNeedsAReason() {
 		String requestId = demo.approvalRequestOfNewOrder(LEVEL_3_ORDER);
+		String code = DemoCodes.current(demo, "admin");
 
-		assertThat(demo.as("admin", mvc.post().uri("/api/approvals/{id}/bypass", requestId)
-				.contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"\"}")))
-			.hasStatus(HttpStatus.BAD_REQUEST);
+		assertThat(bypass("admin", requestId, "", code)).hasStatus(HttpStatus.BAD_REQUEST);
+		assertThat(bypass("admin", requestId, "Client called the desk", code)).hasStatus(HttpStatus.NO_CONTENT);
+	}
+
+	@Test
+	void aBypassNeedsTheAdminsCodeAtEveryLevel() {
+		// level 3 asks its approvers for no code, and a bypass asks for one all the same
+		String requestId = demo.approvalRequestOfNewOrder(LEVEL_3_ORDER);
+		String code = DemoCodes.current(demo, "admin");
+
+		// a body without a code is not a bypass
 		assertThat(demo.as("admin", mvc.post().uri("/api/approvals/{id}/bypass", requestId)
 				.contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"Client called the desk\"}")))
+			.hasStatus(HttpStatus.BAD_REQUEST);
+		assertCodeRefused(bypass("admin", requestId, "Client called the desk", wrongCodeLike(code)));
+		assertThat(demo.as("admin", mvc.get().uri("/api/approvals/{id}", requestId)))
+			.bodyJson().extractingPath("$.status").isEqualTo("PENDING_APPROVAL");
+
+		assertThat(bypass("admin", requestId, "Client called the desk", code)).hasStatus(HttpStatus.NO_CONTENT);
+		assertThat(demo.as("admin", mvc.get().uri("/api/approvals/{id}", requestId)))
+			.bodyJson().extractingPath("$.status").isEqualTo("APPROVED");
+	}
+
+	@Test
+	void aCodeCannotBeSkippedThroughTheApi() {
+		String requestId = demo.approvalRequestOfNewOrder(LEVEL_4_ORDER);
+
+		// no body, a body with a reason alone, and an empty code: none of them is a code
+		assertCodeRefused(demo.as("approver5", mvc.post().uri("/api/approvals/{id}/approve", requestId)));
+		assertCodeRefused(demo.as("approver5", mvc.post().uri("/api/approvals/{id}/approve", requestId)
+				.contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"No code\"}")));
+		assertCodeRefused(approveWithCode("approver5", requestId, ""));
+		assertThat(demo.as("admin", mvc.get().uri("/api/approvals/{id}", requestId)))
+			.bodyJson().extractingPath("$.approvals").isEqualTo(0);
+
+		assertThat(approveWithCode("approver5", requestId, DemoCodes.current(demo, "approver5")))
 			.hasStatus(HttpStatus.NO_CONTENT);
+		assertThat(demo.as("admin", mvc.get().uri("/api/approvals/{id}", requestId)))
+			.bodyJson().extractingPath("$.approvals").isEqualTo(1);
+	}
+
+	@Test
+	void theSameCodeCannotApproveTwice() {
+		String first = demo.approvalRequestOfNewOrder(LEVEL_4_ORDER);
+		String second = demo.approvalRequestOfNewOrder(LEVEL_4_ORDER);
+		String code = DemoCodes.current(demo, "approver5");
+
+		assertThat(approveWithCode("approver5", first, code)).hasStatus(HttpStatus.NO_CONTENT);
+		assertCodeRefused(approveWithCode("approver5", second, code));
+
+		// the code that was used is no wrong code, and the next one is accepted: the screen is shown it at once
+		assertThat(approveWithCode("approver5", second, DemoCodes.current(demo, "approver5")))
+			.hasStatus(HttpStatus.NO_CONTENT);
+	}
+
+	@Test
+	void fiveWrongCodesAnswer429() {
+		String requestId = demo.approvalRequestOfNewOrder(LEVEL_4_ORDER);
+		// the codes of the demo people belong to every test: start with no wrong code counted, and leave none
+		DemoCodes.forget("approver4");
+		String right = DemoCodes.current(demo, "approver4");
+		String wrong = wrongCodeLike(right);
+		try {
+			for (int attempt = 1; attempt <= 4; attempt++) {
+				assertCodeRefused(approveWithCode("approver4", requestId, wrong));
+			}
+
+			// the fifth wrong code in a row closes code entry, and the right code is not heard either
+			MvcTestResult locked = approveWithCode("approver4", requestId, wrong);
+			assertThat(locked).hasStatus(HttpStatus.TOO_MANY_REQUESTS);
+			assertThat(locked).bodyJson().extractingPath("$.violation").isEqualTo("CODE_LOCKED");
+			MvcTestResult stillLocked = approveWithCode("approver4", requestId, right);
+			assertThat(stillLocked).hasStatus(HttpStatus.TOO_MANY_REQUESTS);
+			assertThat(stillLocked).bodyJson().extractingPath("$.violation").isEqualTo("CODE_LOCKED");
+			assertThat(demo.as("admin", mvc.get().uri("/api/approvals/{id}", requestId)))
+				.bodyJson().extractingPath("$.approvals").isEqualTo(0);
+		}
+		finally {
+			DemoCodes.forget("approver4");
+		}
+	}
+
+	@Test
+	void rejectingAtACodeLevelNeedsNoCode() {
+		String requestId = demo.approvalRequestOfNewOrder(LEVEL_4_ORDER);
+
+		assertThat(demo.as("approver4", mvc.post().uri("/api/approvals/{id}/reject", requestId)))
+			.hasStatus(HttpStatus.NO_CONTENT);
+		assertThat(demo.as("admin", mvc.get().uri("/api/approvals/{id}", requestId)))
+			.bodyJson().extractingPath("$.rejections").isEqualTo(1);
 	}
 
 	@Test
@@ -336,6 +423,28 @@ class ApiTests {
 			request = request.contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"" + reason + "\"}");
 		}
 		assertThat(demo.as(approver, request)).hasStatus(HttpStatus.NO_CONTENT);
+	}
+
+	private MvcTestResult approveWithCode(String approver, String requestId, String code) {
+		return demo.as(approver, mvc.post().uri("/api/approvals/{id}/approve", requestId)
+			.contentType(MediaType.APPLICATION_JSON).content("{\"code\":\"" + code + "\"}"));
+	}
+
+	private MvcTestResult bypass(String admin, String requestId, String reason, String code) {
+		return demo.as(admin, mvc.post().uri("/api/approvals/{id}/bypass", requestId)
+			.contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"" + reason + "\",\"code\":\"" + code + "\"}"));
+	}
+
+	/** 403 and the violation CODE_REFUSED: the decision was not made because the code was missing or not accepted. */
+	private static void assertCodeRefused(MvcTestResult answer) {
+		assertThat(answer).hasStatus(HttpStatus.FORBIDDEN);
+		assertThat(answer).bodyJson().extractingPath("$.violation").isEqualTo("CODE_REFUSED");
+	}
+
+	/** Six digits that are not {@code code}: the last digit changed, which no neighbouring step is likely to show. */
+	private static String wrongCodeLike(String code) {
+		char last = code.charAt(code.length() - 1);
+		return code.substring(0, code.length() - 1) + (char) ('0' + (last - '0' + 1) % 10);
 	}
 
 	private MvcTestResult placeOrder(String body) {

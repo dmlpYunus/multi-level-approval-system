@@ -1,9 +1,12 @@
 package io.github.dmlpyunus.approvalsystem.approval;
 
+import io.github.dmlpyunus.approvalsystem.approval.ApprovalRuleViolation.Violation;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -12,10 +15,14 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-/** The engine's entry point: submit requests, record decisions, expire what is due. */
+/**
+ * The engine's entry point: submit requests, record decisions, expire what is due. Approving where the request's
+ * policy asks for a one-time code, and every bypass, take the code of the person who decides.
+ */
 @Service
 @Transactional
 public class ApprovalService {
@@ -23,14 +30,18 @@ public class ApprovalService {
 	private final ApprovalRequestRepository requests;
 	private final ApprovalPolicyProvider policies;
 	private final ApproverDirectory approvers;
+	private final CodeVerifier codes;
+	private final TransactionTemplate transactions;
 	private final ApplicationEventPublisher publisher;
 	private final Clock clock;
 
 	ApprovalService(ApprovalRequestRepository requests, ApprovalPolicyProvider policies, ApproverDirectory approvers,
-			ApplicationEventPublisher publisher, Clock clock) {
+			CodeVerifier codes, TransactionTemplate transactions, ApplicationEventPublisher publisher, Clock clock) {
 		this.requests = requests;
 		this.policies = policies;
 		this.approvers = approvers;
+		this.codes = codes;
+		this.transactions = transactions;
 		this.publisher = publisher;
 		this.clock = clock;
 	}
@@ -48,12 +59,36 @@ public class ApprovalService {
 		return request.id();
 	}
 
+	// Approving and bypassing run without a transaction around them, see decideAfterCode. The overloads that pass no
+	// code carry the same NOT_SUPPORTED: a call from another bean opens the transaction of the overload it names, and a
+	// call from one overload to another does not go through the proxy.
+
+	/** Approves where no code is asked: a request whose policy asks for one refuses this, like a missing code. */
+	@Transactional(propagation = Propagation.NOT_SUPPORTED)
 	public void approve(RequestId id, UserId approver) {
 		approve(id, approver, null);
 	}
 
+	/** Approves with a reason where no code is asked: a request whose policy asks for one refuses this too. */
+	@Transactional(propagation = Propagation.NOT_SUPPORTED)
 	public void approve(RequestId id, UserId approver, String reason) {
-		update(id, request -> request.approve(approver, reason, clock.instant()));
+		approve(id, approver, reason, null);
+	}
+
+	/**
+	 * Approves, with an optional reason. Where the request's policy asks for a one-time code ({@code otpRequired}), the
+	 * code is checked first and the approval is made only when it is accepted. A code that is missing or not accepted
+	 * fails with {@link Violation#CODE_REFUSED}; one given while code entry is closed fails with
+	 * {@link Violation#CODE_LOCKED}. Where the policy asks for none, {@code code} is not looked at, and so is not used
+	 * up or counted.
+	 * <p>
+	 * An accepted code is used up even when the approval then fails a rule, for example because the request was
+	 * decided meanwhile.
+	 */
+	@Transactional(propagation = Propagation.NOT_SUPPORTED)
+	public void approve(RequestId id, UserId approver, String reason, String code) {
+		decideAfterCode(id, approver, code, ApprovalRequest::otpRequired,
+				request -> request.approve(approver, reason, clock.instant()));
 	}
 
 	public void reject(RequestId id, UserId approver) {
@@ -64,8 +99,13 @@ public class ApprovalService {
 		update(id, request -> request.reject(approver, reason, clock.instant()));
 	}
 
-	public void bypass(RequestId id, UserId admin, String reason) {
-		update(id, request -> request.bypass(admin, reason, clock.instant()));
+	/**
+	 * An admin approves alone, skipping the quorum. Every bypass asks for the admin's one-time code, whatever the
+	 * request's level, and fails like {@link #approve(RequestId, UserId, String, String)} when it is not accepted.
+	 */
+	@Transactional(propagation = Propagation.NOT_SUPPORTED)
+	public void bypass(RequestId id, UserId admin, String reason, String code) {
+		decideAfterCode(id, admin, code, request -> true, request -> request.bypass(admin, reason, clock.instant()));
 	}
 
 	public void rejectAsAdmin(RequestId id, UserId admin, String reason) {
@@ -174,6 +214,41 @@ public class ApprovalService {
 				quorum.eligible(), quorum.required(), request.approvals(), request.rejections(), quorum.reduced(),
 				quorum.adminOnly(), request.otpRequired(), decided, admin ? request.eligibleApproverIds() : null,
 				admin || decided ? request.votes() : null);
+	}
+
+	/**
+	 * Makes a decision that may ask for the deciding person's code, in three steps that share no transaction, so that a
+	 * decision never holds one database connection while it waits for another. First the request is read, in a
+	 * transaction that ends there: it says whether a code is asked, and a request that does not exist is reported
+	 * before a code is used up. Then the code is checked, in the transaction of its own that the verifier opens, so that
+	 * a wrong attempt stays counted whatever happens to the decision. Last the decision is made, in a new transaction
+	 * that loads the request again; its version guards it against a decision made at the same moment.
+	 */
+	private void decideAfterCode(RequestId id, UserId person, String code, Predicate<ApprovalRequest> asksForCode,
+			Consumer<ApprovalRequest> decision) {
+		ApprovalRequest request = transactions.execute(status -> load(id));
+		// Nobody decides on their own request. The decision refuses it, as it did before codes existed, and no code
+		// can change that: so none is asked for, counted or used up
+		if (asksForCode.test(request) && !request.requesterId().equals(person.value())) {
+			requireAccepted(person, code);
+		}
+		transactions.executeWithoutResult(status -> update(id, decision));
+	}
+
+	/** Fails unless the verifier accepts the code. Anything but a plain acceptance is a refusal. */
+	private void requireAccepted(UserId person, String code) {
+		// no code is no attempt: the verifier counts the codes it is given, and this one was not given
+		if (code == null || code.isBlank()) {
+			throw new ApprovalRuleViolation(Violation.CODE_REFUSED, "A one-time code is required");
+		}
+		CodeVerdict verdict = codes.verify(person, code);
+		if (verdict == CodeVerdict.LOCKED) {
+			throw new ApprovalRuleViolation(Violation.CODE_LOCKED,
+					"Too many wrong one-time codes in a row: code entry is closed for a while");
+		}
+		if (verdict != CodeVerdict.ACCEPTED) {
+			throw new ApprovalRuleViolation(Violation.CODE_REFUSED, "The one-time code was not accepted");
+		}
 	}
 
 	private void update(RequestId id, Consumer<ApprovalRequest> action) {

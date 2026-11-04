@@ -132,8 +132,9 @@ class SecurityTests {
 	void onlyAdminsCanBypass() {
 		String requestId = demo.approvalRequestOfNewOrder(ORDER);
 
+		// a body that is whole, so that it is the role that is refused: a body without a code is a bad request first
 		assertThat(demo.as("approver5", mvc.post().uri("/api/approvals/{id}/bypass", requestId)
-				.contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"I am in a hurry\"}")))
+				.contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"I am in a hurry\",\"code\":\"123456\"}")))
 			.hasStatus(HttpStatus.FORBIDDEN);
 	}
 

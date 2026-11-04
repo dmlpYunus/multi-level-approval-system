@@ -7,7 +7,9 @@ import io.github.dmlpyunus.approvalsystem.TestcontainersConfiguration;
 import io.github.dmlpyunus.approvalsystem.approval.ApprovalEvents.ApprovalExpired;
 import io.github.dmlpyunus.approvalsystem.approval.ApprovalEvents.ApprovalGranted;
 import io.github.dmlpyunus.approvalsystem.approval.ApprovalEvents.ApprovalRequested;
+import io.github.dmlpyunus.approvalsystem.approval.ApprovalRuleViolation.Violation;
 import io.github.dmlpyunus.approvalsystem.approval.QuorumRule.Count;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -18,6 +20,7 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.modulith.test.ApplicationModuleTest;
 import org.springframework.modulith.test.AssertablePublishedEvents;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
@@ -27,6 +30,7 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -51,6 +55,7 @@ class ApprovalServiceTests {
 	@Autowired MutableClock clock;
 	@Autowired InMemoryDirectory directory;
 	@Autowired InMemoryPolicies policies;
+	@Autowired StubCodes codes;
 
 	final UserId requester = UserId.random();
 	List<UserId> approvers;
@@ -61,6 +66,7 @@ class ApprovalServiceTests {
 		approvers = IntStream.range(0, 4).mapToObj(i -> UserId.random()).toList();
 		directory.set(3, Set.copyOf(approvers));
 		policies.set(3, new ApprovalPolicy(new Count(2), Duration.ofMinutes(30), false, false));
+		codes.reset();
 	}
 
 	@Test
@@ -217,6 +223,144 @@ class ApprovalServiceTests {
 	}
 
 	@Test
+	void aCodeLevelNeedsTheApproversCode() {
+		UserId approver = approvers.get(0);
+		RequestId id = atACodeLevel(1, approver, "482913");
+
+		assertViolation(() -> approvals.approve(id, approver, "Fine.", null), Violation.CODE_REFUSED);
+		assertViolation(() -> approvals.approve(id, approver, "Fine.", "   "), Violation.CODE_REFUSED);
+		assertViolation(() -> approvals.approve(id, approver, "Fine.", "123456"), Violation.CODE_REFUSED);
+		assertThat(approvals.statusOf(id)).isEqualTo(ApprovalStatus.PENDING_APPROVAL);
+		assertThat(approvals.view(id).approvals()).isZero();
+
+		approvals.approve(id, approver, "Fine.", "482913");
+
+		assertThat(approvals.statusOf(id)).isEqualTo(ApprovalStatus.APPROVED);
+		// a missing code is not an attempt: only the codes that were given were checked
+		assertThat(codes.asked()).containsExactly(approver, approver);
+	}
+
+	@Test
+	void theOverloadsWithoutACodeAreRefusedAtACodeLevel() {
+		UserId approver = approvers.get(0);
+		RequestId id = atACodeLevel(1, approver, "482913");
+
+		assertViolation(() -> approvals.approve(id, approver), Violation.CODE_REFUSED);
+		assertViolation(() -> approvals.approve(id, approver, "Fine."), Violation.CODE_REFUSED);
+
+		assertThat(approvals.statusOf(id)).isEqualTo(ApprovalStatus.PENDING_APPROVAL);
+		assertThat(codes.asked()).isEmpty();
+	}
+
+	@Test
+	void aLevelThatAsksForNoCodeAsksForNone() {
+		// level 3 as setUp made it
+		RequestId id = approvals.submit(ORDER, 3, requester, TITLE);
+
+		approvals.approve(id, approvers.get(0));
+		// a code that nobody asked for is not heard, so it is not used up or counted either
+		approvals.approve(id, approvers.get(1), "Fine.", "123456");
+
+		assertThat(approvals.statusOf(id)).isEqualTo(ApprovalStatus.APPROVED);
+		assertThat(codes.asked()).isEmpty();
+	}
+
+	@Test
+	void rejectingNeedsNoCode() {
+		// every approver has to approve, so a single rejection settles it
+		policies.set(3, new ApprovalPolicy(new Count(4), Duration.ofMinutes(30), true, false));
+		RequestId byApprover = approvals.submit(ORDER, 3, requester, TITLE);
+		RequestId byAdmin = approvals.submit(SubjectRef.of("trade-order", "43"), 3, requester, TITLE);
+
+		approvals.reject(byApprover, approvers.get(0));
+		approvals.rejectAsAdmin(byAdmin, UserId.random(), "No longer needed");
+
+		assertThat(approvals.statusOf(byApprover)).isEqualTo(ApprovalStatus.REJECTED);
+		assertThat(approvals.statusOf(byAdmin)).isEqualTo(ApprovalStatus.REJECTED);
+		assertThat(codes.asked()).isEmpty();
+	}
+
+	@Test
+	void aBypassAlwaysNeedsTheAdminsCode() {
+		UserId admin = UserId.random();
+		codes.give(admin, "246810");
+		policies.set(1, new ApprovalPolicy(new Count(1), Duration.ofHours(1), false, false));
+		// level 1 asks its approvers for no code, and a bypass asks for one all the same
+		RequestId id = approvals.submit(ORDER, 1, requester, TITLE);
+
+		assertViolation(() -> approvals.bypass(id, admin, "Client called the desk", null), Violation.CODE_REFUSED);
+		assertViolation(() -> approvals.bypass(id, admin, "Client called the desk", "000000"), Violation.CODE_REFUSED);
+		assertThat(approvals.statusOf(id)).isEqualTo(ApprovalStatus.PENDING_APPROVAL);
+
+		approvals.bypass(id, admin, "Client called the desk", "246810");
+
+		assertThat(approvals.statusOf(id)).isEqualTo(ApprovalStatus.APPROVED);
+	}
+
+	@Test
+	void aPersonWhoseCodeEntryIsClosedIsToldSo() {
+		UserId approver = approvers.get(0);
+		RequestId id = atACodeLevel(1, approver, "482913");
+		codes.lock(approver);
+
+		// the right code too
+		assertViolation(() -> approvals.approve(id, approver, null, "482913"), Violation.CODE_LOCKED);
+		assertViolation(() -> approvals.bypass(id, approver, "Client called the desk", "482913"),
+				Violation.CODE_LOCKED);
+
+		assertThat(approvals.statusOf(id)).isEqualTo(ApprovalStatus.PENDING_APPROVAL);
+	}
+
+	@Test
+	void aRequestThatDoesNotExistIsReportedBeforeAnyCodeIsChecked() {
+		assertThatThrownBy(() -> approvals.approve(RequestId.random(), approvers.get(0), null, "123456"))
+				.isInstanceOf(UnknownApprovalRequest.class);
+		assertThatThrownBy(() -> approvals.bypass(RequestId.random(), approvers.get(0), "Client called", "123456"))
+				.isInstanceOf(UnknownApprovalRequest.class);
+
+		// no code was checked, so none was used up or counted against the person
+		assertThat(codes.asked()).isEmpty();
+	}
+
+	@Test
+	void aDecisionOnOnesOwnRequestIsRefusedWithoutAskingForACode() {
+		policies.set(3, new ApprovalPolicy(new Count(1), Duration.ofMinutes(30), true, false));
+		RequestId id = approvals.submit(ORDER, 3, requester, TITLE);
+
+		// refused as it always was: no code could make it succeed, so none is asked for, counted or used up
+		assertViolation(() -> approvals.approve(id, requester, null, "123456"), Violation.OWN_REQUEST);
+		assertViolation(() -> approvals.bypass(id, requester, "Client called the desk", "123456"),
+				Violation.OWN_REQUEST);
+		assertThat(codes.asked()).isEmpty();
+	}
+
+	@Test
+	void aRuleViolationAfterAnAcceptedCodeReachesTheCaller() {
+		UserId approver = approvers.get(0);
+		RequestId id = atACodeLevel(2, approver, "482913");
+		approvals.approve(id, approver, null, "482913");
+
+		assertViolation(() -> approvals.approve(id, approver, null, "482913"), Violation.ALREADY_DECIDED);
+	}
+
+	/**
+	 * A decision never holds two database connections: the check, which has a transaction of its own, is made while the
+	 * decision has none open.
+	 */
+	@Test
+	void theCodeIsCheckedOutsideTheTransactionOfTheDecision() {
+		UserId approver = approvers.get(0);
+		UserId admin = UserId.random();
+		RequestId id = atACodeLevel(2, approver, "482913");
+		codes.give(admin, "246810");
+
+		approvals.approve(id, approver, null, "482913");
+		approvals.bypass(id, admin, "Client called the desk", "246810");
+
+		assertThat(codes.transactionOpenDuringChecks()).containsExactly(false, false);
+	}
+
+	@Test
 	void expiresOnlyRequestsPastTheirDeadline(AssertablePublishedEvents events) {
 		RequestId early = approvals.submit(ORDER, 3, requester, TITLE);
 		clock.advance(Duration.ofMinutes(20));
@@ -229,6 +373,21 @@ class ApprovalServiceTests {
 		assertThat(approvals.statusOf(early)).isEqualTo(ApprovalStatus.EXPIRED);
 		assertThat(approvals.statusOf(late)).isEqualTo(ApprovalStatus.PENDING_APPROVAL);
 		assertThat(events).contains(ApprovalExpired.class).matching(ApprovalExpired::requestId, early);
+	}
+
+	/**
+	 * Opens a request at a level that asks for a code and for {@code approvalsNeeded} approvals. {@code approver}
+	 * reads {@code code} from their phone.
+	 */
+	private RequestId atACodeLevel(int approvalsNeeded, UserId approver, String code) {
+		policies.set(3, new ApprovalPolicy(new Count(approvalsNeeded), Duration.ofMinutes(30), true, false));
+		codes.give(approver, code);
+		return approvals.submit(ORDER, 3, requester, TITLE);
+	}
+
+	private static void assertViolation(ThrowingCallable action, Violation expected) {
+		assertThatThrownBy(action).isInstanceOfSatisfying(ApprovalRuleViolation.class,
+				e -> assertThat(e.violation()).isEqualTo(expected));
 	}
 
 	@TestConfiguration(proxyBeanMethods = false)
@@ -248,6 +407,11 @@ class ApprovalServiceTests {
 		@Bean
 		InMemoryPolicies inMemoryPolicies() {
 			return new InMemoryPolicies();
+		}
+
+		@Bean
+		StubCodes stubCodes() {
+			return new StubCodes();
 		}
 	}
 
@@ -311,6 +475,52 @@ class ApprovalServiceTests {
 				throw new IllegalArgumentException("No policy for level " + level);
 			}
 			return policy;
+		}
+	}
+
+	/** Accepts the one code each person was given, and notes who was asked and whether a transaction was open. */
+	static class StubCodes implements CodeVerifier {
+
+		private final Map<UserId, String> known = new HashMap<>();
+		private final Set<UserId> closed = new HashSet<>();
+		private final List<UserId> asked = new ArrayList<>();
+		private final List<Boolean> transactionOpen = new ArrayList<>();
+
+		void reset() {
+			known.clear();
+			closed.clear();
+			asked.clear();
+			transactionOpen.clear();
+		}
+
+		/** {@code user} reads {@code code} from their phone. */
+		void give(UserId user, String code) {
+			known.put(user, code);
+		}
+
+		/** Code entry is closed for {@code user}. */
+		void lock(UserId user) {
+			closed.add(user);
+		}
+
+		/** Whom the engine asked about a code, in order. */
+		List<UserId> asked() {
+			return asked;
+		}
+
+		/** For each check, whether the caller had a transaction open. */
+		List<Boolean> transactionOpenDuringChecks() {
+			return transactionOpen;
+		}
+
+		@Override
+		public CodeVerdict verify(UserId user, String code) {
+			asked.add(user);
+			transactionOpen.add(TransactionSynchronizationManager.isActualTransactionActive());
+			if (closed.contains(user)) {
+				return CodeVerdict.LOCKED;
+			}
+			return code.equals(known.get(user)) ? CodeVerdict.ACCEPTED : CodeVerdict.REFUSED;
 		}
 	}
 }

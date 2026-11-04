@@ -8,6 +8,8 @@ import static io.github.dmlpyunus.approvalsystem.audit.AuditAction.USER_CHANGED;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.github.dmlpyunus.approvalsystem.DemoCodes;
+import io.github.dmlpyunus.approvalsystem.DemoLogin;
 import io.github.dmlpyunus.approvalsystem.TestcontainersConfiguration;
 import io.github.dmlpyunus.approvalsystem.approval.ApprovalService;
 import io.github.dmlpyunus.approvalsystem.approval.Decision.Verdict;
@@ -21,10 +23,12 @@ import io.github.dmlpyunus.approvalsystem.identity.DemoUsers;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
@@ -36,6 +40,7 @@ import java.util.UUID;
  * with the other tests, so each test looks at its own requests only.
  */
 @SpringBootTest
+@AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
 class AuditTrailTests {
 
@@ -51,6 +56,7 @@ class AuditTrailTests {
 	@Autowired ApplicationEventPublisher events;
 	@Autowired TransactionTemplate transactions;
 	@Autowired Clock clock;
+	@Autowired MockMvcTester mvc;
 
 	@Test
 	void everyStepOfARequestIsRecordedInOrder() {
@@ -128,7 +134,8 @@ class AuditTrailTests {
 	void anAdminWhoApprovesAloneIsFlagged() {
 		RequestId id = approvals.submit(newOrder(), 5, TRADER, TITLE);
 
-		approvals.bypass(id, ADMIN, "No approver at level 5 this week");
+		// a bypass takes the admin's one-time code
+		approvals.bypass(id, ADMIN, "No approver at level 5 this week", DemoCodes.current(new DemoLogin(mvc), "admin"));
 
 		assertThat(trail.ofRequest(id.value()).getLast()).satisfies(approved -> {
 			assertThat(approved.action()).isEqualTo(APPROVED);
