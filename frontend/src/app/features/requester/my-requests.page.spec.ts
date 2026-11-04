@@ -4,7 +4,7 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { providePrimeNG } from 'primeng/config';
 import { Subject } from 'rxjs';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { MyRequest } from '../../api/models';
 import { I18n } from '../../core/i18n/i18n.service';
@@ -45,6 +45,7 @@ describe('MyRequestsPage', () => {
   afterEach(() => {
     backend.verify();
     TestBed.resetTestingModule();
+    vi.unstubAllGlobals();
   });
 
   async function render(requests: MyRequest[] = [waiting, withdrawn]) {
@@ -56,13 +57,42 @@ describe('MyRequestsPage', () => {
     return fixture;
   }
 
-  /** The cells of each row of the panel under {@code heading}. */
-  function rows(fixture: { nativeElement: HTMLElement }, heading: string): string[][] {
+  /** The panel under {@code heading}. */
+  function panelOf(fixture: { nativeElement: HTMLElement }, heading: string): HTMLElement {
     const panel = Array.from(fixture.nativeElement.querySelectorAll('section'))
       .find(section => section.querySelector('h2')?.textContent === heading);
     if (!panel) throw new Error(`No panel is headed "${heading}"`);
-    return Array.from(panel.querySelectorAll('tbody tr'))
+    return panel;
+  }
+
+  /** The cells of each row of the table in the panel under {@code heading}. */
+  function rows(fixture: { nativeElement: HTMLElement }, heading: string): string[][] {
+    return Array.from(panelOf(fixture, heading).querySelectorAll('tbody tr'))
       .map(row => Array.from(row.querySelectorAll('td')).map(cell => cell.textContent?.trim() ?? ''));
+  }
+
+  /** The parts of each item of the list in the panel under {@code heading}, which is how a phone shows it. */
+  function items(fixture: { nativeElement: HTMLElement }, heading: string): string[][] {
+    return Array.from(panelOf(fixture, heading).querySelectorAll('ul.rows > li'))
+      .map(item => Array.from(item.children).map(part => part.textContent?.trim() ?? ''));
+  }
+
+  /**
+   * The answer {@code window.matchMedia} gives: a phone's screen or a desk's. jsdom has no such function, and a page
+   * that finds none takes the screen for a desk's. {@code resize} is the screen crossing the breakpoint.
+   */
+  function screen(phone: boolean) {
+    const asked: string[] = [];
+    let changed: (event: MediaQueryListEvent) => void = () => undefined;
+    vi.stubGlobal('matchMedia', (query: string) => {
+      asked.push(query);
+      return {
+        matches: phone, media: query,
+        addEventListener: (_: string, listener: (event: MediaQueryListEvent) => void) => { changed = listener; },
+        removeEventListener: () => undefined
+      };
+    });
+    return { asked, resize: (matches: boolean) => changed({ matches } as MediaQueryListEvent) };
   }
 
   const text = (fixture: { nativeElement: HTMLElement }) => fixture.nativeElement.textContent ?? '';
@@ -177,5 +207,68 @@ describe('MyRequestsPage', () => {
 
     expect(text(fixture)).not.toContain('Bilgiler alınamadı.');
     expect(rows(fixture, 'Onay aşamasındaki talepler')).toHaveLength(1);
+  });
+
+  describe('on a phone', () => {
+    it('lists the requests with the same facts, and no table', async () => {
+      const display = screen(true);
+      const fixture = await render([waiting, withdrawn, claim]);
+      const i18n = TestBed.inject(I18n);
+
+      // the trader's screens change layout at the same width
+      expect(display.asked).toEqual(['(max-width: 720px)']);
+      expect(fixture.nativeElement.querySelector('table')).toBeNull();
+      expect(items(fixture, 'Onay aşamasındaki talepler')).toEqual([
+        ['Kulaklık indirimi %20', 'Onay aşamasında', 'Fiyat değişikliği', `Tahmini sonuç ${i18n.time('2026-11-04T11:11:00Z')}`]
+      ]);
+      expect(items(fixture, 'Talep geçmişi')).toEqual([
+        ['Kulaklık indirimi %25', 'İptal edildi', 'Fiyat değişikliği', i18n.day('2026-11-03T14:20:00Z')],
+        ['Taksi fişi', 'Onaylandı', 'expense-claim', i18n.day('2026-11-03T09:00:00Z')]
+      ]);
+    });
+
+    it('names no estimate for a request that has no time', async () => {
+      screen(true);
+      const fixture = await render([{ ...waiting, decideBy: undefined }]);
+
+      expect(items(fixture, 'Onay aşamasındaki talepler'))
+        .toEqual([['Kulaklık indirimi %20', 'Onay aşamasında', 'Fiyat değişikliği']]);
+    });
+
+    it('shows no level, no approval counts and no buttons', async () => {
+      screen(true);
+      const fixture = await render();
+
+      expect(fixture.nativeElement.querySelector('g-level-badge')).toBeNull();
+      expect(text(fixture)).not.toMatch(/\d+ \/ \d+/);
+      expect(text(fixture)).not.toMatch(/Seviye|onay,|ret\b|Gerekçe|onaycı/i);
+      expect(fixture.nativeElement.querySelector('button')).toBeNull();
+    });
+
+    it('says what is missing as a desk does', async () => {
+      screen(true);
+      const fixture = await render([]);
+
+      expect(fixture.nativeElement.querySelector('ul.rows')).toBeNull();
+      expect(text(fixture)).toContain('Onay aşamasında talebiniz yok.');
+      expect(text(fixture)).toContain('Sonuçlanan talebiniz yok.');
+    });
+
+    it('follows the screen between a phone and a desk', async () => {
+      const display = screen(false);
+      const fixture = await render();
+      expect(fixture.nativeElement.querySelector('ul.rows')).toBeNull();
+      expect(fixture.nativeElement.querySelectorAll('table')).toHaveLength(2);
+
+      display.resize(true);
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('table')).toBeNull();
+      expect(fixture.nativeElement.querySelectorAll('ul.rows')).toHaveLength(2);
+
+      display.resize(false);
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('ul.rows')).toBeNull();
+      expect(fixture.nativeElement.querySelectorAll('table')).toHaveLength(2);
+    });
   });
 });
