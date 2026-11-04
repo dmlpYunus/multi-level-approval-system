@@ -462,7 +462,7 @@ multi-level-approval-system/
 
 ## Yapılandırma
 
-Tüm ayarlar ortam değişkenlerinden okunur; `.env.example` hepsini varsayılan değerleriyle listeler. Yerel demo dışında `JWT_SECRET` için kendi anahtarınızı verin: `DEMO_DATA=false` iken backend geliştirme anahtarını reddeder.
+Tüm ayarlar ortam değişkenlerinden okunur; `.env.example` hepsini varsayılan değerleriyle listeler. Yerel demo dışında `JWT_SECRET` ve `ENCRYPTION_KEY` için kendi anahtarlarınızı verin: `DEMO_DATA=false` iken backend geliştirme değerlerini reddeder.
 
 ---
 

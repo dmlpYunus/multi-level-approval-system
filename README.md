@@ -464,7 +464,7 @@ multi-level-approval-system/
 
 ## Configuration
 
-All settings come from environment variables; `.env.example` lists them with their defaults. Outside a local demo, set `JWT_SECRET` to a secret of your own: with `DEMO_DATA=false` the backend refuses the development secret.
+All settings come from environment variables; `.env.example` lists them with their defaults. Outside a local demo, set `JWT_SECRET` and `ENCRYPTION_KEY` to secrets of your own: with `DEMO_DATA=false` the backend refuses the development values.
 
 ---
 
