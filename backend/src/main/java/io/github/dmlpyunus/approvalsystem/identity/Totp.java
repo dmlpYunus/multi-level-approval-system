@@ -6,6 +6,7 @@ import java.nio.ByteBuffer;
 import java.security.GeneralSecurityException;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Optional;
 
 /**
  * The time-based one-time codes of RFC 6238, worked out with the JDK: HMAC-SHA1, six digits, steps of 30 seconds from
@@ -42,6 +43,31 @@ final class Totp {
 				| ((hash[offset + 2] & 0xFF) << 8) | (hash[offset + 3] & 0xFF);
 		String digits = Integer.toString(binary % MODULUS);
 		return "0".repeat(DIGITS - digits.length()) + digits;
+	}
+
+	/**
+	 * The code a person typed, or empty when what they typed is none: {@value #DIGITS} ASCII digits, with any whitespace
+	 * around them or between them left out. "482 913", as the demo shows a code and as authenticator apps group it,
+	 * " 482913 " and "482913" are the same code. Digits of other scripts, and anything else, are not a code.
+	 */
+	static Optional<String> typedCode(String typed) {
+		if (typed == null) {
+			return Optional.empty();
+		}
+		StringBuilder digits = new StringBuilder(DIGITS);
+		for (int i = 0; i < typed.length(); i++) {
+			char character = typed.charAt(i);
+			// isSpaceChar too: Character.isWhitespace leaves out the no-break spaces that some apps put between groups
+			if (Character.isWhitespace(character) || Character.isSpaceChar(character)) {
+				continue;
+			}
+			// the first character that cannot belong to a code ends it, so that a long text costs no more than a short one
+			if (character < '0' || character > '9' || digits.length() == DIGITS) {
+				return Optional.empty();
+			}
+			digits.append(character);
+		}
+		return digits.length() == DIGITS ? Optional.of(digits.toString()) : Optional.empty();
 	}
 
 	private static byte[] hmacSha1(byte[] secret, byte[] message) {

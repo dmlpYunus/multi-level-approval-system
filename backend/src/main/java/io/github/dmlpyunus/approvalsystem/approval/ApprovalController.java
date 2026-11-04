@@ -69,7 +69,9 @@ class ApprovalController {
 			+ "The approver's one-time code is needed when the request asks for one (otpRequired). Without it, or "
 			+ "with a code that is wrong or was used before, the answer is 403 and the violation CODE_REFUSED. After too "
 			+ "many wrong codes in a row, code entry is closed for a while: the answer is 429 and CODE_LOCKED, to "
-			+ "the right code too. A code sent where none is asked is ignored. An approver's own request is not found.")
+			+ "the right code too. A code that is accepted is used up even when the approval then fails (a 409 because "
+			+ "the request was decided meanwhile, for example): the next try needs the next code. A code sent where "
+			+ "none is asked is ignored. An approver's own request is not found.")
 	@PreAuthorize("hasRole('APPROVER')")
 	@PostMapping("/{id}/approve")
 	ResponseEntity<Void> approve(@PathVariable UUID id, @AuthenticationPrincipal Jwt caller,
@@ -94,8 +96,11 @@ class ApprovalController {
 	}
 
 	@Operation(summary = "Admin: approve alone, skipping the quorum", description = "A reason is required. "
-			+ "The admin's one-time code is needed on every bypass, whatever the request's level, and is answered "
-			+ "as an approver's is: 403 and CODE_REFUSED, 429 and CODE_LOCKED.")
+			+ "The admin's one-time code is needed on every bypass, whatever the request's level. A reason or a code "
+			+ "that is missing or blank is a 400. A code that is wrong or was used before is a 403 with the violation "
+			+ "CODE_REFUSED; after too many wrong codes in a row, code entry is closed for a while: the answer is 429 "
+			+ "and CODE_LOCKED, to the right code too. A code that is accepted is used up even when the bypass then "
+			+ "fails (a 409 because the request was decided meanwhile, for example): the next try needs the next code.")
 	@PreAuthorize("hasRole('ADMIN')")
 	@PostMapping("/{id}/bypass")
 	ResponseEntity<Void> bypass(@PathVariable UUID id, @AuthenticationPrincipal Jwt caller,

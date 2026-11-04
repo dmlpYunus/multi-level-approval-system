@@ -63,13 +63,19 @@ public class ApprovalService {
 	// code carry the same NOT_SUPPORTED: a call from another bean opens the transaction of the overload it names, and a
 	// call from one overload to another does not go through the proxy.
 
-	/** Approves where no code is asked: a request whose policy asks for one refuses this, like a missing code. */
+	/**
+	 * Approves where no code is asked: a request whose policy asks for one refuses this, like a missing code. Opens
+	 * transactions of its own, so call it outside one: a transaction of the caller is suspended, not joined.
+	 */
 	@Transactional(propagation = Propagation.NOT_SUPPORTED)
 	public void approve(RequestId id, UserId approver) {
 		approve(id, approver, null);
 	}
 
-	/** Approves with a reason where no code is asked: a request whose policy asks for one refuses this too. */
+	/**
+	 * Approves with a reason where no code is asked: a request whose policy asks for one refuses this too. Opens
+	 * transactions of its own, so call it outside one: a transaction of the caller is suspended, not joined.
+	 */
 	@Transactional(propagation = Propagation.NOT_SUPPORTED)
 	public void approve(RequestId id, UserId approver, String reason) {
 		approve(id, approver, reason, null);
@@ -84,10 +90,12 @@ public class ApprovalService {
 	 * <p>
 	 * An accepted code is used up even when the approval then fails a rule, for example because the request was
 	 * decided meanwhile.
+	 * <p>
+	 * Opens transactions of its own, so call it outside one: a transaction of the caller is suspended, not joined.
 	 */
 	@Transactional(propagation = Propagation.NOT_SUPPORTED)
 	public void approve(RequestId id, UserId approver, String reason, String code) {
-		decideAfterCode(id, approver, code, ApprovalRequest::otpRequired,
+		decideAfterCode(id, approver, code, ApprovalRequest::otpRequired, ApprovalRequest.OWN_DECISION,
 				request -> request.approve(approver, reason, clock.instant()));
 	}
 
@@ -102,10 +110,13 @@ public class ApprovalService {
 	/**
 	 * An admin approves alone, skipping the quorum. Every bypass asks for the admin's one-time code, whatever the
 	 * request's level, and fails like {@link #approve(RequestId, UserId, String, String)} when it is not accepted.
+	 * <p>
+	 * Opens transactions of its own, so call it outside one: a transaction of the caller is suspended, not joined.
 	 */
 	@Transactional(propagation = Propagation.NOT_SUPPORTED)
 	public void bypass(RequestId id, UserId admin, String reason, String code) {
-		decideAfterCode(id, admin, code, request -> true, request -> request.bypass(admin, reason, clock.instant()));
+		decideAfterCode(id, admin, code, request -> true, ApprovalRequest.OWN_BYPASS,
+				request -> request.bypass(admin, reason, clock.instant()));
 	}
 
 	public void rejectAsAdmin(RequestId id, UserId admin, String reason) {
@@ -223,13 +234,18 @@ public class ApprovalService {
 	 * before a code is used up. Then the code is checked, in the transaction of its own that the verifier opens, so that
 	 * a wrong attempt stays counted whatever happens to the decision. Last the decision is made, in a new transaction
 	 * that loads the request again; its version guards it against a decision made at the same moment.
+	 * <p>
+	 * The person who made the request is refused in the first step, with {@code ownRequest} as the reason: nobody
+	 * decides on their own request, with a code or without one, so no code is asked for, counted or used up, and the
+	 * request never comes to a decision unchecked. The request refuses them as well, and that stays.
 	 */
 	private void decideAfterCode(RequestId id, UserId person, String code, Predicate<ApprovalRequest> asksForCode,
-			Consumer<ApprovalRequest> decision) {
+			String ownRequest, Consumer<ApprovalRequest> decision) {
 		ApprovalRequest request = transactions.execute(status -> load(id));
-		// Nobody decides on their own request. The decision refuses it, as it did before codes existed, and no code
-		// can change that: so none is asked for, counted or used up
-		if (asksForCode.test(request) && !request.requesterId().equals(person.value())) {
+		if (request.requesterId().equals(person.value())) {
+			throw new ApprovalRuleViolation(Violation.OWN_REQUEST, ownRequest);
+		}
+		if (asksForCode.test(request)) {
 			requireAccepted(person, code);
 		}
 		transactions.executeWithoutResult(status -> update(id, decision));

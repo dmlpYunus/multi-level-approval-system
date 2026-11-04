@@ -75,10 +75,10 @@ class ApprovalServiceTests {
 
 		assertThat(approvals.statusOf(id)).isEqualTo(ApprovalStatus.PENDING_APPROVAL);
 		assertThat(events).contains(ApprovalRequested.class)
-				.matching(ApprovalRequested::requestId, id)
+				.matchingValue(ApprovalRequested::requestId, id)
 				.matching(e -> e.eligibleApprovers().equals(Set.copyOf(approvers)))
 				.matching(e -> e.quorum().required() == 2)
-				.matching(ApprovalRequested::deadline, Instant.parse("2026-01-01T10:30:00Z"));
+				.matchingValue(ApprovalRequested::deadline, Instant.parse("2026-01-01T10:30:00Z"));
 	}
 
 	@Test
@@ -90,7 +90,7 @@ class ApprovalServiceTests {
 
 		approvals.approve(id, approvers.get(1));
 		assertThat(approvals.statusOf(id)).isEqualTo(ApprovalStatus.APPROVED);
-		assertThat(events).contains(ApprovalGranted.class).matching(ApprovalGranted::requestId, id);
+		assertThat(events).contains(ApprovalGranted.class).matchingValue(ApprovalGranted::requestId, id);
 	}
 
 	@Test
@@ -326,12 +326,26 @@ class ApprovalServiceTests {
 	void aDecisionOnOnesOwnRequestIsRefusedWithoutAskingForACode() {
 		policies.set(3, new ApprovalPolicy(new Count(1), Duration.ofMinutes(30), true, false));
 		RequestId id = approvals.submit(ORDER, 3, requester, TITLE);
+		codes.give(requester, "123456");
 
-		// refused as it always was: no code could make it succeed, so none is asked for, counted or used up
+		// not even their right code makes it a decision: it is refused before a code is asked for, counted or used up
 		assertViolation(() -> approvals.approve(id, requester, null, "123456"), Violation.OWN_REQUEST);
+		assertViolation(() -> approvals.approve(id, requester), Violation.OWN_REQUEST);
 		assertViolation(() -> approvals.bypass(id, requester, "Client called the desk", "123456"),
 				Violation.OWN_REQUEST);
 		assertThat(codes.asked()).isEmpty();
+	}
+
+	@Test
+	void aDecisionOnOnesOwnRequestNeverReachesTheDecision() {
+		// level 3 as setUp made it, which asks for no code: the refusal does not depend on the code
+		RequestId id = approvals.submit(ORDER, 3, requester, TITLE);
+		approvals.cancel(id, requester);
+
+		// the decision itself would say that the request is closed: the engine refuses the person before it comes to that
+		assertViolation(() -> approvals.approve(id, requester, null, null), Violation.OWN_REQUEST);
+		assertViolation(() -> approvals.bypass(id, requester, "Client called the desk", "123456"),
+				Violation.OWN_REQUEST);
 	}
 
 	@Test
@@ -372,7 +386,7 @@ class ApprovalServiceTests {
 		assertThat(approvals.expireDue()).contains(early).doesNotContain(late);
 		assertThat(approvals.statusOf(early)).isEqualTo(ApprovalStatus.EXPIRED);
 		assertThat(approvals.statusOf(late)).isEqualTo(ApprovalStatus.PENDING_APPROVAL);
-		assertThat(events).contains(ApprovalExpired.class).matching(ApprovalExpired::requestId, early);
+		assertThat(events).contains(ApprovalExpired.class).matchingValue(ApprovalExpired::requestId, early);
 	}
 
 	/**

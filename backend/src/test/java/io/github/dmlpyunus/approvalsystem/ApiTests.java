@@ -298,7 +298,8 @@ class ApiTests {
 		assertThat(demo.as("admin", mvc.get().uri("/api/approvals/{id}", requestId)))
 			.bodyJson().extractingPath("$.approvals").isEqualTo(0);
 
-		assertThat(approveWithCode("approver5", requestId, DemoCodes.current(demo, "approver5")))
+		// the code is accepted as the screen shows it, in two groups of three
+		assertThat(approveWithCode("approver5", requestId, grouped(DemoCodes.current(demo, "approver5"))))
 			.hasStatus(HttpStatus.NO_CONTENT);
 		assertThat(demo.as("admin", mvc.get().uri("/api/approvals/{id}", requestId)))
 			.bodyJson().extractingPath("$.approvals").isEqualTo(1);
@@ -311,9 +312,13 @@ class ApiTests {
 		String code = DemoCodes.current(demo, "approver5");
 
 		assertThat(approveWithCode("approver5", first, code)).hasStatus(HttpStatus.NO_CONTENT);
-		assertCodeRefused(approveWithCode("approver5", second, code));
+		// a code that was used is refused each time it is tried, and none of those tries counts as a wrong code: five
+		// wrong ones would close code entry, and the fifth would answer 429
+		for (int retry = 1; retry <= 5; retry++) {
+			assertCodeRefused(approveWithCode("approver5", second, code));
+		}
 
-		// the code that was used is no wrong code, and the next one is accepted: the screen is shown it at once
+		// code entry is open, and the next code is accepted: the screen is shown it at once
 		assertThat(approveWithCode("approver5", second, DemoCodes.current(demo, "approver5")))
 			.hasStatus(HttpStatus.NO_CONTENT);
 	}
@@ -348,11 +353,41 @@ class ApiTests {
 	@Test
 	void rejectingAtACodeLevelNeedsNoCode() {
 		String requestId = demo.approvalRequestOfNewOrder(LEVEL_4_ORDER);
+		// this request does ask its approvers for a code
+		assertThat(demo.as("admin", mvc.get().uri("/api/approvals/{id}", requestId)))
+			.bodyJson().extractingPath("$.otpRequired").isEqualTo(true);
 
 		assertThat(demo.as("approver4", mvc.post().uri("/api/approvals/{id}/reject", requestId)))
 			.hasStatus(HttpStatus.NO_CONTENT);
 		assertThat(demo.as("admin", mvc.get().uri("/api/approvals/{id}", requestId)))
 			.bodyJson().extractingPath("$.rejections").isEqualTo(1);
+	}
+
+	@Test
+	void anApproversOwnRequestIsNotFoundAtACodeLevelToo() {
+		String requestId = approvals.submit(SubjectRef.of("expense-claim", UUID.randomUUID().toString()), 4,
+				new UserId(DemoUsers.APPROVER_LEVEL_4), "Approver's own request").value().toString();
+
+		// with a code and without one, it is not theirs to find, and no code is asked for
+		assertThat(demo.as("approver4", mvc.post().uri("/api/approvals/{id}/approve", requestId)))
+			.hasStatus(HttpStatus.NOT_FOUND);
+		assertThat(approveWithCode("approver4", requestId, "123456")).hasStatus(HttpStatus.NOT_FOUND);
+	}
+
+	@Test
+	void anAdminCannotBypassTheirOwnRequestAndKeepsTheirCode() {
+		String ownRequest = approvals.submit(SubjectRef.of("expense-claim", UUID.randomUUID().toString()), 1,
+				new UserId(DemoUsers.ADMIN), "Admin's own request").value().toString();
+		String code = DemoCodes.current(demo, "admin");
+
+		MvcTestResult refused = bypass("admin", ownRequest, "Client called the desk", code);
+
+		assertThat(refused).hasStatus(HttpStatus.FORBIDDEN);
+		assertThat(refused).bodyJson().extractingPath("$.violation").isEqualTo("OWN_REQUEST");
+		assertThat(refused).bodyJson().extractingPath("$.detail").isEqualTo("An admin cannot bypass their own request");
+		// the code was not asked for, so it is not used up: it bypasses another request
+		String another = demo.approvalRequestOfNewOrder(LEVEL_3_ORDER);
+		assertThat(bypass("admin", another, "Client called the desk", code)).hasStatus(HttpStatus.NO_CONTENT);
 	}
 
 	@Test
@@ -439,6 +474,11 @@ class ApiTests {
 	private static void assertCodeRefused(MvcTestResult answer) {
 		assertThat(answer).hasStatus(HttpStatus.FORBIDDEN);
 		assertThat(answer).bodyJson().extractingPath("$.violation").isEqualTo("CODE_REFUSED");
+	}
+
+	/** A code as the screen shows it: three digits, a space, three digits. */
+	private static String grouped(String code) {
+		return code.substring(0, 3) + " " + code.substring(3);
 	}
 
 	/** Six digits that are not {@code code}: the last digit changed, which no neighbouring step is likely to show. */

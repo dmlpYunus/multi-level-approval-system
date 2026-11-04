@@ -51,6 +51,12 @@ public class ApprovalRequest {
 	/** The longest title a request may have. */
 	public static final int MAX_TITLE_LENGTH = 120;
 
+	/** What a person is told who approves or rejects their own request. */
+	static final String OWN_DECISION = "Nobody may decide on their own request";
+
+	/** What an admin is told who bypasses their own request. */
+	static final String OWN_BYPASS = "An admin cannot bypass their own request";
+
 	enum RuleKind {
 		AUTO, COUNT, MAJORITY, ALL
 	}
@@ -199,7 +205,7 @@ public class ApprovalRequest {
 		requirePendingBeforeDeadline(now);
 		requireReason(reason);
 		if (admin.value().equals(requesterId)) {
-			throw new ApprovalRuleViolation(Violation.OWN_REQUEST, "An admin cannot bypass their own request");
+			throw new ApprovalRuleViolation(Violation.OWN_REQUEST, OWN_BYPASS);
 		}
 		grant(admin, reason, now);
 	}
@@ -334,7 +340,7 @@ public class ApprovalRequest {
 	private void decide(UserId approver, Decision decision, Instant now) {
 		requirePendingBeforeDeadline(now);
 		if (approver.value().equals(requesterId)) {
-			throw new ApprovalRuleViolation(Violation.OWN_REQUEST, "Nobody may decide on their own request");
+			throw new ApprovalRuleViolation(Violation.OWN_REQUEST, OWN_DECISION);
 		}
 		if (!eligibleApprovers.contains(approver.value())) {
 			throw new ApprovalRuleViolation(Violation.NOT_ELIGIBLE, "Not an eligible approver of this request");

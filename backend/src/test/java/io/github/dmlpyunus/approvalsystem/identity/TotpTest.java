@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -57,6 +59,27 @@ class TotpTest {
 
 		assertThat(codes).allMatch(code -> code.matches("[0-9]{6}"));
 		assertThat(codes).anyMatch(code -> code.startsWith("0"));
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "482913", "482 913", " 482913 ", "482913\n", "4 8 2 9 1 3", "\t482 \t 913  ", "482\u00A0913",
+			"482\u202F913" })
+	void aCodeIsReadWhateverWhitespaceSurroundsOrSplitsIt(String typed) {
+		assertThat(Totp.typedCode(typed)).contains("482913");
+	}
+
+	@ParameterizedTest
+	@NullAndEmptySource
+	@ValueSource(strings = { " ", " \t\n ", "48291", "4829131", "482 913 1", "482-913", "48291a", "٤٨٢٩١٣", "482\u200B913" })
+	void anythingElseIsNoCode(String typed) {
+		assertThat(Totp.typedCode(typed)).isEmpty();
+	}
+
+	@Test
+	void aLongTextIsReadLikeAShortOne() {
+		assertThat(Totp.typedCode("7".repeat(1_000_000))).isEmpty();
+		assertThat(Totp.typedCode("x".repeat(1_000_000))).isEmpty();
+		assertThat(Totp.typedCode(" ".repeat(1_000_000) + "482913" + " ".repeat(1_000_000))).contains("482913");
 	}
 
 	@Test

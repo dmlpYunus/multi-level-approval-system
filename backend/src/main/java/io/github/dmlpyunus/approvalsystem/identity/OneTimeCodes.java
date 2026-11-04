@@ -48,12 +48,13 @@ class OneTimeCodes implements CodeVerifier {
 	}
 
 	/**
-	 * Checks the code a person gave. A person without a linked code is refused, and a person whose code entry is
-	 * closed is told so, whatever they give. Otherwise the code is right when it is the code of the current step, or of
-	 * one step before or after, and later than the last one the person used; a right code is used up. A right code that
-	 * was used already, or is older than the last one used, is refused but is not a wrong one: nobody was guessing, so
-	 * trying it again does not count. Anything else, also a code that is not six ASCII digits, is a wrong one, and the
-	 * fifth in a row closes code entry for five minutes.
+	 * Checks the code a person gave, which may have whitespace around its digits or between them, such as
+	 * {@code 482 913} (see {@link Totp#typedCode}). A person without a linked code is refused, and a person whose code
+	 * entry is closed is told so, whatever they give. Otherwise the code is right when it is the code of the current
+	 * step, or of one step before or after, and later than the last one the person used; a right code is used up. A
+	 * right code that was used already, or is older than the last one used, is refused but is not a wrong one: nobody
+	 * was guessing, so trying it again does not count. Anything else, also something that is not six ASCII digits once
+	 * the whitespace is left out, is a wrong one, and the fifth in a row closes code entry for five minutes.
 	 * <p>
 	 * The check runs in a transaction of its own, so what it records stays when the caller's transaction rolls back: a
 	 * wrong code is not forgiven because the decision it came with failed, and a right one cannot be tried again. The
@@ -92,23 +93,19 @@ class OneTimeCodes implements CodeVerifier {
 	 * in constant time and none is skipped once another matched, so the time taken tells nothing about the code.
 	 */
 	private List<Long> stepsShowing(UserCode code, String given, Instant now) {
-		if (!isSixDigits(given)) {
+		Optional<String> typed = Totp.typedCode(given);
+		if (typed.isEmpty()) {
 			return List.of();
 		}
 		byte[] secret = secretOf(code);
 		long current = Totp.stepAt(now);
 		List<Long> steps = new ArrayList<>();
 		for (long step = current - TOLERANCE_STEPS; step <= current + TOLERANCE_STEPS; step++) {
-			if (sameDigits(Totp.code(secret, step), given)) {
+			if (sameDigits(Totp.code(secret, step), typed.get())) {
 				steps.add(step);
 			}
 		}
 		return steps;
-	}
-
-	/** ASCII digits only: {@code Character.isDigit} would take the digits of other scripts too. */
-	private static boolean isSixDigits(String given) {
-		return given != null && given.length() == Totp.DIGITS && given.chars().allMatch(c -> c >= '0' && c <= '9');
 	}
 
 	private static boolean sameDigits(String expected, String given) {

@@ -110,6 +110,26 @@ class OneTimeCodesTests {
 		assertThat(codes.verify(person, codeOf(person, step() + 1))).isEqualTo(ACCEPTED);
 	}
 
+	@Test
+	void aUsedCodeTriedAgainLeavesTheWrongCodesCounted() {
+		UserId person = linkedPerson();
+		String used = codeOf(person, step());
+		String wrong = wrongCodeFor(person);
+		assertThat(codes.verify(person, used)).isEqualTo(ACCEPTED);
+		for (int attempt = 1; attempt <= 4; attempt++) {
+			assertThat(codes.verify(person, wrong)).as("wrong code %d", attempt).isEqualTo(REFUSED);
+		}
+		assertThat(failuresOf(person)).isEqualTo(4);
+
+		// the used code is refused, and it neither counts as a wrong one nor forgives the four before it: someone who
+		// has seen a code used could otherwise begin the count again whenever they wished, and guess without end
+		assertThat(codes.verify(person, used)).isEqualTo(REFUSED);
+		assertThat(failuresOf(person)).isEqualTo(4);
+
+		// so the next wrong code is the fifth in a row
+		assertThat(codes.verify(person, wrong)).isEqualTo(LOCKED);
+	}
+
 	/**
 	 * One time in a million two steps of the tolerance show the same code. The seed of RFC 6238 does at 910737 and
 	 * 910738, found by trying steps from 0: both show 911617. Used once, that code is used up for both steps.
@@ -221,15 +241,53 @@ class OneTimeCodesTests {
 	}
 
 	@Test
-	void anythingButSixAsciiDigitsIsRefused() {
+	void whitespaceInACodeIsIgnored() {
+		Map<String, UnaryOperator<String>> typed = new LinkedHashMap<>();
+		typed.put("grouped as the screen shows it", OneTimeCodesTests::grouped);
+		typed.put("a space after", code -> code + " ");
+		typed.put("a space before", code -> " " + code);
+		typed.put("a new line after", code -> code + "\n");
+		typed.put("tabs and several spaces", code -> "\t" + code.substring(0, 2) + "   " + code.substring(2, 4) + "\t"
+				+ code.substring(4) + "  ");
+		typed.put("a space between every digit", code -> String.join(" ", code.split("")));
+		typed.put("a no-break space between the groups", code -> code.substring(0, 3) + "\u00A0" + code.substring(3));
+		typed.put("a narrow no-break space between the groups",
+				code -> code.substring(0, 3) + "\u202F" + code.substring(3));
+
+		typed.forEach((how, type) -> {
+			UserId person = linkedPerson();
+			assertThat(codes.verify(person, type.apply(codeOf(person, step())))).as(how).isEqualTo(ACCEPTED);
+		});
+	}
+
+	@Test
+	void aCodeTypedWithSpacesIsCheckedLikeAnyOther() {
+		UserId person = linkedPerson();
+		String right = codeOf(person, step());
+
+		// a wrong code is a wrong code however it is grouped, and counts as one
+		assertThat(codes.verify(person, grouped(wrongCodeFor(person)))).isEqualTo(REFUSED);
+		assertThat(failuresOf(person)).isEqualTo(1);
+
+		assertThat(codes.verify(person, grouped(right))).isEqualTo(ACCEPTED);
+		// and the code that was used is the used code however it is typed: refused, and not counted as a wrong one
+		assertThat(codes.verify(person, right)).isEqualTo(REFUSED);
+		assertThat(codes.verify(person, " " + right + " ")).isEqualTo(REFUSED);
+		assertThat(codes.verify(person, grouped(right))).isEqualTo(REFUSED);
+		assertThat(failuresOf(person)).isZero();
+	}
+
+	@Test
+	void anythingButSixAsciiDigitsBesideWhitespaceIsRefused() {
 		Map<String, UnaryOperator<String>> mangled = new LinkedHashMap<>();
-		mangled.put("a space after", code -> code + " ");
-		mangled.put("a space before", code -> " " + code);
-		mangled.put("a new line after", code -> code + "\n");
-		mangled.put("grouped as the screen shows it", code -> code.substring(0, 3) + " " + code.substring(3));
 		mangled.put("a digit too many", code -> code + "0");
 		mangled.put("a digit too few", code -> code.substring(1));
+		mangled.put("grouped, a digit too few", code -> code.substring(1, 3) + " " + code.substring(3));
+		mangled.put("grouped, a digit too many", code -> grouped(code) + " 0");
+		mangled.put("groups joined by a dash", code -> code.substring(0, 3) + "-" + code.substring(3));
+		mangled.put("a letter in it", code -> code.substring(0, 5) + "x");
 		mangled.put("nothing", code -> "");
+		mangled.put("only whitespace", code -> " \t\n ");
 		mangled.put("the same digits in another script", code -> code.chars()
 			.mapToObj(digit -> String.valueOf((char) ('٠' + digit - '0')))
 			.reduce("", String::concat));
@@ -475,6 +533,11 @@ class OneTimeCodesTests {
 	/** The code the person's phone shows during {@code step}, worked out from the stored secret as the phone does. */
 	private String codeOf(UserId person, long step) {
 		return Totp.code(Base32.decode(keyOf(person)), step);
+	}
+
+	/** A code as the screen shows it: three digits, a space, three digits. */
+	private static String grouped(String code) {
+		return code.substring(0, 3) + " " + code.substring(3);
 	}
 
 	/** A code that is wrong now: not the code of this step, nor of the steps on both sides, which also count. */

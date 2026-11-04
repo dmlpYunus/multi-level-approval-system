@@ -131,11 +131,18 @@ class SecurityTests {
 	@Test
 	void onlyAdminsCanBypass() {
 		String requestId = demo.approvalRequestOfNewOrder(ORDER);
+		// approver5's own code, which the engine would accept: nothing but the role is left to refuse the call, and
+		// without the role check it would be a bypass
+		String code = DemoCodes.current(demo, "approver5");
 
-		// a body that is whole, so that it is the role that is refused: a body without a code is a bad request first
-		assertThat(demo.as("approver5", mvc.post().uri("/api/approvals/{id}/bypass", requestId)
-				.contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"I am in a hurry\",\"code\":\"123456\"}")))
-			.hasStatus(HttpStatus.FORBIDDEN);
+		MvcTestResult refused = demo.as("approver5", mvc.post().uri("/api/approvals/{id}/bypass", requestId)
+			.contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"I am in a hurry\",\"code\":\"" + code + "\"}"));
+
+		assertThat(refused).hasStatus(HttpStatus.FORBIDDEN);
+		// refused before the engine heard of it, so no violation of the engine's comes with it (the body is empty)
+		assertThat(refused).bodyText().doesNotContain("violation");
+		assertThat(demo.as("admin", mvc.get().uri("/api/approvals/{id}", requestId)))
+			.bodyJson().extractingPath("$.status").isEqualTo("PENDING_APPROVAL");
 	}
 
 	@Test
