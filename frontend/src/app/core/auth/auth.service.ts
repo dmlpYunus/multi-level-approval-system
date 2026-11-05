@@ -4,6 +4,7 @@ import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 
 import { LoginResponse, Role, SetupStep, UserProfile } from '../../api/models';
+import { AppConfig } from '../app-config';
 
 const TOKEN_KEY = 'mlas.token';
 const USER_KEY = 'mlas.user';
@@ -24,15 +25,21 @@ export function homeOf(role: Role, setup: SetupStep | null = null): string {
 export class Auth {
   private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
+  private readonly config = inject(AppConfig);
 
   readonly user = signal<UserProfile | null>(Auth.read<UserProfile>(USER_KEY));
   readonly token = signal<string | null>(Auth.read<string>(TOKEN_KEY));
   readonly setup = signal<SetupStep | null>(Auth.read<SetupStep>(SETUP_KEY));
   readonly loggedIn = computed(() => this.user() !== null && this.token() !== null);
 
+  /**
+   * Logs in. If the app's start could not find out how the installation runs, this asks once more, so that one failed
+   * start does not hide the demo's hints for the whole session; the answer is not waited for.
+   */
   async login(username: string, password: string): Promise<UserProfile> {
     const response = await firstValueFrom(this.http.post<LoginResponse>('/api/auth/login', { username, password }));
     this.applyLogin(response);
+    if (this.config.demo() === null) void this.config.load();
     return response.user;
   }
 

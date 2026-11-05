@@ -43,6 +43,8 @@ describe('LoginPage', () => {
     backend.expectOne('/api/auth/login').flush(response);
 
     await vi.waitFor(() => expect(navigate).toHaveBeenCalledTimes(1));
+    // nothing has told the app how the installation runs, so a login asks
+    backend.expectOne('/api/config').flush({ demo: true });
     return navigate.mock.calls[0][0] as string;
   }
 

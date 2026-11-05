@@ -13,7 +13,8 @@ export const appConfig: ApplicationConfig = {
     provideBrowserGlobalErrorListeners(),
     provideRouter(routes, withComponentInputBinding()),
     provideHttpClient(withFetch(), withInterceptors([authInterceptor])),
-    // how the installation runs is known before the first screen; a server that cannot say leaves it unknown, and the app starts
+    // how the installation runs is known before the first screen; a server that cannot say, or does not within a few
+    // seconds, leaves it unknown, and the app starts
     provideAppInitializer(() => inject(AppConfig).load()),
     providePrimeNG({
       theme: { preset: GPreset, options: { darkModeSelector: false, cssLayer: { name: 'primeng' } } }

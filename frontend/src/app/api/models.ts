@@ -65,8 +65,11 @@ export type CodeSetup = Sent<S['CodeSetup']>;
 export type PlaceOrder = { symbol: string; side: OrderSide; quantity: number; price: number };
 
 export type AuditAction = NonNullable<S['AuditEntryView']['action']>;
-/** One value an admin change replaced; before or after is null when there was none. */
-export type AuditChange = { field: string; before: string | null; after: string | null };
+/**
+ * One value an admin change replaced; before or after is null when there was none. Mapped over the generated fields, so
+ * that a field the backend renames or drops is an error where it is used.
+ */
+export type AuditChange = { [K in keyof Sent<S['Change']>]: K extends 'before' | 'after' ? string | null : Sent<S['Change']>[K] };
 /**
  * One entry of the audit trail. Fields that do not apply to its action are null; a null actor is the engine itself.
  * Every entry carries the request's title, only the one that opens it carries its details; both are null for a request

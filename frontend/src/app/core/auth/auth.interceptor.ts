@@ -10,7 +10,11 @@ import { Auth } from './auth.service';
  */
 const OPEN_TO_ALL = ['/api/auth/login', '/api/config'];
 
-/** Sends the bearer token; a 401 ends the session, except on the calls that are open to everyone. */
+/**
+ * Sends the bearer token. A 401 ends the session if it answers a call that carried the token the person has now,
+ * except on the calls that are open to everyone. A call that carried an earlier token is refused for that reason alone,
+ * as when the server ended it once the password step succeeded, and says nothing of the session that came after.
+ */
 export const authInterceptor: HttpInterceptorFn = (request, next) => {
   const auth = inject(Auth);
   const token = auth.token();
@@ -18,7 +22,7 @@ export const authInterceptor: HttpInterceptorFn = (request, next) => {
   const sent = token && !open ? request.clone({ setHeaders: { Authorization: `Bearer ${token}` } }) : request;
   return next(sent).pipe(
     catchError((error: unknown) => {
-      if (error instanceof HttpErrorResponse && error.status === 401 && !open) {
+      if (error instanceof HttpErrorResponse && error.status === 401 && !open && token && auth.token() === token) {
         auth.logout('expired');
       }
       return throwError(() => error);

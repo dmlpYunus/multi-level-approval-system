@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
 import { Subscription } from 'rxjs';
 
@@ -11,14 +12,17 @@ const SHORTEST_WAIT_MS = 1_000;
 /**
  * The caller's own one-time code, which only the demo shows on screen: its people have no phone to read it from.
  * While something {@link watch}es, the server is asked for it when the 30-second step it belongs to ends, and in any
- * case at least every 30 seconds. The code is null where there is none to show: outside the demo, while the server
- * has none to give until the step turns, and when the server cannot be asked.
+ * case at least every 30 seconds. The code is null where there is none to show: while the server has none to give
+ * until the step turns, when it cannot be asked (asked again in 30 seconds), and when it has no code for the caller
+ * at all (a 404: outside the demo, or no phone linked), which is not asked again until someone watches or refreshes.
  */
 @Injectable({ providedIn: 'root' })
 export class DemoCode {
   private readonly api = inject(Api);
   private readonly shown = signal<string | null>(null);
   private watchers = 0;
+  /** The server said it has no code for the caller (404): asking again would change nothing. */
+  private missing = false;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private question: Subscription | undefined;
 
@@ -27,7 +31,7 @@ export class DemoCode {
 
   /** Starts keeping the code current. The function it returns ends this watch, and only this one. */
   watch(): () => void {
-    if (this.watchers++ === 0) this.refresh();
+    if (this.watchers++ === 0 || this.missing) this.refresh();
     let watching = true;
     return () => {
       if (!watching) return;
@@ -41,14 +45,16 @@ export class DemoCode {
     if (this.watchers === 0) return;
     this.question?.unsubscribe();
     clearTimeout(this.timer);
+    this.missing = false;
     this.question = this.api.demoCode().subscribe({
       next: answer => {
         this.shown.set(DemoCode.grouped(answer.code));
         this.askAgainIn(DemoCode.waitUntil(answer.validUntil));
       },
-      error: () => {
+      error: (error: unknown) => {
         this.shown.set(null);
-        this.askAgainIn(LONGEST_WAIT_MS);
+        if (error instanceof HttpErrorResponse && error.status === 404) this.missing = true;
+        else this.askAgainIn(LONGEST_WAIT_MS);
       }
     });
   }
@@ -62,6 +68,7 @@ export class DemoCode {
     this.question?.unsubscribe();
     this.question = undefined;
     clearTimeout(this.timer);
+    this.missing = false;
     this.shown.set(null);
   }
 

@@ -38,6 +38,77 @@ describe('authInterceptor', () => {
     expect(navigate).toHaveBeenCalledWith(['/login'], { queryParams: { reason: 'expired' } });
   });
 
+  describe('a 401 for a call that was sent with an earlier token', () => {
+    /** The password step answered: the new token is the person's, and the server has ended the one used before. */
+    const stepTaken = () => auth.applyLogin({
+      accessToken: 'n3w', tokenType: 'Bearer', expiresAt: '2026-11-05T10:00:00Z',
+      user: { id: '1', username: 'trader', displayName: 'Deniz Yılmaz', role: 'TRADER', approvalLevel: null }
+    });
+
+    it('leaves the new session alone', () => {
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      http.get('/api/orders').subscribe({ error: () => undefined });
+      const late = backend.expectOne('/api/orders');
+      expect(late.request.headers.get('Authorization')).toBe('Bearer t0ken');
+
+      stepTaken();
+      late.flush(null, { status: 401, statusText: 'Unauthorized' });
+
+      expect(auth.token()).toBe('n3w');
+      expect(auth.user()).not.toBeNull();
+      expect(navigate).not.toHaveBeenCalled();
+    });
+
+    it('still ends the session when it is the new token that is refused', () => {
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      stepTaken();
+
+      http.get('/api/orders').subscribe({ error: () => undefined });
+      const refused = backend.expectOne('/api/orders');
+      expect(refused.request.headers.get('Authorization')).toBe('Bearer n3w');
+      refused.flush(null, { status: 401, statusText: 'Unauthorized' });
+
+      expect(auth.token()).toBeNull();
+      expect(navigate).toHaveBeenCalledWith(['/login'], { queryParams: { reason: 'expired' } });
+    });
+
+    it('does not send someone who has logged out to the login page again', () => {
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      http.get('/api/orders').subscribe({ error: () => undefined });
+      const late = backend.expectOne('/api/orders');
+
+      auth.logout();
+      late.flush(null, { status: 401, statusText: 'Unauthorized' });
+
+      expect(navigate).toHaveBeenCalledTimes(1);
+      expect(navigate).toHaveBeenCalledWith(['/login'], {});
+    });
+
+    it('has no session to end when the call carried no token', () => {
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      auth.token.set(null);
+      http.get('/api/orders').subscribe({ error: () => undefined });
+      const bare = backend.expectOne('/api/orders');
+      expect(bare.request.headers.has('Authorization')).toBe(false);
+
+      bare.flush(null, { status: 401, statusText: 'Unauthorized' });
+
+      expect(navigate).not.toHaveBeenCalled();
+    });
+
+    it('ends the session once when several calls are refused together', () => {
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      http.get('/api/orders').subscribe({ error: () => undefined });
+      http.get('/api/approvals/pending').subscribe({ error: () => undefined });
+      const [first, second] = backend.match(() => true);
+
+      first.flush(null, { status: 401, statusText: 'Unauthorized' });
+      second.flush(null, { status: 401, statusText: 'Unauthorized' });
+
+      expect(navigate).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it('sends no token to the calls that anyone may make, which refuse one that has ended', () => {
     http.post('/api/auth/login', {}).subscribe();
     http.get('/api/config').subscribe();

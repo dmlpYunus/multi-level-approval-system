@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DemoCode } from './demo-code';
 
-const URL = '/api/auth/code/demo';
+const ENDPOINT = '/api/auth/code/demo';
 /** When a step ends, {@code seconds} from the (faked) present. */
 const endsIn = (seconds: number) => new Date(Date.now() + seconds * 1000).toISOString();
 const advance = (milliseconds: number) => vi.advanceTimersByTimeAsync(milliseconds);
@@ -28,13 +28,13 @@ describe('DemoCode', () => {
   });
 
   /** The server answers the question that is open. */
-  const answer = (code: string | null, validUntil: string) => backend.expectOne(URL).flush({ code, validUntil });
+  const answer = (code: string | null, validUntil: string) => backend.expectOne(ENDPOINT).flush({ code, validUntil });
 
   it('has no code before the server has answered', () => {
     demo.watch();
 
     expect(demo.code()).toBeNull();
-    backend.expectOne(URL);
+    backend.expectOne(ENDPOINT);
   });
 
   it('shows the code as two groups of three', () => {
@@ -49,7 +49,7 @@ describe('DemoCode', () => {
     answer('482913', endsIn(23));
 
     await advance(22_999);
-    backend.expectNone(URL);
+    backend.expectNone(ENDPOINT);
     await advance(1);
     answer('135790', endsIn(30));
 
@@ -61,9 +61,9 @@ describe('DemoCode', () => {
     answer('482913', endsIn(300));
 
     await advance(29_999);
-    backend.expectNone(URL);
+    backend.expectNone(ENDPOINT);
     await advance(1);
-    backend.expectOne(URL);
+    backend.expectOne(ENDPOINT);
   });
 
   it('does not ask over and over about a step that is over here but not yet at the server', async () => {
@@ -71,11 +71,11 @@ describe('DemoCode', () => {
     answer('482913', endsIn(-5));
 
     await advance(999);
-    backend.expectNone(URL);
+    backend.expectNone(ENDPOINT);
     await advance(1);
     answer('482913', endsIn(-4));
     await advance(999);
-    backend.expectNone(URL);
+    backend.expectNone(ENDPOINT);
   });
 
   it('shows no code while the server has none to give, and asks again when the step ends', async () => {
@@ -96,7 +96,7 @@ describe('DemoCode', () => {
     answer('482913', endsIn(23));
     await advance(23_000);
 
-    backend.expectOne(URL).flush(null, { status: 500, statusText: 'Internal Server Error' });
+    backend.expectOne(ENDPOINT).flush(null, { status: 500, statusText: 'Internal Server Error' });
     expect(demo.code()).toBeNull();
 
     await advance(30_000);
@@ -104,9 +104,53 @@ describe('DemoCode', () => {
     expect(demo.code()).toBe('135 790');
   });
 
+  it('keeps asking when the server cannot be reached at all', async () => {
+    demo.watch();
+    backend.expectOne(ENDPOINT).error(new ProgressEvent('error'));
+    expect(demo.code()).toBeNull();
+
+    await advance(30_000);
+    answer('135790', endsIn(30));
+    expect(demo.code()).toBe('135 790');
+  });
+
+  it('does not ask again when the server has no code for the caller, until someone asks', async () => {
+    demo.watch();
+    backend.expectOne(ENDPOINT).flush(null, { status: 404, statusText: 'Not Found' });
+    expect(demo.code()).toBeNull();
+
+    await advance(120_000);
+    backend.expectNone(ENDPOINT);
+
+    demo.refresh();
+    answer('482913', endsIn(23));
+    expect(demo.code()).toBe('482 913');
+  });
+
+  it('asks again for someone who starts to watch after the server had no code, though others still watch', () => {
+    demo.watch();
+    backend.expectOne(ENDPOINT).flush(null, { status: 404, statusText: 'Not Found' });
+
+    demo.watch();
+    answer('482913', endsIn(23));
+
+    expect(demo.code()).toBe('482 913');
+  });
+
+  it('asks again from the start after everyone stopped, whatever the server last said', async () => {
+    const stop = demo.watch();
+    backend.expectOne(ENDPOINT).flush(null, { status: 404, statusText: 'Not Found' });
+    stop();
+
+    demo.watch();
+    answer('482913', endsIn(23));
+
+    expect(demo.code()).toBe('482 913');
+  });
+
   it('asks again at once when asked to, as when the code shown was used, and drops the older question', () => {
     demo.watch();
-    const older = backend.expectOne(URL);
+    const older = backend.expectOne(ENDPOINT);
 
     demo.refresh();
     answer('135790', endsIn(23));
@@ -118,7 +162,7 @@ describe('DemoCode', () => {
   it('asks nothing when asked to refresh while nobody watches', () => {
     demo.refresh();
 
-    backend.expectNone(URL);
+    backend.expectNone(ENDPOINT);
   });
 
   it('stops asking, and forgets the code, when nobody watches any more', async () => {
@@ -129,12 +173,12 @@ describe('DemoCode', () => {
 
     expect(demo.code()).toBeNull();
     await advance(120_000);
-    backend.expectNone(URL);
+    backend.expectNone(ENDPOINT);
   });
 
   it('drops a question that is not answered yet when nobody watches any more', () => {
     const stop = demo.watch();
-    const asked = backend.expectOne(URL);
+    const asked = backend.expectOne(ENDPOINT);
 
     stop();
 
@@ -154,12 +198,12 @@ describe('DemoCode', () => {
 
     stopSecond();
     await advance(60_000);
-    backend.expectNone(URL);
+    backend.expectNone(ENDPOINT);
   });
 
   it('asks afresh when someone watches again after everyone stopped', () => {
     demo.watch()();
-    expect(backend.expectOne(URL).cancelled).toBe(true);
+    expect(backend.expectOne(ENDPOINT).cancelled).toBe(true);
 
     demo.watch();
     answer('482913', endsIn(23));
