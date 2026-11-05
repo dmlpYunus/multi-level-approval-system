@@ -318,7 +318,10 @@ describe('SystemForm', () => {
         ['a webhook with a second hash in its fragment', 'webhook', 'https://shop.example.com/hook#a#b'],
         ['a webhook with a bracket in a path that has a query', 'webhook', 'https://shop.example.com/a[1]?ids[]=1'],
         ['a webhook with a no-break space in it, which is a space', 'webhook', `https://shop.example.com/a${String.fromCharCode(0xa0)}b`],
-        ['a webhook with a control character from beyond ASCII in it', 'webhook', `https://shop.example.com/a${String.fromCharCode(0x85)}b`]
+        ['a webhook with a control character from beyond ASCII in it', 'webhook', `https://shop.example.com/a${String.fromCharCode(0x85)}b`],
+        ['a webhook on an IPv6 address whose zone has a hyphen, which the server cannot read', 'webhook', 'http://[fe80::1%eth-0]/hook'],
+        ['a webhook on an IPv6 address with a percent sign and no zone after it', 'webhook', 'http://[fe80::1%]/hook'],
+        ['a webhook on an IPv6 address that has no brackets', 'webhook', 'http://fe80::1/hook']
       ])('turns back %s', async (_, id, typed) => {
         const { fixture } = await render();
         fillAdd(fixture);
@@ -353,7 +356,11 @@ describe('SystemForm', () => {
         ['a webhook of a host alone', 'webhook', 'webhookUrl', 'https://shop.example.com'],
         ['a webhook with brackets in its query and its fragment, which the server takes', 'webhook', 'webhookUrl', 'https://shop.example.com/hook?ids[]=1&ids[]=2#part[1]'],
         ['a webhook with a user with an escape and the signs a user may have', 'webhook', 'webhookUrl', 'http://hook%40team:s3cret!~*\'();&=+$,@shop.example.com/hook'],
-        ['a webhook with a zero-width no-break space in its path, which the server takes as a character beyond ASCII that is no space', 'webhook', 'webhookUrl', `https://shop.example.com/a${String.fromCharCode(0xfeff)}b`]
+        ['a webhook with a zero-width no-break space in its path, which the server takes as a character beyond ASCII that is no space', 'webhook', 'webhookUrl', `https://shop.example.com/a${String.fromCharCode(0xfeff)}b`],
+        ['a webhook on an IPv6 address with a zone that is written as an escape of the percent sign', 'webhook', 'webhookUrl', 'http://[fe80::1%25eth0]/hook'],
+        ['a webhook on an IPv6 address with a zone, and a port', 'webhook', 'webhookUrl', 'http://[fe80::1%eth0]:8080/x'],
+        ['a webhook on an IPv6 address with a zone of one digit', 'webhook', 'webhookUrl', 'http://[::1%1]/'],
+        ['a webhook on an IPv6 address with a zone that has an underscore and a dot', 'webhook', 'webhookUrl', 'http://[fe80::1%en_0.1]/hook']
       ])('lets through %s', async (_, id, key, typed) => {
         const { fixture } = await render();
         fillAdd(fixture);
@@ -366,6 +373,27 @@ describe('SystemForm', () => {
         expect(messagesIn(el(fixture))).toEqual([]);
         await answer(sent, added(), CREATED);
         await reload();
+      });
+
+      /** The places where the rule is a little more open than the server (the comment of the rule lists them): the server answers, and the form says only that the system could not be saved. */
+      it.each([
+        ['a host whose last label starts with a digit', 'http://a.1b/hook'],
+        ['a host of three numbers', 'http://1.2.3/hook'],
+        ['four numbers that are no address', 'http://256.1.1.1/hook'],
+        ['brackets round what is no IPv6 address', 'http://[1:2:3]/hook'],
+        ['a port beyond what the server reads as a port', 'https://shop.example.com:2147483648/hook']
+      ])('leaves %s to the server, which refuses it', async (_, typed) => {
+        const { fixture } = await render();
+        fillAdd(fixture, { webhook: typed });
+
+        press(fixture, submit(fixture));
+        const sent = call('POST', SYSTEMS);
+        expect(sent.request.body).toMatchObject({ webhookUrl: typed });
+        await answer(sent, { detail: 'The webhook address must be an absolute http or https address with a host', status: 400 }, BAD_REQUEST);
+        fixture.detectChanges();
+
+        expect(messagesIn(el(fixture))).toEqual([]);
+        expect(alerts(el(fixture))).toEqual(['Sistem kaydedilemedi.']);
       });
 
       it('says in its own words that trade-order is reserved, under the code, and sends nothing', async () => {

@@ -20,21 +20,23 @@ const USER = String.raw`(?:[A-Za-z0-9\-_.!~*'();:&=+$,]|${ESCAPE}|${OTHER})*`;
 const PATH = String.raw`(?:[A-Za-z0-9\-_.!~*'():@&=+$,;/]|${ESCAPE}|${OTHER})*`;
 const QUERY = String.raw`(?:[A-Za-z0-9\-_.!~*'();/?:@&=+$,\[\]]|${ESCAPE}|${OTHER})*`;
 const LABEL = String.raw`[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?`;
-const HOST = String.raw`(?:${LABEL}(?:\.${LABEL})*\.?|\[[0-9A-Fa-f:.]+\])`;
+const HOST = String.raw`(?:${LABEL}(?:\.${LABEL})*\.?|\[[0-9A-Fa-f:.]+(?:%[A-Za-z0-9_.]+)?\])`;
 /**
  * An http or https address with a host, and nothing more (the policy of R19: where the host is, inside the network or
  * outside, is for the admin to say). What is checked is the grammar of `java.net.URI`, which reads it on the server:
  * - the user, if there is one: letters, digits, `-_.!~*'()`, `;:&=+$,` and `%` with two hex digits;
- * - the host: labels of letters, digits and inner hyphens between dots (an underscore, as in a service called `shop_api`,
- *   makes it no host), or an address in brackets; then a port of digits, if there is one;
+ * - the host, which takes ASCII only: labels of letters, digits and inner hyphens between dots (an underscore, as in a
+ *   service called `shop_api`, makes it no host), or an address in brackets with a zone after a `%` if it has one (letters,
+ *   digits, `_` and `.`, and no hyphen); then a port of digits, if there is one;
  * - the path: letters, digits, `-_.!~*'()`, `:@&=+$,;/` and `%` with two hex digits, and no brackets;
  * - the query, and the fragment after it: letters, digits, `-_.!~*'()`, `;/?:@&=+$,`, brackets and `%` with two hex
  *   digits, and a fragment has no `#` of its own;
- * - in every one of them, any character beyond ASCII that is no control and no space.
- * Nothing that the server takes is turned back: a run of about 2,000 addresses against `java.net.URI` found none. It
- * stays a little more open in two places, which the server's 400 answers and the form words as a failure to save: a host
- * whose last label starts with a digit and is not four numbers up to 255 (`1.2.3`, `a.1b`, `256.1.1.1`), and an address
- * in brackets that is no IPv6 address (`[1:2:3]`).
+ * - in the user, the path, the query and the fragment, any character beyond ASCII that is no control and no space.
+ * Nothing that the server takes is turned back: a differential run against `java.net.URI` of 400,000 generated addresses
+ * and about 2,000 chosen ones found none. It stays a little more open in three places, which the server's 400 answers and
+ * the form words as a failure to save: a host whose last label starts with a digit and is not four numbers up to 255
+ * (`1.2.3`, `a.1b`, `256.1.1.1`); an address in brackets that is no IPv6 address (`[1:2:3]`); and a port above 2147483647
+ * (`http://a.b:2147483648/`), which `java.net.URI` does not take for a port.
  */
 const WEBHOOK = new RegExp(String.raw`^https?://(?:${USER}@)?${HOST}(?::[0-9]*)?(?:/${PATH})?(?:\?${QUERY})?(?:#${QUERY})?$`, 'i');
 

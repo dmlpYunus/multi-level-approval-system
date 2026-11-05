@@ -704,16 +704,26 @@ describe('SystemsPage', () => {
     });
 
     /** The other way round: what is on its way from a row must not make a form over that is filled in. */
-    it('keeps a form that is filled in from sending while a renewal is on its way', async () => {
+    it('keeps a form that is filled in from sending and from being given up while a renewal is on its way, however fast it is pressed', async () => {
       const fixture = await render(IN_REAL_USE);
       fillAdd(fixture);
-      askAndFinish(fixture, () => rowOf(fixture, 'Portal'), 'Anahtarı yenile', 'Yenilemeyi tamamla');
+      click(fixture, buttonIn(rowOf(fixture, 'Portal'), 'Anahtarı yenile'));
+      // the buttons are taken before the finishing press: the screen has not drawn that the renewal is on its way, so they are still on, and only the guards of the code stand in the way
+      const finish = buttonIn(rowOf(fixture, 'Portal'), 'Yenilemeyi tamamla')!;
+      const send = submit(fixture);
+      const giveUp = buttonIn(panel(fixture), 'Vazgeç')!;
 
-      expect(submit(fixture).disabled).toBe(true);
-      expect(buttonIn(panel(fixture), 'Vazgeç')!.disabled).toBe(true);
-      submit(fixture).click();
+      finish.click();
+      send.click();
+      giveUp.click();
       fixture.detectChanges();
 
+      // the form is still there, as it was filled in, and its buttons are off now that the screen has drawn the renewal
+      expect(text(panel(fixture)!.querySelector('h2'))).toBe('Sistem bağla');
+      expect(field(fixture, 'sf-name').value).toBe('Müşteri sistemi');
+      expect(submit(fixture).disabled).toBe(true);
+      expect(buttonIn(panel(fixture), 'Vazgeç')!.disabled).toBe(true);
+      // the renewal is the one call on its way
       const sent = backend.match(r => r.method !== 'GET');
       expect(sent.map(r => `${r.request.method} ${r.request.url}`)).toEqual([`POST ${SYSTEMS}/s-portal/renew-key`]);
       sent[0].flush({ key: NEW_KEY, webhookSecret: NEW_SECRET });

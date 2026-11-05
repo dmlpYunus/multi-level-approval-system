@@ -690,16 +690,26 @@ describe('UsersPage', () => {
     });
 
     /** The other way round: what is on its way from a row must not make a form over that is filled in. */
-    it('keeps a form that is filled in from sending while a reset of a password is on its way', async () => {
+    it('keeps a form that is filled in from sending and from being given up while a reset of a password is on its way, however fast it is pressed', async () => {
       const fixture = await render([ada, burak], { demo: false });
       fillAdd(fixture);
-      askAndFinish(fixture, () => rowOf(fixture, 'Burak Kaya'), 'Şifreyi sıfırla', 'Şifre sıfırlamayı tamamla');
+      click(fixture, buttonIn(rowOf(fixture, 'Burak Kaya'), 'Şifreyi sıfırla'));
+      // the buttons are taken before the finishing press: the screen has not drawn that the reset is on its way, so they are still on, and only the guards of the code stand in the way
+      const finish = buttonIn(rowOf(fixture, 'Burak Kaya'), 'Şifre sıfırlamayı tamamla')!;
+      const send = submit(fixture);
+      const giveUp = buttonIn(panel(fixture), 'Vazgeç')!;
 
-      expect(submit(fixture).disabled).toBe(true);
-      expect(buttonIn(panel(fixture), 'Vazgeç')!.disabled).toBe(true);
-      submit(fixture).click();
+      finish.click();
+      send.click();
+      giveUp.click();
       fixture.detectChanges();
 
+      // the form is still there, as it was filled in, and its buttons are off now that the screen has drawn the reset
+      expect(text(panel(fixture)!.querySelector('h2'))).toBe('Kullanıcı ekle');
+      expect(field(fixture, 'uf-name').value).toBe('Ayşe Şahin');
+      expect(submit(fixture).disabled).toBe(true);
+      expect(buttonIn(panel(fixture), 'Vazgeç')!.disabled).toBe(true);
+      // the reset is the one call on its way
       const sent = backend.match(r => r.method !== 'GET');
       expect(sent.map(r => `${r.request.method} ${r.request.url}`)).toEqual([`POST ${USERS}/a-burak/reset-password`]);
       sent[0].flush({ oneTimePassword: ONE_TIME });
