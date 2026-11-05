@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AdminUser, PolicyView } from '../../api/models';
 import { AppConfig } from '../../core/app-config';
-import { alerts, announced, answer, askAndFinish, buttonIn, buttonsIn, cellsOf, click, el, factsIn, field, finishers, headers, labelsIn, messagesIn, onBackend, panel, rowOf, rows, screen, settle, show, submit, text, type } from './admin.testing';
+import { alerts, announced, answer, askAndFinish, buttonIn, buttonsIn, cellsOf, click, el, factsIn, field, finishers, headers, labelsIn, messagesIn, onBackend, panel, pick, rowOf, rows, screen, settle, show, submit, text, type } from './admin.testing';
 import { UsersPage } from './users.page';
 import { UsersStore } from './users.store';
 
@@ -90,13 +90,6 @@ describe('UsersPage', () => {
     backend.expectOne(POLICIES).flush(options.levels ?? LEVELS_0_TO_5);
     await show(fixture);
     return fixture;
-  }
-
-  function pick(fixture: ComponentFixture<unknown>, id: string, value: string): void {
-    const select = field(fixture, id);
-    select.value = value;
-    select.dispatchEvent(new Event('change'));
-    fixture.detectChanges();
   }
 
   const NEW_APPROVER = { name: 'Ayşe Şahin', username: 'ayse.sahin', email: 'ayse.sahin@sirket.com', phone: '+905551234567', role: 'APPROVER', level: '3' };

@@ -4,7 +4,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { AddedUser, AdminUser, PolicyView } from '../../api/models';
-import { alerts, answer, buttonIn, click as press, el, factsIn, field, labelsIn, messagesIn, onBackend, settle, text, type } from './admin.testing';
+import { alerts, answer, buttonIn, click as press, el, factsIn, field, labelsIn, messagesIn, onBackend, pick, settle, text, type } from './admin.testing';
 import { UserForm } from './user-form';
 import { UsersStore } from './users.store';
 
@@ -73,13 +73,6 @@ describe('UserForm', () => {
   }
 
   const submit = (fixture: ComponentFixture<unknown>) => el(fixture).querySelector('button[type="submit"]') as HTMLButtonElement;
-
-  function pick(fixture: ComponentFixture<unknown>, id: string, value: string): void {
-    const select = field(fixture, id);
-    select.value = value;
-    select.dispatchEvent(new Event('change'));
-    fixture.detectChanges();
-  }
 
   const NEW_APPROVER = { name: 'Ayşe Şahin', username: 'ayse.sahin', email: 'ayse.sahin@sirket.com', phone: '+905551234567', role: 'APPROVER', level: '3' };
 

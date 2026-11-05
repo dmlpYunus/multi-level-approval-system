@@ -5,14 +5,13 @@ import { providePrimeNG } from 'primeng/config';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { PolicyView, QuorumRule } from '../../api/models';
-import { alerts, announced, answer, buttonIn, buttonsIn, click, el, field, headers, labelsIn, messagesIn, onBackend, pick, rowOf, rows, screen, settle, show, text, tick, type } from './admin.testing';
+import { alerts, announced, answer, buttonIn, buttonsIn, click, el, field, headers, labelsIn, messagesIn, onBackend, pick, rowOf, rows, screen, show, text, tick, type } from './admin.testing';
 import { PoliciesPage } from './policies.page';
+import { PoliciesStore } from './policies.store';
 
 const POLICIES = '/api/policies';
 const rule = (level: number) => `/api/admin/policies/${level}`;
 const BAD_REQUEST = { status: 400, statusText: 'Bad Request' };
-const NOT_FOUND = { status: 404, statusText: 'Not Found' };
-const CONFLICT = { status: 409, statusText: 'Conflict' };
 const FAILED = { status: 500, statusText: 'Internal Server Error' };
 
 const level = (n: number, name: string, quorum: QuorumRule, timeout: string, otpRequired = false, smsEnabled = false): PolicyView => ({
@@ -359,18 +358,20 @@ describe('PoliciesPage', () => {
     });
   });
 
+  /**
+   * What only the page does while a save is on its way: the other rows are guarded, in the code and on the screen. The
+   * form's own guards (Kaydet twice, Vazgeç, a save of another part of the screen) are in policy-form.spec.ts.
+   */
   describe('while a save is on its way', () => {
-    it('nothing replaces the form, however fast it is pressed: Vazgeç, Düzenle of the other rows, and Kaydet again', async () => {
+    it('nothing replaces the form of the row, however fast the Düzenle of the other rows is pressed', async () => {
       const fixture = await render();
       edit(fixture, L3);
       type(fixture, 'pf-minutes', '20');
-      // the buttons are taken before the screen has drawn that the save is on its way: they are still on, and only the guards of the code stand in the way
-      const giveUp = buttonIn(rowOf(fixture, L3), 'Vazgeç')!;
+      // the buttons are taken before the screen has drawn that the save is on its way: they are still on, and only the guard of the code stands in the way
       const others = [L1, L4, L5].map(row => buttonIn(rowOf(fixture, row), 'Düzenle')!);
-      const send = save(fixture);
 
-      send.click();
-      [giveUp, ...others, send].forEach(button => button.click());
+      save(fixture).click();
+      others.forEach(button => button.click());
       fixture.detectChanges();
 
       expect(rowOf(fixture, L3).querySelector('form')).not.toBeNull();
@@ -384,104 +385,76 @@ describe('PoliciesPage', () => {
       expect(el(fixture).querySelector('form')).toBeNull();
     });
 
-    it('offers nothing that would: Kaydet, Vazgeç and every Düzenle are off, and on again when it is answered', async () => {
+    it('takes nothing back for a press of Düzenle that opens nothing: the last announcement stays', async () => {
+      const fixture = await render();
+      edit(fixture, L3);
+      click(fixture, save(fixture));
+      await finishSave(fixture, 3, THREE_IN_TWENTY);
+      expect(announced(fixture)).toBe('Seviye 3 (Orta): Kural kaydedildi');
+      // another save of the screen is on its way; the button is taken before the screen has drawn that, so only the guard of the code stands in the way
+      const store = fixture.debugElement.injector.get(PoliciesStore);
+      const stale = buttonIn(rowOf(fixture, L4), 'Düzenle')!;
+      void store.change(5, { quorum: { type: 'ALL' }, timeoutSeconds: 600, otpRequired: true, smsEnabled: true });
+
+      stale.click();
+      fixture.detectChanges();
+
+      expect(el(fixture).querySelector('form')).toBeNull();
+      expect(announced(fixture)).toBe('Seviye 3 (Orta): Kural kaydedildi');
+      const sent = sentNow();
+      expect(described(sent)).toEqual([`PUT ${rule(5)}`]);
+      sent[0].flush(LEVELS[5]);
+      await show(fixture);
+    });
+
+    it('turns every Düzenle off, and on again when the save is answered', async () => {
       const fixture = await render();
       edit(fixture, L3);
 
       click(fixture, save(fixture));
 
-      const off = (button: HTMLButtonElement | undefined) => button?.disabled;
-      expect(off(save(fixture))).toBe(true);
-      expect(save(fixture).getAttribute('aria-busy')).toBe('true');
-      expect(off(buttonIn(rowOf(fixture, L3), 'Vazgeç'))).toBe(true);
-      for (const row of [L1, L4, L5]) expect(off(buttonIn(rowOf(fixture, row), 'Düzenle')), row).toBe(true);
+      for (const row of [L1, L4, L5]) expect(buttonIn(rowOf(fixture, row), 'Düzenle')!.disabled, row).toBe(true);
       await finishSave(fixture, 3, THREE_IN_TWENTY);
-      for (const row of [L1, L3, L4, L5]) expect(off(buttonIn(rowOf(fixture, row), 'Düzenle')), row).toBe(false);
+      for (const row of [L1, L3, L4, L5]) expect(buttonIn(rowOf(fixture, row), 'Düzenle')!.disabled, row).toBe(false);
     });
   });
 
+  /**
+   * What only the page does with a refusal: it sits in the row of the level and goes with the form. The walk of the
+   * statuses to their texts, the English of the server never shown, and the buttons on again are in policy-form.spec.ts.
+   */
   describe('when the server turns a save down', () => {
-    /** The way the server words a refusal: in English, in `detail`, never to be shown on a Turkish screen. */
-    const problem = (status: number, detail: string) => ({ type: 'about:blank', title: 'x', status, detail });
-
-    /** The screen, with a save of level 3 that the server turned down with {@code status}. */
-    async function refused(status: { status: number; statusText: string }, detail: string): Promise<ComponentFixture<PoliciesPage>> {
+    /** The screen, with a save of level 3 that the server turned down with a 400 worded in English, which is never shown. */
+    async function refused(): Promise<ComponentFixture<PoliciesPage>> {
       const fixture = await render();
       edit(fixture, L3);
       type(fixture, 'pf-minutes', '20');
       click(fixture, save(fixture));
-      await answer(call('PUT', rule(3)), problem(status.status, detail), status);
+      await answer(call('PUT', rule(3)), { type: 'about:blank', title: 'x', status: 400, detail: 'The time limit must be from 60 to 86400 seconds.' }, BAD_REQUEST);
       fixture.detectChanges();
       return fixture;
     }
 
-    it('says Kural kaydedilemedi. for a 400, in the row, and not what the server says', async () => {
-      const fixture = await refused(BAD_REQUEST, 'The time limit must be from 60 to 86400 seconds.');
+    it('is told in the row of the level, which stays a form as it was typed, and the next try that the server takes gives the row back', async () => {
+      const fixture = await refused();
 
       expect(alerts(rowOf(fixture, L3))).toEqual(['Kural kaydedilemedi.']);
+      expect(alerts(el(fixture))).toEqual(['Kural kaydedilemedi.']);
       expect(el(fixture).textContent).not.toContain('seconds');
-    });
-
-    it('says the same for a failure of the server', async () => {
-      const fixture = await refused(FAILED, 'Something broke.');
-
-      expect(alerts(rowOf(fixture, L3))).toEqual(['Kural kaydedilemedi.']);
-      expect(el(fixture).textContent).not.toContain('broke');
-    });
-
-    it('says the same when there is no answer at all', async () => {
-      const fixture = await render();
-      edit(fixture, L3);
-      click(fixture, save(fixture));
-
-      call('PUT', rule(3)).error(new ProgressEvent('error'));
-      await settle();
-      fixture.detectChanges();
-
-      expect(alerts(rowOf(fixture, L3))).toEqual(['Kural kaydedilemedi.']);
-    });
-
-    it('says in its own words that the rule of this level cannot be changed, for a 409', async () => {
-      const fixture = await refused(CONFLICT, 'Level 0 always passes without approval.');
-
-      expect(alerts(rowOf(fixture, L3))).toEqual(['Bu seviyenin kuralı değiştirilemez.']);
-      expect(el(fixture).textContent).not.toContain('Level 0');
-    });
-
-    it('says in its own words that the level was not found, for a 404', async () => {
-      const fixture = await refused(NOT_FOUND, 'No policy for severity level 3');
-
-      expect(alerts(rowOf(fixture, L3))).toEqual(['Seviye bulunamadı.']);
-      expect(el(fixture).textContent).not.toContain('No policy');
-    });
-
-    it('keeps the form as it was typed, so that the next try is a click away', async () => {
-      const fixture = await refused(BAD_REQUEST, 'English');
-
       expect(rowOf(fixture, L3).querySelector('form')).not.toBeNull();
       expect(field(fixture, 'pf-minutes').value).toBe('20');
-      expect(save(fixture).disabled).toBe(false);
-      expect(buttonIn(rowOf(fixture, L3), 'Vazgeç')!.disabled).toBe(false);
 
       click(fixture, save(fixture));
       await finishSave(fixture, 3, level(3, 'Medium', { type: 'COUNT', approvals: 2 }, 'PT20M'));
 
       expect(el(fixture).querySelector('form')).toBeNull();
-      expect(rows(fixture)[3].slice(0, 3)).toEqual([L3, '2 onay', '20 dakika']);
-    });
-
-    it('takes the message away when the next try starts', async () => {
-      const fixture = await refused(BAD_REQUEST, 'English');
-
-      click(fixture, save(fixture));
-
-      expect(alerts(rowOf(fixture, L3))).toEqual([]);
-      call('PUT', rule(3)).flush(THREE_IN_TWENTY);
-      await settle();
+      expect(alerts(el(fixture))).toEqual([]);
+      expect(rows(fixture)[3]).toEqual([L3, '2 onay', '20 dakika', 'Hayır', 'Hayır', 'Düzenle Seviye 3 (Orta)']);
+      expect(document.activeElement).toBe(buttonIn(rowOf(fixture, L3), 'Düzenle'));
     });
 
     it('is not carried to the next row that is opened', async () => {
-      const fixture = await refused(BAD_REQUEST, 'English');
+      const fixture = await refused();
 
       edit(fixture, L4);
 
@@ -489,25 +462,133 @@ describe('PoliciesPage', () => {
     });
   });
 
+  /**
+   * Below 720px the rules are a list, as the users and the connected systems are: an item for each level with its facts
+   * and its Düzenle, from the same template as the table's, and the form takes the place of the item.
+   */
   describe('on a phone', () => {
-    it('is the same table in its scrolling region as on a desk, and the form opens in the row', async () => {
+    /** The items of the list, which is how a phone shows the rules. */
+    const items = (fixture: ComponentFixture<unknown>) => Array.from(el(fixture).querySelectorAll('ul.rows > li'));
+    /** What each part of an item says; the actions, which are many, are told one after the other. */
+    const partsOf = (item: Element) => Array.from(item.children)
+      .map(part => (part.classList.contains('acts') ? Array.from(part.children).map(child => text(child)).join(' | ') : text(part)));
+
+    it('lists the levels with the same facts, and no table', async () => {
       screen(true);
       const fixture = await render();
 
-      expect(el(fixture).querySelectorAll('table')).toHaveLength(1);
+      expect(el(fixture).querySelector('table')).toBeNull();
+      expect(items(fixture).map(partsOf)).toEqual([
+        ['0Otomatik', 'Kural: Onay gerekmez', 'Süre: Yok', 'Kod: Hayır', 'SMS: Hayır'],
+        [L1, 'Kural: 1 onay', 'Süre: 60 dakika', 'Kod: Hayır', 'SMS: Hayır', 'Düzenle Seviye 1 (Çok düşük)'],
+        ['2Düşük', 'Kural: 1 onay', 'Süre: 45 dakika', 'Kod: Hayır', 'SMS: Hayır', 'Düzenle Seviye 2 (Düşük)'],
+        [L3, 'Kural: 2 onay', 'Süre: 30 dakika', 'Kod: Hayır', 'SMS: Hayır', 'Düzenle Seviye 3 (Orta)'],
+        [L4, 'Kural: Yetkili onaycıların çoğunluğu', 'Süre: 15 dakika', 'Kod: Evet', 'SMS: Evet', 'Düzenle Seviye 4 (Yüksek)'],
+        [L5, 'Kural: Tüm yetkili onaycılar', 'Süre: 10 dakika', 'Kod: Evet', 'SMS: Evet', 'Düzenle Seviye 5 (Kritik)']
+      ]);
+    });
+
+    it('has Düzenle on the levels above 0 only', async () => {
+      screen(true);
+      const fixture = await render();
+
+      expect(items(fixture).map(item => buttonsIn(item))).toEqual([
+        [], ['Düzenle Seviye 1 (Çok düşük)'], ['Düzenle Seviye 2 (Düşük)'], ['Düzenle Seviye 3 (Orta)'], ['Düzenle Seviye 4 (Yüksek)'], ['Düzenle Seviye 5 (Kritik)']
+      ]);
+    });
+
+    it('takes the list style the admin screens share', async () => {
+      screen(true);
+      const fixture = await render();
+
+      // a grid of the facts, as in admin-rows.css: an item of any other list is not
+      expect(getComputedStyle(items(fixture)[3]).display).toBe('grid');
+    });
+
+    it('opens the form in the place of the item, with the level in front and nothing else of the list changed', async () => {
+      screen(true);
+      const fixture = await render();
+
+      click(fixture, buttonIn(items(fixture)[3], 'Düzenle'));
+
+      expect(items(fixture)).toHaveLength(6);
+      const open = items(fixture)[3];
+      expect(open.classList.contains('editing')).toBe(true);
+      expect(partsOf(open)[0]).toBe(L3);
+      expect(open.querySelector('form')).not.toBeNull();
+      expect(open.textContent).not.toContain('Kural: 2 onay');
+      expect(buttonsIn(open)).toEqual(['Kaydet', 'Vazgeç']);
+      // the form takes the whole width of the item, so that its fields stack in one column
+      expect(open.querySelector('g-policy-form')!.classList.contains('wide')).toBe(true);
+      expect(el(fixture).querySelectorAll('form')).toHaveLength(1);
+      expect(document.activeElement).toBe(field(fixture, 'pf-kind'));
+      expect(partsOf(items(fixture)[4])).toEqual([L4, 'Kural: Yetkili onaycıların çoğunluğu', 'Süre: 15 dakika', 'Kod: Evet', 'SMS: Evet', 'Düzenle Seviye 4 (Yüksek)']);
+    });
+
+    it('saves from the item as from the row: the item shows the new rule, the cursor goes back to Düzenle, and it is said', async () => {
+      screen(true);
+      const fixture = await render();
+      click(fixture, buttonIn(items(fixture)[3], 'Düzenle'));
+      type(fixture, 'pf-approvals', '3');
+      type(fixture, 'pf-minutes', '20');
+
+      click(fixture, save(fixture));
+      const sent = call('PUT', rule(3));
+      expect(sent.request.body).toEqual({ quorum: { type: 'COUNT', approvals: 3 }, timeoutSeconds: 1200, otpRequired: false, smsEnabled: false });
+      await answer(sent, THREE_IN_TWENTY);
+      await show(fixture);
+
+      expect(el(fixture).querySelector('form')).toBeNull();
+      expect(partsOf(items(fixture)[3])).toEqual([L3, 'Kural: 3 onay', 'Süre: 20 dakika', 'Kod: Hayır', 'SMS: Hayır', 'Düzenle Seviye 3 (Orta)']);
+      expect(document.activeElement).toBe(buttonIn(items(fixture)[3], 'Düzenle'));
+      expect(announced(fixture)).toBe('Seviye 3 (Orta): Kural kaydedildi');
+    });
+
+    it('gives the cursor back to Düzenle when the form is given up, and tells a refusal in the item', async () => {
+      screen(true);
+      const fixture = await render();
+      click(fixture, buttonIn(items(fixture)[3], 'Düzenle'));
+      click(fixture, buttonIn(items(fixture)[3], 'Vazgeç'));
+      expect(document.activeElement).toBe(buttonIn(items(fixture)[3], 'Düzenle'));
+      backend.expectNone(r => r.method !== 'GET');
+
+      click(fixture, buttonIn(items(fixture)[3], 'Düzenle'));
+      click(fixture, save(fixture));
+      await answer(call('PUT', rule(3)), { detail: 'English.' }, BAD_REQUEST);
+      fixture.detectChanges();
+
+      expect(alerts(items(fixture)[3])).toEqual(['Kural kaydedilemedi.']);
+      expect(items(fixture)[3].querySelector('form')).not.toBeNull();
+    });
+
+    it('follows the screen between a phone and a desk, the open row staying open', async () => {
+      const display = screen(false);
+      const fixture = await render();
       expect(el(fixture).querySelector('ul.rows')).toBeNull();
-      expect(el(fixture).querySelector('.g-scroll table')).not.toBeNull();
+      expect(el(fixture).querySelectorAll('table')).toHaveLength(1);
       edit(fixture, L3);
-      expect(el(fixture).querySelector('.g-scroll tr form')).not.toBeNull();
-      click(fixture, buttonIn(rowOf(fixture, L3), 'Vazgeç'));
-      expect(document.activeElement).toBe(buttonIn(rowOf(fixture, L3), 'Düzenle'));
+
+      display.resize(true);
+      fixture.detectChanges();
+      expect(el(fixture).querySelector('table')).toBeNull();
+      expect(items(fixture)).toHaveLength(6);
+      expect(items(fixture)[3].classList.contains('editing')).toBe(true);
+      expect(el(fixture).querySelectorAll('form')).toHaveLength(1);
+
+      display.resize(false);
+      fixture.detectChanges();
+      expect(el(fixture).querySelector('ul.rows')).toBeNull();
+      expect(el(fixture).querySelectorAll('table')).toHaveLength(1);
+      expect(rowOf(fixture, L3).classList.contains('editing')).toBe(true);
+      expect(el(fixture).querySelectorAll('form')).toHaveLength(1);
     });
   });
 
+  /** The words of the form (its labels, kinds, buttons, messages and refusals) in English are in policy-form.spec.ts. */
   describe('in English', () => {
     beforeEach(() => localStorage.setItem('mlas.lang', 'en'));
 
-    it('speaks the language of the interface, in the list and in the form', async () => {
+    it('speaks the language of the interface, in the table', async () => {
       const fixture = await render();
 
       expect(text(el(fixture).querySelector('h1'))).toBe('Level rules');
@@ -516,28 +597,24 @@ describe('PoliciesPage', () => {
       expect(rows(fixture).map(row => row[5])).toEqual([
         '', 'Edit Level 1 (Low)', 'Edit Level 2 (Moderate)', 'Edit Level 3 (Medium)', 'Edit Level 4 (High)', 'Edit Level 5 (Critical)'
       ]);
-
-      click(fixture, buttonIn(rowOf(fixture, '3Medium'), 'Edit'));
-      expect(labelsIn(rowOf(fixture, '3Medium'))).toEqual(['Rule', 'Time limit (minutes)', 'Code', 'SMS']);
-      expect(Array.from(field(fixture, 'pf-kind').options).map(option => text(option))).toEqual(['n approvals', 'Majority', 'All']);
-      expect(buttonsIn(rowOf(fixture, '3Medium'))).toEqual(['Save', 'Back']);
     });
 
-    it('says what is wrong, what the server turned down, and how a save ended, in English', async () => {
+    it('speaks it in the list of a phone', async () => {
+      screen(true);
+      const fixture = await render();
+
+      const parts = Array.from(el(fixture).querySelectorAll('ul.rows > li')).map(item => Array.from(item.children).map(part => text(part)));
+      expect(parts[0]).toEqual(['0Automatic', 'Rule: No approval needed', 'Time limit: None', 'Code: No', 'SMS: No']);
+      expect(parts[3]).toEqual(['3Medium', 'Rule: 2 approvals', 'Time limit: 30 min', 'Code: No', 'SMS: No', 'Edit Level 3 (Medium)']);
+    });
+
+    it('says how a save ended', async () => {
       const fixture = await render();
       click(fixture, buttonIn(rowOf(fixture, '3Medium'), 'Edit'));
-      type(fixture, 'pf-minutes', '0');
-      click(fixture, save(fixture));
-      expect(messagesIn(el(fixture))).toEqual(['Enter a time limit in whole minutes (1 to 1440).']);
-
-      type(fixture, 'pf-minutes', '20');
-      click(fixture, save(fixture));
-      await answer(call('PUT', rule(3)), { detail: 'Nope.' }, BAD_REQUEST);
-      fixture.detectChanges();
-      expect(alerts(rowOf(fixture, '3Medium'))).toEqual(['The rule could not be saved.']);
 
       click(fixture, save(fixture));
       await finishSave(fixture, 3, THREE_IN_TWENTY);
+
       expect(announced(fixture)).toBe('Level 3 (Medium): Rule saved');
     });
   });

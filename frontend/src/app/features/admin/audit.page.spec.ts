@@ -56,12 +56,15 @@ describe('AuditPage', () => {
 
   const settle = () => new Promise(resolve => setTimeout(resolve));
 
-  async function render(check: ChainCheck, list = entries): Promise<ComponentFixture<AuditPage>> {
+  /** The page, with the trail the server sends, or with the entries of {@code request} as ?request=<id> asks for them. */
+  async function render(check: ChainCheck, list = entries, request: string | null = null): Promise<ComponentFixture<AuditPage>> {
     const fixture = TestBed.createComponent(AuditPage);
+    if (request) fixture.componentRef.setInput('request', request);
     fixture.detectChanges();
     await settle();
     backend.expectOne('/api/audit/check').flush(check);
-    backend.expectOne(r => r.url === '/api/audit' && !r.params.has('requestId')).flush(list);
+    // the whole trail is asked for without a request id; one request's entries by its id, which this call must carry
+    backend.expectOne(r => r.url === '/api/audit' && (r.params.get('requestId') ?? null) === request).flush(list);
     await settle();
     backend.expectOne('/api/users').flush(users);
     await settle();
@@ -268,6 +271,25 @@ describe('AuditPage', () => {
       expect(navigate).toHaveBeenCalledWith(['/admin/audit'], {});
       expect(page.isAutomatic(rule)).toBe(false);
       expect(() => page.chip(rule)).not.toThrow();
+    });
+
+    it('shows the entries of one request from ?request=<id>: its reference as text and no button to itself, and a stray admin change still an admin row', async () => {
+      // the server sends the entries of a request earliest first, and no admin change among them: one is put in to see that it does no harm
+      const fixture = await render(intact, [
+        entry(1, { action: 'SUBMITTED', actorId: 't', level: 3, requiredApprovals: 2, eligibleApprovers: 3 }),
+        entry(2, { action: 'APPROVED', actorId: 'a' }),
+        adminChange(3, { action: 'RULE_CHANGED', changes: quorumChange })
+      ], REQUEST);
+
+      const only: HTMLElement = fixture.nativeElement.querySelector('.only');
+      expect([said(only.querySelector('span')), said(only.querySelector('button'))]).toEqual(['Talep E602AA kayıtları', 'Tüm kayıtlar']);
+      const [rule, approved, submitted] = rowsOf(fixture);
+      for (const row of [approved, submitted]) {
+        expect(said(row[4].querySelector('.ref'))).toBe('E602AA');
+        expect(row[4].querySelector('button.g-pick')).toBeNull();
+      }
+      expect([said(approved[2]), said(submitted[2])]).toEqual(['Onaylandı', 'Talep açıldı']);
+      expect([said(rule[2]), said(rule[4]), said(rule[5])]).toEqual(['Kural değiştirildi', 'Seviye 3', 'Kural: 2 onay → 3 onay']);
     });
 
     it('shows a user that was added as the values it began with, and leaves the arrow to what was replaced', async () => {

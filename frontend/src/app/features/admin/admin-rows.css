@@ -1,4 +1,4 @@
-/* What the admin screens of users and of connected systems share: a panel with a header, the panel that opens in place, the actions of a row, and the list a phone gets instead of the table. */
+/* What the admin screens of users, of connected systems and of the level rules share: a panel with a header, the panel that opens in place, the actions of a row, and the list a phone gets instead of the table. */
 :host { display: block; min-width: 0; }
 .g-panel > header .add { margin-left: auto; }
 .error { display: flex; align-items: center; gap: 12px; margin: 0 16px 12px; padding: 8px 12px; background: var(--g-no-tint); color: var(--g-no); border-radius: 4px; font-weight: 600; }

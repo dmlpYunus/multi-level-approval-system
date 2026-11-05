@@ -98,6 +98,8 @@ function failureOf(error: unknown): MessageKey {
     .pair select { flex: 1 1 auto; min-width: 0; }
     .pair input { flex: 0 0 84px; width: 84px; }
     .lead { font-size: 12.5px; font-weight: 600; }
+    /* below 720px the page lists the levels and the fields stack: the checkboxes have no row of boxes beside them to keep level with */
+    @media (max-width: 720px) { .lead { display: none; } }
     .checks { display: flex; align-items: center; gap: 20px; min-height: 38px; }
     .checks .check { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; cursor: pointer; }
     .check input { width: 16px; height: 16px; margin: 0; accent-color: var(--g-acc); }
