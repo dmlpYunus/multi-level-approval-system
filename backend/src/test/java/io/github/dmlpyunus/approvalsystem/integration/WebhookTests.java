@@ -3,6 +3,9 @@ package io.github.dmlpyunus.approvalsystem.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.jayway.jsonpath.JsonPath;
 import io.github.dmlpyunus.approvalsystem.TestcontainersConfiguration;
 import io.github.dmlpyunus.approvalsystem.approval.ApprovalEvents.ApprovalGranted;
@@ -12,10 +15,11 @@ import io.github.dmlpyunus.approvalsystem.approval.SubjectRef;
 import io.github.dmlpyunus.approvalsystem.approval.UserId;
 import io.github.dmlpyunus.approvalsystem.identity.DemoUsers;
 import io.github.dmlpyunus.approvalsystem.integration.ConnectedSystems.RegisteredSystem;
-import io.github.dmlpyunus.approvalsystem.integration.ConnectedSystems.RenewedKey;
+import io.github.dmlpyunus.approvalsystem.integration.SystemAdministration.RenewedKey;
 import io.github.dmlpyunus.approvalsystem.integration.WebhookReceiver.Call;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -27,8 +31,10 @@ import org.springframework.modulith.events.IncompleteEventPublications;
 import java.io.IOException;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 
 /**
@@ -43,6 +49,7 @@ class WebhookTests {
 	static final Duration PATIENCE = Duration.ofSeconds(30);
 
 	@Autowired ConnectedSystems systems;
+	@Autowired SystemAdministration administration;
 	@Autowired ApprovalService approvals;
 	@Autowired IncompleteEventPublications publications;
 	@Autowired JdbcTemplate jdbc;
@@ -110,14 +117,19 @@ class WebhookTests {
 
 	@Test
 	void aDeliveryHandedOverAfterAKeyRenewalIsSignedWithTheSecretThatIsCurrentThen() throws IOException {
-		try (WebhookReceiver receiver = WebhookReceiver.answering(503, 204)) {
+		// The first try is answered 503, which is logged as a warning by design: it is collected, not printed
+		try (WebhookReceiver receiver = WebhookReceiver.answering(503, 204);
+				CollectedWarnings warnings = new CollectedWarnings()) {
 			RegisteredSystem system = register(receiver);
 			RequestId request = submit(system, "w-" + UUID.randomUUID());
 			approvals.approve(request, approver);
 			await().atMost(PATIENCE).until(() -> receiver.calls().size() == 1 && failed(request));
+			// ... and it is the warning for this delivery that was collected
+			await().atMost(PATIENCE)
+				.until(() -> warnings.messages().contains("Webhook " + request.value() + " was answered with 503"));
 
 			// An admin renews the key while the delivery waits to be tried again: the system holds the new secret now
-			RenewedKey renewed = systems.renewKey(DemoUsers.ADMIN, system.id());
+			RenewedKey renewed = administration.renewKey(DemoUsers.ADMIN, system.id());
 			resubmit(request);
 
 			await().atMost(PATIENCE).until(() -> receiver.calls().size() == 2);
@@ -197,13 +209,44 @@ class WebhookTests {
 		try (WebhookReceiver receiver = WebhookReceiver.answering(204)) {
 			RegisteredSystem system = register(receiver);
 			RequestId request = submit(system, "w-" + UUID.randomUUID());
-			systems.close(DemoUsers.ADMIN, system.id());
+			administration.close(DemoUsers.ADMIN, system.id());
 
 			approvals.approve(request, approver);
 
 			await().atMost(PATIENCE).until(() -> receiver.calls().size() == 1);
 			assertThat(receiver.calls().getFirst().id()).isEqualTo(request.value().toString());
 			await().atMost(PATIENCE).until(() -> delivered(request));
+		}
+	}
+
+	/**
+	 * Collects what AsyncConfiguration logs of a failed delivery, where it would write it, so that a test whose first
+	 * delivery fails by design leaves the output of the run as it was. The log call is made on the thread of the
+	 * delivery and the list is read on the one of the test, so it is a list that is safe to be shared like that.
+	 */
+	private static final class CollectedWarnings implements AutoCloseable {
+
+		/** The logger of AsyncConfiguration, which is not visible from here. */
+		private final Logger logger = (Logger) LoggerFactory
+			.getLogger("io.github.dmlpyunus.approvalsystem.AsyncConfiguration");
+		private final ListAppender<ILoggingEvent> collected = new ListAppender<>();
+
+		CollectedWarnings() {
+			collected.list = new CopyOnWriteArrayList<>();
+			collected.start();
+			logger.addAppender(collected);
+			logger.setAdditive(false);
+		}
+
+		List<String> messages() {
+			return collected.list.stream().map(ILoggingEvent::getFormattedMessage).toList();
+		}
+
+		@Override
+		public void close() {
+			logger.detachAppender(collected);
+			logger.setAdditive(true);
+			collected.stop();
 		}
 	}
 

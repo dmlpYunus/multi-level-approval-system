@@ -9,11 +9,11 @@ package io.github.dmlpyunus.approvalsystem.integration;
  */
 public class WebhookFailed extends RuntimeException {
 
-	public WebhookFailed(String message) {
+	WebhookFailed(String message) {
 		super(message);
 	}
 
-	public WebhookFailed(String message, Throwable cause) {
+	WebhookFailed(String message, Throwable cause) {
 		super(message, cause);
 	}
 }

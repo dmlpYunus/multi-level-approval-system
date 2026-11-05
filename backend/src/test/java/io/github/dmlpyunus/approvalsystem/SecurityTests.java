@@ -8,8 +8,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import io.github.dmlpyunus.approvalsystem.approval.CodeVerifier;
 import io.github.dmlpyunus.approvalsystem.approval.UserId;
 import io.github.dmlpyunus.approvalsystem.identity.DemoUsers;
-import io.github.dmlpyunus.approvalsystem.integration.ConnectedSystems;
-import io.github.dmlpyunus.approvalsystem.integration.ConnectedSystems.RegisteredSystem;
 import io.github.dmlpyunus.approvalsystem.integration.DemoSystems;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.RequestDispatcher;
@@ -46,7 +44,6 @@ class SecurityTests {
 	@Autowired MockMvcTester mvc;
 	@Autowired JwtEncoder jwt;
 	@Autowired JdbcTemplate jdbc;
-	@Autowired ConnectedSystems systems;
 	@Autowired CodeVerifier codes;
 	DemoLogin demo;
 
@@ -404,14 +401,19 @@ class SecurityTests {
 
 	@Test
 	void aClosedSystemsKeyIsRefusedLikeAnUnknownOne() {
-		RegisteredSystem registered = systems.register("Test", "Test talebi",
-				"test-" + UUID.randomUUID().toString().substring(0, 8), null);
-		String authorization = "Bearer " + registered.key();
+		// connected and closed as an admin does it: there is no other way in
+		MvcTestResult added = demo.as("admin", mvc.post().uri("/api/admin/systems")
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"name\":\"Test\",\"requestType\":\"Test talebi\",\"code\":\"test-"
+					+ UUID.randomUUID().toString().substring(0, 8) + "\"}"));
+		assertThat(added).hasStatus(HttpStatus.CREATED);
+		String authorization = "Bearer " + read(added, "$.key");
 
 		assertThat(mvc.get().uri("/api/requests/nothing-here").header(HttpHeaders.AUTHORIZATION, authorization))
 			.hasStatus(HttpStatus.NOT_FOUND);
 
-		systems.close(DemoUsers.ADMIN, registered.id());
+		assertThat(demo.as("admin", mvc.post().uri("/api/admin/systems/{id}/close", read(added, "$.system.id"))))
+			.hasStatus(HttpStatus.NO_CONTENT);
 
 		assertSystemKeyRequired(mvc.get().uri("/api/requests/nothing-here")
 			.header(HttpHeaders.AUTHORIZATION, authorization));

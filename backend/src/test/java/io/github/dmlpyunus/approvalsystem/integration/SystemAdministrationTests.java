@@ -10,7 +10,8 @@ import com.jayway.jsonpath.JsonPath;
 import io.github.dmlpyunus.approvalsystem.DemoLogin;
 import io.github.dmlpyunus.approvalsystem.TestcontainersConfiguration;
 import io.github.dmlpyunus.approvalsystem.identity.DemoUsers;
-import io.github.dmlpyunus.approvalsystem.integration.ConnectedSystems.AddedSystem;
+import io.github.dmlpyunus.approvalsystem.integration.SystemAdministration.AddedSystem;
+import io.github.dmlpyunus.approvalsystem.integration.SystemAdministration.RenewedKey;
 import io.github.dmlpyunus.approvalsystem.integration.WebhookReceiver.Call;
 import io.github.dmlpyunus.approvalsystem.secrets.SecretCipher;
 import org.assertj.core.api.InstanceOfAssertFactories;
@@ -40,10 +41,12 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Supplier;
 
 /**
@@ -76,7 +79,8 @@ class SystemAdministrationTests {
 	@Autowired MockMvcTester mvc;
 	@Autowired JdbcTemplate jdbc;
 	@Autowired SecretCipher cipher;
-	@Autowired ConnectedSystems systems;
+	@Autowired SystemAdministration administration;
+	@Autowired ConnectedSystemRepository repository;
 	@Autowired TransactionTemplate transactions;
 	DemoLogin demo;
 
@@ -98,6 +102,8 @@ class SystemAdministrationTests {
 			MvcTestResult added = add("admin", system("Online mağaza " + code, "Fiyat değişikliği", code, webhook));
 
 			assertThat(added).hasStatus(HttpStatus.CREATED);
+			// the key and the secret are in this answer alone: nothing may keep a copy of it
+			assertThat(added.getResponse().getHeader(HttpHeaders.CACHE_CONTROL)).contains("no-store");
 			assertThat(added).bodyJson().extractingPath("$").asMap().containsOnlyKeys("system", "key", "webhookSecret");
 			String key = read(added, "$.key");
 			String secret = read(added, "$.webhookSecret");
@@ -228,6 +234,8 @@ class SystemAdministrationTests {
 		MvcTestResult renewed = renew("admin", id);
 
 		assertThat(renewed).hasStatusOk();
+		// the new key and secret are in this answer alone: nothing may keep a copy of it
+		assertThat(renewed.getResponse().getHeader(HttpHeaders.CACHE_CONTROL)).contains("no-store");
 		assertThat(renewed).bodyJson().extractingPath("$").asMap().containsOnlyKeys("key", "webhookSecret");
 		String newKey = read(renewed, "$.key");
 		String newSecret = read(renewed, "$.webhookSecret");
@@ -611,15 +619,15 @@ class SystemAdministrationTests {
 	@Test
 	void concurrentChangesRecordWhatEachOneReplaced() throws Exception {
 		String code = unique("raced");
-		AddedSystem added = systems.add(DemoUsers.ADMIN, new NewSystem("Raced " + code, "Talep", code, null));
+		AddedSystem added = administration.add(DemoUsers.ADMIN, new NewSystem("Raced " + code, "Talep", code, null));
 		UUID id = added.system().id();
 		SystemChange toFirst = new SystemChange("First " + code, "Talep", null);
 		SystemChange toSecond = new SystemChange("Second " + code, "Talep", null);
 		List<Future<SystemAdminView>> second = new ArrayList<>();
 		try (ExecutorService admins = Executors.newSingleThreadExecutor()) {
 			transactions.executeWithoutResult(first -> {
-				systems.change(DemoUsers.ADMIN, id, toFirst);
-				second.add(admins.submit(() -> systems.change(DemoUsers.ADMIN, id, toSecond)));
+				administration.change(DemoUsers.ADMIN, id, toFirst);
+				second.add(admins.submit(() -> administration.change(DemoUsers.ADMIN, id, toSecond)));
 				awaitAWaiterBehindThisTransaction(jdbc);
 			});
 			assertThat(second.getFirst().get(30, TimeUnit.SECONDS).name()).isEqualTo("Second " + code);
@@ -632,6 +640,39 @@ class SystemAdministrationTests {
 				"SYSTEM_ADDED");
 		assertThat(changesOf(trail.get(0))).containsExactly("name: First " + code + " -> Second " + code);
 		assertThat(changesOf(trail.get(1))).containsExactly("name: Raced " + code + " -> First " + code);
+	}
+
+	/**
+	 * Whoever gives a system a new key reads its row first and publishes to the audit trail last. A system that files a
+	 * request takes the trail first, in the engine, and the foreign key of the request takes a share of the system's row
+	 * last. That would be a deadlock if the admin's lock on the row kept that share out, and PostgreSQL's FOR NO KEY
+	 * UPDATE does not: it leaves a share alone. This holds the admin where it could show, in their transaction with the
+	 * row locked and the trail not yet taken, and files a request with the key the system has, made before the renewal.
+	 * The request comes through while the admin is still there, within a bound, and the admin then goes on to the end.
+	 */
+	@Test
+	void aSystemFilesARequestWhileAnAdminHoldsItsRowToRenewTheKey() throws Exception {
+		String code = unique("held");
+		MvcTestResult added = add("admin", system("Held " + code, "Talep", code, null));
+		UUID id = UUID.fromString(read(added, "$.system.id"));
+		String oldKey = read(added, "$.key");
+		String filedId = "held-" + code;
+		List<Future<MvcTestResult>> filing = new ArrayList<>();
+		List<RenewedKey> renewed = new ArrayList<>();
+		try (ExecutorService system = Executors.newSingleThreadExecutor()) {
+			transactions.executeWithoutResult(admin -> {
+				// what renewKey begins with, and holds to the end of the transaction
+				repository.findForUpdateById(id);
+				filing.add(system.submit(() -> send(oldKey, requestBody(filedId, 0, "Bekleyen talep"))));
+				// the system does not wait for the admin
+				assertThat(within(filing.getFirst())).hasStatus(HttpStatus.CREATED);
+				// the admin goes on: the request is committed, so the trail is free, and the key is renewed
+				renewed.add(administration.renewKey(DemoUsers.ADMIN, id));
+			});
+		}
+
+		assertTheKeyIsRefused(oldKey);
+		assertThat(get(renewed.getFirst().key(), filedId)).hasStatusOk();
 	}
 
 	/**
@@ -648,9 +689,9 @@ class SystemAdministrationTests {
 		logging.setLogLevel(HIBERNATE_JDBC_ERRORS, LogLevel.OFF);
 		try (ExecutorService admins = Executors.newSingleThreadExecutor()) {
 			transactions.executeWithoutResult(first -> {
-				systems.add(DemoUsers.ADMIN, body);
+				administration.add(DemoUsers.ADMIN, body);
 				// it found the code free: it was not there yet, and waits for the first to be committed
-				second.add(admins.submit(() -> systems.add(DemoUsers.ADMIN, body)));
+				second.add(admins.submit(() -> administration.add(DemoUsers.ADMIN, body)));
 				awaitAWaiterBehindThisTransaction(jdbc);
 			});
 			assertThatThrownBy(() -> second.getFirst().get(30, TimeUnit.SECONDS))
@@ -776,6 +817,20 @@ class SystemAdministrationTests {
 
 	private static String unique(String prefix) {
 		return prefix + "-" + UUID.randomUUID().toString().substring(0, 8);
+	}
+
+	/** What a call made on another thread came to. It must come in a bounded time, whatever it waits for. */
+	private static <T> T within(Future<T> call) {
+		try {
+			return call.get(20, TimeUnit.SECONDS);
+		}
+		catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+			throw new IllegalStateException(e);
+		}
+		catch (ExecutionException | TimeoutException e) {
+			throw new IllegalStateException("The call did not come to an end in time: " + e, e);
+		}
 	}
 
 	private static String text(MvcTestResult result) {

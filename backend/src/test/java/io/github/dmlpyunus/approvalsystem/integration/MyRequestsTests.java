@@ -46,6 +46,7 @@ class MyRequestsTests {
 	@Autowired MockMvcTester mvc;
 	@Autowired ApprovalService approvals;
 	@Autowired ConnectedSystems systems;
+	@Autowired SystemAdministration administration;
 	DemoLogin demo;
 
 	@BeforeEach
@@ -142,7 +143,7 @@ class MyRequestsTests {
 		// "Aaa" sorts before the demo systems, "Zzz" after them
 		RegisteredSystem closed = systems.register("Aaa kapalı sistem " + suffix, "Kapalı talep " + suffix,
 				"test-a" + suffix, null);
-		systems.close(DemoUsers.ADMIN, closed.id());
+		administration.close(DemoUsers.ADMIN, closed.id());
 		systems.register("Zzz son sistem " + suffix, "Son talep " + suffix, "test-z" + suffix, null);
 
 		MvcTestResult types = demo.as("admin", mvc.get().uri("/api/request-types"));

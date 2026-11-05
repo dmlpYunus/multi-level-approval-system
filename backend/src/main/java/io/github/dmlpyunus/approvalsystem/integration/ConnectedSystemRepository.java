@@ -20,12 +20,21 @@ interface ConnectedSystemRepository extends Repository<ConnectedSystem, UUID> {
 
 	boolean existsById(UUID id);
 
+	Optional<ConnectedSystem> findById(UUID id);
+
 	boolean existsByCode(String code);
 
 	/**
 	 * A system, locked until the end of the transaction. Whoever changes a system reads it this way, so changes of the
 	 * same system run one after the other, and each one reads what the one before made. Read a system this way before
 	 * anything else reads it in the transaction: a system that was read already is not read again.
+	 * <p>
+	 * The lock is {@code FOR NO KEY UPDATE}, which is what Hibernate asks PostgreSQL for with a write lock, and it
+	 * matters that it is no stronger. A system that files a request takes the audit trail's lock first, in the engine,
+	 * and then inserts the request, whose foreign key takes a share of the system's row; an admin takes the row first
+	 * and the trail last. A lock that kept that share out ({@code FOR UPDATE}) would leave the system waiting for the
+	 * admin with the trail's lock in hand, and the admin waiting for the trail: each for the other. This one leaves the
+	 * share alone, and {@code SystemAdministrationTests} holds an admin on the row to show it.
 	 */
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	Optional<ConnectedSystem> findForUpdateById(UUID id);

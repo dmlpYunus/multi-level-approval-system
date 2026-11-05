@@ -1,7 +1,7 @@
 package io.github.dmlpyunus.approvalsystem.integration;
 
-import io.github.dmlpyunus.approvalsystem.integration.ConnectedSystems.AddedSystem;
-import io.github.dmlpyunus.approvalsystem.integration.ConnectedSystems.RenewedKey;
+import io.github.dmlpyunus.approvalsystem.integration.SystemAdministration.AddedSystem;
+import io.github.dmlpyunus.approvalsystem.integration.SystemAdministration.RenewedKey;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -29,10 +29,10 @@ import java.util.UUID;
 @PreAuthorize("hasRole('ADMIN')")
 class SystemAdminController {
 
-	private final ConnectedSystems systems;
+	private final SystemAdministration administration;
 
-	SystemAdminController(ConnectedSystems systems) {
-		this.systems = systems;
+	SystemAdminController(SystemAdministration administration) {
+		this.administration = administration;
 	}
 
 	@Operation(summary = "Admin: every connected system, by name",
@@ -41,7 +41,7 @@ class SystemAdminController {
 					+ "hash of one and no secret is in it.")
 	@GetMapping
 	List<SystemAdminView> adminSystems() {
-		return systems.all();
+		return administration.all();
 	}
 
 	@Operation(summary = "Admin: connect a system",
@@ -55,7 +55,7 @@ class SystemAdminController {
 					+ "holds either. The change goes into the audit trail with the values the system began with.")
 	@PostMapping
 	ResponseEntity<AddedSystem> connect(@AuthenticationPrincipal Jwt caller, @Valid @RequestBody NewSystem body) {
-		return ResponseEntity.status(HttpStatus.CREATED).body(systems.add(adminOf(caller), body));
+		return ResponseEntity.status(HttpStatus.CREATED).body(administration.add(adminOf(caller), body));
 	}
 
 	@Operation(summary = "Admin: change a system",
@@ -68,7 +68,7 @@ class SystemAdminController {
 	@PutMapping("/{id}")
 	SystemAdminView changeSystem(@PathVariable UUID id, @AuthenticationPrincipal Jwt caller,
 			@Valid @RequestBody SystemChange body) {
-		return systems.change(adminOf(caller), id, body);
+		return administration.change(adminOf(caller), id, body);
 	}
 
 	@Operation(summary = "Admin: give a system a new key",
@@ -81,7 +81,7 @@ class SystemAdminController {
 					+ "audit trail, without the key, its hash or the secret.")
 	@PostMapping("/{id}/renew-key")
 	RenewedKey renewKey(@PathVariable UUID id, @AuthenticationPrincipal Jwt caller) {
-		return systems.renewKey(adminOf(caller), id);
+		return administration.renewKey(adminOf(caller), id);
 	}
 
 	@Operation(summary = "Admin: close a system",
@@ -92,7 +92,7 @@ class SystemAdminController {
 					+ "system that is not there is not found (404). The change goes into the audit trail.")
 	@PostMapping("/{id}/close")
 	ResponseEntity<Void> closeSystem(@PathVariable UUID id, @AuthenticationPrincipal Jwt caller) {
-		systems.close(adminOf(caller), id);
+		administration.close(adminOf(caller), id);
 		return ResponseEntity.noContent().build();
 	}
 
@@ -103,7 +103,7 @@ class SystemAdminController {
 					+ "The change goes into the audit trail.")
 	@PostMapping("/{id}/reopen")
 	ResponseEntity<Void> reopenSystem(@PathVariable UUID id, @AuthenticationPrincipal Jwt caller) {
-		systems.reopen(adminOf(caller), id);
+		administration.reopen(adminOf(caller), id);
 		return ResponseEntity.noContent().build();
 	}
 

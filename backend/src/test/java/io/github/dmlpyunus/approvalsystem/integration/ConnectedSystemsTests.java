@@ -12,8 +12,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.logging.LogLevel;
+import org.springframework.boot.logging.LoggingSystem;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.net.URI;
@@ -28,7 +31,11 @@ import java.util.UUID;
 @Import(TestcontainersConfiguration.class)
 class ConnectedSystemsTests {
 
+	/** Where Hibernate logs a statement that the database refused. */
+	static final String HIBERNATE_JDBC_ERRORS = "org.hibernate.orm.jdbc.error";
+
 	@Autowired ConnectedSystems systems;
+	@Autowired SystemAdministration administration;
 	@Autowired DemoSystemSeeder seeder;
 	@Autowired SecretCipher cipher;
 	@Autowired JdbcTemplate jdbc;
@@ -111,6 +118,31 @@ class ConnectedSystemsTests {
 			.isZero();
 	}
 
+	/**
+	 * The table has three unique keys: the id, the code and the hash of the key. Only a code that is taken is told as
+	 * that. The hash of a key that is in use already is another thing, which cannot happen with the keys the gate makes
+	 * and is a mistake of whoever gave one: it stays the database's refusal. Hibernate logs the statement the database
+	 * refused with its whole message: this test leaves that out of the log of the run.
+	 */
+	@Test
+	void aKeyThatIsInUseAlreadyIsNotToldAsACodeThatIsTaken() {
+		String key = "mlas_in_use_" + UUID.randomUUID();
+		systems.register(UUID.randomUUID(), "First", "Test talebi", uniqueCode(), null, key);
+		String code = uniqueCode();
+		LoggingSystem logging = LoggingSystem.get(getClass().getClassLoader());
+		logging.setLogLevel(HIBERNATE_JDBC_ERRORS, LogLevel.OFF);
+		try {
+			assertThatThrownBy(() -> systems.register(UUID.randomUUID(), "Second", "Test talebi", code, null, key))
+				.isInstanceOf(DataIntegrityViolationException.class);
+		}
+		finally {
+			logging.setLogLevel(HIBERNATE_JDBC_ERRORS, null);
+		}
+
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM connected_system WHERE code = ?", Integer.class, code))
+			.isZero();
+	}
+
 	@ParameterizedTest
 	@ValueSource(strings = { "", "key_without_prefix", "MLAS_upper_case", "mlas", "Bearer mlas_key" })
 	void aKeyWithoutThePrefixIsRefused(String key) {
@@ -129,7 +161,7 @@ class ConnectedSystemsTests {
 		RegisteredSystem registered = systems.register("Test", "Test talebi", uniqueCode(), null);
 		assertThat(systems.authenticate(registered.key())).isPresent();
 
-		systems.close(DemoUsers.ADMIN, registered.id());
+		administration.close(DemoUsers.ADMIN, registered.id());
 
 		assertThat(systems.authenticate(registered.key())).isEmpty();
 		// Its code stays with it: no other system takes it over
@@ -151,7 +183,7 @@ class ConnectedSystemsTests {
 		});
 
 		// Its pending requests go on, and so do their outcomes
-		systems.close(DemoUsers.ADMIN, registered.id());
+		administration.close(DemoUsers.ADMIN, registered.id());
 
 		assertThat(systems.webhookOf(registered.code())).isPresent();
 	}

@@ -6,7 +6,7 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
-import io.github.dmlpyunus.approvalsystem.integration.WebhookFailed;
+import io.github.dmlpyunus.approvalsystem.integration.FailedWebhooks;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -51,7 +51,7 @@ class AsyncConfigurationTest {
 	@Test
 	void aWebhookThatWasNotDeliveredIsOneWarningLineWithoutAStackTrace() throws Exception {
 		// the cause is the JDK's exception, whose text may name the address of the receiver
-		WebhookFailed failed = new WebhookFailed("Webhook 5f9c1d6e could not be sent: ConnectException",
+		Throwable failed = FailedWebhooks.failure("Webhook 5f9c1d6e could not be sent: ConnectException",
 				new IOException("Connection refused: shop.example.com"));
 
 		handler.handleUncaughtException(failed, aMethod(), "a parameter");
