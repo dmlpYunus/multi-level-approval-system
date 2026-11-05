@@ -81,6 +81,7 @@ describe('CodeField', () => {
       expect(box.type).toBe('text');
       expect(box.getAttribute('inputmode')).toBe('numeric');
       expect(box.getAttribute('autocomplete')).toBe('one-time-code');
+      expect(box.getAttribute('aria-required')).toBe('true');
     });
 
     it('says the same in English', () => {

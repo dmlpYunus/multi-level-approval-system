@@ -3,9 +3,10 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 
 import { ApprovalView } from '../../api/models';
+import { CODE_PROBLEM_TEXT, CodeProblem, codeProblemOf } from '../../core/code-problem';
 import { DemoCode } from '../../core/demo-code';
 import { I18n } from '../../core/i18n/i18n.service';
-import { CODE_LENGTH, CodeField, CodeProblem, codeProblemOf } from '../../ui/code-field';
+import { CODE_LENGTH, CodeField } from '../../ui/code-field';
 import { AdminStore } from './admin.store';
 
 const MIN_REASON = 3;
@@ -27,11 +28,11 @@ const MIN_REASON = 3;
       <button type="button" class="btn danger" [disabled]="!canReject() || busy()" (click)="reject()"><i class="pi pi-times" aria-hidden="true"></i>{{ i18n.t('admin.reject') }}</button>
     </div>
     <div class="act">
-      <button type="button" class="btn ghost wide" [attr.aria-expanded]="bypassOpen()" aria-controls="bypass" (click)="bypassOpen.set(!bypassOpen())"><i class="pi pi-key" aria-hidden="true"></i>{{ i18n.t('admin.bypassOpen') }}</button>
+      <button type="button" class="btn ghost wide" [attr.aria-expanded]="bypassOpen()" aria-controls="bypass" (click)="toggleBypass()"><i class="pi pi-key" aria-hidden="true"></i>{{ i18n.t('admin.bypassOpen') }}</button>
       @if (bypassOpen()) {
         <div class="bypass" id="bypass">
           <g-code-field id="bypass-code" [(value)]="code" [invalid]="codeProblem() !== null" errorId="bypass-code-error" />
-          @if (codeProblem(); as problem) { <p class="err" id="bypass-code-error" role="alert">{{ i18n.t(problem === 'locked' ? 'code.locked' : 'code.refused') }}</p> }
+          @if (codeProblem(); as problem) { <p class="err" id="bypass-code-error" role="alert">{{ i18n.t(problemText[problem]) }}</p> }
           <label class="field"><span>{{ i18n.t('admin.bypassReason') }} <small>{{ i18n.t('admin.required') }}</small></span>
             <input class="in" [placeholder]="i18n.t('admin.bypassReason')" [ngModel]="bypassReason()" (ngModelChange)="bypassReason.set($event)" [ngModelOptions]="{ standalone: true }" maxlength="500" /></label>
           @if (bypassFailed()) { <p class="err" role="alert">{{ i18n.t('decide.failed') }}</p> }
@@ -84,9 +85,21 @@ export class AdminActions {
   protected readonly bypassFailed = signal(false);
   /** Why the server turned the code down; the form stays open with the text. */
   protected readonly codeProblem = signal<CodeProblem | null>(null);
+  protected readonly problemText = CODE_PROBLEM_TEXT;
   protected readonly bypassOpen = signal(false);
   protected readonly canReject = computed(() => this.reason().trim().length >= MIN_REASON);
   protected readonly canBypass = computed(() => this.bypassReason().trim().length >= MIN_REASON && this.code().length === CODE_LENGTH);
+
+  /** Opens or closes the bypass form. It starts clean each time it opens: what a failed attempt left on it is of no use to the next. */
+  protected toggleBypass(): void {
+    const open = !this.bypassOpen();
+    this.bypassOpen.set(open);
+    if (open) {
+      this.code.set('');
+      this.codeProblem.set(null);
+      this.bypassFailed.set(false);
+    }
+  }
 
   protected async reject(): Promise<void> {
     this.busy.set(true);

@@ -344,6 +344,71 @@ describe('AdminActions', () => {
       expect(alerts(fixture)).toEqual(['Karar kaydedilemedi.']);
     });
 
+    describe('and opened again', () => {
+      /** Closes the form, which the button that opens it does as well. */
+      const close = (fixture: ComponentFixture<AdminActions>) => {
+        toggle(fixture).click();
+        fixture.detectChanges();
+      };
+
+      it('starts clean after a refusal: no text, no mark, an empty box', async () => {
+        const fixture = await render();
+        await refuse(fixture);
+        expect(alerts(fixture)).toEqual(['Kod kabul edilmedi.']);
+        expect(codeBox(fixture).getAttribute('aria-invalid')).toBe('true');
+
+        close(fixture);
+        await open(fixture);
+
+        expect(alerts(fixture)).toEqual([]);
+        expect(codeBox(fixture).getAttribute('aria-invalid')).toBe('false');
+        expect(codeBox(fixture).value).toBe('');
+      });
+
+      it('starts clean after a lock, which kept the code that was typed', async () => {
+        const fixture = await render();
+        await fill(fixture);
+        submit(fixture).click();
+        backend.expectOne(BYPASS).flush({ violation: 'CODE_LOCKED' }, LOCKED);
+        await settle();
+        fixture.detectChanges();
+        expect(alerts(fixture)).toEqual(['Çok sayıda hatalı kod girildi. 5 dakika sonra yeniden deneyin.']);
+        expect(codeBox(fixture).value).toBe('482913');
+
+        close(fixture);
+        await open(fixture);
+
+        expect(alerts(fixture)).toEqual([]);
+        expect(codeBox(fixture).getAttribute('aria-invalid')).toBe('false');
+        expect(codeBox(fixture).value).toBe('');
+      });
+
+      it('starts clean after any other failure: no text that the decision could not be recorded', async () => {
+        const fixture = await render();
+        await fill(fixture);
+        submit(fixture).click();
+        backend.expectOne(BYPASS).flush({ violation: 'NOT_PENDING' }, CONFLICT);
+        await settle();
+        fixture.detectChanges();
+        expect(alerts(fixture)).toEqual(['Karar kaydedilemedi.']);
+
+        close(fixture);
+        await open(fixture);
+
+        expect(alerts(fixture)).toEqual([]);
+      });
+
+      it('keeps the reason that was typed', async () => {
+        const fixture = await render();
+        await refuse(fixture);
+
+        close(fixture);
+        await open(fixture);
+
+        expect(reasonBox(fixture).value).toBe('Seviye 5 onaycısı izinde');
+      });
+    });
+
     it('lets the button through again once it failed', async () => {
       const fixture = await render();
       await fill(fixture);

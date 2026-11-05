@@ -2,10 +2,11 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApprovalView, OrderView } from '../../api/models';
 import { AppConfig } from '../../core/app-config';
+import { DemoCode } from '../../core/demo-code';
 import { I18n } from '../../core/i18n/i18n.service';
 import { ApproverStore } from './approver.store';
 import { DecisionPanel } from './decision-panel';
@@ -363,6 +364,48 @@ describe('DecisionPanel', () => {
       });
     });
 
+    describe('pressing Onayı tamamla more than once', () => {
+      /** A press that reaches the handler of the button whether or not the button is off, as the template's listener can be called. */
+      const pressAnyway = (fixture: ComponentFixture<DecisionPanel>) =>
+        fixture.debugElement.query(el => el.name === 'button' && !!el.nativeElement.textContent?.includes('Onayı tamamla'))
+          .triggerEventHandler('click');
+
+      it('sends the decision once while it is on its way: the button is off, and a second click does nothing', () => {
+        const fixture = render();
+        choose(fixture);
+        approveWith(fixture, '482913');
+        fixture.detectChanges();
+
+        expect(confirmButton(fixture).disabled).toBe(true);
+        expect(confirmButton(fixture).getAttribute('aria-busy')).toBe('true');
+        confirmButton(fixture).click();
+
+        expect(backend.match(APPROVE)).toHaveLength(1);
+      });
+
+      it('sends it once when the second click comes before the button has turned off', () => {
+        const fixture = render();
+        choose(fixture);
+        enterCode(fixture, '482913');
+
+        confirmButton(fixture).click();
+        confirmButton(fixture).click();
+
+        expect(backend.match(APPROVE)).toHaveLength(1);
+      });
+
+      it('sends nothing for a press that reaches the handler while the code is short', () => {
+        const fixture = render();
+        choose(fixture);
+        enterCode(fixture, '48291');
+        expect(confirmButton(fixture).disabled).toBe(true);
+
+        pressAnyway(fixture);
+
+        backend.expectNone(APPROVE);
+      });
+    });
+
     describe('when the server turns it down', () => {
       async function refuse(fixture: ComponentFixture<DecisionPanel>): Promise<void> {
         choose(fixture);
@@ -508,6 +551,8 @@ describe('DecisionPanel', () => {
 
         button(fixture.nativeElement, 'Vazgeç').click();
         fixture.detectChanges();
+        // nobody watches any more: the code is forgotten, and it is not asked for again
+        expect(TestBed.inject(DemoCode).code()).toBeNull();
         choose(fixture, 'Reddet');
         backend.expectNone(DEMO_CODE);
       });
@@ -574,6 +619,7 @@ describe('DecisionPanel', () => {
 
       it('does not ask again after a rejection, which sent no code', async () => {
         await configure(true);
+        const refresh = vi.spyOn(TestBed.inject(DemoCode), 'refresh');
         const fixture = render();
         choose(fixture, 'Reddet');
 
@@ -581,7 +627,7 @@ describe('DecisionPanel', () => {
         backend.expectOne('/api/approvals/r1/reject').flush(null);
         await settle();
 
-        backend.expectNone(DEMO_CODE);
+        expect(refresh).not.toHaveBeenCalled();
       });
     });
   });

@@ -1,4 +1,3 @@
-import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, model, untracked, viewChild } from '@angular/core';
 
 import { AppConfig } from '../core/app-config';
@@ -7,19 +6,6 @@ import { I18n } from '../core/i18n/i18n.service';
 
 /** The digits of a one-time code. */
 export const CODE_LENGTH = 6;
-
-/** Why the server turned a code down: it was not accepted (wrong, or used before), or code entry is closed for a while. */
-export type CodeProblem = 'refused' | 'locked';
-
-/**
- * What a failed decision says of the code: 403 with the violation CODE_REFUSED for a code that is wrong or was used
- * before, 429 for code entry that is closed after too many wrong ones. Null for any other failure.
- */
-export function codeProblemOf(error: unknown): CodeProblem | null {
-  if (!(error instanceof HttpErrorResponse)) return null;
-  if (error.status === 429) return 'locked';
-  return error.status === 403 && error.error?.violation === 'CODE_REFUSED' ? 'refused' : null;
-}
 
 /**
  * The box for a one-time code: labelled, digits only, six at the most. In the demo, whose people have no phone to read
@@ -36,7 +22,7 @@ export function codeProblemOf(error: unknown): CodeProblem | null {
   template: `
     <label class="label" [attr.for]="id()">{{ i18n.t('code.label') }}</label>
     <div class="row">
-      <input #box class="in" type="text" inputmode="numeric" autocomplete="one-time-code" spellcheck="false"
+      <input #box class="in" type="text" inputmode="numeric" autocomplete="one-time-code" spellcheck="false" aria-required="true"
              [id]="id()" [value]="value()" [attr.aria-invalid]="invalid()" [attr.aria-describedby]="describedBy()" (input)="typed(box)" />
       @if (hint(); as shown) {
         <!-- it changes every 30 seconds, which a screen reader does not announce -->

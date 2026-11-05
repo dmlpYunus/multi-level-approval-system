@@ -6,10 +6,11 @@ import { finalize, firstValueFrom } from 'rxjs';
 import { ApprovalView, OrderView, UserSummary } from '../../api/models';
 import { Api } from '../../core/api.service';
 import { Auth } from '../../core/auth/auth.service';
+import { CODE_PROBLEM_TEXT, CodeProblem, codeProblemOf } from '../../core/code-problem';
 import { DemoCode } from '../../core/demo-code';
 import { I18n } from '../../core/i18n/i18n.service';
 import { isOrder } from '../../core/subject';
-import { CODE_LENGTH, CodeField, CodeProblem, codeProblemOf } from '../../ui/code-field';
+import { CODE_LENGTH, CodeField } from '../../ui/code-field';
 import { StatusChip } from '../../ui/status-chip';
 import { ApproverStore } from './approver.store';
 
@@ -46,6 +47,7 @@ export class DecisionPanel {
   protected readonly code = signal('');
   /** Why the server turned the code down; the confirm step stays open with the text. */
   protected readonly codeProblem = signal<CodeProblem | null>(null);
+  protected readonly problemText = CODE_PROBLEM_TEXT;
   protected readonly busy = signal(false);
   protected readonly failed = signal<'conflict' | 'error' | null>(null);
   protected readonly decidedAt = signal<string | null>(null);
