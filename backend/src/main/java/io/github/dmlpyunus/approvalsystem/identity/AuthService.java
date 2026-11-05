@@ -49,8 +49,15 @@ class AuthService {
 		this.tokenLifetime = tokenLifetime;
 	}
 
-	/** Returns a token when the username and password match an active user. */
+	/**
+	 * Returns a token when the username and password match an active user. A password that takes more bytes than a hash
+	 * holds is wrong whoever it is given for: nobody may choose one, and BCrypt would read only its first bytes, so a
+	 * longer one would log in as the password it starts with. It is not checked at all.
+	 */
 	Optional<IssuedToken> logIn(String username, String password) {
+		if (!UserRules.fitsTheHash(password)) {
+			return Optional.empty();
+		}
 		return users.findByUsername(username)
 			.filter(AppUser::canLogIn)
 			.filter(user -> passwords.matches(password, user.passwordHash()))

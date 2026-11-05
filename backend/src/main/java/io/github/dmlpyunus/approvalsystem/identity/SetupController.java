@@ -31,12 +31,13 @@ class SetupController {
 
 	@Operation(summary = "Choose a password of my own",
 			description = "Replaces the password the caller has with a new one. The current password must be given "
-					+ "(403 otherwise), and the new one must differ from it (400), take 10 to 128 characters, at "
-					+ "most 72 bytes in UTF-8, and hold no NUL character (400). Open to a token that has a password "
-					+ "to choose, and to anyone else. Not available while the demo data is on: the demo people "
-					+ "share their passwords (409). The answer is the same as a login's: a token, with setup naming "
-					+ "the step that is next (CODE, for an approver or admin who has no phone linked), or without "
-					+ "it, with the caller's role. The token the caller used so far is not the one to go on with.")
+					+ "(403 otherwise), and the new one must differ from it (400), have at least 10 characters, take "
+					+ "at most 72 bytes in UTF-8, a letter outside A to Z taking two or more, and hold no NUL "
+					+ "character (400). Open to a token that has a password to choose, and to anyone else. Not "
+					+ "available while the demo data is on: the demo people share their passwords (409). The answer "
+					+ "is the same as a login's: a token, with setup naming the step that is next (CODE, for an "
+					+ "approver or admin who has no phone linked), or without it, with the caller's role. The token "
+					+ "the caller used so far is not the one to go on with.")
 	@PostMapping("/password")
 	LoginResponse changePassword(@AuthenticationPrincipal Jwt caller, @Valid @RequestBody PasswordChange body) {
 		return LoginResponse.of(setup.choosePassword(userOf(caller), body.current(), body.password()));
@@ -70,9 +71,13 @@ class SetupController {
 		return UUID.fromString(caller.getSubject());
 	}
 
-	/** The password of the caller, and the one they choose in its place, which no login would refuse. */
+	/**
+	 * The password of the caller, and the one they choose in its place, which no login would refuse. The size counts
+	 * characters, and no character takes less than a byte: a text of more than the bytes a hash holds is turned away
+	 * here, and one of fewer characters but more bytes by {@link AccountSetup#choosePassword}.
+	 */
 	record PasswordChange(@NotBlank String current,
-			@NotBlank @Size(min = UserRules.PASSWORD_MIN, max = UserRules.PASSWORD_MAX)
+			@NotBlank @Size(min = UserRules.PASSWORD_MIN, max = UserRules.PASSWORD_MAX_BYTES)
 			@Pattern(regexp = UserRules.NO_NUL) String password) {
 	}
 

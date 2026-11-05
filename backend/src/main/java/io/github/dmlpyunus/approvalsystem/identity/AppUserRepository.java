@@ -3,6 +3,7 @@ package io.github.dmlpyunus.approvalsystem.identity;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -21,6 +22,9 @@ interface AppUserRepository extends Repository<AppUser, UUID> {
 
 	/** Whether there is an active user with the role. */
 	boolean existsByRoleAndActiveTrue(Role role);
+
+	/** Whether the database holds any of these users, active or not. */
+	boolean existsByIdIn(Collection<UUID> ids);
 
 	/** The active approvers at or above a level who have linked a one-time code. */
 	@Query("""

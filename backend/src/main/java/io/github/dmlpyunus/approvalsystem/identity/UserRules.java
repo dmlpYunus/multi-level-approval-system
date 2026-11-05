@@ -1,5 +1,6 @@
 package io.github.dmlpyunus.approvalsystem.identity;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Pattern;
@@ -21,10 +22,14 @@ final class UserRules {
 
 	static final int EMAIL_MAX = 120;
 
-	/** The shortest password a person may choose, and the shortest the first admin may start with. */
+	/** The fewest characters of a password that a person may choose, or that the first admin may start with. */
 	static final int PASSWORD_MIN = 10;
 
-	static final int PASSWORD_MAX = 128;
+	/**
+	 * The most bytes of UTF-8 that a password may take, which is all that BCrypt hashes of it: Spring Security refuses a
+	 * longer one when it is hashed, and reads only this much of it when it is checked.
+	 */
+	static final int PASSWORD_MAX_BYTES = 72;
 
 	/**
 	 * Text without a NUL character: PostgreSQL takes none in text, and a password with one would be refused by the
@@ -78,6 +83,18 @@ final class UserRules {
 			problems.add("the phone number must be in international form, like +905551234567");
 		}
 		return problems;
+	}
+
+	/**
+	 * Whether BCrypt hashes the whole of a password: it takes at most {@value #PASSWORD_MAX_BYTES} bytes of it in UTF-8.
+	 * Nobody may choose a longer one, and checked against a hash it would be read as its first bytes alone, so it is
+	 * refused as wrong without being checked. A letter outside A to Z takes two bytes or more, so this is not a count of
+	 * characters. How many characters a password must have is another rule, {@link #PASSWORD_MIN}.
+	 */
+	static boolean fitsTheHash(CharSequence password) {
+		// no character takes less than a byte, so a text of more characters than that is too long, and is not counted
+		return password.length() <= PASSWORD_MAX_BYTES
+				&& password.toString().getBytes(StandardCharsets.UTF_8).length <= PASSWORD_MAX_BYTES;
 	}
 
 	/** Whether a value was not given: not set, or only white space. */

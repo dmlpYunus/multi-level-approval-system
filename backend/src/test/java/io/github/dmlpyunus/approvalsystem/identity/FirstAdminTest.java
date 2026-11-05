@@ -14,6 +14,8 @@ class FirstAdminTest {
 
 	static final String PASSWORD = "the-first-password";
 
+	static final String PASSWORD_PROBLEM = "the password must have at least 10 characters and at most 72 bytes in UTF-8";
+
 	@Test
 	void fiveValidValuesHaveNoProblems() {
 		assertThat(FirstAdmin.problems("first.admin", PASSWORD, "Ada Admin", "ada@example.com", "+905550000100"))
@@ -29,22 +31,33 @@ class FirstAdminTest {
 	}
 
 	@Test
-	void aPasswordHasTenToOneHundredAndTwentyEightCharacters() {
+	void aPasswordHasAtLeastTenCharactersAndAtMostSeventyTwoBytes() {
 		assertThat(UserRules.PASSWORD_MIN).isEqualTo(10);
-		assertThat(UserRules.PASSWORD_MAX).isEqualTo(128);
+		assertThat(UserRules.PASSWORD_MAX_BYTES).isEqualTo(72);
 
-		// the rule of PasswordChange: a short first password lets whoever knows it take the account before its owner
-		assertThat(problemsWith("123456789")).containsExactly("the password must be 10 to 128 characters");
-		assertThat(problemsWith("p".repeat(129))).containsExactly("the password must be 10 to 128 characters");
+		// the rule of a password a person chooses: a short first password lets whoever knows it take the account
+		// before its owner logs in, and BCrypt hashes no more than 72 bytes of a password
+		assertThat(problemsWith("123456789")).containsExactly(PASSWORD_PROBLEM);
 		assertThat(problemsWith("1234567890")).isEmpty();
-		assertThat(problemsWith("p".repeat(128))).isEmpty();
+		assertThat(problemsWith("p".repeat(72))).isEmpty();
+		assertThat(problemsWith("p".repeat(73))).containsExactly(PASSWORD_PROBLEM);
+		assertThat(problemsWith("p".repeat(129))).containsExactly(PASSWORD_PROBLEM);
+	}
+
+	@Test
+	void theLimitIsInBytesOfUtf8NotInCharacters() {
+		assertThat(problemsWith("ş".repeat(10))).isEmpty();
+		// 36 two-byte letters are 72 bytes, 37 are 74; 24 three-byte characters are 72 bytes, 25 are 75
+		assertThat(problemsWith("ş".repeat(36))).isEmpty();
+		assertThat(problemsWith("ş".repeat(37))).containsExactly(PASSWORD_PROBLEM);
+		assertThat(problemsWith("€".repeat(24))).isEmpty();
+		assertThat(problemsWith("€".repeat(25))).containsExactly(PASSWORD_PROBLEM);
 	}
 
 	@Test
 	void everyProblemIsToldAtOnce() {
 		assertThat(FirstAdmin.problems("", "short", "", "", "")).containsExactly("the username is missing",
-				"the name is missing", "the e-mail address is missing", "the phone number is missing",
-				"the password must be 10 to 128 characters");
+				"the name is missing", "the e-mail address is missing", "the phone number is missing", PASSWORD_PROBLEM);
 	}
 
 	private static List<String> problemsWith(String password) {

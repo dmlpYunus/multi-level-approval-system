@@ -92,6 +92,30 @@ class UserRulesTest {
 	}
 
 	@Test
+	void aPasswordFitsTheHashUpToSeventyTwoBytesOfUtf8() {
+		assertThat(UserRules.PASSWORD_MIN).isEqualTo(10);
+		assertThat(UserRules.PASSWORD_MAX_BYTES).isEqualTo(72);
+
+		assertThat(UserRules.fitsTheHash("p".repeat(72))).isTrue();
+		assertThat(UserRules.fitsTheHash("p".repeat(73))).isFalse();
+		// bytes, not characters: 36 two-byte letters are 72 bytes and 37 are 74; 24 three-byte characters are 72 and 25
+		// are 75; 18 characters of four bytes are 72 and 19 are 76
+		assertThat(UserRules.fitsTheHash("ş".repeat(36))).isTrue();
+		assertThat(UserRules.fitsTheHash("ş".repeat(37))).isFalse();
+		assertThat(UserRules.fitsTheHash("€".repeat(24))).isTrue();
+		assertThat(UserRules.fitsTheHash("€".repeat(25))).isFalse();
+		assertThat(UserRules.fitsTheHash("😀".repeat(18))).isTrue();
+		assertThat(UserRules.fitsTheHash("😀".repeat(19))).isFalse();
+		// how long a password has to be is another rule
+		assertThat(UserRules.fitsTheHash("")).isTrue();
+	}
+
+	@Test
+	void aLongTextIsNotCountedByteByByte() {
+		assertThat(UserRules.fitsTheHash("p".repeat(50_000_000))).isFalse();
+	}
+
+	@Test
 	void aNulCharacterIsWhatTheNoNulPatternRefuses() {
 		assertThat("a password").matches(UserRules.NO_NUL);
 		assertThat("a pass\u0000word").doesNotMatch(UserRules.NO_NUL);

@@ -63,8 +63,9 @@ class AccountSetup {
 	 * the tokens issued before it can be told from the ones issued after.
 	 *
 	 * @throws SetupRefused with the demo data on, where the demo people share their passwords and one visitor could
-	 * lock the others out; when {@code current} is not the person's password; or when the user can no longer log in
-	 * @throws IllegalArgumentException when the new password is the current one, or the hash cannot take it
+	 * lock the others out; when {@code current} is not the person's password (one that takes more bytes than a hash
+	 * holds never is); or when the user can no longer log in
+	 * @throws IllegalArgumentException when the new password is the current one, or takes more bytes than a hash holds
 	 */
 	@Transactional
 	AuthService.IssuedToken choosePassword(UUID userId, String current, String password) {
@@ -72,7 +73,12 @@ class AccountSetup {
 			throw new SetupRefused(Reason.DEMO_DATA, "Not available with the demo data.");
 		}
 		AppUser user = loggingIn(userId);
-		if (!passwords.matches(current, user.passwordHash())) {
+		if (!UserRules.fitsTheHash(password)) {
+			throw new IllegalArgumentException("The new password may take at most " + UserRules.PASSWORD_MAX_BYTES
+					+ " bytes in UTF-8, and a letter outside A to Z takes two or more.");
+		}
+		// a current password that is longer would be read as its first bytes alone: it is wrong, and is not checked
+		if (!UserRules.fitsTheHash(current) || !passwords.matches(current, user.passwordHash())) {
 			throw new SetupRefused(Reason.WRONG_PASSWORD, "The current password is wrong.");
 		}
 		if (password.equals(current)) {

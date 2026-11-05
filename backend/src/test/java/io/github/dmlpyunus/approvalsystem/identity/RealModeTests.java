@@ -4,7 +4,7 @@ import static io.github.dmlpyunus.approvalsystem.DemoLogin.read;
 import static io.github.dmlpyunus.approvalsystem.TestcontainersConfiguration.KAFKA;
 import static io.github.dmlpyunus.approvalsystem.TestcontainersConfiguration.POSTGRES;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 import static org.assertj.core.api.Assumptions.assumeThat;
 
 import com.jayway.jsonpath.JsonPath;
@@ -15,19 +15,21 @@ import io.github.dmlpyunus.approvalsystem.approval.CodeVerdict;
 import io.github.dmlpyunus.approvalsystem.approval.RequestId;
 import io.github.dmlpyunus.approvalsystem.approval.SubjectRef;
 import io.github.dmlpyunus.approvalsystem.approval.UserId;
+import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.DefaultApplicationArguments;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.builder.SpringApplicationBuilder;
-import org.springframework.boot.logging.LogLevel;
 import org.springframework.boot.logging.LoggingSystem;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -36,6 +38,7 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 import java.io.UnsupportedEncodingException;
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
@@ -83,6 +86,14 @@ class RealModeTests {
 
 	/** The password the people in these tests choose for themselves. */
 	static final String OWN_PASSWORD = "a-password-of-my-own";
+
+	/** The fields of a problem, which every refusal of a value is made of. */
+	static final String[] PROBLEM_FIELDS = { "detail", "instance", "status", "title" };
+
+	static final String FIVE_VARIABLES = "ADMIN_USERNAME, ADMIN_PASSWORD, ADMIN_NAME, ADMIN_EMAIL and ADMIN_PHONE";
+
+	/** What the application says to a database that ran with the demo data, started without it. */
+	static final String DEMO_DATABASE = "This database holds the demo data. Without the demo data, use an empty database.";
 
 	static final String DATABASE = newDatabase();
 
@@ -205,26 +216,56 @@ class RealModeTests {
 
 	@Test
 	void withoutTheVariablesStartupFails() {
-		String[] arguments = { "--server.port=0", "--spring.datasource.url=" + urlOf(newDatabase()),
-				"--spring.datasource.username=" + POSTGRES.getUsername(),
-				"--spring.datasource.password=" + POSTGRES.getPassword(),
-				"--spring.kafka.bootstrap-servers=" + KAFKA.getBootstrapServers(), "--app.demo.enabled=false",
-				"--app.security.jwt-secret=" + JWT_SECRET, "--app.security.encryption-key=" + ENCRYPTION_KEY,
-				// whatever the environment of the machine holds
-				"--app.first-admin.username=", "--app.first-admin.password=", "--app.first-admin.name=",
-				"--app.first-admin.email=", "--app.first-admin.phone=" };
+		assertThat(startupFailure(newDatabase(), "", "", "", "", "")).isInstanceOf(IllegalStateException.class)
+			.hasMessageContaining(FIVE_VARIABLES);
+	}
 
-		// Spring Boot logs a failed start with its whole stack, and the failure is what is wanted here
-		LoggingSystem logging = LoggingSystem.get(getClass().getClassLoader());
-		logging.setLogLevel(SpringApplication.class.getName(), LogLevel.OFF);
+	@Test
+	void aPasswordTheHashCannotTakeFailsStartup() {
+		// 100 characters is more than 72 bytes: the application says so, and names the variables, and does not leave it
+		// to the library that would refuse the password to say it
+		assertThat(startupFailure(newDatabase(), ADMIN_USERNAME, "p".repeat(100), ADMIN_NAME, ADMIN_EMAIL, ADMIN_PHONE))
+			.isInstanceOf(IllegalStateException.class)
+			.hasMessageContaining(FIVE_VARIABLES)
+			.hasMessageContaining("the password must have at least 10 characters and at most 72 bytes in UTF-8")
+			.hasMessageNotContaining("cannot be more than");
+	}
+
+	@Test
+	void aDemoDatabaseIsRefusedWithoutTheDemoData() {
+		// a database that ran with the demo data: its accounts have passwords that are written in the README
+		String database = newDatabase();
+		Flyway.configure().dataSource(urlOf(database), POSTGRES.getUsername(), POSTGRES.getPassword()).load().migrate();
+		JdbcTemplate demo = new JdbcTemplate(new DriverManagerDataSource(urlOf(database), POSTGRES.getUsername(),
+				POSTGRES.getPassword()));
+		insertDemoAccount(demo, DemoUsers.TRADER, "trader");
+
+		assertThat(startupFailure(database, ADMIN_USERNAME, ADMIN_PASSWORD, ADMIN_NAME, ADMIN_EMAIL, ADMIN_PHONE))
+			.isInstanceOf(IllegalStateException.class)
+			.hasMessage(DEMO_DATABASE);
+
+		// refused before anything was written: no admin, and nothing else
+		assertThat(demo.queryForList("SELECT username FROM app_user", String.class)).containsExactly("trader");
+	}
+
+	@Test
+	void aDemoAccountIsRefusedWhateverTheFirstAdminValues() {
+		// this database has its admin, and the values of the first one: the demo account is refused before either counts
+		insertDemoAccount(jdbc, DemoUsers.REQUESTER_2, "requester2");
 		try {
-			assertThatThrownBy(() -> new SpringApplicationBuilder(ApprovalSystemApplication.class).run(arguments))
-				.isInstanceOf(IllegalStateException.class)
-				.hasMessageContaining("ADMIN_USERNAME, ADMIN_PASSWORD, ADMIN_NAME, ADMIN_EMAIL and ADMIN_PHONE");
+			assertThatIllegalStateException().isThrownBy(() -> firstAdmin.run(new DefaultApplicationArguments()))
+				.withMessage(DEMO_DATABASE);
+			assertThatIllegalStateException()
+				.isThrownBy(() -> new FirstAdmin(users, passwords, "", "", "", "", "")
+					.run(new DefaultApplicationArguments()))
+				.withMessage(DEMO_DATABASE);
 		}
 		finally {
-			logging.setLogLevel(SpringApplication.class.getName(), null);
+			jdbc.update("DELETE FROM app_user WHERE id = ?", DemoUsers.REQUESTER_2);
 		}
+
+		// and when the account is not there, nothing is refused
+		firstAdmin.run(new DefaultApplicationArguments());
 	}
 
 	// Without the demo data
@@ -353,29 +394,93 @@ class RealModeTests {
 		// and the new one is another
 		assertThat(post(token, "/api/auth/password", passwordChange(ONE_TIME_PASSWORD, ONE_TIME_PASSWORD)))
 			.hasStatus(HttpStatus.BAD_REQUEST);
-		// from 10 to 128 characters, and never one that the login would refuse
-		for (String unsuitable : List.of("123456789", "p".repeat(129), "a-password\\u0000of-my-own", "          ", "")) {
+		// at least 10 characters, and never one that the login would refuse
+		for (String unsuitable : List.of("123456789", "a-password\\u0000of-my-own", "          ", "")) {
 			assertThat(post(token, "/api/auth/password", passwordChange(ONE_TIME_PASSWORD, unsuitable)))
 				.as("new password %s", unsuitable).hasStatus(HttpStatus.BAD_REQUEST);
 		}
 		assertThat(post(token, "/api/auth/password", "{\"password\":\"" + OWN_PASSWORD + "\"}"))
 			.hasStatus(HttpStatus.BAD_REQUEST);
 		assertThat(post(token, "/api/auth/password", null)).hasStatus(HttpStatus.BAD_REQUEST);
-		// the hash takes 72 bytes, and no more
-		assertThat(post(token, "/api/auth/password", passwordChange(ONE_TIME_PASSWORD, "p".repeat(73))))
-			.hasStatus(HttpStatus.BAD_REQUEST);
 
 		// nothing was changed by any of them
 		assertThat(login(person.username(), ONE_TIME_PASSWORD)).bodyJson().extractingPath("$.setup").isEqualTo("PASSWORD");
 		assertThat(jdbc.queryForObject("SELECT credentials_changed_at FROM app_user WHERE username = ?",
 				OffsetDateTime.class, person.username())).isNull();
+	}
 
-		// a password of 72 bytes, the most there is, and of 10 characters, the least
-		assertThat(post(token, "/api/auth/password", passwordChange(ONE_TIME_PASSWORD, "p".repeat(72)))).hasStatusOk();
-		assertThat(login(person.username(), "p".repeat(72))).hasStatusOk();
-		String chosen = tokenOf(login(person.username(), "p".repeat(72)));
-		assertThat(post(chosen, "/api/auth/password", passwordChange("p".repeat(72), "1234567890"))).hasStatusOk();
-		assertThat(login(person.username(), "1234567890")).hasStatusOk();
+	@Test
+	void aPasswordHasAtLeastTenCharactersAndAtMostSeventyTwoBytes() {
+		AppUser person = saved(AppUser.requester(unique("requester"), "Requester", "requester@example.com",
+				"+905550000021"), ONE_TIME_PASSWORD, true);
+		String token = tokenOf(login(person.username(), ONE_TIME_PASSWORD));
+		String current = ONE_TIME_PASSWORD;
+
+		// 10 characters, the least; 72 plain letters, the most there is room for; and as many letters of two bytes, or
+		// characters of three, as fill the same 72 bytes: 36 and 24
+		for (String chosen : List.of("1234567890", "p".repeat(72), "ş".repeat(36), "€".repeat(24))) {
+			MvcTestResult changed = post(token, "/api/auth/password", passwordChange(current, chosen));
+
+			assertThat(changed).as("a password of %d bytes", chosen.getBytes(StandardCharsets.UTF_8).length)
+				.hasStatusOk();
+			assertThat(login(person.username(), chosen)).hasStatusOk();
+			token = read(changed, "$.accessToken");
+			current = chosen;
+		}
+	}
+
+	@Test
+	void aPasswordOfMoreThanSeventyTwoBytesIsRefusedInTheAppsOwnWords() {
+		AppUser person = saved(AppUser.requester(unique("requester"), "Requester", "requester@example.com",
+				"+905550000021"), ONE_TIME_PASSWORD, true);
+		String token = tokenOf(login(person.username(), ONE_TIME_PASSWORD));
+
+		// more characters than that, and so more bytes: refused as any other value that is not suitable is
+		for (String tooLong : List.of("p".repeat(73), "p".repeat(129), "p".repeat(100_000))) {
+			MvcTestResult refused = post(token, "/api/auth/password", passwordChange(ONE_TIME_PASSWORD, tooLong));
+
+			assertThat(refused).as("a password of %d characters", tooLong.length()).hasStatus(HttpStatus.BAD_REQUEST);
+			assertThat(refused).hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON);
+			assertThat(refused).bodyJson().extractingPath("$").asMap().containsOnlyKeys(PROBLEM_FIELDS);
+			assertThat(refused).bodyText().doesNotContain("cannot be more than");
+		}
+		// 37 two-byte letters are 37 characters and 74 bytes, 25 characters of three bytes are 75, and 19 of four bytes
+		// are 38 characters and 76: these say what is wrong, in the same shape, and nothing of the library that would
+		// have refused them
+		for (String tooManyBytes : List.of("ş".repeat(37), "€".repeat(25), "😀".repeat(19))) {
+			MvcTestResult refused = post(token, "/api/auth/password", passwordChange(ONE_TIME_PASSWORD, tooManyBytes));
+
+			assertThat(refused).as("a password of %d characters", tooManyBytes.length()).hasStatus(HttpStatus.BAD_REQUEST);
+			assertThat(refused).hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON);
+			assertThat(refused).bodyJson().extractingPath("$").asMap().containsOnlyKeys(PROBLEM_FIELDS);
+			assertThat(refused).bodyJson().extractingPath("$.detail").isEqualTo("The new password may take at most 72 "
+					+ "bytes in UTF-8, and a letter outside A to Z takes two or more.");
+		}
+
+		assertThat(login(person.username(), ONE_TIME_PASSWORD)).bodyJson().extractingPath("$.setup").isEqualTo("PASSWORD");
+	}
+
+	@Test
+	void aPasswordOfMoreThanSeventyTwoBytesIsAWrongPassword() {
+		String longest = "p".repeat(72);
+		AppUser person = saved(AppUser.requester(unique("requester"), "Requester", "requester@example.com",
+				"+905550000021"), longest, true);
+		assertThat(login(person.username(), longest)).hasStatusOk();
+
+		// BCrypt reads the first 72 bytes of a password and no more, which would let a longer one log in as this one:
+		// nobody can choose a password that long, so any that is, is wrong, and is told so as any wrong password is
+		for (String longer : List.of(longest + "x", longest + "p".repeat(1_000), "p".repeat(100_000))) {
+			MvcTestResult refused = login(person.username(), longer);
+
+			assertThat(refused).as("a password of %d characters", longer.length()).hasStatus(HttpStatus.UNAUTHORIZED);
+			assertThat(refused).bodyJson().extractingPath("$.detail").isEqualTo("Wrong username or password");
+		}
+
+		// and as the current password of a change, which the person has to give right
+		String token = tokenOf(login(person.username(), longest));
+		assertThat(post(token, "/api/auth/password", passwordChange(longest + "x", OWN_PASSWORD)))
+			.hasStatus(HttpStatus.FORBIDDEN);
+		assertThat(post(token, "/api/auth/password", passwordChange(longest, OWN_PASSWORD))).hasStatusOk();
 	}
 
 	@Test
@@ -689,6 +794,43 @@ class RealModeTests {
 
 	private static String unique(String prefix) {
 		return prefix + "-" + UUID.randomUUID().toString().substring(0, 8);
+	}
+
+	/**
+	 * What stopped the application from starting on {@code database} with the demo data off and these values for the
+	 * first admin; a start that is not stopped fails the test. Spring Boot logs a failed start with its whole stack,
+	 * and the failure is what is wanted here, so the application is told to leave that out of the log: through its own
+	 * settings, as a level set beforehand is lost when it starts the logging system again.
+	 */
+	private static Throwable startupFailure(String database, String username, String password, String name, String email,
+			String phone) {
+		String[] arguments = { "--server.port=0", "--spring.datasource.url=" + urlOf(database),
+				"--spring.datasource.username=" + POSTGRES.getUsername(),
+				"--spring.datasource.password=" + POSTGRES.getPassword(),
+				"--spring.kafka.bootstrap-servers=" + KAFKA.getBootstrapServers(), "--app.demo.enabled=false",
+				"--app.security.jwt-secret=" + JWT_SECRET, "--app.security.encryption-key=" + ENCRYPTION_KEY,
+				// given on the command line, which beats whatever the environment of the machine holds
+				"--app.first-admin.username=" + username, "--app.first-admin.password=" + password,
+				"--app.first-admin.name=" + name, "--app.first-admin.email=" + email,
+				"--app.first-admin.phone=" + phone, "--logging.level." + SpringApplication.class.getName() + "=OFF" };
+		try (ConfigurableApplicationContext started = new SpringApplicationBuilder(ApprovalSystemApplication.class)
+			.run(arguments)) {
+			throw new AssertionError("The application started on " + database + " though it should have been stopped");
+		}
+		catch (RuntimeException failure) {
+			return failure;
+		}
+		finally {
+			// the level belongs to the logging system, which outlives the application that was stopped
+			LoggingSystem.get(RealModeTests.class.getClassLoader()).setLogLevel(SpringApplication.class.getName(), null);
+		}
+	}
+
+	/** An account of the demo data, as the demo seeder makes it. */
+	private static void insertDemoAccount(JdbcTemplate database, UUID id, String username) {
+		database.update("""
+				INSERT INTO app_user (id, username, display_name, email, phone_number, role, active)
+				VALUES (?, ?, 'Demo Person', 'demo@example.com', '+905550000001', 'REQUESTER', TRUE)""", id, username);
 	}
 
 	// The database

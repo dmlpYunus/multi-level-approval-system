@@ -1,5 +1,6 @@
 package io.github.dmlpyunus.approvalsystem.identity;
 
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -19,6 +20,10 @@ public final class DemoUsers {
 	public static final UUID APPROVER_LEVEL_3 = UUID.fromString("00000000-0000-0000-0000-000000000013");
 	public static final UUID APPROVER_LEVEL_2 = UUID.fromString("00000000-0000-0000-0000-000000000012");
 	public static final UUID ADMIN = UUID.fromString("00000000-0000-0000-0000-000000000099");
+
+	/** Every demo user: a database holds any of these ids only if the demo data has run on it. */
+	public static final List<UUID> ALL = List.of(TRADER, TRADER_2, REQUESTER, REQUESTER_2, APPROVER_LEVEL_5,
+			APPROVER_LEVEL_4, APPROVER_LEVEL_3, APPROVER_LEVEL_2, ADMIN);
 
 	private DemoUsers() {
 	}

@@ -41,12 +41,13 @@ app:
     # outside local development.
     encryption-key: ${ENCRYPTION_KEY:bG9jYWwtZGV2ZWxvcG1lbnQta2V5LWNoYW5nZS1tZSE=}
   demo:
-    # Creates the demo users of identity.DemoUsers on startup (password: demo)
+    # Creates the demo users of identity.DemoUsers on startup (password: demo). Turned off, the backend refuses a
+    # database that holds them.
     enabled: ${DEMO_DATA:true}
   first-admin:
     # Without the demo data, the admin the system starts with when it has no active admin. All five are needed then,
     # or the backend refuses to start. The admin chooses a password of their own and links a phone at the first login,
-    # so the password here is a one-time one, 10 to 128 characters.
+    # so the password here is a one-time one: at least 10 characters, at most 72 bytes.
     username: ${ADMIN_USERNAME:}
     password: ${ADMIN_PASSWORD:}
     name: ${ADMIN_NAME:}

@@ -1,6 +1,7 @@
 package io.github.dmlpyunus.approvalsystem.identity;
 
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
+import jakarta.servlet.DispatcherType;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -36,6 +37,9 @@ import java.nio.charset.StandardCharsets;
  * A token with the claim {@code setup} belongs to a person who has a step of their first login to take, see
  * {@link Setup}. It has no roles, and it opens the setup steps and nothing else: not even an endpoint that asks for no
  * role, such as the live stream, which an authenticated caller may otherwise open.
+ * <p>
+ * What the container dispatches to the error page after a failure that nobody expected passes, whoever the caller is,
+ * so that the answer stays the 500 it is and does not become a 403 for a setup token or a 401 for a public endpoint.
  */
 @Configuration(proxyBeanMethods = false)
 @EnableMethodSecurity
@@ -65,6 +69,9 @@ class SecurityConfiguration {
 			.csrf(csrf -> csrf.disable())
 			.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 			.authorizeHttpRequests(requests -> requests
+				// The container's own dispatch to the error page, after a failure that nobody expected, is not a call
+				// anyone made: it passes, so that the failure is answered with the 500 it is, to every caller
+				.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
 				.requestMatchers("/api/auth/login", "/api/config", "/v3/api-docs/**", "/swagger-ui/**",
 						"/swagger-ui.html", "/actuator/health")
 				.permitAll()

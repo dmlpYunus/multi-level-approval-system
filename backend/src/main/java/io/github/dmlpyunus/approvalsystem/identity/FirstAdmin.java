@@ -22,10 +22,17 @@ import java.util.List;
  * <p>
  * It runs at every start and does nothing once an active admin exists, so the variables may be taken out of the
  * environment after the first start. It is not there with the demo data, which has its admin.
+ * <p>
+ * Before anything else it refuses a database that holds the demo accounts, whatever the values are: the passwords of
+ * the demo accounts and the keys of the demo systems are written in the README, so such a database is not one to use
+ * without the demo data. Real use starts on an empty one.
  */
 @Component
 @ConditionalOnBooleanProperty(name = "app.demo.enabled", havingValue = false)
 class FirstAdmin implements ApplicationRunner {
+
+	/** What the application says when it is started without the demo data on a database that has it. */
+	static final String DEMO_DATABASE = "This database holds the demo data. Without the demo data, use an empty database.";
 
 	private static final Logger log = LoggerFactory.getLogger(FirstAdmin.class);
 
@@ -50,11 +57,15 @@ class FirstAdmin implements ApplicationRunner {
 	}
 
 	/**
-	 * @throws IllegalStateException when there is no active admin and the five values do not describe one
+	 * @throws IllegalStateException when the database holds a demo account, or there is no active admin and the five
+	 * values do not describe one
 	 */
 	@Override
 	@Transactional
 	public void run(ApplicationArguments arguments) {
+		if (users.existsByIdIn(DemoUsers.ALL)) {
+			throw new IllegalStateException(DEMO_DATABASE);
+		}
 		if (users.existsByRoleAndActiveTrue(Role.ADMIN)) {
 			return;
 		}
@@ -74,16 +85,17 @@ class FirstAdmin implements ApplicationRunner {
 	/**
 	 * What is wrong with the five values, a phrase for each, or nothing when they describe an admin. The password is a
 	 * one-time one, but it is a password until it is replaced: a short one would let whoever knows it take the account
-	 * before its owner logs in, so it has the length a person's own has.
+	 * before its owner logs in, so it has the length a person's own has, at least {@link UserRules#PASSWORD_MIN}
+	 * characters and at most {@link UserRules#PASSWORD_MAX_BYTES} bytes in UTF-8.
 	 */
 	static List<String> problems(String username, String password, String name, String email, String phone) {
 		List<String> problems = new ArrayList<>(UserRules.problems(username, name, email, phone));
 		if (UserRules.isMissing(password)) {
 			problems.add("the password is missing");
 		}
-		else if (password.length() < UserRules.PASSWORD_MIN || password.length() > UserRules.PASSWORD_MAX) {
-			problems.add("the password must be " + UserRules.PASSWORD_MIN + " to " + UserRules.PASSWORD_MAX
-					+ " characters");
+		else if (password.length() < UserRules.PASSWORD_MIN || !UserRules.fitsTheHash(password)) {
+			problems.add("the password must have at least " + UserRules.PASSWORD_MIN + " characters and at most "
+					+ UserRules.PASSWORD_MAX_BYTES + " bytes in UTF-8");
 		}
 		return problems;
 	}

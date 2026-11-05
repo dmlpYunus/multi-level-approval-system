@@ -72,6 +72,17 @@ class SecurityTests {
 	}
 
 	@Test
+	void aPasswordOfMoreThanSeventyTwoBytesIsAWrongPassword() {
+		// nobody can choose a password that long, so a longer one is wrong as any other is: not a 400, not a 500
+		for (String password : List.of("x".repeat(73), "demo" + "x".repeat(100), "ş".repeat(37), "x".repeat(100_000))) {
+			MvcTestResult refused = demo.login("trader", password);
+
+			assertThat(refused).as("a password of %d characters", password.length()).hasStatus(HttpStatus.UNAUTHORIZED);
+			assertThat(refused).bodyJson().extractingPath("$.detail").isEqualTo("Wrong username or password");
+		}
+	}
+
+	@Test
 	void aNulInTheLoginIsABadRequest() {
 		// PostgreSQL takes no NUL in text, so a username with one used to come back as a 401 with nothing in it
 		for (String body : List.of("{\"username\":\"trader\\u0000\",\"password\":\"demo\"}",
