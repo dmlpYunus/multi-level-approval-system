@@ -26,8 +26,12 @@ import org.springframework.boot.SpringApplication;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.logging.LoggingSystem;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -52,9 +56,12 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -86,6 +93,7 @@ import java.util.stream.IntStream;
 		"app.first-admin.password=" + RealModeTests.ADMIN_PASSWORD, "app.first-admin.name=" + RealModeTests.ADMIN_NAME,
 		"app.first-admin.email=" + RealModeTests.ADMIN_EMAIL, "app.first-admin.phone=" + RealModeTests.ADMIN_PHONE })
 @AutoConfigureMockMvc
+@Import(RealModeTests.Clocks.class)
 class RealModeTests {
 
 	/** Neither is the development value, which the backend refuses without the demo data. */
@@ -145,9 +153,15 @@ class RealModeTests {
 	@Autowired UserAdministration administration;
 	@Autowired AccountSetup setup;
 	@Autowired TransactionTemplate transactions;
+	@Autowired SteerableClock clock;
 
 	/** The admins that a test made to manage users with, who are removed when it ends. */
 	final List<UUID> admins = new ArrayList<>();
+
+	@AfterEach
+	void letTheClockRun() {
+		clock.letGo();
+	}
 
 	@AfterEach
 	void removeTheAdmins() {
@@ -867,9 +881,8 @@ class RealModeTests {
 		String id = read(added, "$.user.id");
 		String session = completeSetup(username, read(added, "$.oneTimePassword"));
 		assertThat(get(session, "/api/approvals/pending")).hasStatusOk();
-		// tokens carry whole seconds: the password is reset in a second after the session began
-		awaitASecondAfter(session);
 
+		// at once: the session, which began a moment ago and most likely in the same second, ends with the reset
 		MvcTestResult reset = post(admin, "/api/admin/users/" + id + "/reset-password", null);
 
 		assertThat(reset).hasStatusOk();
@@ -883,7 +896,9 @@ class RealModeTests {
 		assertThat(login(username, OWN_PASSWORD)).hasStatus(HttpStatus.UNAUTHORIZED);
 		assertThat(jdbc.queryForObject("SELECT password_change_required FROM app_user WHERE username = ?", Boolean.class,
 				username)).isTrue();
-		// the new one-time password logs in, to a password of their own to choose; the phone they linked stays linked
+		// the new one-time password logs in, to a password of their own to choose; the phone they linked stays linked.
+		// A login of the second of the reset would be ended by it, so the person logs in in the next
+		awaitLoginsToCount(username);
 		MvcTestResult login = login(username, fresh);
 		assertThat(login).hasStatusOk();
 		assertThat(login).bodyJson().extractingPath("$.setup").isEqualTo("PASSWORD");
@@ -913,7 +928,6 @@ class RealModeTests {
 		String session = completeSetup(username, read(added, "$.oneTimePassword"));
 		assertThat(approvals.eligibleApprovers(approvals.submit(SubjectRef.of("real-mode", unique("request")), 1,
 				UserId.random(), "A request"))).contains(person);
-		awaitASecondAfter(session);
 
 		MvcTestResult reset = post(admin, "/api/admin/users/" + id + "/reset-code", null);
 
@@ -932,7 +946,9 @@ class RealModeTests {
 		assertThat(get(admin, "/api/admin/users")).bodyJson()
 			.extractingPath("$[?(@.id == '" + id + "')].ready").asArray().containsExactly(false);
 
-		// the password they have still logs in; the phone is linked again at the login, and then they count again
+		// the password they have still logs in; the phone is linked again at the login, and then they count again.
+		// A login of the second of the reset would be ended by it, so the person logs in in the next
+		awaitLoginsToCount(username);
 		MvcTestResult login = login(username, OWN_PASSWORD);
 		assertThat(login).hasStatusOk();
 		assertThat(login).bodyJson().extractingPath("$.setup").isEqualTo("CODE");
@@ -958,7 +974,6 @@ class RealModeTests {
 		MvcTestResult added = post(admin, "/api/admin/users", newUser(username, "TRADER", null));
 		String id = read(added, "$.user.id");
 		String session = completeSetup(username, read(added, "$.oneTimePassword"));
-		awaitASecondAfter(session);
 		int entries = trailEntries(admin, id).size();
 
 		MvcTestResult refused = post(admin, "/api/admin/users/" + id + "/reset-code", null);
@@ -1083,6 +1098,112 @@ class RealModeTests {
 		assertThat(post(fresh, "/api/auth/code/setup", null)).hasStatusOk();
 	}
 
+	// The second of a change
+	//
+	// A token carries whole seconds. These tests hold the clock inside one second, so that every step of a scenario
+	// falls in it for certain, and look at a token issued in the second of a change, a moment before it.
+
+	@Test
+	void aResetPasswordEndsTheTokensIssuedInItsSecond() {
+		String admin = tokenOf(login(linkedAdmin().username(), OWN_PASSWORD));
+		String username = unique("reset");
+		MvcTestResult added = post(admin, "/api/admin/users", newUser(username, "TRADER", null));
+		String id = read(added, "$.user.id");
+		completeSetup(username, read(added, "$.oneTimePassword"));
+		Instant second = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+		clock.hold(second.plusMillis(200));
+		String justBefore = tokenOf(login(username, OWN_PASSWORD));
+		assertThat(get(justBefore, "/api/orders")).hasStatusOk();
+
+		clock.hold(second.plusMillis(700));
+		MvcTestResult reset = post(admin, "/api/admin/users/" + id + "/reset-password", null);
+
+		// the token issued a moment before the reset, in its second, ends with it, as one from an earlier second does
+		assertThat(reset).hasStatusOk();
+		assertThat(get(justBefore, "/api/orders")).hasStatus(HttpStatus.UNAUTHORIZED);
+		// the moment noted is the next whole second, where the tokens that count begin
+		assertThat(changedAtOf(username)).isEqualTo(second.plusSeconds(1));
+		// a login in what is left of that second is ended by it too: a token says the second, not the moment
+		clock.hold(second.plusMillis(900));
+		String fresh = read(reset, "$.oneTimePassword");
+		assertThat(get(tokenOf(login(username, fresh)), "/api/auth/me")).hasStatus(HttpStatus.UNAUTHORIZED);
+		// and one from the next second on counts
+		clock.hold(second.plusMillis(1_100));
+		assertThat(get(tokenOf(login(username, fresh)), "/api/auth/me")).hasStatusOk();
+	}
+
+	@Test
+	void aResetCodeEndsTheTokensIssuedInItsSecond() {
+		String admin = tokenOf(login(linkedAdmin().username(), OWN_PASSWORD));
+		String username = unique("reset");
+		MvcTestResult added = post(admin, "/api/admin/users", newUser(username, "APPROVER", 1));
+		String id = read(added, "$.user.id");
+		completeSetup(username, read(added, "$.oneTimePassword"));
+		Instant second = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+		clock.hold(second.plusMillis(200));
+		String justBefore = tokenOf(login(username, OWN_PASSWORD));
+		assertThat(get(justBefore, "/api/approvals/pending")).hasStatusOk();
+
+		clock.hold(second.plusMillis(700));
+		MvcTestResult reset = post(admin, "/api/admin/users/" + id + "/reset-code", null);
+
+		assertThat(reset).hasStatus(HttpStatus.NO_CONTENT);
+		assertThat(get(justBefore, "/api/approvals/pending")).hasStatus(HttpStatus.UNAUTHORIZED);
+		assertThat(changedAtOf(username)).isEqualTo(second.plusSeconds(1));
+		clock.hold(second.plusMillis(900));
+		assertThat(get(tokenOf(login(username, OWN_PASSWORD)), "/api/auth/me")).hasStatus(HttpStatus.UNAUTHORIZED);
+		clock.hold(second.plusMillis(1_100));
+		MvcTestResult login = login(username, OWN_PASSWORD);
+		assertThat(login).bodyJson().extractingPath("$.setup").isEqualTo("CODE");
+		assertThat(get(tokenOf(login), "/api/auth/me")).hasStatusOk();
+	}
+
+	@Test
+	void aCloseEndsTheTokensIssuedInItsSecondAndOpeningAgainInIt() {
+		String admin = tokenOf(login(linkedAdmin().username(), OWN_PASSWORD));
+		String username = unique("closed");
+		MvcTestResult added = post(admin, "/api/admin/users", newUser(username, "TRADER", null));
+		String id = read(added, "$.user.id");
+		completeSetup(username, read(added, "$.oneTimePassword"));
+		Instant second = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+		clock.hold(second.plusMillis(200));
+		String justBefore = tokenOf(login(username, OWN_PASSWORD));
+		assertThat(get(justBefore, "/api/orders")).hasStatusOk();
+
+		clock.hold(second.plusMillis(700));
+		assertThat(post(admin, "/api/admin/users/" + id + "/close", null)).hasStatus(HttpStatus.NO_CONTENT);
+		assertThat(get(justBefore, "/api/orders")).hasStatus(HttpStatus.UNAUTHORIZED);
+		assertThat(changedAtOf(username)).isEqualTo(second.plusSeconds(1));
+
+		// opened again within the same second, the account does not bring the token of that second back
+		clock.hold(second.plusMillis(800));
+		assertThat(post(admin, "/api/admin/users/" + id + "/reopen", null)).hasStatus(HttpStatus.NO_CONTENT);
+		assertThat(get(justBefore, "/api/orders")).hasStatus(HttpStatus.UNAUTHORIZED);
+		clock.hold(second.plusMillis(900));
+		assertThat(get(tokenOf(login(username, OWN_PASSWORD)), "/api/orders")).hasStatus(HttpStatus.UNAUTHORIZED);
+		clock.hold(second.plusMillis(1_100));
+		assertThat(get(tokenOf(login(username, OWN_PASSWORD)), "/api/orders")).hasStatusOk();
+	}
+
+	@Test
+	void aPersonsOwnPasswordChangeInOneSecondLeavesTheTokenItReturned() {
+		AppUser approver = saved(AppUser.approver(unique("approver"), "Approver", "approver@example.com",
+				"+905550000002", 2), ONE_TIME_PASSWORD, true);
+		Instant second = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+		clock.hold(second.plusMillis(200));
+		String setupToken = tokenOf(login(approver.username(), ONE_TIME_PASSWORD));
+
+		clock.hold(second.plusMillis(700));
+		MvcTestResult chosen = post(setupToken, "/api/auth/password", passwordChange(ONE_TIME_PASSWORD, OWN_PASSWORD));
+
+		// the moment is the one of the change, and the token it returned, issued in its second, is not ended by it
+		assertThat(chosen).hasStatusOk();
+		assertThat(changedAt(approver)).isEqualTo(second.plusMillis(700));
+		String returned = read(chosen, "$.accessToken");
+		assertThat(get(returned, "/api/auth/me")).hasStatusOk();
+		assertThat(post(returned, "/api/auth/code/setup", null)).hasStatusOk();
+	}
+
 	// What the tests do as a person does
 
 	/**
@@ -1184,9 +1305,19 @@ class RealModeTests {
 	}
 
 	/**
+	 * Waits until the tokens of a person count again after a change by an admin, which ends the tokens of its own second
+	 * too: until the clock reaches the next whole second after the change. A token issued before that has ended already.
+	 */
+	private void awaitLoginsToCount(String username) {
+		Instant from = changedAtOf(username);
+		await().atMost(Duration.ofSeconds(5)).pollInterval(Duration.ofMillis(20))
+			.until(() -> !Instant.now().isBefore(from));
+	}
+
+	/**
 	 * Waits until the clock shows a later second than the one {@code token} was issued in. Tokens carry whole seconds,
-	 * and a change of someone's credentials ends the tokens issued before its second, so a test that expects one to end
-	 * lets the second go by first.
+	 * and a person's own password change ends the tokens issued before its second and no others, so a test that expects
+	 * one to end lets the second go by first. (A change by an admin ends the tokens of its own second as well.)
 	 */
 	private void awaitASecondAfter(String token) {
 		long issuedAt = jwtDecoder.decode(token).getIssuedAt().getEpochSecond();
@@ -1269,8 +1400,12 @@ class RealModeTests {
 	}
 
 	private Instant changedAt(AppUser person) {
+		return changedAtOf(person.username());
+	}
+
+	private Instant changedAtOf(String username) {
 		OffsetDateTime changedAt = jdbc.queryForObject("SELECT credentials_changed_at FROM app_user WHERE username = ?",
-				OffsetDateTime.class, person.username());
+				OffsetDateTime.class, username);
 		return changedAt == null ? null : changedAt.toInstant();
 	}
 
@@ -1325,6 +1460,56 @@ class RealModeTests {
 		database.update("""
 				INSERT INTO app_user (id, username, display_name, email, phone_number, role, active)
 				VALUES (?, ?, 'Demo Person', 'demo@example.com', '+905550000001', 'REQUESTER', TRUE)""", id, username);
+	}
+
+	// The clock
+
+	/** Puts the clock of the application under the control of the tests, which leave it to run unless they hold it. */
+	@TestConfiguration(proxyBeanMethods = false)
+	static class Clocks {
+
+		@Bean
+		@Primary
+		SteerableClock steerableClock() {
+			return new SteerableClock();
+		}
+	}
+
+	/**
+	 * The clock of the application as it is, ticking in whole microseconds like the database, until a test holds it at a
+	 * moment of its choosing: the application reads the clock at every step, so only the tests can put the steps of a
+	 * scenario in one second of it for certain. The tokens are still checked for their expiry by the real clock, so a
+	 * test holds it in the second it is in.
+	 */
+	static class SteerableClock extends Clock {
+
+		private final Clock real = Clock.tick(Clock.systemUTC(), Duration.ofNanos(1_000));
+
+		private volatile Instant held;
+
+		void hold(Instant at) {
+			held = at;
+		}
+
+		void letGo() {
+			held = null;
+		}
+
+		@Override
+		public Instant instant() {
+			Instant at = held;
+			return at != null ? at : real.instant();
+		}
+
+		@Override
+		public ZoneId getZone() {
+			return ZoneOffset.UTC;
+		}
+
+		@Override
+		public Clock withZone(ZoneId zone) {
+			return this;
+		}
 	}
 
 	// The database

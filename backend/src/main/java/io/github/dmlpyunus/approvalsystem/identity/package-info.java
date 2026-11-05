@@ -22,7 +22,9 @@
  * never a password or a key. Whoever changes a user locks them first, and closing a user locks the active admins too, so
  * that the system is never left without one. A token counts only while its person has an open account and has not had
  * their credentials changed since the token was issued: a person who is closed, or whose password or code was reset,
- * is out at their next call, and not when their token expires.
+ * is out at their next call, and not when their token expires. A token carries the second it was issued in, so a change
+ * by an admin ends the tokens of its own second too, and one by the person, their password, does not end the token it
+ * returns.
  */
 @org.springframework.modulith.ApplicationModule(displayName = "Identity")
 package io.github.dmlpyunus.approvalsystem.identity;

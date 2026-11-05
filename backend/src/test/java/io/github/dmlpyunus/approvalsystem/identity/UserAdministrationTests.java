@@ -22,7 +22,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwsHeader;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
-import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
@@ -35,6 +34,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.io.UnsupportedEncodingException;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -64,7 +64,6 @@ class UserAdministrationTests {
 
 	@Autowired MockMvcTester mvc;
 	@Autowired JdbcTemplate jdbc;
-	@Autowired JwtDecoder jwtDecoder;
 	@Autowired JwtEncoder jwtEncoder;
 	@Autowired UserAdministration administration;
 	@Autowired AppUserRepository users;
@@ -305,9 +304,8 @@ class UserAdministrationTests {
 		String id = read(add("admin", user(username, "TRADER", null)), "$.user.id");
 		String token = read(login(username, "demo"), "$.accessToken");
 		assertThat(get(token, "/api/orders")).hasStatusOk();
-		// tokens carry whole seconds: the account closes in a second after theirs was issued
-		awaitASecondAfter(token);
 
+		// at once: the token, issued a moment ago and most likely in the same second, ends with the closing
 		assertThat(close("admin", id)).hasStatus(HttpStatus.NO_CONTENT);
 
 		// the next call, not an hour later
@@ -317,6 +315,8 @@ class UserAdministrationTests {
 		// reopening does not bring the session back: it ended with the closing
 		assertThat(reopen("admin", id)).hasStatus(HttpStatus.NO_CONTENT);
 		assertThat(get(token, "/api/orders")).hasStatus(HttpStatus.UNAUTHORIZED);
+		// a login of the second of the closing would be ended by it, so the person logs in in the next
+		awaitLoginsToCount(id);
 		String again = read(login(username, "demo"), "$.accessToken");
 		assertThat(get(again, "/api/orders")).hasStatusOk();
 	}
@@ -727,14 +727,14 @@ class UserAdministrationTests {
 	}
 
 	/**
-	 * Waits until the clock shows a later second than the one {@code token} was issued in. Tokens carry whole seconds,
-	 * and a change of someone's credentials ends the tokens issued before its second, so a test that expects one to end
-	 * lets the second go by first.
+	 * Waits until the tokens of a user count again after a closing, which ends the tokens of its own second too: until
+	 * the clock reaches the next whole second after it. A token issued before that has ended already.
 	 */
-	private void awaitASecondAfter(String token) {
-		long issuedAt = jwtDecoder.decode(token).getIssuedAt().getEpochSecond();
+	private void awaitLoginsToCount(String userId) {
+		Instant from = jdbc.queryForObject("SELECT credentials_changed_at FROM app_user WHERE id = ?::uuid",
+				OffsetDateTime.class, userId).toInstant();
 		await().atMost(Duration.ofSeconds(5)).pollInterval(Duration.ofMillis(20))
-			.until(() -> Instant.now().getEpochSecond() > issuedAt);
+			.until(() -> !Instant.now().isBefore(from));
 	}
 
 	/** Waits until a statement of another connection waits for a lock that the transaction of this thread holds. */

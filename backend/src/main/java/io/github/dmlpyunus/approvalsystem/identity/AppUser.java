@@ -130,12 +130,12 @@ class AppUser {
 	}
 
 	/**
-	 * An admin closes the account. The person cannot log in, and the tokens they hold stop counting from {@code at} on,
-	 * see {@link #acceptsTokenIssuedAt}.
+	 * An admin closes the account. The person cannot log in, and every token they hold ends, also one issued in the
+	 * second of {@code at}, see {@link #endTokensOfTheSecondOf}.
 	 */
 	void close(Instant at) {
 		deactivate();
-		credentialsChangedAt(at);
+		endTokensOfTheSecondOf(at);
 	}
 
 	/** An admin opens the account again. The tokens that stopped counting when it was closed do not count again. */
@@ -169,23 +169,24 @@ class AppUser {
 	}
 
 	/**
-	 * An admin gives the person a new one-time password, to replace with their own at their next login, and the tokens
-	 * they hold stop counting from {@code at} on.
+	 * An admin gives the person a new one-time password, to replace with their own at their next login. Every token they
+	 * hold ends, also one issued in the second of {@code at}, see {@link #endTokensOfTheSecondOf}.
 	 *
 	 * @param encodedOneTimePassword an already encoded password, never a plain one
 	 */
 	void resetPassword(String encodedOneTimePassword, Instant at) {
 		changePassword(encodedOneTimePassword);
 		requirePasswordChange();
-		credentialsChangedAt(at);
+		endTokensOfTheSecondOf(at);
 	}
 
 	/**
 	 * An admin removed the person's linked phone, a code that is kept apart from the user, see {@link OneTimeCodes}: the
-	 * tokens they hold stop counting from {@code at} on, and the next login asks them to link a phone again.
+	 * next login asks them to link a phone again. Every token they hold ends, also one issued in the second of
+	 * {@code at}, see {@link #endTokensOfTheSecondOf}.
 	 */
 	void resetCode(Instant at) {
-		credentialsChangedAt(at);
+		endTokensOfTheSecondOf(at);
 	}
 
 	private static void changed(List<Change> changes, String field, String before, String after) {
@@ -212,28 +213,35 @@ class AppUser {
 	}
 
 	/**
-	 * The person chooses their own password. They no longer have one to replace. {@code at} is noted as the moment
-	 * their credentials changed, for telling the tokens issued before it from the ones issued after.
+	 * The person chooses their own password. They no longer have one to replace. {@code at} is noted as it is, as the
+	 * moment their credentials changed, for telling the tokens issued before it from the ones issued after: the token
+	 * that this change returns is issued in the second of {@code at}, and has to count.
 	 *
 	 * @param encodedPassword an already encoded password, never a plain one
 	 */
 	void choosePassword(String encodedPassword, Instant at) {
 		changePassword(encodedPassword);
 		this.passwordChangeRequired = false;
-		credentialsChangedAt(at);
-	}
-
-	/** Notes the moment from which the tokens issued before it no longer count. */
-	private void credentialsChangedAt(Instant at) {
 		this.credentialsChangedAt = Objects.requireNonNull(at, "at");
 	}
 
 	/**
-	 * Whether a token issued at {@code issuedAt} counts: it does unless the person's credentials changed after it was
-	 * issued, by their own password change, a closing, or a reset. A token carries its issue time in whole seconds,
-	 * so the moment of the change is taken in whole seconds too, and a token issued in the second of the change
-	 * counts. That keeps the token that a password change returns, which is issued in that second; a token that a
-	 * change is to end has to have been issued in a second before it.
+	 * Notes that every token issued up to and within the second of {@code at} no longer counts, for a change that an
+	 * admin makes. A token carries its issue time in whole seconds, so one issued in the second of the change, a moment
+	 * before it, cannot be told from one issued after: the moment noted is the next whole second, where the tokens that
+	 * count begin. A person who logs in within what is left of that second gets a token that has ended already, and logs
+	 * in again a moment later.
+	 */
+	private void endTokensOfTheSecondOf(Instant at) {
+		this.credentialsChangedAt = Objects.requireNonNull(at, "at").truncatedTo(ChronoUnit.SECONDS).plusSeconds(1);
+	}
+
+	/**
+	 * Whether a token issued at {@code issuedAt} counts: it does unless the moment noted for the person's credentials
+	 * lies after the second it was issued in. A token carries its issue time in whole seconds, so that moment is taken in
+	 * whole seconds too, and a token issued in its second counts. A person's own password change notes the exact moment,
+	 * so the token it returns, issued in that second, counts; an admin's change notes the next whole second, so that no
+	 * token issued up to and within the second of the change does.
 	 *
 	 * @param issuedAt when the token was issued, in whole seconds; null for a token that does not say
 	 */
@@ -270,7 +278,10 @@ class AppUser {
 		return passwordChangeRequired;
 	}
 
-	/** When the person's credentials last changed, or null if they never did. */
+	/**
+	 * The moment from which the tokens issued earlier no longer count, or null if the person's credentials never
+	 * changed: the exact time of their own password change, or the next whole second after a change by an admin.
+	 */
 	Instant credentialsChangedAt() {
 		return credentialsChangedAt;
 	}

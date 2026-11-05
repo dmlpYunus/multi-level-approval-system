@@ -32,6 +32,9 @@ import java.util.UUID;
  * Whoever changes a user reads them with a lock, so admins who change the same user take turns and the trail shows what
  * each one replaced. Closing a user locks the active admins as well, before it counts them: the system is never left
  * without one, not even when two admins close each other at the same moment.
+ * <p>
+ * Closing a user, and both resets, end every token the person holds, the ones issued in the second of the change
+ * included, see {@link AppUser#close}.
  */
 @Service
 @Transactional
