@@ -1,17 +1,20 @@
 package io.github.dmlpyunus.approvalsystem.identity;
 
 import static io.github.dmlpyunus.approvalsystem.DemoLogin.read;
+import static io.github.dmlpyunus.approvalsystem.LockWaits.awaitAWaiterBehindThisTransaction;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.awaitility.Awaitility.await;
 
 import com.jayway.jsonpath.JsonPath;
 import io.github.dmlpyunus.approvalsystem.DemoLogin;
+import io.github.dmlpyunus.approvalsystem.TestTokens;
 import io.github.dmlpyunus.approvalsystem.TestcontainersConfiguration;
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.logging.LogLevel;
+import org.springframework.boot.logging.LoggingSystem;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
@@ -19,11 +22,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
-import org.springframework.security.oauth2.jwt.JwsHeader;
-import org.springframework.security.oauth2.jwt.JwtClaimsSet;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
-import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -32,23 +31,27 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.io.UnsupportedEncodingException;
+import java.text.Collator;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 
 /**
  * Admins add, change, close and reopen users through the API, and the audit trail keeps what they did. The demo data
  * is on, so a user an admin adds logs in at once with the password demo, and the resets, which exist only in real use,
- * are refused (RealModeTests has those). The database is shared with the other tests: every user a test adds has a
- * username of its own, and nothing is assumed of the users there already are, except the demo ones.
+ * are refused (RealModeTests has those). The accounts of the demo itself stay as shipped, so every test that changes,
+ * closes or opens someone does it to a user it added. The database is shared with the other tests: every user a test
+ * adds has a username of its own, and nothing is assumed of the users there already are, except the demo ones.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -61,6 +64,12 @@ class UserAdministrationTests {
 	static final String PHONE = "+905550000123";
 
 	static final String ADMIN_USERS = "/api/admin/users";
+
+	/** The order of the list: by display name, as a Turkish reader has the alphabet. */
+	static final Collator TURKISH = Collator.getInstance(Locale.forLanguageTag("tr"));
+
+	/** Where Hibernate logs a statement that the database refused: the loser of a race for a username is one. */
+	static final String HIBERNATE_JDBC_ERRORS = "org.hibernate.orm.jdbc.error";
 
 	@Autowired MockMvcTester mvc;
 	@Autowired JdbcTemplate jdbc;
@@ -164,7 +173,7 @@ class UserAdministrationTests {
 
 		assertThat(list).hasStatusOk();
 		List<String> names = JsonPath.read(text(list), "$[*].displayName");
-		assertThat(names).isSorted();
+		assertThat(names).isSortedAccordingTo(TURKISH);
 		assertThat(names).contains("Aaa " + username, "Deniz Yılmaz", "Umut Aydın");
 		assertThat(list).bodyJson().extractingPath("$[?(@.id == '" + id + "')]").asArray().singleElement()
 			.asInstanceOf(InstanceOfAssertFactories.MAP)
@@ -181,6 +190,24 @@ class UserAdministrationTests {
 		assertThat(list).bodyJson().extractingPath("$[?(@.username == 'admin')].role").asArray().containsExactly("ADMIN");
 		// and there is no password in any of it
 		assertThat(list).bodyText().doesNotContain("password", "bcrypt");
+	}
+
+	@Test
+	void theListFollowsTheTurkishAlphabet() {
+		String mark = unique("alphabet");
+		// the letters of the Turkish alphabet that are not among A to Z sit beside their neighbours, not after Z
+		for (String name : List.of("Zeynep", "Şule", "Çağla", "Ömer", "İpek", "Ayşe", "Ümit", "Işık")) {
+			String username = unique("tr");
+			assertThat(add("admin", body(name + " " + mark, username, username + "@example.com", PHONE, "REQUESTER",
+					null))).hasStatus(HttpStatus.CREATED);
+		}
+
+		List<String> names = JsonPath.read(text(demo.as("admin", mvc.get().uri(ADMIN_USERS))), "$[*].displayName");
+
+		assertThat(names).isSortedAccordingTo(TURKISH);
+		assertThat(names.stream().filter(name -> name.endsWith(" " + mark))
+			.map(name -> name.substring(0, name.indexOf(' ')))).containsExactly("Ayşe", "Çağla", "Işık", "İpek", "Ömer",
+					"Şule", "Ümit", "Zeynep");
 	}
 
 	// Changing
@@ -305,18 +332,19 @@ class UserAdministrationTests {
 		String token = read(login(username, "demo"), "$.accessToken");
 		assertThat(get(token, "/api/orders")).hasStatusOk();
 
-		// at once: the token, issued a moment ago and most likely in the same second, ends with the closing
 		assertThat(close("admin", id)).hasStatus(HttpStatus.NO_CONTENT);
 
 		// the next call, not an hour later
 		assertThat(get(token, "/api/orders")).hasStatus(HttpStatus.UNAUTHORIZED);
 		assertThat(get(token, "/api/auth/me")).hasStatus(HttpStatus.UNAUTHORIZED);
+		// the live stream is not opened to it either
+		assertThat(mvc.get().uri("/api/live").header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+			.exchange(Duration.ofSeconds(3))).hasStatus(HttpStatus.UNAUTHORIZED);
 
 		// reopening does not bring the session back: it ended with the closing
 		assertThat(reopen("admin", id)).hasStatus(HttpStatus.NO_CONTENT);
 		assertThat(get(token, "/api/orders")).hasStatus(HttpStatus.UNAUTHORIZED);
-		// a login of the second of the closing would be ended by it, so the person logs in in the next
-		awaitLoginsToCount(id);
+		// and a login after it counts at once, also in the second of the closing
 		String again = read(login(username, "demo"), "$.accessToken");
 		assertThat(get(again, "/api/orders")).hasStatusOk();
 	}
@@ -370,7 +398,7 @@ class UserAdministrationTests {
 
 	@Test
 	void anAdminCannotCloseThemselves() {
-		// a second admin, so the demo admin is not the only one: it is the account that cannot be closed
+		// a second admin, so that the admin who asks is not the only one: it is the account that cannot be closed
 		String username = unique("second-admin");
 		String id = read(add("admin", user(username, "ADMIN", null)), "$.user.id");
 		long end = endOfTrail();
@@ -384,12 +412,49 @@ class UserAdministrationTests {
 		assertThat(demo.as("admin", mvc.get().uri(ADMIN_USERS)))
 			.bodyJson().extractingPath("$[?(@.id == '" + id + "')].active").asArray().containsExactly(true);
 
-		// the demo admin cannot close theirs either, whether the other one is open or not
-		assertThat(close("admin", "00000000-0000-0000-0000-000000000099")).hasStatus(HttpStatus.CONFLICT);
-		assertThat(login("admin", "demo")).hasStatusOk();
-
 		// the other admin is closed by the demo admin, so the shared database is left with one
 		assertThat(close("admin", id)).hasStatus(HttpStatus.NO_CONTENT);
+	}
+
+	/**
+	 * The accounts of the demo are shared by everyone who tries it, and one visitor could otherwise close approver5 or
+	 * the admin for all the others. They stay as shipped while the demo data is on: no change, no closing, no opening.
+	 * The people an admin adds are not the demo's, and are changed, closed and opened as ever. The demo is looked at
+	 * before the account is, so what the body says of the level makes no difference.
+	 */
+	@Test
+	void theDemoAccountsStayAsShipped() {
+		long end = endOfTrail();
+
+		for (UUID account : DemoUsers.ALL) {
+			String id = account.toString();
+			List<Supplier<MvcTestResult>> asks = List.of(
+					() -> change("admin", id, changeBody("Someone Else", "else@example.com", PHONE, null)),
+					() -> close("admin", id), () -> reopen("admin", id));
+			for (Supplier<MvcTestResult> ask : asks) {
+				MvcTestResult refused = ask.get();
+
+				assertThat(refused).as("the demo account %s", id).hasStatus(HttpStatus.CONFLICT);
+				assertThat(refused).bodyJson().extractingPath("$.detail")
+					.isEqualTo("Not available with the demo data.");
+			}
+		}
+
+		// nothing was recorded, and they are as they were: open, with the details they started with, and logging in
+		assertThat(endOfTrail()).isEqualTo(end);
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM app_user WHERE active AND id IN (%s)"
+			.formatted(String.join(", ", Collections.nCopies(DemoUsers.ALL.size(), "?"))), Integer.class,
+				DemoUsers.ALL.toArray())).isEqualTo(DemoUsers.ALL.size());
+		assertThat(jdbc.queryForObject("SELECT email FROM app_user WHERE id = ?", String.class, DemoUsers.TRADER))
+			.isEqualTo("trader@example.com");
+		assertThat(login("approver5", "demo")).hasStatusOk();
+		assertThat(login("admin", "demo")).hasStatusOk();
+
+		// a person who was added is not a demo account
+		String id = read(add("admin", user(unique("added"), "TRADER", null)), "$.user.id");
+		assertThat(change("admin", id, changeBody("Someone Else", "else@example.com", PHONE, null))).hasStatusOk();
+		assertThat(close("admin", id)).hasStatus(HttpStatus.NO_CONTENT);
+		assertThat(reopen("admin", id)).hasStatus(HttpStatus.NO_CONTENT);
 	}
 
 	@Test
@@ -585,30 +650,34 @@ class UserAdministrationTests {
 
 	/**
 	 * Whoever asks, the last active admin is not closed. The database is shared and holds more admins than the demo's
-	 * as the tests go on, so for the length of this test every one of them is away but one: it is rolled back, and so
-	 * are they. The admin who asks is no admin of the database, which no request of an admin can be but through a race:
-	 * what is looked at here is the count.
+	 * as the tests go on, so for the length of this test every admin there is is away: it is rolled back, and so is
+	 * that. Then the admins are the ones the test adds, since the demo's own are not for closing. The admin who asks is
+	 * no admin of the database, which no request of an admin can be but through a race: what is looked at here is the
+	 * count.
 	 */
 	@Test
 	@Transactional
 	void theLastActiveAdminCannotBeClosed() {
-		jdbc.update("UPDATE app_user SET active = (id = ?) WHERE role = 'ADMIN'", DemoUsers.ADMIN);
+		jdbc.update("UPDATE app_user SET active = FALSE WHERE role = 'ADMIN'");
+		UUID first = anAdminAdded();
 
-		assertThatThrownBy(() -> administration.close(UUID.randomUUID(), DemoUsers.ADMIN))
+		assertThatThrownBy(() -> administration.close(UUID.randomUUID(), first))
 			.isInstanceOfSatisfying(UserRefused.class,
 					refused -> assertThat(refused.reason()).isEqualTo(UserRefused.Reason.LAST_ADMIN))
 			.hasMessage("The last active admin cannot be closed.");
-		assertThat(jdbc.queryForObject("SELECT active FROM app_user WHERE id = ?", Boolean.class, DemoUsers.ADMIN))
-			.isTrue();
+		assertThat(jdbc.queryForObject("SELECT active FROM app_user WHERE id = ?", Boolean.class, first)).isTrue();
 
 		// with a second admin the first can be closed, and then the second is the last
-		UUID second = administration.add(DemoUsers.ADMIN,
-				new NewUser("Second admin", unique("second"), "second@example.com", PHONE, Role.ADMIN, null)).user().id();
-		administration.close(second, DemoUsers.ADMIN);
-		assertThat(jdbc.queryForObject("SELECT active FROM app_user WHERE id = ?", Boolean.class, DemoUsers.ADMIN))
-			.isFalse();
+		UUID second = anAdminAdded();
+		administration.close(second, first);
+		assertThat(jdbc.queryForObject("SELECT active FROM app_user WHERE id = ?", Boolean.class, first)).isFalse();
 		assertThatThrownBy(() -> administration.close(UUID.randomUUID(), second)).isInstanceOfSatisfying(UserRefused.class,
 				refused -> assertThat(refused.reason()).isEqualTo(UserRefused.Reason.LAST_ADMIN));
+	}
+
+	private UUID anAdminAdded() {
+		return administration.add(DemoUsers.ADMIN,
+				new NewUser("An admin", unique("admin"), "admin@example.com", PHONE, Role.ADMIN, null)).user().id();
 	}
 
 	/**
@@ -628,7 +697,7 @@ class UserAdministrationTests {
 			transactions.executeWithoutResult(first -> {
 				administration.change(DemoUsers.ADMIN, user, toFirst);
 				second.add(admins.submit(() -> administration.change(DemoUsers.ADMIN, user, toSecond)));
-				awaitAWaiterBehindThisTransaction();
+				awaitAWaiterBehindThisTransaction(jdbc);
 			});
 			assertThat(second.getFirst().get(30, TimeUnit.SECONDS).email()).isEqualTo("second@example.com");
 		}
@@ -641,23 +710,32 @@ class UserAdministrationTests {
 		assertThat(changesOf(trail.get(1))).containsExactly("email: " + username + "@example.com -> first@example.com");
 	}
 
-	/** Two admins add the same username at the same moment: one of them is told it is taken, not that it went wrong. */
+	/**
+	 * Two admins add the same username at the same moment: one of them is told it is taken, not that it went wrong. The
+	 * database refuses the loser's statement, and Hibernate logs that with its whole message: this test leaves that out
+	 * of the log of the run, where it would read as a failure, and the application does not.
+	 */
 	@Test
 	void aUsernameTakenAtTheSameMomentIsRefused() throws Exception {
 		String username = unique("twice");
 		NewUser body = new NewUser("Added " + username, username, username + "@example.com", PHONE, Role.TRADER, null);
 		List<Future<UserAdministration.AddedUser>> second = new ArrayList<>();
+		LoggingSystem logging = LoggingSystem.get(getClass().getClassLoader());
+		logging.setLogLevel(HIBERNATE_JDBC_ERRORS, LogLevel.OFF);
 		try (ExecutorService admins = Executors.newSingleThreadExecutor()) {
 			transactions.executeWithoutResult(first -> {
 				administration.add(DemoUsers.ADMIN, body);
 				// it found the username free: it was not there yet, and waits for the first to be committed
 				second.add(admins.submit(() -> administration.add(DemoUsers.ADMIN, body)));
-				awaitAWaiterBehindThisTransaction();
+				awaitAWaiterBehindThisTransaction(jdbc);
 			});
 			assertThatThrownBy(() -> second.getFirst().get(30, TimeUnit.SECONDS)).hasCauseInstanceOf(UserRefused.class)
 				.cause().hasMessage("This username is taken.")
 				.isInstanceOfSatisfying(UserRefused.class,
 						refused -> assertThat(refused.reason()).isEqualTo(UserRefused.Reason.USERNAME_TAKEN));
+		}
+		finally {
+			logging.setLogLevel(HIBERNATE_JDBC_ERRORS, null);
 		}
 
 		assertThat(jdbc.queryForObject("SELECT count(*) FROM app_user WHERE username = ?", Integer.class, username))
@@ -726,36 +804,9 @@ class UserAdministrationTests {
 		return read(demo.as("admin", mvc.get().uri("/api/orders/{id}", orderId)), "$.approvalRequestId");
 	}
 
-	/**
-	 * Waits until the tokens of a user count again after a closing, which ends the tokens of its own second too: until
-	 * the clock reaches the next whole second after it. A token issued before that has ended already.
-	 */
-	private void awaitLoginsToCount(String userId) {
-		Instant from = jdbc.queryForObject("SELECT credentials_changed_at FROM app_user WHERE id = ?::uuid",
-				OffsetDateTime.class, userId).toInstant();
-		await().atMost(Duration.ofSeconds(5)).pollInterval(Duration.ofMillis(20))
-			.until(() -> !Instant.now().isBefore(from));
-	}
-
-	/** Waits until a statement of another connection waits for a lock that the transaction of this thread holds. */
-	private void awaitAWaiterBehindThisTransaction() {
-		int me = jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class);
-		await().atMost(Duration.ofSeconds(15)).until(() -> jdbc.queryForObject(
-				"SELECT count(*) FROM pg_locks WHERE NOT granted AND ? = ANY(pg_blocking_pids(pid))", Integer.class,
-				me) >= 1);
-	}
-
 	/** A token that the application signed for the person, issued at {@code issuedAt}, with a role. */
 	private String tokenOf(UUID person, Instant issuedAt) {
-		JwtClaimsSet claims = JwtClaimsSet.builder()
-			.issuer("multi-level-approval-system")
-			.subject(person.toString())
-			.issuedAt(issuedAt)
-			.expiresAt(issuedAt.plusSeconds(600))
-			.claim("roles", List.of("TRADER"))
-			.build();
-		return jwtEncoder.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims))
-			.getTokenValue();
+		return TestTokens.signed(jwtEncoder, person, issuedAt, Map.of("roles", List.of("TRADER")));
 	}
 
 	// The audit trail

@@ -64,9 +64,10 @@ class UserAdminController {
 	@Operation(summary = "Admin: change a user",
 			description = "Gives the user a new name, e-mail address, phone number and, for an approver, level, within "
 					+ "the limits of adding a user (400). The username and the role never change: a body that says "
-					+ "otherwise is not read for them. A user who is not there is not found (404). The change goes "
-					+ "into the audit trail with its values before and after; saving what the user has already "
-					+ "records nothing.")
+					+ "otherwise is not read for them. With the demo data on, the accounts of the demo itself stay as "
+					+ "shipped (409), the people an admin adds do not. A user who is not there is not found (404). The "
+					+ "change goes into the audit trail with its values before and after; saving what the user has "
+					+ "already records nothing.")
 	@PutMapping("/{id}")
 	UserAdminView change(@PathVariable UUID id, @AuthenticationPrincipal Jwt caller,
 			@Valid @RequestBody UserChange body) {
@@ -74,10 +75,10 @@ class UserAdminController {
 	}
 
 	@Operation(summary = "Admin: close a user's account",
-			description = "The person can no longer log in, and a session they have ends at its next call, also a "
-					+ "token issued in the second of the closing. Not the account of the admin who asks, and not the "
-					+ "last active admin (409). Closing an account that is closed already changes nothing, and a user "
-					+ "who is not there is not found (404). The change goes into the audit trail.")
+			description = "The person can no longer log in, and every token they hold ends, at its next call. Not the "
+					+ "account of the admin who asks, and not the last active admin (409), and with the demo data on "
+					+ "not an account of the demo itself (409). Closing an account that is closed already changes "
+					+ "nothing, and a user who is not there is not found (404). The change goes into the audit trail.")
 	@PostMapping("/{id}/close")
 	ResponseEntity<Void> close(@PathVariable UUID id, @AuthenticationPrincipal Jwt caller) {
 		administration.close(adminOf(caller), id);
@@ -85,9 +86,9 @@ class UserAdminController {
 	}
 
 	@Operation(summary = "Admin: open a user's account again",
-			description = "The person can log in again. The sessions that ended when the account was closed stay ended, "
-					+ "those of the second of the closing included: a person who logs in within that second logs in "
-					+ "again a moment later. Opening an account that is open already changes nothing, and a user who "
+			description = "The person can log in again, and a login after this counts at once. The tokens that ended "
+					+ "when the account was closed stay ended. With the demo data on, the accounts of the demo itself "
+					+ "stay as shipped (409). Opening an account that is open already changes nothing, and a user who "
 					+ "is not there is not found (404). The change goes into the audit trail.")
 	@PostMapping("/{id}/reopen")
 	ResponseEntity<Void> reopen(@PathVariable UUID id, @AuthenticationPrincipal Jwt caller) {
@@ -97,10 +98,10 @@ class UserAdminController {
 
 	@Operation(summary = "Admin: give a user a new one-time password",
 			description = "Only without the demo data, where the demo people share their passwords: 409 otherwise. "
-					+ "The password the person has stops logging in, a session they have ends at its next call, also a "
-					+ "token issued in the second of the reset, and oneTimePassword, in this answer, is the new one: the "
-					+ "only time it is shown, and replaced by the person's own at their next login. A user who is not "
-					+ "there is not found (404). The change goes into the audit trail, without the password.")
+					+ "The password the person has stops logging in, every token they hold ends at its next call, and "
+					+ "oneTimePassword, in this answer, is the new one: the only time it is shown, and replaced by the "
+					+ "person's own at their next login, which counts at once. A user who is not there is not found "
+					+ "(404). The change goes into the audit trail, without the password.")
 	@PostMapping("/{id}/reset-password")
 	ResetPassword resetPassword(@PathVariable UUID id, @AuthenticationPrincipal Jwt caller) {
 		return new ResetPassword(administration.resetPassword(adminOf(caller), id));
@@ -108,11 +109,10 @@ class UserAdminController {
 
 	@Operation(summary = "Admin: take a user's linked phone away",
 			description = "Only without the demo data, where the demo people share their codes: 409 otherwise. The "
-					+ "person's code is removed, a session they have ends at its next call, also a token issued in the "
-					+ "second of the reset, and they link a phone again at their next login; an approver is not among "
-					+ "the approvers of a new request until they have. Only approvers and admins have a phone (409 "
-					+ "otherwise), and a user who is not there is not found (404). The change goes into the audit "
-					+ "trail.")
+					+ "person's code is removed, every token they hold ends at its next call, and they link a phone "
+					+ "again at their next login; an approver is not among the approvers of a new request until they "
+					+ "have. Only approvers and admins have a phone (409 otherwise), and a user who is not there is "
+					+ "not found (404). The change goes into the audit trail.")
 	@PostMapping("/{id}/reset-code")
 	ResponseEntity<Void> resetCode(@PathVariable UUID id, @AuthenticationPrincipal Jwt caller) {
 		administration.resetCode(adminOf(caller), id);

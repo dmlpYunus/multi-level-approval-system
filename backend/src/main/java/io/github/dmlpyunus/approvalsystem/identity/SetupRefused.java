@@ -7,7 +7,7 @@ package io.github.dmlpyunus.approvalsystem.identity;
 public class SetupRefused extends RuntimeException {
 
 	public enum Reason {
-		/** The token belongs to nobody who can log in: the user is gone, or closed. */
+		/** The token belongs to nobody who can log in: the user is gone, or closed, or their credentials changed. */
 		NO_ACCOUNT,
 		/** The step is not there while the demo data is on, where the demo people share their passwords and codes. */
 		DEMO_DATA,

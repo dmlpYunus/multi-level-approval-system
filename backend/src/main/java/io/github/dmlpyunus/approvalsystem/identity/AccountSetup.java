@@ -119,13 +119,20 @@ class AccountSetup {
 	 * <p>
 	 * No transaction is open around the check, which has one of its own and keeps its count whatever happens here, so
 	 * the step never holds two connections at once, as a decision does not.
+	 * <p>
+	 * The step is taken in the session of a token, and the token it answers with is for the credentials of that
+	 * session: the stamp of the caller's token must still be the one the person has, before the phone is linked and
+	 * again before the token is issued. An admin's reset or closing that was committed while the request was on its way
+	 * ended the session, and is not undone by a token that is signed for what it left.
 	 *
+	 * @param stamp the stamp of the credentials that the caller's token carries, null when it carries none
 	 * @throws SetupRefused when the person's role gives no codes; when the code is refused, or code entry is closed; or
-	 * when the user can no longer log in
+	 * when the user can no longer log in, or their credentials are no longer the ones the caller's token was issued
+	 * against
 	 */
 	@Transactional(propagation = Propagation.NOT_SUPPORTED)
-	AuthService.IssuedToken confirmCode(UUID userId, String code) {
-		AppUser user = loggingIn(userId);
+	AuthService.IssuedToken confirmCode(UUID userId, String stamp, String code) {
+		AppUser user = loggingIn(userId, stamp);
 		requireARoleThatGivesCodes(user);
 		CodeVerdict verdict = codes.confirm(user.id(), code);
 		if (verdict == CodeVerdict.LOCKED) {
@@ -135,8 +142,8 @@ class AccountSetup {
 		if (verdict != CodeVerdict.ACCEPTED) {
 			throw new SetupRefused(Reason.CODE_REFUSED, "The one-time code was not accepted");
 		}
-		// read again: what the person has to do now is what is stored now
-		return auth.issue(loggingIn(userId));
+		// read again: what the person has to do now is what is stored now, if the session is still the one it was
+		return auth.issue(loggingIn(userId, stamp));
 	}
 
 	/**
@@ -155,8 +162,20 @@ class AccountSetup {
 		return ableToLogIn(users.findById(userId));
 	}
 
+	/** The user of a token as {@link #loggingIn(UUID)} has them, if they have the credentials it was issued against. */
+	private AppUser loggingIn(UUID userId, String stamp) {
+		AppUser user = loggingIn(userId);
+		if (!user.acceptsStamp(stamp)) {
+			throw nobodyToLogInAs();
+		}
+		return user;
+	}
+
 	private static AppUser ableToLogIn(Optional<AppUser> user) {
-		return user.filter(AppUser::canLogIn)
-			.orElseThrow(() -> new SetupRefused(Reason.NO_ACCOUNT, "Nobody can log in as the person of this token."));
+		return user.filter(AppUser::canLogIn).orElseThrow(AccountSetup::nobodyToLogInAs);
+	}
+
+	private static SetupRefused nobodyToLogInAs() {
+		return new SetupRefused(Reason.NO_ACCOUNT, "Nobody can log in as the person of this token.");
 	}
 }

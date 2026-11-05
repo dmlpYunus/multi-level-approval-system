@@ -15,11 +15,13 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.text.Collator;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 
@@ -33,8 +35,11 @@ import java.util.UUID;
  * each one replaced. Closing a user locks the active admins as well, before it counts them: the system is never left
  * without one, not even when two admins close each other at the same moment.
  * <p>
- * Closing a user, and both resets, end every token the person holds, the ones issued in the second of the change
- * included, see {@link AppUser#close}.
+ * Closing a user, and both resets, end every token the person holds, see {@link AppUser#acceptsStamp}.
+ * <p>
+ * While the demo data is on, the accounts of the demo itself stay as shipped: they are shared by everyone who tries the
+ * demo, and one visitor could otherwise close approver5 or the admin for all the others. The people an admin adds are
+ * not among them.
  */
 @Service
 @Transactional
@@ -73,12 +78,16 @@ class UserAdministration {
 		this.demo = demo;
 	}
 
-	/** Every user, closed or not, by display name. */
+	/**
+	 * Every user, closed or not, by display name in the order of the Turkish alphabet, where Ç, Ğ, İ, Ö, Ş and Ü sit
+	 * beside C, G, I, O, S and U and not after Z; by username where the names are alike.
+	 */
 	@Transactional(readOnly = true)
 	List<UserAdminView> all() {
 		Set<UserId> linked = codes.linkedUsers();
+		Collator turkish = Collator.getInstance(Locale.forLanguageTag("tr"));
 		return users.findAll().stream()
-			.sorted(Comparator.comparing(AppUser::displayName).thenComparing(AppUser::username))
+			.sorted(Comparator.comparing(AppUser::displayName, turkish).thenComparing(AppUser::username))
 			.map(user -> UserAdminView.of(user, linked.contains(user.id())))
 			.toList();
 	}
@@ -121,10 +130,12 @@ class UserAdministration {
 	 * they are now. What changed goes to the audit trail; the details a user has already are no change, and record
 	 * nothing. The username and the role are not among the details: they never change.
 	 *
+	 * @throws SetupRefused with the demo data on, for an account of the demo itself
 	 * @throws UnknownUser when there is no such user
 	 * @throws IllegalArgumentException for an approver without a level that has a rule, and for anyone else with a level
 	 */
 	UserAdminView change(UUID adminId, UUID id, UserChange change) {
+		requireNotADemoAccount(id);
 		AppUser user = locked(id);
 		requireALevelThatFits(user.role(), change.approvalLevel());
 		List<Change> changes = user.change(change.displayName(), change.email(), change.phoneNumber(),
@@ -146,10 +157,12 @@ class UserAdministration {
 	 * lock. Two admins who close each other at the same moment take turns, and the second finds the first one's work:
 	 * one admin left, who cannot be closed. Locking the user first would have each hold the account the other waits for.
 	 *
+	 * @throws SetupRefused with the demo data on, for an account of the demo itself
 	 * @throws UserRefused when the user is the admin who asks, or the last active admin
 	 * @throws UnknownUser when there is no such user
 	 */
 	void close(UUID adminId, UUID id) {
+		requireNotADemoAccount(id);
 		if (adminId.equals(id)) {
 			throw new UserRefused(UserRefused.Reason.OWN_ACCOUNT, "An admin cannot close their own account.");
 		}
@@ -171,9 +184,11 @@ class UserAdministration {
 	 * Opens the user's account again on behalf of the admin {@code adminId}. The tokens that ended when it was closed
 	 * stay ended, and the person logs in again. An account that is open already stays as it is, and records nothing.
 	 *
+	 * @throws SetupRefused with the demo data on, for an account of the demo itself
 	 * @throws UnknownUser when there is no such user
 	 */
 	void reopen(UUID adminId, UUID id) {
+		requireNotADemoAccount(id);
 		AppUser user = locked(id);
 		if (user.active()) {
 			return;
@@ -253,6 +268,16 @@ class UserAdministration {
 	/** The demo people share their passwords and their codes, which one admin could take from the others. */
 	private void requireRealUse() {
 		if (demo) {
+			throw new SetupRefused(SetupRefused.Reason.DEMO_DATA, AccountSetup.NOT_WITH_DEMO_DATA);
+		}
+	}
+
+	/**
+	 * The accounts of the demo are shared by everyone who tries it, so they stay as shipped while the demo data is on.
+	 * This is looked at before the account is read, and whatever else is wrong with the request.
+	 */
+	private void requireNotADemoAccount(UUID id) {
+		if (demo && DemoUsers.ALL.contains(id)) {
 			throw new SetupRefused(SetupRefused.Reason.DEMO_DATA, AccountSetup.NOT_WITH_DEMO_DATA);
 		}
 	}

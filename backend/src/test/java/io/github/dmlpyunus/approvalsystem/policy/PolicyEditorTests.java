@@ -1,8 +1,8 @@
 package io.github.dmlpyunus.approvalsystem.policy;
 
 import static io.github.dmlpyunus.approvalsystem.DemoLogin.read;
+import static io.github.dmlpyunus.approvalsystem.LockWaits.awaitAWaiterBehindThisTransaction;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.awaitility.Awaitility.await;
 
 import io.github.dmlpyunus.approvalsystem.DemoLogin;
 import io.github.dmlpyunus.approvalsystem.TestcontainersConfiguration;
@@ -22,7 +22,6 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -168,10 +167,7 @@ class PolicyEditorTests {
 			transactions.executeWithoutResult(first -> {
 				editor.change(DemoUsers.ADMIN, 3, toThreeApprovals);
 				second.add(admins.submit(() -> editor.change(DemoUsers.ADMIN, 3, toMajority)));
-				int me = jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class);
-				await().atMost(Duration.ofSeconds(15)).until(() -> jdbc.queryForObject(
-						"SELECT count(*) FROM pg_locks WHERE NOT granted AND ? = ANY(pg_blocking_pids(pid))",
-						Integer.class, me) >= 1);
+				awaitAWaiterBehindThisTransaction(jdbc);
 			});
 			second.getFirst().get(30, TimeUnit.SECONDS);
 		}

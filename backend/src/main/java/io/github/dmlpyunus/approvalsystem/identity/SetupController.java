@@ -37,7 +37,8 @@ class SetupController {
 					+ "available while the demo data is on: the demo people share their passwords (409). The answer "
 					+ "is the same as a login's: a token, with setup naming the step that is next (CODE, for an "
 					+ "approver or admin who has no phone linked), or without it, with the caller's role. The token "
-					+ "the caller used so far is not the one to go on with.")
+					+ "the caller used so far ends with the change (401 from then on): the answer's is the one to go "
+					+ "on with.")
 	@PostMapping("/password")
 	LoginResponse changePassword(@AuthenticationPrincipal Jwt caller, @Valid @RequestBody PasswordChange body) {
 		return LoginResponse.of(setup.choosePassword(userOf(caller), body.current(), body.password()));
@@ -61,17 +62,23 @@ class SetupController {
 					+ "code is checked as a decision's is, and may have spaces in it: a code that is wrong, or was "
 					+ "used before, or a call without a setup to confirm, is a 403; after too many wrong codes in a "
 					+ "row, code entry is closed for a while and the answer is 429, to the right code too. A "
-					+ "caller whose role gives no codes gets 409. A linked phone gives the code that approving at "
-					+ "some levels and every bypass ask for. The "
+					+ "caller whose role gives no codes gets 409. A caller whose credentials changed while the "
+					+ "request was on its way, by a reset or a closing, gets 401. A linked phone gives the code that "
+					+ "approving at some levels and every bypass ask for. The "
 					+ "answer is the same as a login's: a token, with setup naming the step that is next (PASSWORD, "
 					+ "if the caller still has a password to choose), or without it, with the caller's role.")
 	@PostMapping("/code/confirm")
 	LoginResponse confirmCode(@AuthenticationPrincipal Jwt caller, @Valid @RequestBody CodeConfirmation body) {
-		return LoginResponse.of(setup.confirmCode(userOf(caller), body.code()));
+		return LoginResponse.of(setup.confirmCode(userOf(caller), stampOf(caller), body.code()));
 	}
 
 	private static UUID userOf(Jwt caller) {
 		return UUID.fromString(caller.getSubject());
+	}
+
+	/** The stamp of the credentials the token of the caller was issued against, null if it carries none. */
+	private static String stampOf(Jwt caller) {
+		return caller.getClaimAsString(SecurityConfiguration.STAMP_CLAIM);
 	}
 
 	/**

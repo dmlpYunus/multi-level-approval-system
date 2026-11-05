@@ -2,6 +2,7 @@ package io.github.dmlpyunus.approvalsystem.identity;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.dmlpyunus.approvalsystem.TestTokens;
 import io.github.dmlpyunus.approvalsystem.TestcontainersConfiguration;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -14,11 +15,7 @@ import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
-import org.springframework.security.oauth2.jwt.JwsHeader;
-import org.springframework.security.oauth2.jwt.JwtClaimsSet;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
-import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 
 import java.io.IOException;
 import java.net.URI;
@@ -30,6 +27,7 @@ import java.net.http.HttpResponse.BodyHandlers;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -113,16 +111,7 @@ class ErrorDispatchTests {
 
 	/** A token for the person, signed with the application's key, that carries one claim: the roles or the setup step. */
 	private String token(UUID person, String claim, Object value) {
-		Instant now = Instant.now();
-		JwtClaimsSet claims = JwtClaimsSet.builder()
-			.issuer("multi-level-approval-system")
-			.subject(person.toString())
-			.issuedAt(now)
-			.expiresAt(now.plusSeconds(600))
-			.claim("username", usernameOf(person))
-			.claim(claim, value)
-			.build();
-		return jwt.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims)).getTokenValue();
+		return TestTokens.signed(jwt, person, Instant.now(), Map.of("username", usernameOf(person), claim, value));
 	}
 
 	private HttpResponse<String> get(String path, String token) throws IOException, InterruptedException {

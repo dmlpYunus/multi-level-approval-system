@@ -1,17 +1,18 @@
 package io.github.dmlpyunus.approvalsystem.identity;
 
 import static io.github.dmlpyunus.approvalsystem.DemoLogin.read;
+import static io.github.dmlpyunus.approvalsystem.LockWaits.awaitAWaiterBehindThisTransaction;
 import static io.github.dmlpyunus.approvalsystem.TestcontainersConfiguration.KAFKA;
 import static io.github.dmlpyunus.approvalsystem.TestcontainersConfiguration.POSTGRES;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assumptions.assumeThat;
-import static org.awaitility.Awaitility.await;
 
 import com.jayway.jsonpath.JsonPath;
 import com.jayway.jsonpath.PathNotFoundException;
 import io.github.dmlpyunus.approvalsystem.ApprovalSystemApplication;
+import io.github.dmlpyunus.approvalsystem.TestTokens;
 import io.github.dmlpyunus.approvalsystem.approval.ApprovalService;
 import io.github.dmlpyunus.approvalsystem.approval.CodeVerdict;
 import io.github.dmlpyunus.approvalsystem.approval.RequestId;
@@ -38,16 +39,15 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
-import org.springframework.security.oauth2.jwt.JwsHeader;
-import org.springframework.security.oauth2.jwt.JwtClaimsSet;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
-import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.io.UnsupportedEncodingException;
@@ -65,10 +65,12 @@ import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
@@ -152,7 +154,9 @@ class RealModeTests {
 	@Autowired FirstAdmin firstAdmin;
 	@Autowired UserAdministration administration;
 	@Autowired AccountSetup setup;
+	@Autowired UserCodeRepository userCodes;
 	@Autowired TransactionTemplate transactions;
+	@Autowired PlatformTransactionManager transactionManager;
 	@Autowired SteerableClock clock;
 
 	/** The admins that a test made to manage users with, who are removed when it ends. */
@@ -492,10 +496,11 @@ class RealModeTests {
 		String loginToken = tokenOf(login(trader.username(), ONE_TIME_PASSWORD));
 		// the password is chosen, with a token of its own: the one from the login is out of date
 		assertThat(post(loginToken, "/api/auth/password", passwordChange(ONE_TIME_PASSWORD, OWN_PASSWORD))).hasStatusOk();
-		// A token issued before the second of the change is refused outright, see
-		// aSetupTokenIssuedBeforeThePasswordWasChosenIsRefused. One issued in that second is not, tokens carrying whole
-		// seconds, and it is as stale: the steps must not open anything to it either.
-		String stale = setupTokenOf(trader, changedAt(trader).truncatedTo(ChronoUnit.SECONDS));
+		// A token issued before the change is refused outright, see
+		// aSetupTokenIssuedBeforeThePasswordWasChosenIsRefused. A setup token that carries the stamp of the credentials
+		// they have now is not, and it is as stale, since it names a step they have taken: the steps themselves must
+		// not open anything to it either.
+		String stale = setupTokenOf(trader);
 
 		// it could still link a phone, and be answered with the token of someone with nothing left to do
 		assertThat(post(stale, "/api/auth/code/setup", null)).hasStatus(HttpStatus.CONFLICT);
@@ -637,13 +642,15 @@ class RealModeTests {
 		assertThat(login(person.username(), ONE_TIME_PASSWORD)).hasStatus(HttpStatus.UNAUTHORIZED);
 		assertThat(login(person.username(), OWN_PASSWORD)).hasStatusOk();
 
-		// the moment is there for the sessions that came before it; the token the change returns is not one of them:
-		// it was issued in the same second or later, and tokens carry whole seconds
+		// the moment is the stamp of their credentials from now on, and the token the change returns carries it: the
+		// sessions that came before it have another stamp, or none. Tokens still carry their issue time in whole
+		// seconds
 		Instant changedAt = changedAt(person);
 		assertThat(changedAt).isBetween(before.minusSeconds(1), after.plusSeconds(1));
-		Instant issuedAt = jwtDecoder.decode(read(chosen, "$.accessToken")).getIssuedAt();
-		assertThat(issuedAt.getNano()).isZero();
-		assertThat(issuedAt).isAfterOrEqualTo(changedAt.truncatedTo(ChronoUnit.SECONDS));
+		Jwt returned = jwtDecoder.decode(read(chosen, "$.accessToken"));
+		assertThat(returned.getClaimAsString("stamp")).isEqualTo(changedAt.toString());
+		assertThat(returned.getIssuedAt().getNano()).isZero();
+		assertThat(jwtDecoder.decode(token).getClaimAsString("stamp")).isNull();
 	}
 
 	@Test
@@ -882,7 +889,6 @@ class RealModeTests {
 		String session = completeSetup(username, read(added, "$.oneTimePassword"));
 		assertThat(get(session, "/api/approvals/pending")).hasStatusOk();
 
-		// at once: the session, which began a moment ago and most likely in the same second, ends with the reset
 		MvcTestResult reset = post(admin, "/api/admin/users/" + id + "/reset-password", null);
 
 		assertThat(reset).hasStatusOk();
@@ -896,9 +902,8 @@ class RealModeTests {
 		assertThat(login(username, OWN_PASSWORD)).hasStatus(HttpStatus.UNAUTHORIZED);
 		assertThat(jdbc.queryForObject("SELECT password_change_required FROM app_user WHERE username = ?", Boolean.class,
 				username)).isTrue();
-		// the new one-time password logs in, to a password of their own to choose; the phone they linked stays linked.
-		// A login of the second of the reset would be ended by it, so the person logs in in the next
-		awaitLoginsToCount(username);
+		// the new one-time password logs in at once, to a password of their own to choose; the phone they linked stays
+		// linked
 		MvcTestResult login = login(username, fresh);
 		assertThat(login).hasStatusOk();
 		assertThat(login).bodyJson().extractingPath("$.setup").isEqualTo("PASSWORD");
@@ -926,8 +931,9 @@ class RealModeTests {
 		String id = read(added, "$.user.id");
 		UserId person = new UserId(UUID.fromString(id));
 		String session = completeSetup(username, read(added, "$.oneTimePassword"));
-		assertThat(approvals.eligibleApprovers(approvals.submit(SubjectRef.of("real-mode", unique("request")), 1,
-				UserId.random(), "A request"))).contains(person);
+		RequestId earlier = approvals.submit(SubjectRef.of("real-mode", unique("request")), 1, UserId.random(),
+				"A request before the reset");
+		assertThat(approvals.eligibleApprovers(earlier)).contains(person);
 
 		MvcTestResult reset = post(admin, "/api/admin/users/" + id + "/reset-code", null);
 
@@ -940,15 +946,16 @@ class RealModeTests {
 		RequestId request = approvals.submit(SubjectRef.of("real-mode", unique("request")), 1, UserId.random(),
 				"A request after the reset");
 		assertThat(approvals.eligibleApprovers(request)).doesNotContain(person);
-		// the request from before keeps them: it was made with the approvers it had
 		assertThat(approvals.pendingFor(person)).extracting(view -> view.id()).doesNotContain(request.value());
+		// the request from before keeps them: it was made with the approvers it had
+		assertThat(approvals.eligibleApprovers(earlier)).contains(person);
+		assertThat(approvals.pendingFor(person)).extracting(view -> view.id()).contains(earlier.value());
 		assertThat(get(session, "/api/auth/me")).hasStatus(HttpStatus.UNAUTHORIZED);
 		assertThat(get(admin, "/api/admin/users")).bodyJson()
 			.extractingPath("$[?(@.id == '" + id + "')].ready").asArray().containsExactly(false);
 
-		// the password they have still logs in; the phone is linked again at the login, and then they count again.
-		// A login of the second of the reset would be ended by it, so the person logs in in the next
-		awaitLoginsToCount(username);
+		// the password they have still logs in, at once; the phone is linked again at the login, and then they count
+		// again
 		MvcTestResult login = login(username, OWN_PASSWORD);
 		assertThat(login).hasStatusOk();
 		assertThat(login).bodyJson().extractingPath("$.setup").isEqualTo("CODE");
@@ -1024,11 +1031,11 @@ class RealModeTests {
 		UUID first = userIdOf(ADMIN_USERNAME).value();
 		UUID second = linkedAdmin().id().value();
 		List<Future<?>> closing = new ArrayList<>();
-		try (ExecutorService admins = Executors.newSingleThreadExecutor()) {
+		try (ExecutorService others = Executors.newSingleThreadExecutor()) {
 			transactions.executeWithoutResult(mine -> {
 				administration.close(first, second);
-				closing.add(admins.submit(() -> administration.close(second, first)));
-				awaitAWaiterBehindThisTransaction();
+				closing.add(others.submit(() -> administration.close(second, first)));
+				awaitAWaiterBehindThisTransaction(jdbc);
 			});
 
 			assertThatThrownBy(() -> closing.getFirst().get(30, TimeUnit.SECONDS)).hasCauseInstanceOf(UserRefused.class)
@@ -1058,7 +1065,7 @@ class RealModeTests {
 				oneTimePassword[0] = administration.resetPassword(admin, person.id().value());
 				choosing.add(people.submit(() -> setup.choosePassword(person.id().value(), OWN_PASSWORD,
 						"a-password-of-another-kind")));
-				awaitAWaiterBehindThisTransaction();
+				awaitAWaiterBehindThisTransaction(jdbc);
 			});
 
 			assertThatThrownBy(() -> choosing.getFirst().get(30, TimeUnit.SECONDS)).hasCauseInstanceOf(SetupRefused.class)
@@ -1080,8 +1087,6 @@ class RealModeTests {
 		AppUser approver = saved(AppUser.approver(unique("approver"), "Approver", "approver@example.com",
 				"+905550000002", 2), ONE_TIME_PASSWORD, true);
 		String stale = tokenOf(login(approver.username(), ONE_TIME_PASSWORD));
-		// tokens carry whole seconds: the password is chosen in a second after the token was issued
-		awaitASecondAfter(stale);
 
 		MvcTestResult chosen = post(stale, "/api/auth/password", passwordChange(ONE_TIME_PASSWORD, OWN_PASSWORD));
 
@@ -1093,115 +1098,155 @@ class RealModeTests {
 		assertThat(post(stale, "/api/auth/password", passwordChange(OWN_PASSWORD, "another-password-of-mine")))
 			.hasStatus(HttpStatus.UNAUTHORIZED);
 		assertThat(get(stale, "/api/auth/me")).hasStatus(HttpStatus.UNAUTHORIZED);
-		// the token that the change itself returned is not one of them, though it was issued in the second of the change
+		// the token that the change itself returned carries the new stamp, and is not one of them
 		assertThat(get(fresh, "/api/auth/me")).hasStatusOk();
 		assertThat(post(fresh, "/api/auth/code/setup", null)).hasStatusOk();
 	}
 
-	// The second of a change
-	//
-	// A token carries whole seconds. These tests hold the clock inside one second, so that every step of a scenario
-	// falls in it for certain, and look at a token issued in the second of a change, a moment before it.
+	// The credentials a token was issued against
 
 	@Test
-	void aResetPasswordEndsTheTokensIssuedInItsSecond() {
-		String admin = tokenOf(login(linkedAdmin().username(), OWN_PASSWORD));
-		String username = unique("reset");
-		MvcTestResult added = post(admin, "/api/admin/users", newUser(username, "TRADER", null));
-		String id = read(added, "$.user.id");
-		completeSetup(username, read(added, "$.oneTimePassword"));
-		Instant second = Instant.now().truncatedTo(ChronoUnit.SECONDS);
-		clock.hold(second.plusMillis(200));
-		String justBefore = tokenOf(login(username, OWN_PASSWORD));
-		assertThat(get(justBefore, "/api/orders")).hasStatusOk();
+	void aLoginThatStartedBeforeAResetCommittedGetsATokenThatTheResetEnded() {
+		AppUser person = saved(AppUser.requester(unique("requester"), "Requester", "requester@example.com",
+				"+905550000021"), OWN_PASSWORD, false);
+		UUID admin = linkedAdmin().id().value();
+		String[] oneTimePassword = new String[1];
 
-		clock.hold(second.plusMillis(700));
-		MvcTestResult reset = post(admin, "/api/admin/users/" + id + "/reset-password", null);
+		String token = tokenOfALoginThatStartedBefore(person.username(), OWN_PASSWORD,
+				() -> oneTimePassword[0] = administration.resetPassword(admin, person.id().value()));
 
-		// the token issued a moment before the reset, in its second, ends with it, as one from an earlier second does
-		assertThat(reset).hasStatusOk();
-		assertThat(get(justBefore, "/api/orders")).hasStatus(HttpStatus.UNAUTHORIZED);
-		// the moment noted is the next whole second, where the tokens that count begin
-		assertThat(changedAtOf(username)).isEqualTo(second.plusSeconds(1));
-		// a login in what is left of that second is ended by it too: a token says the second, not the moment
-		clock.hold(second.plusMillis(900));
-		String fresh = read(reset, "$.oneTimePassword");
-		assertThat(get(tokenOf(login(username, fresh)), "/api/auth/me")).hasStatus(HttpStatus.UNAUTHORIZED);
-		// and one from the next second on counts
-		clock.hold(second.plusMillis(1_100));
-		assertThat(get(tokenOf(login(username, fresh)), "/api/auth/me")).hasStatusOk();
+		// the reset is committed, and the token, signed for the password it replaced, is of no use
+		assertThat(get(token, "/api/auth/me")).hasStatus(HttpStatus.UNAUTHORIZED);
+		// a login that starts after the reset counts at once, in the second of the reset or in the next
+		assertThat(get(tokenOf(login(person.username(), oneTimePassword[0])), "/api/auth/me")).hasStatusOk();
 	}
 
 	@Test
-	void aResetCodeEndsTheTokensIssuedInItsSecond() {
-		String admin = tokenOf(login(linkedAdmin().username(), OWN_PASSWORD));
-		String username = unique("reset");
-		MvcTestResult added = post(admin, "/api/admin/users", newUser(username, "APPROVER", 1));
-		String id = read(added, "$.user.id");
-		completeSetup(username, read(added, "$.oneTimePassword"));
-		Instant second = Instant.now().truncatedTo(ChronoUnit.SECONDS);
-		clock.hold(second.plusMillis(200));
-		String justBefore = tokenOf(login(username, OWN_PASSWORD));
-		assertThat(get(justBefore, "/api/approvals/pending")).hasStatusOk();
+	void aLoginThatStartedBeforeAResetCodeCommittedGetsATokenThatTheResetEnded() {
+		AppUser approver = linkedApprover();
+		UUID admin = linkedAdmin().id().value();
 
-		clock.hold(second.plusMillis(700));
-		MvcTestResult reset = post(admin, "/api/admin/users/" + id + "/reset-code", null);
+		String token = tokenOfALoginThatStartedBefore(approver.username(), OWN_PASSWORD,
+				() -> administration.resetCode(admin, approver.id().value()));
 
-		assertThat(reset).hasStatus(HttpStatus.NO_CONTENT);
-		assertThat(get(justBefore, "/api/approvals/pending")).hasStatus(HttpStatus.UNAUTHORIZED);
-		assertThat(changedAtOf(username)).isEqualTo(second.plusSeconds(1));
-		clock.hold(second.plusMillis(900));
-		assertThat(get(tokenOf(login(username, OWN_PASSWORD)), "/api/auth/me")).hasStatus(HttpStatus.UNAUTHORIZED);
-		clock.hold(second.plusMillis(1_100));
-		MvcTestResult login = login(username, OWN_PASSWORD);
+		assertThat(get(token, "/api/approvals/pending")).hasStatus(HttpStatus.UNAUTHORIZED);
+		// a login that starts after it is asked for a phone, and its token counts at once
+		MvcTestResult login = login(approver.username(), OWN_PASSWORD);
 		assertThat(login).bodyJson().extractingPath("$.setup").isEqualTo("CODE");
 		assertThat(get(tokenOf(login), "/api/auth/me")).hasStatusOk();
 	}
 
 	@Test
-	void aCloseEndsTheTokensIssuedInItsSecondAndOpeningAgainInIt() {
-		String admin = tokenOf(login(linkedAdmin().username(), OWN_PASSWORD));
-		String username = unique("closed");
-		MvcTestResult added = post(admin, "/api/admin/users", newUser(username, "TRADER", null));
-		String id = read(added, "$.user.id");
-		completeSetup(username, read(added, "$.oneTimePassword"));
-		Instant second = Instant.now().truncatedTo(ChronoUnit.SECONDS);
-		clock.hold(second.plusMillis(200));
-		String justBefore = tokenOf(login(username, OWN_PASSWORD));
-		assertThat(get(justBefore, "/api/orders")).hasStatusOk();
+	void aLoginThatStartedBeforeACloseCommittedGetsATokenThatTheCloseEndedWhenTheAccountIsOpenAgain() {
+		AppUser person = saved(AppUser.trader(unique("trader"), "Trader", "trader@example.com", "+905550000001"),
+				OWN_PASSWORD, false);
+		UUID admin = linkedAdmin().id().value();
 
-		clock.hold(second.plusMillis(700));
-		assertThat(post(admin, "/api/admin/users/" + id + "/close", null)).hasStatus(HttpStatus.NO_CONTENT);
-		assertThat(get(justBefore, "/api/orders")).hasStatus(HttpStatus.UNAUTHORIZED);
-		assertThat(changedAtOf(username)).isEqualTo(second.plusSeconds(1));
+		String token = tokenOfALoginThatStartedBefore(person.username(), OWN_PASSWORD, () -> {
+			administration.close(admin, person.id().value());
+			administration.reopen(admin, person.id().value());
+		});
 
-		// opened again within the same second, the account does not bring the token of that second back
-		clock.hold(second.plusMillis(800));
-		assertThat(post(admin, "/api/admin/users/" + id + "/reopen", null)).hasStatus(HttpStatus.NO_CONTENT);
-		assertThat(get(justBefore, "/api/orders")).hasStatus(HttpStatus.UNAUTHORIZED);
-		clock.hold(second.plusMillis(900));
-		assertThat(get(tokenOf(login(username, OWN_PASSWORD)), "/api/orders")).hasStatus(HttpStatus.UNAUTHORIZED);
-		clock.hold(second.plusMillis(1_100));
-		assertThat(get(tokenOf(login(username, OWN_PASSWORD)), "/api/orders")).hasStatusOk();
+		// the account is open again, and the token that was signed before the closing committed stays ended
+		assertThat(jdbc.queryForObject("SELECT active FROM app_user WHERE username = ?", Boolean.class,
+				person.username())).isTrue();
+		assertThat(get(token, "/api/orders")).hasStatus(HttpStatus.UNAUTHORIZED);
+		assertThat(get(tokenOf(login(person.username(), OWN_PASSWORD)), "/api/orders")).hasStatusOk();
 	}
 
 	@Test
-	void aPersonsOwnPasswordChangeInOneSecondLeavesTheTokenItReturned() {
+	void aStepOfTheFirstLoginTakenInASessionThatAResetEndedLinksNothing() {
 		AppUser approver = saved(AppUser.approver(unique("approver"), "Approver", "approver@example.com",
-				"+905550000002", 2), ONE_TIME_PASSWORD, true);
-		Instant second = Instant.now().truncatedTo(ChronoUnit.SECONDS);
-		clock.hold(second.plusMillis(200));
-		String setupToken = tokenOf(login(approver.username(), ONE_TIME_PASSWORD));
+				"+905550000002", 2), OWN_PASSWORD, false);
+		UUID admin = linkedAdmin().id().value();
+		String session = tokenOf(login(approver.username(), OWN_PASSWORD));
+		String code = codeFor(read(post(session, "/api/auth/code/setup", null), "$.key"));
+		String stamp = stampOf(session);
+		// the step was on its way, and had passed the check of its token, when the reset committed
+		administration.resetPassword(admin, approver.id().value());
 
-		clock.hold(second.plusMillis(700));
+		assertThatThrownBy(() -> setup.confirmCode(approver.id().value(), stamp, code))
+			.isInstanceOfSatisfying(SetupRefused.class,
+					refused -> assertThat(refused.reason()).isEqualTo(SetupRefused.Reason.NO_ACCOUNT));
+
+		// the right code was not spent on a session that had ended: no phone is linked, and nothing was counted
+		assertThat(codes.linked(approver.id())).isFalse();
+		assertThat(jdbc.queryForMap("SELECT failures, last_step FROM user_code WHERE user_id = ?",
+				approver.id().value())).containsEntry("failures", 0).containsEntry("last_step", null);
+	}
+
+	/**
+	 * The step passes the check of its stamp and then waits, for the code of the setup that this test holds locked, as
+	 * it is held while a code is checked. A reset commits meanwhile. The code is right and the phone is linked, and the
+	 * token that the step would answer with is for the credentials the reset left, which the step never proved: it is
+	 * refused.
+	 */
+	@Test
+	void aTokenIsNotIssuedForCredentialsThatAResetCommittedWhileTheCodeWasChecked() throws Exception {
+		AppUser approver = saved(AppUser.approver(unique("approver"), "Approver", "approver@example.com",
+				"+905550000002", 2), OWN_PASSWORD, false);
+		UUID admin = linkedAdmin().id().value();
+		String session = tokenOf(login(approver.username(), OWN_PASSWORD));
+		String code = codeFor(read(post(session, "/api/auth/code/setup", null), "$.key"));
+		String stamp = stampOf(session);
+		TransactionTemplate resetting = new TransactionTemplate(transactionManager);
+		resetting.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+		List<Future<?>> confirming = new ArrayList<>();
+		try (ExecutorService others = Executors.newSingleThreadExecutor()) {
+			transactions.executeWithoutResult(mine -> {
+				userCodes.findForUpdateByUserId(approver.id().value());
+				confirming.add(others.submit(() -> setup.confirmCode(approver.id().value(), stamp, code)));
+				awaitAWaiterBehindThisTransaction(jdbc);
+				resetting.executeWithoutResult(theirs -> administration.resetPassword(admin, approver.id().value()));
+			});
+
+			assertThatThrownBy(() -> confirming.getFirst().get(30, TimeUnit.SECONDS))
+				.hasCauseInstanceOf(SetupRefused.class)
+				.cause()
+				.isInstanceOfSatisfying(SetupRefused.class,
+						refused -> assertThat(refused.reason()).isEqualTo(SetupRefused.Reason.NO_ACCOUNT));
+		}
+
+		assertThat(codes.linked(approver.id())).isTrue();
+	}
+
+	@Test
+	void twoChangesAtTheSameInstantEndTheTokensBetweenThem() {
+		String admin = tokenOf(login(linkedAdmin().username(), OWN_PASSWORD));
+		String username = unique("reset");
+		MvcTestResult added = post(admin, "/api/admin/users", newUser(username, "TRADER", null));
+		String id = read(added, "$.user.id");
+		completeSetup(username, read(added, "$.oneTimePassword"));
+		// The clock stands still at a moment later than any before it, with more nanoseconds than the database keeps
+		Instant at = Instant.now().plusSeconds(5).truncatedTo(ChronoUnit.SECONDS).plusNanos(123_456_789);
+		clock.hold(at);
+
+		String first = read(post(admin, "/api/admin/users/" + id + "/reset-password", null), "$.oneTimePassword");
+		assertThat(changedAtOf(username)).isEqualTo(at.truncatedTo(ChronoUnit.MICROS));
+		String betweenThem = tokenOf(login(username, first));
+		assertThat(get(betweenThem, "/api/auth/me")).hasStatusOk();
+		String second = read(post(admin, "/api/admin/users/" + id + "/reset-password", null), "$.oneTimePassword");
+
+		// the stamp of the second change is not the first, though the clock has not moved: the token between them ends
+		assertThat(changedAtOf(username)).isEqualTo(at.truncatedTo(ChronoUnit.MICROS).plus(1, ChronoUnit.MICROS));
+		assertThat(get(betweenThem, "/api/auth/me")).hasStatus(HttpStatus.UNAUTHORIZED);
+		assertThat(get(tokenOf(login(username, second)), "/api/auth/me")).hasStatusOk();
+	}
+
+	@Test
+	void aPasswordChangeAtAMomentOfNanosecondsReturnsATokenThatWorks() {
+		AppUser person = saved(AppUser.requester(unique("requester"), "Requester", "requester@example.com",
+				"+905550000021"), ONE_TIME_PASSWORD, true);
+		Instant at = Instant.now().plusSeconds(5).truncatedTo(ChronoUnit.SECONDS).plusNanos(123_456_789);
+		clock.hold(at);
+		String setupToken = tokenOf(login(person.username(), ONE_TIME_PASSWORD));
+
 		MvcTestResult chosen = post(setupToken, "/api/auth/password", passwordChange(ONE_TIME_PASSWORD, OWN_PASSWORD));
 
-		// the moment is the one of the change, and the token it returned, issued in its second, is not ended by it
+		// the database keeps microseconds, and the token carries what it keeps: the two are the same moment
 		assertThat(chosen).hasStatusOk();
-		assertThat(changedAt(approver)).isEqualTo(second.plusMillis(700));
-		String returned = read(chosen, "$.accessToken");
-		assertThat(get(returned, "/api/auth/me")).hasStatusOk();
-		assertThat(post(returned, "/api/auth/code/setup", null)).hasStatusOk();
+		assertThat(changedAt(person)).isEqualTo(at.truncatedTo(ChronoUnit.MICROS));
+		assertThat(get(read(chosen, "$.accessToken"), "/api/auth/me")).hasStatusOk();
 	}
 
 	// What the tests do as a person does
@@ -1296,47 +1341,55 @@ class RealModeTests {
 			.orElseThrow();
 	}
 
-	/** Waits until a statement of another connection waits for a lock that the transaction of this thread holds. */
-	private void awaitAWaiterBehindThisTransaction() {
-		int me = jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class);
-		await().atMost(Duration.ofSeconds(15)).until(() -> jdbc.queryForObject(
-				"SELECT count(*) FROM pg_locks WHERE NOT granted AND ? = ANY(pg_blocking_pids(pid))", Integer.class,
-				me) >= 1);
+	/**
+	 * Logs in on another thread while {@code change} is made, and not yet committed, and returns the token the login
+	 * got. A login takes no lock: it reads the account as it was, checks the password against it, and signs its token.
+	 * The change is held open for the length of the login, so the order is certain, and the clock is moved on to the
+	 * next second between the two, so that the token is signed in a later second than the one the change was made in.
+	 */
+	private String tokenOfALoginThatStartedBefore(String username, String password, Runnable change) {
+		Instant second = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+		String[] token = new String[1];
+		try (ExecutorService people = Executors.newSingleThreadExecutor()) {
+			clock.hold(second.plusMillis(900));
+			transactions.executeWithoutResult(mine -> {
+				change.run();
+				clock.hold(second.plusMillis(1_200));
+				MvcTestResult login = resultOf(people.submit(() -> login(username, password)));
+				assertThat(login).hasStatusOk();
+				token[0] = read(login, "$.accessToken");
+			});
+		}
+		finally {
+			clock.letGo();
+		}
+		return token[0];
+	}
+
+	private static <T> T resultOf(Future<T> future) {
+		try {
+			return future.get(30, TimeUnit.SECONDS);
+		}
+		catch (Exception e) {
+			throw new IllegalStateException(e);
+		}
+	}
+
+	/** The stamp of the credentials that a token was issued against, null if it carries none. */
+	private String stampOf(String token) {
+		return jwtDecoder.decode(token).getClaimAsString("stamp");
 	}
 
 	/**
-	 * Waits until the tokens of a person count again after a change by an admin, which ends the tokens of its own second
-	 * too: until the clock reaches the next whole second after the change. A token issued before that has ended already.
+	 * A setup token for the person, signed with the application's key, that carries the stamp of the credentials they
+	 * have now: the token a login of theirs would be given, but for a step they have taken since.
 	 */
-	private void awaitLoginsToCount(String username) {
-		Instant from = changedAtOf(username);
-		await().atMost(Duration.ofSeconds(5)).pollInterval(Duration.ofMillis(20))
-			.until(() -> !Instant.now().isBefore(from));
-	}
-
-	/**
-	 * Waits until the clock shows a later second than the one {@code token} was issued in. Tokens carry whole seconds,
-	 * and a person's own password change ends the tokens issued before its second and no others, so a test that expects
-	 * one to end lets the second go by first. (A change by an admin ends the tokens of its own second as well.)
-	 */
-	private void awaitASecondAfter(String token) {
-		long issuedAt = jwtDecoder.decode(token).getIssuedAt().getEpochSecond();
-		await().atMost(Duration.ofSeconds(5)).pollInterval(Duration.ofMillis(20))
-			.until(() -> Instant.now().getEpochSecond() > issuedAt);
-	}
-
-	/** A setup token for the person, signed with the application's key, as a login at {@code issuedAt} would issue it. */
-	private String setupTokenOf(AppUser person, Instant issuedAt) {
-		JwtClaimsSet claims = JwtClaimsSet.builder()
-			.issuer("multi-level-approval-system")
-			.subject(person.id().value().toString())
-			.issuedAt(issuedAt)
-			.expiresAt(issuedAt.plusSeconds(600))
-			.claim("username", person.username())
-			.claim("setup", "PASSWORD")
-			.build();
-		return jwtEncoder.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims))
-			.getTokenValue();
+	private String setupTokenOf(AppUser person) {
+		Map<String, Object> claims = new HashMap<>(Map.of("username", person.username(), "setup", "PASSWORD"));
+		jdbc.queryForList("SELECT credentials_changed_at FROM app_user WHERE username = ?", OffsetDateTime.class,
+				person.username()).stream().filter(Objects::nonNull)
+			.forEach(stamp -> claims.put("stamp", stamp.toInstant().toString()));
+		return TestTokens.signed(jwtEncoder, person.id().value(), Instant.now(), claims);
 	}
 
 	/** The body of a user to add: the name, the e-mail address and the phone are made from the username. */

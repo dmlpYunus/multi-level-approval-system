@@ -23,11 +23,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
-import org.springframework.security.oauth2.jwt.JwsHeader;
-import org.springframework.security.oauth2.jwt.JwtClaimsSet;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
-import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MockMvcTester.MockMvcRequestBuilder;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
@@ -36,6 +32,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /** Who may do what. See the Security section of the README. */
@@ -450,26 +447,12 @@ class SecurityTests {
 
 	/** A token for the demo trader that carries the claim given, if any, and no other: it is signed with the key. */
 	private String tokenWith(String claim, Object value) {
-		Instant now = Instant.now();
-		JwtClaimsSet.Builder claims = JwtClaimsSet.builder()
-			.subject(DemoUsers.TRADER.toString())
-			.issuedAt(now)
-			.expiresAt(now.plusSeconds(600));
-		if (claim != null) {
-			claims.claim(claim, value);
-		}
-		return jwt.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims.build()))
-			.getTokenValue();
+		return TestTokens.signed(jwt, DemoUsers.TRADER, Instant.now(), claim == null ? Map.of() : Map.of(claim, value));
 	}
 
 	/** A token for the demo trader, signed with the application's key, that expires at {@code expiresAt}. */
 	private String traderToken(Instant expiresAt) {
-		JwtClaimsSet claims = JwtClaimsSet.builder()
-			.subject(DemoUsers.TRADER.toString())
-			.issuedAt(expiresAt.minusSeconds(3600))
-			.expiresAt(expiresAt)
-			.claim("roles", List.of("TRADER"))
-			.build();
-		return jwt.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims)).getTokenValue();
+		return TestTokens.signed(jwt, DemoUsers.TRADER, expiresAt.minusSeconds(600),
+				Map.of("roles", List.of("TRADER")));
 	}
 }

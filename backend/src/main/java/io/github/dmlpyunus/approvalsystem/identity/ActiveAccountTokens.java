@@ -9,11 +9,14 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import java.util.UUID;
 
 /**
- * Turns a token into who is calling, as {@link JwtAuthenticationConverter} does, but only for a token that still counts:
- * the person it was issued to must be there, with an open account, and their credentials must not have changed since it
- * was issued, see {@link AppUser#acceptsTokenIssuedAt}. Any other token is refused with a 401, whatever it carries: a
- * token that is signed and has not expired is no longer enough, so a person who is closed, or whose password or code
- * an admin reset, is out at their next call and not when their token expires.
+ * Turns a token into who is calling, as {@link JwtAuthenticationConverter} does, but only for a token that still
+ * counts: the person it was issued to must be there, with an open account, and the credentials the token was issued
+ * against must be the ones they have, see {@link AppUser#acceptsStamp}: the token carries their stamp, and a stamp that
+ * is not the one stored is a token for credentials that have changed. Any other token is refused with a 401, whatever
+ * it carries: a token that is signed and has not expired is no longer enough, so a person who is closed, or whose
+ * password or code an admin reset, or who chose a password of their own, is out at their next call with the tokens they
+ * had, and not when those expire. Nothing of time is compared, so a token that was signed late, by a login that began
+ * before the change was committed, is ended as well.
  * <p>
  * It applies to every token, the ones of the first login included, on the steps of the first login as on every other
  * endpoint. It asks the database, one read for each call.
@@ -35,7 +38,7 @@ class ActiveAccountTokens implements Converter<Jwt, AbstractAuthenticationToken>
 	public AbstractAuthenticationToken convert(Jwt token) {
 		users.findById(personOf(token))
 			.filter(AppUser::active)
-			.filter(person -> person.acceptsTokenIssuedAt(token.getIssuedAt()))
+			.filter(person -> person.acceptsStamp(token.getClaimAsString(SecurityConfiguration.STAMP_CLAIM)))
 			.orElseThrow(() -> new InvalidBearerTokenException(NO_LONGER_VALID));
 		return roles.convert(token);
 	}

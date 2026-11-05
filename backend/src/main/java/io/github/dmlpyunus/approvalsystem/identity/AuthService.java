@@ -75,10 +75,15 @@ class AuthService {
 	 * order is the same wherever a token is issued, so linking a phone never skips a password that is still to choose.
 	 * A setup token has no roles, and the security configuration lets it call the setup steps and nothing else.
 	 * <p>
-	 * The issue time of a token is written in whole seconds, and has to stay so: the tokens that a change of someone's
-	 * credentials ends are told from the ones issued after it by comparing the two, second by second, see
-	 * {@link AppUser#acceptsTokenIssuedAt}. It is cut to whole seconds here, so that the token and what the answer says
-	 * of it, when it expires, agree to the second.
+	 * The token carries the stamp of the person's credentials, see {@link AppUser#acceptsStamp}, and it is the stamp of
+	 * the {@code user} given: a token is for the credentials the caller proved, so the user is the one that was read
+	 * together with the password that was checked, or the one that the stamp of the caller's own token was checked
+	 * against. A change of the credentials that commits after that, a reset or a closing, notes another stamp and ends
+	 * the token, however late it is signed. A person whose credentials never changed has no stamp, and the token has no
+	 * claim for it.
+	 * <p>
+	 * The issue time is cut to whole seconds, as a token carries it, so that the token and what the answer says of it,
+	 * when it expires, agree to the second.
 	 */
 	IssuedToken issue(AppUser user) {
 		Setup setup = setupOf(user);
@@ -90,6 +95,9 @@ class AuthService {
 			.issuedAt(now)
 			.expiresAt(expiresAt)
 			.claim("username", user.username());
+		if (user.credentialsStamp() != null) {
+			claims.claim(SecurityConfiguration.STAMP_CLAIM, user.credentialsStamp());
+		}
 		if (setup == null) {
 			claims.claim(SecurityConfiguration.ROLES_CLAIM, List.of(user.role().name()));
 		}

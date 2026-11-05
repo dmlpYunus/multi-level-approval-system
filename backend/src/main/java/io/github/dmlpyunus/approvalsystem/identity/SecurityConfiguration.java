@@ -42,8 +42,8 @@ import java.nio.charset.StandardCharsets;
  * What the container dispatches to the error page after a failure that nobody expected passes, whoever the caller is,
  * so that the answer stays the 500 it is and does not become a 403 for a setup token or a 401 for a public endpoint.
  * <p>
- * A token counts only while its person has an open account and has not had their credentials changed since it was
- * issued, the tokens of the first login included, see {@link ActiveAccountTokens}.
+ * A token counts only while its person has an open account and the credentials it was issued against are the ones they
+ * have, the tokens of the first login included, see {@link ActiveAccountTokens}.
  */
 @Configuration(proxyBeanMethods = false)
 @EnableMethodSecurity
@@ -56,6 +56,12 @@ class SecurityConfiguration {
 
 	/** The claim that marks a setup token, with the step that is next as its value. */
 	static final String SETUP_CLAIM = "setup";
+
+	/**
+	 * The claim that holds the stamp of the person's credentials, as the token was issued against it. It is not there
+	 * for a person whose credentials never changed. See {@link AppUser#acceptsStamp}.
+	 */
+	static final String STAMP_CLAIM = "stamp";
 
 	/** What application.yml falls back to without JWT_SECRET, for local runs. */
 	static final String DEVELOPMENT_SECRET = "local-development-secret-change-me-0123456789";

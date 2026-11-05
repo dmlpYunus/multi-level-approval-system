@@ -10,6 +10,7 @@ import jakarta.persistence.Table;
 import org.hibernate.annotations.DynamicUpdate;
 
 import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
@@ -19,9 +20,10 @@ import java.util.UUID;
 /**
  * A person who uses the system. Approvers have an approval level, everyone else has none.
  * <p>
- * An update writes the columns that changed and no others. A person's own password change reads the row and writes it
- * back a moment later, and an admin may close the account, or change it, in between: with every column written, the
- * password change would write the account open again, with the details it had read.
+ * An update writes the columns that changed and no others, as a second line of defence. Whoever changes an account
+ * reads it with a lock first, a person's own password change included, so that two changes take turns. A copy that was
+ * read before and is written later, a password change that took a moment to check the old password, still writes what
+ * it changed and never what it only read, such as an account that an admin closed in between.
  */
 @Entity
 @Table(name = "app_user")
@@ -97,7 +99,7 @@ class AppUser {
 	 */
 	static AppUser of(Role role, String username, String displayName, String email, String phoneNumber,
 			Integer approvalLevel) {
-		requireALevelThatFits(role, approvalLevel);
+		requireALevelForApproversOnly(role, approvalLevel);
 		return switch (role) {
 			case TRADER -> trader(username, displayName, email, phoneNumber);
 			case REQUESTER -> requester(username, displayName, email, phoneNumber);
@@ -106,7 +108,10 @@ class AppUser {
 		};
 	}
 
-	private static void requireALevelThatFits(Role role, Integer approvalLevel) {
+	/**
+	 * Only that a level is there for an approver and for nobody else: which levels there are, the account does not say.
+	 */
+	private static void requireALevelForApproversOnly(Role role, Integer approvalLevel) {
 		if (role != Role.APPROVER && approvalLevel != null) {
 			throw new IllegalArgumentException("Only approvers have a level");
 		}
@@ -130,15 +135,18 @@ class AppUser {
 	}
 
 	/**
-	 * An admin closes the account. The person cannot log in, and every token they hold ends, also one issued in the
-	 * second of {@code at}, see {@link #endTokensOfTheSecondOf}.
+	 * An admin closes the account. The person cannot log in, and every token they hold ends, see
+	 * {@link #acceptsStamp}.
 	 */
 	void close(Instant at) {
 		deactivate();
-		endTokensOfTheSecondOf(at);
+		stampCredentials(at);
 	}
 
-	/** An admin opens the account again. The tokens that stopped counting when it was closed do not count again. */
+	/**
+	 * An admin opens the account again. The credentials keep the stamp the closing noted, so the tokens from before the
+	 * closing stay ended.
+	 */
 	void reopen() {
 		active = true;
 	}
@@ -152,7 +160,7 @@ class AppUser {
 	 * @throws IllegalArgumentException for an approver without a level or with one below 1, and for anyone else with one
 	 */
 	List<Change> change(String displayName, String email, String phoneNumber, Integer approvalLevel) {
-		requireALevelThatFits(role, approvalLevel);
+		requireALevelForApproversOnly(role, approvalLevel);
 		if (approvalLevel != null && approvalLevel < 1) {
 			throw new IllegalArgumentException("An approver's level must be at least 1");
 		}
@@ -170,23 +178,22 @@ class AppUser {
 
 	/**
 	 * An admin gives the person a new one-time password, to replace with their own at their next login. Every token they
-	 * hold ends, also one issued in the second of {@code at}, see {@link #endTokensOfTheSecondOf}.
+	 * hold ends, see {@link #acceptsStamp}.
 	 *
 	 * @param encodedOneTimePassword an already encoded password, never a plain one
 	 */
 	void resetPassword(String encodedOneTimePassword, Instant at) {
 		changePassword(encodedOneTimePassword);
 		requirePasswordChange();
-		endTokensOfTheSecondOf(at);
+		stampCredentials(at);
 	}
 
 	/**
 	 * An admin removed the person's linked phone, a code that is kept apart from the user, see {@link OneTimeCodes}: the
-	 * next login asks them to link a phone again. Every token they hold ends, also one issued in the second of
-	 * {@code at}, see {@link #endTokensOfTheSecondOf}.
+	 * next login asks them to link a phone again. Every token they hold ends, see {@link #acceptsStamp}.
 	 */
 	void resetCode(Instant at) {
-		endTokensOfTheSecondOf(at);
+		stampCredentials(at);
 	}
 
 	private static void changed(List<Change> changes, String field, String before, String after) {
@@ -213,43 +220,57 @@ class AppUser {
 	}
 
 	/**
-	 * The person chooses their own password. They no longer have one to replace. {@code at} is noted as it is, as the
-	 * moment their credentials changed, for telling the tokens issued before it from the ones issued after: the token
-	 * that this change returns is issued in the second of {@code at}, and has to count.
+	 * The person chooses their own password. They no longer have one to replace. Every token they hold ends, see
+	 * {@link #acceptsStamp}, and the one that this change returns is issued with the stamp it notes.
 	 *
 	 * @param encodedPassword an already encoded password, never a plain one
 	 */
 	void choosePassword(String encodedPassword, Instant at) {
 		changePassword(encodedPassword);
 		this.passwordChangeRequired = false;
-		this.credentialsChangedAt = Objects.requireNonNull(at, "at");
+		stampCredentials(at);
 	}
 
 	/**
-	 * Notes that every token issued up to and within the second of {@code at} no longer counts, for a change that an
-	 * admin makes. A token carries its issue time in whole seconds, so one issued in the second of the change, a moment
-	 * before it, cannot be told from one issued after: the moment noted is the next whole second, where the tokens that
-	 * count begin. A person who logs in within what is left of that second gets a token that has ended already, and logs
-	 * in again a moment later.
+	 * Notes that the credentials changed at {@code at}, as the stamp that tokens are issued with and checked against. A
+	 * stamp is never one that came before, whatever the clock says, which stands still in a test and may be set back:
+	 * it is {@code at}, or one microsecond after the stamp before it when {@code at} is not later than that. The
+	 * database keeps microseconds, and so does the stamp, so that it is read back exactly as it is noted.
 	 */
-	private void endTokensOfTheSecondOf(Instant at) {
-		this.credentialsChangedAt = Objects.requireNonNull(at, "at").truncatedTo(ChronoUnit.SECONDS).plusSeconds(1);
+	private void stampCredentials(Instant at) {
+		Instant moment = Objects.requireNonNull(at, "at").truncatedTo(ChronoUnit.MICROS);
+		Instant least = credentialsChangedAt == null ? moment : credentialsChangedAt.plus(1, ChronoUnit.MICROS);
+		this.credentialsChangedAt = moment.isBefore(least) ? least : moment;
 	}
 
 	/**
-	 * Whether a token issued at {@code issuedAt} counts: it does unless the moment noted for the person's credentials
-	 * lies after the second it was issued in. A token carries its issue time in whole seconds, so that moment is taken in
-	 * whole seconds too, and a token issued in its second counts. A person's own password change notes the exact moment,
-	 * so the token it returns, issued in that second, counts; an admin's change notes the next whole second, so that no
-	 * token issued up to and within the second of the change does.
+	 * The stamp of the person's credentials as a token carries it, or null while their credentials never changed: the
+	 * moment of the last change that ended their tokens, as ISO-8601 text, which reads back as the moment it was.
+	 */
+	String credentialsStamp() {
+		return credentialsChangedAt == null ? null : credentialsChangedAt.toString();
+	}
+
+	/**
+	 * Whether a token that carries {@code stamp} was issued against the credentials the person has now: the stamp is
+	 * exactly the one they have, or there is none on either side. Every change that ends tokens (the person's own
+	 * password change, a closing, a reset of the password or of the code) notes a stamp that none before it had, so a
+	 * token issued against the credentials as they were does not match, however late it was signed, and the one that
+	 * the own password change returns, which carries the new stamp, does. Opening an account again notes none: the
+	 * tokens from before it was closed stay ended.
 	 *
-	 * @param issuedAt when the token was issued, in whole seconds; null for a token that does not say
+	 * @param stamp the stamp the token carries; null for a token that carries none
 	 */
-	boolean acceptsTokenIssuedAt(Instant issuedAt) {
+	boolean acceptsStamp(String stamp) {
 		if (credentialsChangedAt == null) {
-			return true;
+			return stamp == null;
 		}
-		return issuedAt != null && !issuedAt.isBefore(credentialsChangedAt.truncatedTo(ChronoUnit.SECONDS));
+		try {
+			return stamp != null && credentialsChangedAt.equals(Instant.parse(stamp));
+		}
+		catch (DateTimeParseException e) {
+			return false;
+		}
 	}
 
 	boolean canLogIn() {
@@ -279,8 +300,8 @@ class AppUser {
 	}
 
 	/**
-	 * The moment from which the tokens issued earlier no longer count, or null if the person's credentials never
-	 * changed: the exact time of their own password change, or the next whole second after a change by an admin.
+	 * When the person's credentials last changed, or null if they never did. This is the stamp that their tokens carry,
+	 * see {@link #credentialsStamp}.
 	 */
 	Instant credentialsChangedAt() {
 		return credentialsChangedAt;
