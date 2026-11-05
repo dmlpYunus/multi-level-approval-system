@@ -12,10 +12,14 @@ import io.github.dmlpyunus.approvalsystem.approval.SubjectRef;
 import io.github.dmlpyunus.approvalsystem.approval.UserId;
 import io.github.dmlpyunus.approvalsystem.identity.DemoUsers;
 import io.github.dmlpyunus.approvalsystem.integration.ConnectedSystems.RegisteredSystem;
+import io.github.dmlpyunus.approvalsystem.integration.ConnectedSystems.RenewedKey;
 import io.github.dmlpyunus.approvalsystem.integration.WebhookReceiver.Call;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.modulith.events.IncompleteEventPublications;
@@ -105,6 +109,60 @@ class WebhookTests {
 	}
 
 	@Test
+	void aDeliveryHandedOverAfterAKeyRenewalIsSignedWithTheSecretThatIsCurrentThen() throws IOException {
+		try (WebhookReceiver receiver = WebhookReceiver.answering(503, 204)) {
+			RegisteredSystem system = register(receiver);
+			RequestId request = submit(system, "w-" + UUID.randomUUID());
+			approvals.approve(request, approver);
+			await().atMost(PATIENCE).until(() -> receiver.calls().size() == 1 && failed(request));
+
+			// An admin renews the key while the delivery waits to be tried again: the system holds the new secret now
+			RenewedKey renewed = systems.renewKey(DemoUsers.ADMIN, system.id());
+			resubmit(request);
+
+			await().atMost(PATIENCE).until(() -> receiver.calls().size() == 2);
+			Call first = receiver.calls().get(0);
+			Call again = receiver.calls().get(1);
+			// The first try was signed with the secret that was current then ...
+			assertThat(first.signature()).isEqualTo(signatureOf(first, system.webhookSecret()));
+			// ... and the one after the renewal with the one that is current now, which the receiver can check, and not
+			// with the old one
+			assertThat(again.id()).isEqualTo(first.id());
+			assertThat(again.signature()).isEqualTo(signatureOf(again, renewed.webhookSecret()))
+				.isNotEqualTo(signatureOf(again, system.webhookSecret()));
+			await().atMost(PATIENCE).until(() -> delivered(request));
+		}
+	}
+
+	@Test
+	@ExtendWith(OutputCaptureExtension.class)
+	void aFailedDeliveryIsOneWarningLineAndNotAStackTrace(CapturedOutput output) throws IOException {
+		try (WebhookReceiver receiver = WebhookReceiver.answering(503, 204)) {
+			RegisteredSystem system = register(receiver);
+			RequestId request = submit(system, "w-" + UUID.randomUUID());
+
+			approvals.approve(request, approver);
+
+			await().atMost(PATIENCE).until(() -> receiver.calls().size() == 1 && failed(request));
+			String failure = "Webhook " + request.value() + " was answered with 503";
+			// What went wrong is one line, as a warning: the delivery is tried again, so it is no error of the
+			// application. (Modulith says on its own, at INFO, that it leaves the publication incomplete.)
+			await().atMost(Duration.ofSeconds(10)).until(() -> output.getAll().lines()
+				.anyMatch(line -> line.contains("WARN") && line.contains(failure)));
+			assertThat(output.getAll().lines().filter(line -> line.contains("WARN") && line.contains(failure)))
+				.hasSize(1);
+			// ... and not the trace of the exception, nor Spring's line for an async method that failed
+			assertThat(output.getAll().lines()).noneMatch(line -> line.startsWith(WebhookFailed.class.getName()))
+				.noneMatch(line -> line.contains("Unexpected exception occurred invoking async method")
+						&& line.contains("Webhooks"));
+
+			// Delivered after all, so that nothing is left for the test that hands over every event that did not arrive
+			resubmit(request);
+			await().atMost(PATIENCE).until(() -> delivered(request));
+		}
+	}
+
+	@Test
 	void aHangingWebhookDoesNotHoldUpAnother() throws IOException {
 		CountDownLatch answer = new CountDownLatch(1);
 		try (WebhookReceiver hanging = WebhookReceiver.hangingUntil(answer, Duration.ofSeconds(15));
@@ -139,7 +197,7 @@ class WebhookTests {
 		try (WebhookReceiver receiver = WebhookReceiver.answering(204)) {
 			RegisteredSystem system = register(receiver);
 			RequestId request = submit(system, "w-" + UUID.randomUUID());
-			systems.close(system.id());
+			systems.close(DemoUsers.ADMIN, system.id());
 
 			approvals.approve(request, approver);
 
@@ -162,7 +220,11 @@ class WebhookTests {
 
 	/** The signature a receiver works out for a call from the system's secret and what it received. */
 	private static String signatureOf(Call call, RegisteredSystem system) {
-		return WebhookSignature.sign(system.webhookSecret(), call.id(), Long.parseLong(call.timestamp()), call.body());
+		return signatureOf(call, system.webhookSecret());
+	}
+
+	private static String signatureOf(Call call, String secret) {
+		return WebhookSignature.sign(secret, call.id(), Long.parseLong(call.timestamp()), call.body());
 	}
 
 	/** Hands the request's granted event over again to the listeners that did not complete it. */

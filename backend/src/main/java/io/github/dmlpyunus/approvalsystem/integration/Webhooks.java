@@ -30,6 +30,10 @@ import java.time.Instant;
  * a database transaction open while the receiver answers. The system is looked up in a short transaction of its own
  * and the call is made outside any. Every delivery runs on a virtual thread of its own, see spring.threads.virtual in
  * application.yml, so a receiver that hangs holds up only its own delivery.
+ * <p>
+ * The address and the secret are looked up each time a delivery is tried, not when the event was published: a delivery
+ * that is handed over again after an admin changed the address or gave the system a new key goes to the new address and
+ * is signed with the new secret.
  */
 @Component
 class Webhooks {

@@ -1,0 +1,113 @@
+package io.github.dmlpyunus.approvalsystem.integration;
+
+import io.github.dmlpyunus.approvalsystem.integration.ConnectedSystems.AddedSystem;
+import io.github.dmlpyunus.approvalsystem.integration.ConnectedSystems.RenewedKey;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+import java.util.UUID;
+
+/** Everything here is for admins. */
+@Tag(name = "System administration", description = "Admins connect, change, renew the key of, close and reopen the "
+		+ "systems that send requests to the gate")
+@RestController
+@RequestMapping("/api/admin/systems")
+@PreAuthorize("hasRole('ADMIN')")
+class SystemAdminController {
+
+	private final ConnectedSystems systems;
+
+	SystemAdminController(ConnectedSystems systems) {
+		this.systems = systems;
+	}
+
+	@Operation(summary = "Admin: every connected system, by name",
+			description = "Closed systems too. Each has the details an admin keeps (name, request type, code, webhook "
+					+ "address), active, which says whether the system is open, and when it was connected. No key, no "
+					+ "hash of one and no secret is in it.")
+	@GetMapping
+	List<SystemAdminView> adminSystems() {
+		return systems.all();
+	}
+
+	@Operation(summary = "Admin: connect a system",
+			description = "The name and the request type (at most 60 characters each, not only spaces) and the code "
+					+ "(2 to 40 characters: lower-case letters, digits and hyphens, the first a letter) are needed "
+					+ "(400 otherwise), and the code trade-order is reserved (400). The webhook address is optional: "
+					+ "an http or https address with a host, internal ones too (400 otherwise). A code that is taken, "
+					+ "also by a closed system, is a 409, also when two admins add it at the same moment. The answer "
+					+ "holds the system, its key (mlas_...) and its webhook secret (whsec_...): the only time either "
+					+ "is shown. The gate keeps the hash of the key and the secret sealed, and the audit trail never "
+					+ "holds either. The change goes into the audit trail with the values the system began with.")
+	@PostMapping
+	ResponseEntity<AddedSystem> connect(@AuthenticationPrincipal Jwt caller, @Valid @RequestBody NewSystem body) {
+		return ResponseEntity.status(HttpStatus.CREATED).body(systems.add(adminOf(caller), body));
+	}
+
+	@Operation(summary = "Admin: change a system",
+			description = "Gives the system a new name, request type and webhook address, within the limits of "
+					+ "connecting one (400). A webhook address that is left out takes the system's webhook away. The "
+					+ "code never changes: a body that says otherwise is not read for it. With the demo data on, the "
+					+ "systems of the demo itself stay as shipped (409), the systems an admin adds do not. A system "
+					+ "that is not there is not found (404). The change goes into the audit trail with its values "
+					+ "before and after; saving what the system has already records nothing.")
+	@PutMapping("/{id}")
+	SystemAdminView changeSystem(@PathVariable UUID id, @AuthenticationPrincipal Jwt caller,
+			@Valid @RequestBody SystemChange body) {
+		return systems.change(adminOf(caller), id, body);
+	}
+
+	@Operation(summary = "Admin: give a system a new key",
+			description = "Gives the system a new key and a new webhook secret together. They are in this answer, the "
+					+ "only time they are shown. The old key is refused from this moment on every call, and a webhook "
+					+ "that is delivered from now on is signed with the new secret. The code and the requests of the "
+					+ "system stay as they are. A closed system can be given a new key too, and it is refused until "
+					+ "the system is opened again. With the demo data on, the systems of the demo itself stay as "
+					+ "shipped (409), and a system that is not there is not found (404). The change goes into the "
+					+ "audit trail, without the key, its hash or the secret.")
+	@PostMapping("/{id}/renew-key")
+	RenewedKey renewKey(@PathVariable UUID id, @AuthenticationPrincipal Jwt caller) {
+		return systems.renewKey(adminOf(caller), id);
+	}
+
+	@Operation(summary = "Admin: close a system",
+			description = "The system's key is refused on every call from now on: it can send no request, ask after "
+					+ "none and cancel none. Its requests that wait go on, and their outcomes still reach its webhook. "
+					+ "It keeps its code: no other system gets it. Closing a system that is closed already changes "
+					+ "nothing. With the demo data on, the systems of the demo itself stay as shipped (409), and a "
+					+ "system that is not there is not found (404). The change goes into the audit trail.")
+	@PostMapping("/{id}/close")
+	ResponseEntity<Void> closeSystem(@PathVariable UUID id, @AuthenticationPrincipal Jwt caller) {
+		systems.close(adminOf(caller), id);
+		return ResponseEntity.noContent().build();
+	}
+
+	@Operation(summary = "Admin: open a system again",
+			description = "The system's key, the one it has, is accepted again, and the system goes on with the same "
+					+ "code. Opening a system that is open already changes nothing. With the demo data on, the systems "
+					+ "of the demo itself stay as shipped (409), and a system that is not there is not found (404). "
+					+ "The change goes into the audit trail.")
+	@PostMapping("/{id}/reopen")
+	ResponseEntity<Void> reopenSystem(@PathVariable UUID id, @AuthenticationPrincipal Jwt caller) {
+		systems.reopen(adminOf(caller), id);
+		return ResponseEntity.noContent().build();
+	}
+
+	private static UUID adminOf(Jwt caller) {
+		return UUID.fromString(caller.getSubject());
+	}
+}

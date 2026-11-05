@@ -52,7 +52,7 @@ class WebhooksTest {
 	RuntimeException refusal;
 
 	/** Finds a target for the code of {@link #SUBJECT} only. */
-	final ConnectedSystems systems = new ConnectedSystems(null, null, null) {
+	final ConnectedSystems systems = new ConnectedSystems(null, null, null, null, false) {
 
 		@Override
 		Optional<WebhookTarget> webhookOf(String code) {

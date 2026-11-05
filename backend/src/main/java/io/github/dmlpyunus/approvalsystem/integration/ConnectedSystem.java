@@ -1,11 +1,14 @@
 package io.github.dmlpyunus.approvalsystem.integration;
 
+import io.github.dmlpyunus.approvalsystem.audit.AdminChange.Change;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
 import java.net.URI;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -24,7 +27,16 @@ class ConnectedSystem {
 	/** Taken by the trading demo, whose orders go to the gate without an HTTP key. */
 	static final String RESERVED_CODE = "trade-order";
 
-	private static final Pattern CODE = Pattern.compile("[a-z][a-z0-9-]{1,39}");
+	/**
+	 * What a code looks like: 2 to 40 characters, lower-case letters, digits and hyphens, the first a letter. A
+	 * constant so that the request bodies of the admin screen can use it in an annotation.
+	 */
+	static final String CODE_FORMAT = "[a-z][a-z0-9-]{1,39}";
+
+	/** Text without a NUL character: JSON allows it, and PostgreSQL's TEXT takes none. */
+	static final String NO_NUL = "[^\\x00]*";
+
+	private static final Pattern CODE = Pattern.compile(CODE_FORMAT);
 
 	@Id
 	private UUID id;
@@ -76,6 +88,20 @@ class ConnectedSystem {
 		Objects.requireNonNull(keyHash, "keyHash");
 		Objects.requireNonNull(sealedSecret, "sealedSecret");
 		Objects.requireNonNull(now, "now");
+		requireNameAndRequestType(name, requestType);
+		if (code == null || !CODE.matcher(code).matches()) {
+			throw new IllegalArgumentException("The code must have 2 to 40 characters: lower-case letters, digits and "
+					+ "hyphens, starting with a letter, such as price-change");
+		}
+		if (code.equals(RESERVED_CODE)) {
+			throw new IllegalArgumentException("The code " + RESERVED_CODE + " is reserved for the trading demo");
+		}
+		requireWebhookAddress(webhookUrl);
+		return new ConnectedSystem(id, name, requestType, code, webhookUrl, keyHash, sealedSecret, now);
+	}
+
+	/** The one rule for what a system is called, in a registration and in a change. */
+	private static void requireNameAndRequestType(String name, String requestType) {
 		if (isNotText(name)) {
 			throw new IllegalArgumentException(
 					"The name must have 1 to " + MAX_TEXT_LENGTH + " characters, not only spaces");
@@ -84,18 +110,18 @@ class ConnectedSystem {
 			throw new IllegalArgumentException(
 					"The request type must have 1 to " + MAX_TEXT_LENGTH + " characters, not only spaces");
 		}
-		if (code == null || !CODE.matcher(code).matches()) {
-			throw new IllegalArgumentException("The code must have 2 to 40 characters: lower-case letters, digits and "
-					+ "hyphens, starting with a letter, such as price-change");
-		}
-		if (code.equals(RESERVED_CODE)) {
-			throw new IllegalArgumentException("The code " + RESERVED_CODE + " is reserved for the trading demo");
-		}
+	}
+
+	/**
+	 * The one rule for where the outcomes go, in a registration and in a change: an http or https address with a host,
+	 * and nothing more. Where the host is, inside the network or outside, is for the admin to say: the systems an
+	 * approval gate serves are usually internal services.
+	 */
+	private static void requireWebhookAddress(URI webhookUrl) {
 		if (webhookUrl != null && !isWebAddress(webhookUrl)) {
 			throw new IllegalArgumentException(
 					"The webhook address must be an absolute http or https address with a host");
 		}
-		return new ConnectedSystem(id, name, requestType, code, webhookUrl, keyHash, sealedSecret, now);
 	}
 
 	private static boolean isNotText(String text) {
@@ -114,6 +140,54 @@ class ConnectedSystem {
 	/** A closed system's key is refused. The system keeps its code, and its pending requests go on. */
 	void close() {
 		active = false;
+	}
+
+	/** An admin opens the system again: the key it has, which stayed, is accepted again. */
+	void reopen() {
+		active = true;
+	}
+
+	/**
+	 * Gives the system the name, the request type and the webhook address given, and says what changed: a
+	 * {@link Change} for each of {@code name}, {@code requestType} and {@code webhookUrl} that is not what it was, in
+	 * that order, with the values as text and null for an address that was not there. It is empty when nothing changed.
+	 * The code is not among them, it never changes. The values are checked as a registration checks them, and the
+	 * system keeps what it had when one of them is not valid.
+	 *
+	 * @param webhookUrl where the outcomes go, or null when the system asks for them instead
+	 * @throws IllegalArgumentException when the name or the request type is blank or too long, or the address is no
+	 * http or https address with a host
+	 */
+	List<Change> change(String name, String requestType, URI webhookUrl) {
+		requireNameAndRequestType(name, requestType);
+		requireWebhookAddress(webhookUrl);
+		String address = webhookUrl == null ? null : webhookUrl.toString();
+		List<Change> changes = new ArrayList<>();
+		changed(changes, "name", this.name, name);
+		changed(changes, "requestType", this.requestType, requestType);
+		changed(changes, "webhookUrl", this.webhookUrl, address);
+		this.name = name;
+		this.requestType = requestType;
+		this.webhookUrl = address;
+		return changes;
+	}
+
+	/**
+	 * An admin gives the system a new key and a new webhook secret together: the old key is refused from now on, and
+	 * webhooks are signed with the new secret. The system keeps its code, its address and whether it is open.
+	 *
+	 * @param keyHash the hash of the new key, see {@link SystemKey#hash(String)}
+	 * @param sealedSecret the new webhook secret as sealed by the SecretCipher
+	 */
+	void renewKey(String keyHash, String sealedSecret) {
+		this.keyHash = Objects.requireNonNull(keyHash, "keyHash");
+		this.webhookSecret = Objects.requireNonNull(sealedSecret, "sealedSecret");
+	}
+
+	private static void changed(List<Change> changes, String field, String before, String after) {
+		if (!Objects.equals(before, after)) {
+			changes.add(new Change(field, before, after));
+		}
 	}
 
 	UUID id() {
@@ -135,6 +209,11 @@ class ConnectedSystem {
 	/** Where the outcomes of the system's requests go, or null. */
 	URI webhookUrl() {
 		return webhookUrl == null ? null : URI.create(webhookUrl);
+	}
+
+	/** The SHA-256 of the system's key, see {@link SystemKey#hash(String)}. */
+	String keyHash() {
+		return keyHash;
 	}
 
 	/** The webhook signing secret as sealed by the SecretCipher. */

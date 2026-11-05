@@ -2,11 +2,15 @@ package io.github.dmlpyunus.approvalsystem.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.dmlpyunus.approvalsystem.TestcontainersConfiguration;
+import io.github.dmlpyunus.approvalsystem.identity.DemoUsers;
 import io.github.dmlpyunus.approvalsystem.integration.ConnectedSystems.RegisteredSystem;
 import io.github.dmlpyunus.approvalsystem.secrets.SecretCipher;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -76,11 +80,48 @@ class ConnectedSystemsTests {
 		String code = uniqueCode();
 		systems.register("First", "Test talebi", code, null);
 
-		assertThatIllegalArgumentException().isThrownBy(() -> systems.register("Second", "Test talebi", code, null))
-			.withMessageContaining(code);
+		assertThatThrownBy(() -> systems.register("Second", "Test talebi", code, null))
+			.isInstanceOfSatisfying(SystemRefused.class,
+					refused -> assertThat(refused.reason()).isEqualTo(SystemRefused.Reason.CODE_TAKEN))
+			.hasMessage("This code is taken.");
 		assertThatIllegalArgumentException()
 			.isThrownBy(() -> systems.register("Third", "Test talebi", "trade-order", null))
 			.withMessageContaining("trade-order");
+	}
+
+	@Test
+	void registeringAnExistingIdIsRefused() {
+		RegisteredSystem registered = systems.register("Test", "Test talebi", uniqueCode(), null);
+		String code = uniqueCode();
+
+		assertThatIllegalArgumentException()
+			.isThrownBy(() -> systems.register(registered.id(), "Other", "Başka talep", code, null, "mlas_another_key"))
+			.withMessageContaining(registered.id().toString());
+
+		// the system stands as it was: the registration that was refused does not overwrite it, and its key opens it
+		assertThat(jdbc.queryForMap("SELECT name, request_type, code, key_hash FROM connected_system WHERE id = ?",
+				registered.id()))
+			.containsEntry("name", "Test")
+			.containsEntry("request_type", "Test talebi")
+			.containsEntry("code", registered.code())
+			.containsEntry("key_hash", SystemKey.hash(registered.key()));
+		assertThat(systems.authenticate(registered.key())).isPresent();
+		assertThat(systems.authenticate("mlas_another_key")).isEmpty();
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM connected_system WHERE code = ?", Integer.class, code))
+			.isZero();
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "", "key_without_prefix", "MLAS_upper_case", "mlas", "Bearer mlas_key" })
+	void aKeyWithoutThePrefixIsRefused(String key) {
+		String code = uniqueCode();
+
+		// the text is not repeated: it may be a secret that is kept in another form
+		assertThatIllegalArgumentException()
+			.isThrownBy(() -> systems.register(UUID.randomUUID(), "Test", "Test talebi", code, null, key))
+			.withMessage("A system key starts with mlas_");
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM connected_system WHERE code = ?", Integer.class, code))
+			.isZero();
 	}
 
 	@Test
@@ -88,12 +129,12 @@ class ConnectedSystemsTests {
 		RegisteredSystem registered = systems.register("Test", "Test talebi", uniqueCode(), null);
 		assertThat(systems.authenticate(registered.key())).isPresent();
 
-		systems.close(registered.id());
+		systems.close(DemoUsers.ADMIN, registered.id());
 
 		assertThat(systems.authenticate(registered.key())).isEmpty();
 		// Its code stays with it: no other system takes it over
-		assertThatIllegalArgumentException()
-			.isThrownBy(() -> systems.register("Another", "Test talebi", registered.code(), null));
+		assertThatThrownBy(() -> systems.register("Another", "Test talebi", registered.code(), null))
+			.isInstanceOf(SystemRefused.class);
 	}
 
 	@Test
@@ -110,7 +151,7 @@ class ConnectedSystemsTests {
 		});
 
 		// Its pending requests go on, and so do their outcomes
-		systems.close(registered.id());
+		systems.close(DemoUsers.ADMIN, registered.id());
 
 		assertThat(systems.webhookOf(registered.code())).isPresent();
 	}

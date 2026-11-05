@@ -6,6 +6,8 @@ import io.github.dmlpyunus.approvalsystem.identity.SetupRefused;
 import io.github.dmlpyunus.approvalsystem.identity.UnknownUser;
 import io.github.dmlpyunus.approvalsystem.identity.UserRefused;
 import io.github.dmlpyunus.approvalsystem.integration.ConflictingRequest;
+import io.github.dmlpyunus.approvalsystem.integration.SystemRefused;
+import io.github.dmlpyunus.approvalsystem.integration.UnknownSystem;
 import io.github.dmlpyunus.approvalsystem.integration.UnknownSystemRequest;
 import io.github.dmlpyunus.approvalsystem.integration.UnprocessableRequest;
 import io.github.dmlpyunus.approvalsystem.policy.FixedLevel;
@@ -52,12 +54,17 @@ class ApiExceptionHandler {
 	}
 
 	@ExceptionHandler
+	ProblemDetail systemRefused(SystemRefused e) {
+		return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
+	}
+
+	@ExceptionHandler
 	ProblemDetail notPending(OrderNotPending e) {
 		return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
 	}
 
 	@ExceptionHandler({ UnknownApprovalRequest.class, UnknownOrder.class, UnknownSystemRequest.class,
-			UnknownLevel.class, UnknownUser.class })
+			UnknownLevel.class, UnknownUser.class, UnknownSystem.class })
 	ProblemDetail notFound(RuntimeException e) {
 		return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());
 	}

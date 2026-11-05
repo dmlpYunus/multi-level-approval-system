@@ -411,7 +411,7 @@ class SecurityTests {
 		assertThat(mvc.get().uri("/api/requests/nothing-here").header(HttpHeaders.AUTHORIZATION, authorization))
 			.hasStatus(HttpStatus.NOT_FOUND);
 
-		systems.close(registered.id());
+		systems.close(DemoUsers.ADMIN, registered.id());
 
 		assertSystemKeyRequired(mvc.get().uri("/api/requests/nothing-here")
 			.header(HttpHeaders.AUTHORIZATION, authorization));

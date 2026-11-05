@@ -1,0 +1,789 @@
+package io.github.dmlpyunus.approvalsystem.integration;
+
+import static io.github.dmlpyunus.approvalsystem.DemoLogin.read;
+import static io.github.dmlpyunus.approvalsystem.LockWaits.awaitAWaiterBehindThisTransaction;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
+
+import com.jayway.jsonpath.JsonPath;
+import io.github.dmlpyunus.approvalsystem.DemoLogin;
+import io.github.dmlpyunus.approvalsystem.TestcontainersConfiguration;
+import io.github.dmlpyunus.approvalsystem.identity.DemoUsers;
+import io.github.dmlpyunus.approvalsystem.integration.ConnectedSystems.AddedSystem;
+import io.github.dmlpyunus.approvalsystem.integration.WebhookReceiver.Call;
+import io.github.dmlpyunus.approvalsystem.secrets.SecretCipher;
+import org.assertj.core.api.InstanceOfAssertFactories;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.logging.LogLevel;
+import org.springframework.boot.logging.LoggingSystem;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.assertj.MockMvcTester;
+import org.springframework.test.web.servlet.assertj.MvcTestResult;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.io.IOException;
+import java.io.UnsupportedEncodingException;
+import java.text.Collator;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
+
+/**
+ * Admins connect, change, renew the key of, close and reopen the systems that send requests, through the API, and the
+ * audit trail keeps what they did. The demo data is on, so the two systems of the demo itself stay as shipped, and
+ * every test that changes, renews, closes or opens a system does it to one it added. The database is shared with the
+ * other tests: every system a test adds has a code of its own, and nothing is assumed of the systems there already
+ * are, except the demo ones.
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+@Import(TestcontainersConfiguration.class)
+class SystemAdministrationTests {
+
+	static final String ADMIN_SYSTEMS = "/api/admin/systems";
+
+	static final String WEBHOOK = "https://shop.example.com/hooks/approval";
+
+	/** What is no address for a webhook: not absolute, not http or https, no host, or not an address at all. */
+	static final List<String> NOT_ADDRESSES = List.of("/hooks/approval", "example.com/hooks", "//example.com/hook",
+			"ftp://example.com/hook", "mailto:ops@example.com", "file:///etc/hosts", "http:foo", "https:///hooks",
+			"http:/hooks", "", "not an address");
+
+	/** The order of the list: by name, as a Turkish reader has the alphabet. */
+	static final Collator TURKISH = Collator.getInstance(Locale.forLanguageTag("tr"));
+
+	/** Where Hibernate logs a statement that the database refused: the loser of a race for a code is one. */
+	static final String HIBERNATE_JDBC_ERRORS = "org.hibernate.orm.jdbc.error";
+
+	@Autowired MockMvcTester mvc;
+	@Autowired JdbcTemplate jdbc;
+	@Autowired SecretCipher cipher;
+	@Autowired ConnectedSystems systems;
+	@Autowired TransactionTemplate transactions;
+	DemoLogin demo;
+
+	@BeforeEach
+	void setUp() {
+		demo = new DemoLogin(mvc);
+	}
+
+	// Connecting
+
+	@Test
+	void anAdminConnectsASystemAndSeesTheKeyOnce() throws IOException {
+		String code = unique("connected");
+		Instant before = Instant.now();
+		// the webhook of the system is a receiver of the test: its requests are really delivered
+		try (WebhookReceiver receiver = WebhookReceiver.answering(204)) {
+			String webhook = receiver.url().toString();
+
+			MvcTestResult added = add("admin", system("Online mağaza " + code, "Fiyat değişikliği", code, webhook));
+
+			assertThat(added).hasStatus(HttpStatus.CREATED);
+			assertThat(added).bodyJson().extractingPath("$").asMap().containsOnlyKeys("system", "key", "webhookSecret");
+			String key = read(added, "$.key");
+			String secret = read(added, "$.webhookSecret");
+			assertThat(key).startsWith("mlas_");
+			assertThat(secret).startsWith("whsec_");
+			assertThat(added).bodyJson().extractingPath("$.system").asMap()
+				.containsOnlyKeys("id", "name", "requestType", "code", "webhookUrl", "active", "createdAt")
+				.containsEntry("name", "Online mağaza " + code)
+				.containsEntry("requestType", "Fiyat değişikliği")
+				.containsEntry("code", code)
+				.containsEntry("webhookUrl", webhook)
+				.containsEntry("active", true);
+			String id = read(added, "$.system.id");
+			assertThat(Instant.parse(read(added, "$.system.createdAt"))).isBetween(before.minusSeconds(1),
+					Instant.now().plusSeconds(1));
+
+			// the key opens a request, filed under the code of the new system
+			MvcTestResult sent = send(key, requestBody("first-" + code, 0, "Fiyat değişikliği"));
+			assertThat(sent).hasStatus(HttpStatus.CREATED);
+			assertThat(jdbc.queryForObject("SELECT subject_type FROM approval_request WHERE id = ?::uuid", String.class,
+					read(sent, "$.requestId"))).isEqualTo(code);
+			// and how it ended is delivered to the webhook, signed with the secret that the admin was shown
+			await().atMost(Duration.ofSeconds(30)).until(() -> receiver.calls().size() == 1);
+			Call call = receiver.calls().getFirst();
+			assertThat(call.id()).isEqualTo(read(sent, "$.requestId"));
+			assertThat(call.signature())
+				.isEqualTo(WebhookSignature.sign(secret, call.id(), Long.parseLong(call.timestamp()), call.body()));
+
+			// the database keeps the hash of the key and the secret sealed, and nothing else of either
+			var row = jdbc.queryForMap("SELECT key_hash, webhook_secret FROM connected_system WHERE id = ?::uuid", id);
+			assertThat(row.get("key_hash")).isEqualTo(SystemKey.hash(key));
+			assertThat(cipher.decrypt((String) row.get("webhook_secret"))).isEqualTo(secret);
+
+			// the list shows the system, and neither the key nor the secret, nor anything of them
+			MvcTestResult list = demo.as("admin", mvc.get().uri(ADMIN_SYSTEMS));
+			assertThat(list).hasStatusOk();
+			assertThat(list).bodyJson().extractingPath("$[?(@.id == '" + id + "')]").asArray().singleElement()
+				.asInstanceOf(InstanceOfAssertFactories.MAP)
+				.containsOnlyKeys("id", "name", "requestType", "code", "webhookUrl", "active", "createdAt")
+				.containsEntry("code", code)
+				.containsEntry("webhookUrl", webhook)
+				.containsEntry("active", true);
+			assertThat(list).bodyText().doesNotContain(key, secret, SystemKey.hash(key), "mlas_", "whsec_");
+
+			// the trail: who, what, and the four values the system began with, after only; never a key, a hash or a
+			// secret
+			List<Map<String, Object>> trail = trailOf(id);
+			assertThat(trail).hasSize(1);
+			Map<String, Object> entry = trail.getFirst();
+			assertThat(entry).containsEntry("action", "SYSTEM_ADDED")
+				.containsEntry("actorId", "00000000-0000-0000-0000-000000000099")
+				.containsEntry("title", "Online mağaza " + code)
+				.containsEntry("requestId", null);
+			assertThat(changesOf(entry)).containsExactly("name: null -> Online mağaza " + code,
+					"requestType: null -> Fiyat değişikliği", "code: null -> " + code,
+					"webhookUrl: null -> " + webhook);
+			assertThat(entry.toString()).doesNotContain(key, secret, SystemKey.hash(key), "mlas_", "whsec_");
+		}
+	}
+
+	@Test
+	void aSystemWithoutAWebhookHasThreeValuesInTheTrail() {
+		String code = unique("quiet");
+
+		MvcTestResult added = add("admin", system("Quiet " + code, "Talep", code, null));
+
+		assertThat(added).hasStatus(HttpStatus.CREATED);
+		assertThat(added).bodyJson().extractingPath("$.system.webhookUrl").isNull();
+		assertThat(changesOf(trailOf(read(added, "$.system.id")).getFirst()))
+			.containsExactly("name: null -> Quiet " + code, "requestType: null -> Talep", "code: null -> " + code);
+	}
+
+	@Test
+	void theListShowsEverySystemByName() {
+		String code = unique("listed");
+		String id = read(add("admin", system("Aaa " + code, "Talep", code, WEBHOOK)), "$.system.id");
+
+		MvcTestResult list = demo.as("admin", mvc.get().uri(ADMIN_SYSTEMS));
+
+		assertThat(list).hasStatusOk();
+		List<String> names = JsonPath.read(text(list), "$[*].name");
+		assertThat(names).isSortedAccordingTo(TURKISH);
+		assertThat(names).contains("Aaa " + code, "Duyuru sistemi", "Online mağaza");
+		// the demo systems are in it, with the codes their requests are filed under
+		assertThat(list).bodyJson().extractingPath("$[?(@.id == '" + DemoSystems.PRICE_CHANGES + "')]").asArray()
+			.singleElement().asInstanceOf(InstanceOfAssertFactories.MAP)
+			.containsEntry("code", "price-change")
+			.containsEntry("requestType", "Fiyat değişikliği")
+			.containsEntry("webhookUrl", null)
+			.containsEntry("active", true);
+		assertThat(list).bodyJson().extractingPath("$[?(@.id == '" + id + "')].code").asArray().containsExactly(code);
+		// and no key, hash or secret is in any of it
+		assertThat(list).bodyText().doesNotContain("mlas_", "whsec_", DemoSystems.PRICE_CHANGES_KEY,
+				SystemKey.hash(DemoSystems.PRICE_CHANGES_KEY));
+	}
+
+	@Test
+	void theListFollowsTheTurkishAlphabet() {
+		String mark = unique("alphabet");
+		// the letters of the Turkish alphabet that are not among A to Z sit beside their neighbours, not after Z
+		for (String name : List.of("Zeynep", "Şule", "Çağla", "Ömer", "İpek", "Ayşe", "Ümit", "Işık")) {
+			assertThat(add("admin", system(name + " " + mark, "Talep", unique("tr"), null)))
+				.hasStatus(HttpStatus.CREATED);
+		}
+
+		List<String> names = JsonPath.read(text(demo.as("admin", mvc.get().uri(ADMIN_SYSTEMS))), "$[*].name");
+
+		assertThat(names).isSortedAccordingTo(TURKISH);
+		assertThat(names.stream().filter(name -> name.endsWith(" " + mark))
+			.map(name -> name.substring(0, name.indexOf(' ')))).containsExactly("Ayşe", "Çağla", "Işık", "İpek", "Ömer",
+					"Şule", "Ümit", "Zeynep");
+	}
+
+	// Renewing the key
+
+	@Test
+	void renewingTheKeyStopsTheOldOne() {
+		String code = unique("renewed");
+		MvcTestResult added = add("admin", system("Renewed " + code, "Talep", code, null));
+		String id = read(added, "$.system.id");
+		String oldKey = read(added, "$.key");
+		String oldSecret = read(added, "$.webhookSecret");
+		// a request of the system that waits for approval, sent under the old key
+		String sentId = "waiting-" + code;
+		String requestId = read(send(oldKey, requestBody(sentId, 1, "Bekleyen talep")), "$.requestId");
+		assertTheKeyWorks(oldKey);
+
+		MvcTestResult renewed = renew("admin", id);
+
+		assertThat(renewed).hasStatusOk();
+		assertThat(renewed).bodyJson().extractingPath("$").asMap().containsOnlyKeys("key", "webhookSecret");
+		String newKey = read(renewed, "$.key");
+		String newSecret = read(renewed, "$.webhookSecret");
+		assertThat(newKey).startsWith("mlas_").isNotEqualTo(oldKey);
+		assertThat(newSecret).startsWith("whsec_").isNotEqualTo(oldSecret);
+		// the old key is refused from that moment, the new one works
+		assertTheKeyIsRefused(oldKey);
+		assertTheKeyWorks(newKey);
+		// what the database keeps is the new hash and the new secret, sealed
+		var row = jdbc.queryForMap("SELECT key_hash, webhook_secret FROM connected_system WHERE id = ?::uuid", id);
+		assertThat(row.get("key_hash")).isEqualTo(SystemKey.hash(newKey));
+		assertThat(cipher.decrypt((String) row.get("webhook_secret"))).isEqualTo(newSecret);
+		// the system, its code and its requests stay as they were: the new key reads the waiting one, and cancels it
+		assertThat(get(newKey, sentId)).hasStatusOk()
+			.bodyJson().extractingPath("$.requestId").isEqualTo(requestId);
+		assertThat(get(newKey, sentId)).bodyJson().extractingPath("$.status").isEqualTo("PENDING_APPROVAL");
+		assertThat(get(oldKey, sentId)).hasStatus(HttpStatus.UNAUTHORIZED);
+		assertThat(demo.as("admin", mvc.get().uri(ADMIN_SYSTEMS)))
+			.bodyJson().extractingPath("$[?(@.id == '" + id + "')].code").asArray().containsExactly(code);
+		assertThat(mvc.post().uri("/api/requests/{id}/cancel", sentId)
+			.header(HttpHeaders.AUTHORIZATION, "Bearer " + newKey).exchange()).hasStatus(HttpStatus.NO_CONTENT);
+
+		// who and when, and no value to record: the key, its hash and the secret never enter the trail
+		Map<String, Object> entry = trailOf(id).getFirst();
+		assertThat(entry).containsEntry("action", "SYSTEM_KEY_RENEWED")
+			.containsEntry("actorId", "00000000-0000-0000-0000-000000000099")
+			.containsEntry("title", "Renewed " + code)
+			.containsEntry("changes", List.of());
+		assertThat(trailOf(id).toString()).doesNotContain(oldKey, newKey, oldSecret, newSecret, SystemKey.hash(oldKey),
+				SystemKey.hash(newKey));
+	}
+
+	@Test
+	void aClosedSystemsKeyCanBeRenewedAndWorksOnceTheSystemIsOpenAgain() {
+		String code = unique("renewed-closed");
+		MvcTestResult added = add("admin", system("Away " + code, "Talep", code, null));
+		String id = read(added, "$.system.id");
+		String oldKey = read(added, "$.key");
+		assertThat(close("admin", id)).hasStatus(HttpStatus.NO_CONTENT);
+
+		MvcTestResult renewed = renew("admin", id);
+
+		assertThat(renewed).hasStatusOk();
+		String newKey = read(renewed, "$.key");
+		// closed, the system refuses every key, the new one too
+		assertTheKeyIsRefused(newKey);
+		assertThat(reopen("admin", id)).hasStatus(HttpStatus.NO_CONTENT);
+		assertTheKeyWorks(newKey);
+		assertTheKeyIsRefused(oldKey);
+	}
+
+	// Changing
+
+	@Test
+	void anAdminChangesNameTypeAndWebhook() {
+		String code = unique("changed");
+		String id = read(add("admin", system("Changed " + code, "Eski talep", code, null)), "$.system.id");
+
+		MvcTestResult changed = change("admin", id,
+				systemChange("Yeni ad " + code, "Yeni talep", "https://hooks.example.org/gate"));
+
+		assertThat(changed).hasStatusOk();
+		assertThat(changed).bodyJson().extractingPath("$").asMap()
+			.containsOnlyKeys("id", "name", "requestType", "code", "webhookUrl", "active", "createdAt")
+			.containsEntry("id", id)
+			.containsEntry("name", "Yeni ad " + code)
+			.containsEntry("requestType", "Yeni talep")
+			.containsEntry("code", code)
+			.containsEntry("webhookUrl", "https://hooks.example.org/gate")
+			.containsEntry("active", true);
+		// the list and the names of request types show it
+		assertThat(demo.as("admin", mvc.get().uri(ADMIN_SYSTEMS)))
+			.bodyJson().extractingPath("$[?(@.id == '" + id + "')].name").asArray().containsExactly("Yeni ad " + code);
+		MvcTestResult types = demo.as("admin", mvc.get().uri("/api/request-types"));
+		assertThat(types).bodyJson().extractingPath("$[?(@.type == '" + code + "')].name").asArray()
+			.containsExactly("Yeni talep");
+		assertThat(types).bodyJson().extractingPath("$[?(@.type == '" + code + "')].system").asArray()
+			.containsExactly("Yeni ad " + code);
+
+		// the three values that changed, before and after, in the order the system has them; the entry is named for the
+		// system as it is now
+		Map<String, Object> entry = trailOf(id).getFirst();
+		assertThat(entry).containsEntry("action", "SYSTEM_CHANGED")
+			.containsEntry("actorId", "00000000-0000-0000-0000-000000000099")
+			.containsEntry("title", "Yeni ad " + code);
+		assertThat(changesOf(entry)).containsExactly("name: Changed " + code + " -> Yeni ad " + code,
+				"requestType: Eski talep -> Yeni talep", "webhookUrl: null -> https://hooks.example.org/gate");
+
+		// a webhook that is left out is taken away, and only that is recorded
+		assertThat(change("admin", id, systemChange("Yeni ad " + code, "Yeni talep", null))).hasStatusOk()
+			.bodyJson().extractingPath("$.webhookUrl").isNull();
+		assertThat(changesOf(trailOf(id).getFirst()))
+			.containsExactly("webhookUrl: https://hooks.example.org/gate -> null");
+
+		// names with Turkish letters, addresses and values that were not there: every entry hashes as it was recorded
+		assertThat(demo.as("admin", mvc.get().uri("/api/audit/check")))
+			.bodyJson().extractingPath("$.intact").isEqualTo(true);
+	}
+
+	@Test
+	void savingASystemAsItIsRecordsNothing() {
+		String code = unique("unchanged");
+		String id = read(add("admin", system("Same " + code, "Talep", code, WEBHOOK)), "$.system.id");
+		long end = endOfTrail();
+
+		MvcTestResult saved = change("admin", id, systemChange("Same " + code, "Talep", WEBHOOK));
+
+		assertThat(saved).hasStatusOk();
+		assertThat(saved).bodyJson().extractingPath("$.webhookUrl").isEqualTo(WEBHOOK);
+		assertThat(endOfTrail()).isEqualTo(end);
+	}
+
+	@Test
+	void theCodeDoesNotChange() {
+		String code = unique("fixed");
+		String id = read(add("admin", system("Fixed " + code, "Talep", code, null)), "$.system.id");
+
+		// a body that says otherwise: what it says of the code is not read
+		MvcTestResult changed = change("admin", id, "{\"name\":\"Fixed " + code + "\",\"requestType\":\"Başka talep\","
+				+ "\"webhookUrl\":null,\"code\":\"somebody-else\"}");
+
+		assertThat(changed).hasStatusOk();
+		assertThat(changed).bodyJson().extractingPath("$.code").isEqualTo(code);
+		assertThat(jdbc.queryForObject("SELECT code FROM connected_system WHERE id = ?::uuid", String.class, id))
+			.isEqualTo(code);
+		// only the type changed, and the code that was sent is not in the trail
+		assertThat(changesOf(trailOf(id).getFirst())).containsExactly("requestType: Talep -> Başka talep");
+	}
+
+	// Closing and reopening
+
+	@Test
+	void closingAndReopening() {
+		String code = unique("closing");
+		MvcTestResult added = add("admin", system("Closing " + code, "Talep", code, null));
+		String id = read(added, "$.system.id");
+		String key = read(added, "$.key");
+		assertTheKeyWorks(key);
+
+		assertThat(close("admin", id)).hasStatus(HttpStatus.NO_CONTENT);
+
+		assertTheKeyIsRefused(key);
+		assertThat(demo.as("admin", mvc.get().uri(ADMIN_SYSTEMS)))
+			.bodyJson().extractingPath("$[?(@.id == '" + id + "')].active").asArray().containsExactly(false);
+		// who, when, what: no values to record
+		Map<String, Object> closed = trailOf(id).getFirst();
+		assertThat(closed).containsEntry("action", "SYSTEM_CLOSED")
+			.containsEntry("actorId", "00000000-0000-0000-0000-000000000099")
+			.containsEntry("title", "Closing " + code)
+			.containsEntry("changes", List.of());
+		// a closed system keeps its code: nobody else gets it
+		assertThat(add("admin", system("Another", "Talep", code, null))).hasStatus(HttpStatus.CONFLICT);
+
+		assertThat(reopen("admin", id)).hasStatus(HttpStatus.NO_CONTENT);
+
+		// the key it had works again
+		assertTheKeyWorks(key);
+		assertThat(demo.as("admin", mvc.get().uri(ADMIN_SYSTEMS)))
+			.bodyJson().extractingPath("$[?(@.id == '" + id + "')].active").asArray().containsExactly(true);
+		Map<String, Object> reopened = trailOf(id).getFirst();
+		assertThat(reopened).containsEntry("action", "SYSTEM_REOPENED").containsEntry("changes", List.of())
+			.containsEntry("title", "Closing " + code);
+		assertThat(trailOf(id)).extracting(entry -> entry.get("action"))
+			.containsExactly("SYSTEM_REOPENED", "SYSTEM_CLOSED", "SYSTEM_ADDED");
+	}
+
+	@Test
+	void closingOrReopeningWhatIsAlreadySoChangesNothing() {
+		String code = unique("twice");
+		String id = read(add("admin", system("Twice " + code, "Talep", code, null)), "$.system.id");
+		long end = endOfTrail();
+
+		// open already
+		assertThat(reopen("admin", id)).hasStatus(HttpStatus.NO_CONTENT);
+		assertThat(endOfTrail()).isEqualTo(end);
+
+		assertThat(close("admin", id)).hasStatus(HttpStatus.NO_CONTENT);
+		end = endOfTrail();
+
+		// closed already: no second entry
+		assertThat(close("admin", id)).hasStatus(HttpStatus.NO_CONTENT);
+		assertThat(endOfTrail()).isEqualTo(end);
+	}
+
+	// What is refused
+
+	@Test
+	void limitsAreChecked() {
+		String free = unique("limits");
+		long count = jdbc.queryForObject("SELECT count(*) FROM connected_system", Long.class);
+		long end = endOfTrail();
+
+		List<String> refused = new ArrayList<>(List.of(
+				// the code: 2 to 40 characters, lower-case letters, digits and hyphens, the first a letter
+				rawSystem("\"Name\"", "\"Talep\"", "\"trade-order\"", "null"),
+				rawSystem("\"Name\"", "\"Talep\"", "\"Bad Code\"", "null"),
+				rawSystem("\"Name\"", "\"Talep\"", "\"a\"", "null"),
+				rawSystem("\"Name\"", "\"Talep\"", "\"1abc\"", "null"),
+				rawSystem("\"Name\"", "\"Talep\"", "\"-abc\"", "null"),
+				rawSystem("\"Name\"", "\"Talep\"", "\"ab_c\"", "null"),
+				rawSystem("\"Name\"", "\"Talep\"", "\"ABC\"", "null"),
+				rawSystem("\"Name\"", "\"Talep\"", "\"" + "a".repeat(41) + "\"", "null"),
+				rawSystem("\"Name\"", "\"Talep\"", "\"\"", "null"),
+				rawSystem("\"Name\"", "\"Talep\"", "null", "null"),
+				// the name and the type of request: there, at most 60 characters, and no NUL, which PostgreSQL takes
+				// in no text
+				rawSystem("\"\"", "\"Talep\"", json(free), "null"),
+				rawSystem("\"   \"", "\"Talep\"", json(free), "null"),
+				rawSystem("null", "\"Talep\"", json(free), "null"),
+				rawSystem("\"" + "n".repeat(61) + "\"", "\"Talep\"", json(free), "null"),
+				rawSystem("\"Ada\\u0000Lovelace\"", "\"Talep\"", json(free), "null"),
+				rawSystem("\"Name\"", "\"\"", json(free), "null"),
+				rawSystem("\"Name\"", "\"   \"", json(free), "null"),
+				rawSystem("\"Name\"", "null", json(free), "null"),
+				rawSystem("\"Name\"", "\"" + "t".repeat(61) + "\"", json(free), "null"),
+				rawSystem("\"Name\"", "\"Ada\\u0000Lovelace\"", json(free), "null"),
+				"{}", "[]", "not json"));
+		// the webhook address: http or https, and a host
+		for (String address : NOT_ADDRESSES) {
+			refused.add(rawSystem("\"Name\"", "\"Talep\"", json(free), json(address)));
+		}
+		for (String body : refused) {
+			assertThat(add("admin", body)).as(body).hasStatus(HttpStatus.BAD_REQUEST);
+		}
+		assertThat(demo.as("admin", mvc.post().uri(ADMIN_SYSTEMS))).hasStatus(HttpStatus.BAD_REQUEST);
+		// the reserved code is told as such
+		assertThat(add("admin", system("Name", "Talep", "trade-order", null))).bodyJson().extractingPath("$.detail")
+			.asString().contains("trade-order", "reserved");
+
+		// nothing was made, and nothing was recorded
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM connected_system", Long.class)).isEqualTo(count);
+		assertThat(endOfTrail()).isEqualTo(end);
+
+		// a code that is taken: a demo one, and one that was just added
+		assertThat(add("admin", system("Name", "Talep", "price-change", null))).hasStatus(HttpStatus.CONFLICT);
+		assertThat(add("admin", system("Name", "Talep", free, null))).hasStatus(HttpStatus.CREATED);
+		MvcTestResult taken = add("admin", system("Name", "Talep", free, null));
+		assertThat(taken).hasStatus(HttpStatus.CONFLICT);
+		assertThat(taken).bodyJson().extractingPath("$.detail").isEqualTo("This code is taken.");
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM connected_system", Long.class)).isEqualTo(count + 1);
+		assertThat(endOfTrail()).isEqualTo(end + 1);
+	}
+
+	@Test
+	void changesAreChecked() {
+		String code = unique("limited");
+		String id = read(add("admin", system("Limited " + code, "Talep", code, WEBHOOK)), "$.system.id");
+		long end = endOfTrail();
+
+		List<String> refused = new ArrayList<>(List.of(
+				rawChange("\"\"", "\"Talep\"", "null"), rawChange("\"   \"", "\"Talep\"", "null"),
+				rawChange("null", "\"Talep\"", "null"), rawChange("\"" + "n".repeat(61) + "\"", "\"Talep\"", "null"),
+				rawChange("\"Ada\\u0000Lovelace\"", "\"Talep\"", "null"), rawChange("\"Name\"", "\"\"", "null"),
+				rawChange("\"Name\"", "null", "null"), rawChange("\"Name\"", "\"" + "t".repeat(61) + "\"", "null"),
+				rawChange("\"Name\"", "\"Ada\\u0000Lovelace\"", "null"), "{}", "[]", "not json"));
+		for (String address : NOT_ADDRESSES) {
+			refused.add(rawChange("\"Name\"", "\"Talep\"", json(address)));
+		}
+		for (String body : refused) {
+			assertThat(change("admin", id, body)).as(body).hasStatus(HttpStatus.BAD_REQUEST);
+		}
+		assertThat(demo.as("admin", mvc.put().uri(ADMIN_SYSTEMS + "/{id}", id))).hasStatus(HttpStatus.BAD_REQUEST);
+
+		assertThat(endOfTrail()).isEqualTo(end);
+		assertThat(jdbc.queryForMap("SELECT name, request_type, webhook_url FROM connected_system WHERE id = ?::uuid",
+				id))
+			.containsEntry("name", "Limited " + code).containsEntry("request_type", "Talep")
+			.containsEntry("webhook_url", WEBHOOK);
+	}
+
+	@Test
+	void aWebhookMayGoToAnInternalAddress() {
+		// a host is all that is asked of the address: the systems an approval gate serves are usually internal
+		// services, and the trail keeps the address with every change
+		for (String address : List.of("http://localhost:8080/hook", "http://127.0.0.1/hook",
+				"http://10.1.2.3:9000/approval", "https://[::1]:8443/hook", "http://orders.internal/approval")) {
+			MvcTestResult added = add("admin", system("Internal", "Talep", unique("internal"), address));
+
+			assertThat(added).as(address).hasStatus(HttpStatus.CREATED);
+			assertThat(added).bodyJson().extractingPath("$.system.webhookUrl").isEqualTo(address);
+		}
+	}
+
+	@Test
+	void anUnknownSystemIsNotFound() {
+		String nobody = UUID.randomUUID().toString();
+		long end = endOfTrail();
+
+		for (MvcTestResult answer : List.of(change("admin", nobody, systemChange("Nobody", "Talep", null)),
+				renew("admin", nobody), close("admin", nobody), reopen("admin", nobody))) {
+			assertThat(answer).hasStatus(HttpStatus.NOT_FOUND);
+			assertThat(answer).bodyJson().extractingPath("$.detail").isEqualTo("No system with id " + nobody);
+		}
+		assertThat(endOfTrail()).isEqualTo(end);
+	}
+
+	/**
+	 * The two systems of the demo have keys that the README publishes, and everyone who tries the demo shares them: one
+	 * visitor renewing or closing one would break it for all the others. They stay as shipped while the demo data is
+	 * on: no change, no new key, no closing, no opening. The systems an admin adds are not the demo's, and are managed
+	 * as ever.
+	 */
+	@Test
+	void theDemoSystemsStayAsShipped() {
+		long end = endOfTrail();
+
+		for (UUID demoSystem : DemoSystems.ALL) {
+			String id = demoSystem.toString();
+			List<Supplier<MvcTestResult>> asks = List.of(
+					() -> change("admin", id, systemChange("Someone Else", "Başka talep", WEBHOOK)),
+					() -> renew("admin", id), () -> close("admin", id), () -> reopen("admin", id));
+			for (Supplier<MvcTestResult> ask : asks) {
+				MvcTestResult refused = ask.get();
+
+				assertThat(refused).as("the demo system %s", id).hasStatus(HttpStatus.CONFLICT);
+				assertThat(refused).bodyJson().extractingPath("$.detail")
+					.isEqualTo("Not available with the demo data.");
+			}
+		}
+
+		// nothing was recorded, and they are as they were: open, with the details they started with, and with the keys
+		// the README gives
+		assertThat(endOfTrail()).isEqualTo(end);
+		assertThat(jdbc.queryForMap("SELECT name, request_type, webhook_url, key_hash, active FROM connected_system "
+				+ "WHERE id = ?", DemoSystems.PRICE_CHANGES))
+			.containsEntry("name", "Online mağaza").containsEntry("request_type", "Fiyat değişikliği")
+			.containsEntry("webhook_url", null).containsEntry("key_hash", SystemKey.hash(DemoSystems.PRICE_CHANGES_KEY))
+			.containsEntry("active", true);
+		assertTheKeyWorks(DemoSystems.PRICE_CHANGES_KEY);
+		assertTheKeyWorks(DemoSystems.ANNOUNCEMENTS_KEY);
+
+		// a system that was added is not a demo system
+		String code = unique("not-demo");
+		MvcTestResult added = add("admin", system("Not demo " + code, "Talep", code, null));
+		String id = read(added, "$.system.id");
+		assertThat(change("admin", id, systemChange("Still not demo " + code, "Talep", null))).hasStatusOk();
+		assertThat(renew("admin", id)).hasStatusOk();
+		assertThat(close("admin", id)).hasStatus(HttpStatus.NO_CONTENT);
+		assertThat(reopen("admin", id)).hasStatus(HttpStatus.NO_CONTENT);
+	}
+
+	@Test
+	void onlyAdminsManageSystems() {
+		// the id of a system that is there: whoever is refused is refused before anyone looks for it
+		String someone = DemoSystems.PRICE_CHANGES.toString();
+		long count = jdbc.queryForObject("SELECT count(*) FROM connected_system", Long.class);
+		long end = endOfTrail();
+
+		for (String caller : List.of("approver5", "trader", "requester")) {
+			assertThat(demo.as(caller, mvc.get().uri(ADMIN_SYSTEMS))).as("list by %s", caller)
+				.hasStatus(HttpStatus.FORBIDDEN);
+			assertThat(demo.as(caller, mvc.post().uri(ADMIN_SYSTEMS).contentType(MediaType.APPLICATION_JSON)
+				.content(system("Forbidden", "Talep", unique("forbidden"), null)))).as("add by %s", caller)
+				.hasStatus(HttpStatus.FORBIDDEN);
+			assertThat(demo.as(caller, mvc.put().uri(ADMIN_SYSTEMS + "/{id}", someone)
+				.contentType(MediaType.APPLICATION_JSON).content(systemChange("Forbidden", "Talep", null))))
+				.as("change by %s", caller).hasStatus(HttpStatus.FORBIDDEN);
+			for (String action : List.of("renew-key", "close", "reopen")) {
+				assertThat(demo.as(caller, mvc.post().uri(ADMIN_SYSTEMS + "/{id}/" + action, someone)))
+					.as("%s by %s", action, caller).hasStatus(HttpStatus.FORBIDDEN);
+			}
+		}
+		// and nobody without a token, or with the key of a system: it opens /api/requests and nothing else
+		assertThat(mvc.get().uri(ADMIN_SYSTEMS)).hasStatus(HttpStatus.UNAUTHORIZED);
+		assertThat(mvc.post().uri(ADMIN_SYSTEMS + "/{id}/close", someone)).hasStatus(HttpStatus.UNAUTHORIZED);
+		assertThat(mvc.get().uri(ADMIN_SYSTEMS).header(HttpHeaders.AUTHORIZATION,
+				"Bearer " + DemoSystems.PRICE_CHANGES_KEY)).hasStatus(HttpStatus.UNAUTHORIZED);
+
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM connected_system", Long.class)).isEqualTo(count);
+		assertThat(endOfTrail()).isEqualTo(end);
+		assertTheKeyWorks(DemoSystems.PRICE_CHANGES_KEY);
+	}
+
+	// Whoever else is changing
+
+	/**
+	 * Two admins change the same system at the same moment: the first commits only once the second is waiting behind
+	 * it, so the two overlap every time. The second then replaces what the first made, not what the first replaced, and
+	 * the trail says so.
+	 */
+	@Test
+	void concurrentChangesRecordWhatEachOneReplaced() throws Exception {
+		String code = unique("raced");
+		AddedSystem added = systems.add(DemoUsers.ADMIN, new NewSystem("Raced " + code, "Talep", code, null));
+		UUID id = added.system().id();
+		SystemChange toFirst = new SystemChange("First " + code, "Talep", null);
+		SystemChange toSecond = new SystemChange("Second " + code, "Talep", null);
+		List<Future<SystemAdminView>> second = new ArrayList<>();
+		try (ExecutorService admins = Executors.newSingleThreadExecutor()) {
+			transactions.executeWithoutResult(first -> {
+				systems.change(DemoUsers.ADMIN, id, toFirst);
+				second.add(admins.submit(() -> systems.change(DemoUsers.ADMIN, id, toSecond)));
+				awaitAWaiterBehindThisTransaction(jdbc);
+			});
+			assertThat(second.getFirst().get(30, TimeUnit.SECONDS).name()).isEqualTo("Second " + code);
+		}
+
+		// the latest entry is the second change, and the one before it the first: the second replaced what the first
+		// made
+		List<Map<String, Object>> trail = trailOf(id.toString());
+		assertThat(trail).extracting(entry -> entry.get("action")).containsExactly("SYSTEM_CHANGED", "SYSTEM_CHANGED",
+				"SYSTEM_ADDED");
+		assertThat(changesOf(trail.get(0))).containsExactly("name: First " + code + " -> Second " + code);
+		assertThat(changesOf(trail.get(1))).containsExactly("name: Raced " + code + " -> First " + code);
+	}
+
+	/**
+	 * Two admins add the same code at the same moment: one of them is told it is taken, not that it went wrong. The
+	 * database refuses the loser's statement, and Hibernate logs that with its whole message: this test leaves that out
+	 * of the log of the run, where it would read as a failure, and the application does not.
+	 */
+	@Test
+	void aCodeTakenAtTheSameMomentIsRefused() throws Exception {
+		String code = unique("twice");
+		NewSystem body = new NewSystem("Added " + code, "Talep", code, null);
+		List<Future<AddedSystem>> second = new ArrayList<>();
+		LoggingSystem logging = LoggingSystem.get(getClass().getClassLoader());
+		logging.setLogLevel(HIBERNATE_JDBC_ERRORS, LogLevel.OFF);
+		try (ExecutorService admins = Executors.newSingleThreadExecutor()) {
+			transactions.executeWithoutResult(first -> {
+				systems.add(DemoUsers.ADMIN, body);
+				// it found the code free: it was not there yet, and waits for the first to be committed
+				second.add(admins.submit(() -> systems.add(DemoUsers.ADMIN, body)));
+				awaitAWaiterBehindThisTransaction(jdbc);
+			});
+			assertThatThrownBy(() -> second.getFirst().get(30, TimeUnit.SECONDS))
+				.hasCauseInstanceOf(SystemRefused.class)
+				.cause().hasMessage("This code is taken.")
+				.isInstanceOfSatisfying(SystemRefused.class,
+						refused -> assertThat(refused.reason()).isEqualTo(SystemRefused.Reason.CODE_TAKEN));
+		}
+		finally {
+			logging.setLogLevel(HIBERNATE_JDBC_ERRORS, null);
+		}
+
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM connected_system WHERE code = ?", Integer.class, code))
+			.isOne();
+		assertThat(trailOf(jdbc.queryForObject("SELECT id::text FROM connected_system WHERE code = ?", String.class,
+				code))).hasSize(1);
+	}
+
+	// What the tests do as a person does
+
+	private MvcTestResult add(String admin, String body) {
+		return demo.as(admin, mvc.post().uri(ADMIN_SYSTEMS).contentType(MediaType.APPLICATION_JSON).content(body));
+	}
+
+	private MvcTestResult change(String admin, String id, String body) {
+		return demo.as(admin, mvc.put().uri(ADMIN_SYSTEMS + "/{id}", id).contentType(MediaType.APPLICATION_JSON)
+			.content(body));
+	}
+
+	private MvcTestResult renew(String admin, String id) {
+		return demo.as(admin, mvc.post().uri(ADMIN_SYSTEMS + "/{id}/renew-key", id));
+	}
+
+	private MvcTestResult close(String admin, String id) {
+		return demo.as(admin, mvc.post().uri(ADMIN_SYSTEMS + "/{id}/close", id));
+	}
+
+	private MvcTestResult reopen(String admin, String id) {
+		return demo.as(admin, mvc.post().uri(ADMIN_SYSTEMS + "/{id}/reopen", id));
+	}
+
+	// What the tests do as a system does
+
+	/** A call with the key of a system, that asks after a request nobody sent. */
+	private MvcTestResult probe(String key) {
+		return get(key, "nothing-here-" + UUID.randomUUID());
+	}
+
+	/** The key opens {@code /api/requests}: the call gets as far as Spring MVC, which finds no request under the id. */
+	private void assertTheKeyWorks(String key) {
+		assertThat(probe(key)).hasStatus(HttpStatus.NOT_FOUND);
+	}
+
+	/** The key is refused, as one nobody holds is. */
+	private void assertTheKeyIsRefused(String key) {
+		assertThat(probe(key)).hasStatus(HttpStatus.UNAUTHORIZED);
+	}
+
+	private MvcTestResult send(String key, String body) {
+		return mvc.post().uri("/api/requests")
+			.header(HttpHeaders.AUTHORIZATION, "Bearer " + key)
+			.contentType(MediaType.APPLICATION_JSON)
+			.content(body)
+			.exchange();
+	}
+
+	private MvcTestResult get(String key, String id) {
+		return mvc.get().uri("/api/requests/{id}", id).header(HttpHeaders.AUTHORIZATION, "Bearer " + key).exchange();
+	}
+
+	/** A request for {@code requester}, at a level, that the system gives an id of its own. */
+	private static String requestBody(String id, int level, String title) {
+		return "{\"id\":\"" + id + "\",\"level\":" + level + ",\"requestedBy\":\"requester\",\"title\":\""
+				+ title + "\"}";
+	}
+
+	// The audit trail
+
+	/** The entries of the trail about one system, the latest first. */
+	private List<Map<String, Object>> trailOf(String systemId) {
+		MvcTestResult trail = demo.as("admin", mvc.get().uri("/api/audit?limit=200"));
+		assertThat(trail).hasStatusOk();
+		return JsonPath.read(text(trail), "$[?(@.subject.type == 'system' && @.subject.id == '" + systemId + "')]");
+	}
+
+	/** The values an entry records, each as {@code field: before -> after}, with null where a value was not there. */
+	@SuppressWarnings("unchecked")
+	private static List<String> changesOf(Map<String, Object> entry) {
+		return ((List<Map<String, Object>>) entry.get("changes")).stream()
+			.map(change -> change.get("field") + ": " + change.get("before") + " -> " + change.get("after"))
+			.toList();
+	}
+
+	/** Where the trail ends: nothing was recorded while this stays the same. */
+	private long endOfTrail() {
+		return jdbc.queryForObject("SELECT COALESCE(MAX(seq), 0) FROM audit_entry", Long.class);
+	}
+
+	// The bodies
+
+	private static String system(String name, String requestType, String code, String webhookUrl) {
+		return rawSystem(json(name), json(requestType), json(code), json(webhookUrl));
+	}
+
+	/** The body of an added system, each value as JSON text: a value of null is sent as null. */
+	private static String rawSystem(String name, String requestType, String code, String webhookUrl) {
+		return "{\"name\":" + name + ",\"requestType\":" + requestType + ",\"code\":" + code + ",\"webhookUrl\":"
+				+ webhookUrl + "}";
+	}
+
+	private static String systemChange(String name, String requestType, String webhookUrl) {
+		return rawChange(json(name), json(requestType), json(webhookUrl));
+	}
+
+	private static String rawChange(String name, String requestType, String webhookUrl) {
+		return "{\"name\":" + name + ",\"requestType\":" + requestType + ",\"webhookUrl\":" + webhookUrl + "}";
+	}
+
+	/** Text as JSON, quoted: null is sent as null. Nothing here needs escaping. */
+	private static String json(String text) {
+		return text == null ? "null" : "\"" + text + "\"";
+	}
+
+	private static String unique(String prefix) {
+		return prefix + "-" + UUID.randomUUID().toString().substring(0, 8);
+	}
+
+	private static String text(MvcTestResult result) {
+		try {
+			return result.getResponse().getContentAsString();
+		}
+		catch (UnsupportedEncodingException e) {
+			throw new IllegalStateException(e);
+		}
+	}
+}

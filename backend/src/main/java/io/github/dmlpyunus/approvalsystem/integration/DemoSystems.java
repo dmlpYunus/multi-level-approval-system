@@ -1,5 +1,6 @@
 package io.github.dmlpyunus.approvalsystem.integration;
 
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -13,6 +14,12 @@ public final class DemoSystems {
 
 	public static final String ANNOUNCEMENTS_KEY = "mlas_demo_announcements_not_a_secret";
 	public static final String PRICE_CHANGES_KEY = "mlas_demo_price_changes_not_a_secret";
+
+	/**
+	 * Every demo system: the ones that {@code DemoSystemSeeder} creates, with the keys above. A database holds any of
+	 * these ids only if the demo data has run on it, and while it is on they stay as shipped.
+	 */
+	public static final List<UUID> ALL = List.of(ANNOUNCEMENTS, PRICE_CHANGES);
 
 	private DemoSystems() {
 	}
