@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { firstValueFrom, take, toArray } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { SetupStep } from '../api/models';
 import { Auth } from './auth/auth.service';
 import { Live } from './live.service';
 
@@ -14,10 +15,11 @@ function stream(text: string): Response {
 
 describe('Live', () => {
   const logout = vi.fn();
+  const setup = signal<SetupStep | null>(null);
 
   function live(response: Response): Live {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response));
-    TestBed.configureTestingModule({ providers: [{ provide: Auth, useValue: { token: signal('t0k3n'), logout } }] });
+    TestBed.configureTestingModule({ providers: [{ provide: Auth, useValue: { token: signal('t0k3n'), setup, logout } }] });
     return TestBed.inject(Live);
   }
 
@@ -27,6 +29,7 @@ describe('Live', () => {
     vi.unstubAllGlobals();
     vi.useRealTimers();
     logout.mockReset();
+    setup.set(null);
   });
 
   it('sends the token and passes on what changed', async () => {
@@ -68,6 +71,24 @@ describe('Live', () => {
 
     await vi.advanceTimersByTimeAsync(1_000);
     expect(fetch).toHaveBeenCalledTimes(2);
+    await vi.waitFor(() => expect(service.connected()).toBe(true));
+  });
+
+  it('stays closed while a step of the first login is left, and opens once the last is taken', async () => {
+    vi.useFakeTimers();
+    setup.set('PASSWORD');
+    const service = live(stream(':open\n\n'));
+
+    service.start();
+    // the token of a first login is refused the stream (403), so none is asked for
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(service.connected()).toBe(false);
+
+    // the last step is taken: the person has their roles, and the stream opens
+    setup.set(null);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(fetch).toHaveBeenCalledTimes(1);
     await vi.waitFor(() => expect(service.connected()).toBe(true));
   });
 

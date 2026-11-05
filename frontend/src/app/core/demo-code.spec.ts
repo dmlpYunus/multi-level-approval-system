@@ -1,0 +1,169 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { DemoCode } from './demo-code';
+
+const URL = '/api/auth/code/demo';
+/** When a step ends, {@code seconds} from the (faked) present. */
+const endsIn = (seconds: number) => new Date(Date.now() + seconds * 1000).toISOString();
+const advance = (milliseconds: number) => vi.advanceTimersByTimeAsync(milliseconds);
+
+describe('DemoCode', () => {
+  let backend: HttpTestingController;
+  let demo: DemoCode;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.parse('2026-11-05T09:00:07Z'));
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    backend = TestBed.inject(HttpTestingController);
+    demo = TestBed.inject(DemoCode);
+  });
+
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    vi.useRealTimers();
+  });
+
+  /** The server answers the question that is open. */
+  const answer = (code: string | null, validUntil: string) => backend.expectOne(URL).flush({ code, validUntil });
+
+  it('has no code before the server has answered', () => {
+    demo.watch();
+
+    expect(demo.code()).toBeNull();
+    backend.expectOne(URL);
+  });
+
+  it('shows the code as two groups of three', () => {
+    demo.watch();
+    answer('482913', endsIn(23));
+
+    expect(demo.code()).toBe('482 913');
+  });
+
+  it('asks again when the step ends', async () => {
+    demo.watch();
+    answer('482913', endsIn(23));
+
+    await advance(22_999);
+    backend.expectNone(URL);
+    await advance(1);
+    answer('135790', endsIn(30));
+
+    expect(demo.code()).toBe('135 790');
+  });
+
+  it('asks at least every 30 seconds, whatever the server says of the step', async () => {
+    demo.watch();
+    answer('482913', endsIn(300));
+
+    await advance(29_999);
+    backend.expectNone(URL);
+    await advance(1);
+    backend.expectOne(URL);
+  });
+
+  it('does not ask over and over about a step that is over here but not yet at the server', async () => {
+    demo.watch();
+    answer('482913', endsIn(-5));
+
+    await advance(999);
+    backend.expectNone(URL);
+    await advance(1);
+    answer('482913', endsIn(-4));
+    await advance(999);
+    backend.expectNone(URL);
+  });
+
+  it('shows no code while the server has none to give, and asks again when the step ends', async () => {
+    demo.watch();
+    answer('482913', endsIn(23));
+    await advance(23_000);
+
+    answer(null, endsIn(30));
+    expect(demo.code()).toBeNull();
+
+    await advance(30_000);
+    answer('135790', endsIn(30));
+    expect(demo.code()).toBe('135 790');
+  });
+
+  it('shows no code, and asks again within 30 seconds, when the server cannot be asked', async () => {
+    demo.watch();
+    answer('482913', endsIn(23));
+    await advance(23_000);
+
+    backend.expectOne(URL).flush(null, { status: 500, statusText: 'Internal Server Error' });
+    expect(demo.code()).toBeNull();
+
+    await advance(30_000);
+    answer('135790', endsIn(30));
+    expect(demo.code()).toBe('135 790');
+  });
+
+  it('asks again at once when asked to, as when the code shown was used, and drops the older question', () => {
+    demo.watch();
+    const older = backend.expectOne(URL);
+
+    demo.refresh();
+    answer('135790', endsIn(23));
+
+    expect(older.cancelled).toBe(true);
+    expect(demo.code()).toBe('135 790');
+  });
+
+  it('asks nothing when asked to refresh while nobody watches', () => {
+    demo.refresh();
+
+    backend.expectNone(URL);
+  });
+
+  it('stops asking, and forgets the code, when nobody watches any more', async () => {
+    const stop = demo.watch();
+    answer('482913', endsIn(23));
+
+    stop();
+
+    expect(demo.code()).toBeNull();
+    await advance(120_000);
+    backend.expectNone(URL);
+  });
+
+  it('drops a question that is not answered yet when nobody watches any more', () => {
+    const stop = demo.watch();
+    const asked = backend.expectOne(URL);
+
+    stop();
+
+    expect(asked.cancelled).toBe(true);
+  });
+
+  it('asks once for everyone who watches, and goes on until the last one stops', async () => {
+    const stopFirst = demo.watch();
+    const stopSecond = demo.watch();
+    answer('482913', endsIn(23));
+
+    stopFirst();
+    stopFirst();
+    await advance(23_000);
+    answer('135790', endsIn(30));
+    expect(demo.code()).toBe('135 790');
+
+    stopSecond();
+    await advance(60_000);
+    backend.expectNone(URL);
+  });
+
+  it('asks afresh when someone watches again after everyone stopped', () => {
+    demo.watch()();
+    expect(backend.expectOne(URL).cancelled).toBe(true);
+
+    demo.watch();
+    answer('482913', endsIn(23));
+
+    expect(demo.code()).toBe('482 913');
+  });
+});

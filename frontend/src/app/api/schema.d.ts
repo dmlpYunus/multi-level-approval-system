@@ -4,6 +4,66 @@
  */
 
 export interface paths {
+    "/api/admin/users/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Admin: change a user
+         * @description Gives the user a new name, e-mail address, phone number and, for an approver, level, within the limits of adding a user (400). The username and the role never change: a body that says otherwise is not read for them. With the demo data on, the accounts of the demo itself stay as shipped (409), the people an admin adds do not. A user who is not there is not found (404). The change goes into the audit trail with its values before and after; saving what the user has already records nothing.
+         */
+        put: operations["change"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/systems/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Admin: change a system
+         * @description Gives the system a new name, request type and webhook address, within the limits of connecting one (400). A webhook address that is left out takes the system's webhook away. The code never changes: a body that says otherwise is not read for it. With the demo data on, the systems of the demo itself stay as shipped (409), the systems an admin adds do not. A system that is not there is not found (404). The change goes into the audit trail with its values before and after; saving what the system has already records nothing.
+         */
+        put: operations["changeSystem"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/policies/{level}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Admin: change the rule of a level
+         * @description Gives a level its rule: how many approvals it needs (a number of at least 1, a majority or all), the time limit in seconds (60 to 86400), whether approving asks for a code, and whether an SMS is sent. Requests made afterwards follow it; a request that is waiting keeps the rule it was made under. Level 0 always passes without approval and cannot change (409), no other level can pass without approval (400), and a level that does not exist is not found (404). The change goes into the audit trail with its values before and after; saving the rule a level already has records nothing.
+         */
+        put: operations["changeRule"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/requests": {
         parameters: {
             query?: never;
@@ -82,6 +142,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Choose a password of my own
+         * @description Replaces the password the caller has with a new one. The current password must be given (403 otherwise), and the new one must differ from it (400), have at least 10 characters, take at most 72 bytes in UTF-8, a character outside ASCII taking two to four, and hold no NUL character (400). Open to a token that has a password to choose, and to anyone else. Not available while the demo data is on: the demo people share their passwords (409). The answer is the same as a login's: a token, with setup naming the step that is next (CODE, for an approver or admin who has no phone linked), or without it, with the caller's role. The token the caller used so far ends with the change (401 from then on): the answer's is the one to go on with.
+         */
+        post: operations["changePassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/login": {
         parameters: {
             query?: never;
@@ -93,9 +173,49 @@ export interface paths {
         put?: never;
         /**
          * Log in
-         * @description Returns an access token. Send it as 'Authorization: Bearer <token>'.
+         * @description Returns an access token. Send it as 'Authorization: Bearer <token>'. A person who has a step of their first login to take, choosing a password of their own or, for an approver or an admin, linking a phone, gets a token that opens only the steps of the first login and /api/auth/me; setup names the step that is next (PASSWORD or CODE). Without a step to take, setup is not there and the token has the person's role. A username or a password with a NUL character is a 400.
          */
         post: operations["login"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/code/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start linking my phone
+         * @description Gives the key to take into an authenticator app: key, in groups of four to type, and uri, the same secret as an otpauth link that a QR code can carry or the phone can open. This is the only time the key is shown, and each call makes a new one: it replaces a setup that was not confirmed. The phone is linked by /api/auth/code/confirm. A caller who has a phone linked already gets 409, and so does one whose role gives no codes, which is anyone but an approver or an admin, and one whose setup lost a race with another started at the same moment, whose key stands. Open to a token that has a step of the first login to take.
+         */
+        post: operations["startCodeSetup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/code/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finish linking my phone
+         * @description Links the phone with a code that the app shows for the key of /api/auth/code/setup. The code is checked as a decision's is, and may have spaces in it: a code that is wrong, or was used before, or a call without a setup to confirm, is a 403; after too many wrong codes in a row, code entry is closed for a while and the answer is 429, to the right code too. A caller whose role gives no codes gets 409. A caller whose credentials changed while the request was on its way, by a reset or a closing, gets 401. A linked phone gives the code that approving at some levels and every bypass ask for. The answer is the same as a login's: a token, with setup naming the step that is next (PASSWORD, if the caller still has a password to choose), or without it, with the caller's role.
+         */
+        post: operations["confirmCode"];
         delete?: never;
         options?: never;
         head?: never;
@@ -113,7 +233,7 @@ export interface paths {
         put?: never;
         /**
          * Reject
-         * @description A reason is optional, at most 500 characters. An approver's own request is not found.
+         * @description A reason is optional, at most 500 characters. No code is asked. An approver's own request is not found.
          */
         post: operations["reject"];
         delete?: never;
@@ -133,7 +253,7 @@ export interface paths {
         put?: never;
         /**
          * Admin: approve alone, skipping the quorum
-         * @description A reason is required.
+         * @description A reason is required. The admin's one-time code is needed on every bypass, whatever the request's level. A reason or a code that is missing or blank is a 400. A code that is wrong or was used before is a 403 with the violation CODE_REFUSED; after too many wrong codes in a row, code entry is closed for a while: the answer is 429 and CODE_LOCKED, to the right code too. A code that is accepted is used up even when the bypass then fails (a 409 because the request was decided meanwhile, for example): the next try needs the next code.
          */
         post: operations["bypass"];
         delete?: never;
@@ -153,7 +273,7 @@ export interface paths {
         put?: never;
         /**
          * Approve
-         * @description A reason is optional, at most 500 characters. An approver's own request is not found.
+         * @description A reason is optional, at most 500 characters. The approver's one-time code is needed when the request asks for one (otpRequired). Without it, or with a code that is wrong or was used before, the answer is 403 and the violation CODE_REFUSED. After too many wrong codes in a row, code entry is closed for a while: the answer is 429 and CODE_LOCKED, to the right code too. A code that is accepted is used up even when the approval then fails (a 409 because the request was decided meanwhile, for example): the next try needs the next code. A code sent where none is asked is ignored. An approver's own request is not found.
          */
         post: operations["approve"];
         delete?: never;
@@ -173,9 +293,197 @@ export interface paths {
         put?: never;
         /**
          * Admin: reject alone
-         * @description A reason is required.
+         * @description A reason is required. No code is asked.
          */
         post: operations["adminReject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Admin: every user, by display name
+         * @description Closed users too. Each has the details an admin keeps (name, e-mail address, phone number, role and, for an approver, level), active, which says whether the account is open, and ready, which says whether the person is through their first login: no password left to choose and, for an approver or an admin, a phone linked. No password or key is in it.
+         */
+        get: operations["all"];
+        put?: never;
+        /**
+         * Admin: add a user
+         * @description The username (3 to 32 characters: lower-case letters, digits, dots, underscores and hyphens, the first a letter or a digit), the name (at most 80 characters), the e-mail address (at most 120, in ASCII), the phone number (international form, like +905551234567) and the role are needed (400 otherwise). An approver needs a level from 1 to the highest level that has a rule, and nobody else may have one (400). A username that is taken is a 409. With the demo data the person logs in at once with the password demo, an approver or an admin has a code that is ready, and oneTimePassword is null. Without it oneTimePassword is a password of 16 characters in four groups, for the admin to hand over: this answer is the only time it is shown, it is kept only as a hash, and the person replaces it with a password of their own at their first login, where an approver or an admin also links a phone. The change goes into the audit trail with the values the user began with.
+         */
+        post: operations["add"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/users/{id}/reset-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Admin: give a user a new one-time password
+         * @description Only without the demo data, where the demo people share their passwords: 409 otherwise. The password the person has stops logging in, every token they hold ends at its next call, and oneTimePassword, in this answer, is the new one: the only time it is shown, and replaced by the person's own at their next login, which counts at once. A user who is not there is not found (404). The change goes into the audit trail, without the password.
+         */
+        post: operations["resetPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/users/{id}/reset-code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Admin: take a user's linked phone away
+         * @description Only without the demo data, where the demo people share their codes: 409 otherwise. The person's code is removed, every token they hold ends at its next call, and they link a phone again at their next login; an approver is not among the approvers of a new request until they have. Only approvers and admins have a phone (409 otherwise), and a user who is not there is not found (404). The change goes into the audit trail.
+         */
+        post: operations["resetCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/users/{id}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Admin: open a user's account again
+         * @description The person can log in again, and a login after this counts at once. The tokens that ended when the account was closed stay ended. With the demo data on, the accounts of the demo itself stay as shipped (409). Opening an account that is open already changes nothing, and a user who is not there is not found (404). The change goes into the audit trail.
+         */
+        post: operations["reopen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/users/{id}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Admin: close a user's account
+         * @description The person can no longer log in, and every token they hold ends, at its next call. Not the account of the admin who asks, and not the last active admin (409), and with the demo data on not an account of the demo itself (409). Closing an account that is closed already changes nothing, and a user who is not there is not found (404). The change goes into the audit trail.
+         */
+        post: operations["close"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/systems": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Admin: every connected system, by name
+         * @description Closed systems too. Each has the details an admin keeps (name, request type, code, webhook address), active, which says whether the system is open, and when it was connected. No key, no hash of one and no secret is in it.
+         */
+        get: operations["adminSystems"];
+        put?: never;
+        /**
+         * Admin: connect a system
+         * @description The name and the request type (at most 60 characters each, not only spaces) and the code (2 to 40 characters: lower-case letters, digits and hyphens, the first a letter) are needed (400 otherwise), and the code trade-order is reserved (400). The webhook address is optional: an http or https address with a host, internal ones too (400 otherwise). A code that is taken, also by a closed system, is a 409, also when two admins add it at the same moment. The answer holds the system, its key (mlas_...) and its webhook secret (whsec_...): the only time either is shown. The gate keeps the hash of the key and the secret sealed, and the audit trail never holds either. The change goes into the audit trail with the values the system began with.
+         */
+        post: operations["connect"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/systems/{id}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Admin: open a system again
+         * @description The system's key, the one it has, is accepted again, and the system goes on with the same code. Opening a system that is open already changes nothing. With the demo data on, the systems of the demo itself stay as shipped (409), and a system that is not there is not found (404). The change goes into the audit trail.
+         */
+        post: operations["reopenSystem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/systems/{id}/renew-key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Admin: give a system a new key
+         * @description Gives the system a new key and a new webhook secret together. They are in this answer, the only time they are shown. The old key is refused from this moment on every call, and a webhook that is delivered from now on is signed with the new secret. The code and the requests of the system stay as they are. A closed system can be given a new key too, and it is refused until the system is opened again. With the demo data on, the systems of the demo itself stay as shipped (409), and a system that is not there is not found (404). The change goes into the audit trail, without the key, its hash or the secret.
+         */
+        post: operations["renewKey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/systems/{id}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Admin: close a system
+         * @description The system's key is refused on every call from now on: it can send no request, ask after none and cancel none. Its requests that wait go on, and their outcomes still reach its webhook. It keeps its code: no other system gets it. Closing a system that is closed already changes nothing. With the demo data on, the systems of the demo itself stay as shipped (409), and a system that is not there is not found (404). The change goes into the audit trail.
+         */
+        post: operations["closeSystem"];
         delete?: never;
         options?: never;
         head?: never;
@@ -193,7 +501,7 @@ export interface paths {
          * Every user, by display name
          * @description Approvers and admins only.
          */
-        get: operations["all"];
+        get: operations["all_1"];
         put?: never;
         post?: never;
         delete?: never;
@@ -253,7 +561,7 @@ export interface paths {
          * Every severity level and its policy
          * @description Approvers and admins only. Traders must not learn the thresholds.
          */
-        get: operations["all_1"];
+        get: operations["all_2"];
         put?: never;
         post?: never;
         delete?: never;
@@ -342,6 +650,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How this installation runs
+         * @description Open to everyone, also before login. demo is true while the demo data is on: the demo people exist, and their one-time codes can be shown on screen.
+         */
+        get: operations["appConfig"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/me": {
         parameters: {
             query?: never;
@@ -349,8 +677,31 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Who am I */
+        /**
+         * Who am I
+         * @description Also open to a token that has a step of the first login to take.
+         */
         get: operations["me"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/code/demo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My one-time code to use now, for the demo
+         * @description Only while the demo data is on, where nobody has a phone to read the code from: the endpoint does not exist otherwise, and a caller who has no linked code finds nothing here. The code is always the caller's own, never another person's, and always one the server accepts: the code of the current 30-second step, or of the next step once the current one was used. When both were used, code is null until the step turns. validUntil is when the current step ends: ask again then.
+         */
+        get: operations["demoCode"];
         put?: never;
         post?: never;
         delete?: never;
@@ -474,6 +825,83 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        UserChange: {
+            displayName: string;
+            email: string;
+            phoneNumber: string;
+            /** Format: int32 */
+            approvalLevel?: number;
+        };
+        UserAdminView: {
+            /** Format: uuid */
+            id?: string;
+            username?: string;
+            displayName?: string;
+            email?: string;
+            phoneNumber?: string;
+            /** @enum {string} */
+            role?: "TRADER" | "REQUESTER" | "APPROVER" | "ADMIN";
+            /** Format: int32 */
+            approvalLevel?: number;
+            active?: boolean;
+            ready?: boolean;
+        };
+        SystemChange: {
+            name: string;
+            requestType: string;
+            /** Format: uri */
+            webhookUrl?: string;
+        };
+        SystemAdminView: {
+            /** Format: uuid */
+            id?: string;
+            name?: string;
+            requestType?: string;
+            code?: string;
+            /** Format: uri */
+            webhookUrl?: string;
+            active?: boolean;
+            /** Format: date-time */
+            createdAt?: string;
+        };
+        All: {
+            type: "All";
+        } & Omit<components["schemas"]["QuorumRule"], "type">;
+        Auto: {
+            type: "Auto";
+        } & Omit<components["schemas"]["QuorumRule"], "type">;
+        Count: {
+            type: "Count";
+        } & (Omit<components["schemas"]["QuorumRule"], "type"> & {
+            /** Format: int32 */
+            approvals?: number;
+        });
+        Majority: {
+            type: "Majority";
+        } & Omit<components["schemas"]["QuorumRule"], "type">;
+        PolicyChange: {
+            quorum: components["schemas"]["All"] | components["schemas"]["Auto"] | components["schemas"]["Count"] | components["schemas"]["Majority"];
+            /** Format: int64 */
+            timeoutSeconds?: number;
+            otpRequired: boolean;
+            smsEnabled: boolean;
+        };
+        QuorumRule: {
+            type: string;
+        };
+        ApprovalPolicy: {
+            quorum?: components["schemas"]["All"] | components["schemas"]["Auto"] | components["schemas"]["Count"] | components["schemas"]["Majority"];
+            /** Format: duration */
+            timeout?: string;
+            otpRequired?: boolean;
+            smsEnabled?: boolean;
+        };
+        PolicyView: {
+            /** Format: int32 */
+            level?: number;
+            name?: string;
+            policy?: components["schemas"]["ApprovalPolicy"];
+        };
         NewRequest: {
             /** @description The system's own id for the request, unique among its requests. 1 to 100 letters, digits and . _ : -, the first a letter or a digit. It is part of the URL the request is read and cancelled at. */
             id: string;
@@ -546,15 +974,86 @@ export interface components {
             /** Format: date-time */
             closedAt?: string;
         };
+        PasswordChange: {
+            current: string;
+            password: string;
+        };
+        LoginResponse: {
+            accessToken?: string;
+            tokenType?: string;
+            /** Format: date-time */
+            expiresAt?: string;
+            user?: components["schemas"]["UserProfile"];
+            /** @enum {string} */
+            setup?: "PASSWORD" | "CODE";
+        };
+        UserProfile: {
+            /** Format: uuid */
+            id?: string;
+            username?: string;
+            displayName?: string;
+            /** @enum {string} */
+            role?: "TRADER" | "REQUESTER" | "APPROVER" | "ADMIN";
+            /** Format: int32 */
+            approvalLevel?: number;
+        };
         Credentials: {
             username: string;
             password: string;
         };
+        CodeSetup: {
+            key?: string;
+            uri?: string;
+        };
+        CodeConfirmation: {
+            code: string;
+        };
         OptionalReason: {
             reason?: string;
         };
+        Bypass: {
+            reason: string;
+            code: string;
+        };
+        Approval: {
+            reason?: string;
+            code?: string;
+        };
         Reason: {
             reason: string;
+        };
+        NewUser: {
+            displayName: string;
+            username: string;
+            email: string;
+            phoneNumber: string;
+            /** @enum {string} */
+            role: "TRADER" | "REQUESTER" | "APPROVER" | "ADMIN";
+            /** Format: int32 */
+            approvalLevel?: number;
+        };
+        AddedUser: {
+            user?: components["schemas"]["UserAdminView"];
+            oneTimePassword?: string;
+        };
+        ResetPassword: {
+            oneTimePassword?: string;
+        };
+        NewSystem: {
+            name: string;
+            requestType: string;
+            code: string;
+            /** Format: uri */
+            webhookUrl?: string;
+        };
+        AddedSystem: {
+            system?: components["schemas"]["SystemAdminView"];
+            key?: string;
+            webhookSecret?: string;
+        };
+        RenewedKey: {
+            key?: string;
+            webhookSecret?: string;
         };
         UserSummary: {
             /** Format: uuid */
@@ -572,37 +1071,6 @@ export interface components {
             type?: string;
             name?: string;
             system?: string;
-        };
-        All: {
-            type: "All";
-        } & Omit<components["schemas"]["QuorumRule"], "type">;
-        ApprovalPolicy: {
-            quorum?: components["schemas"]["All"] | components["schemas"]["Auto"] | components["schemas"]["Count"] | components["schemas"]["Majority"];
-            /** Format: duration */
-            timeout?: string;
-            otpRequired?: boolean;
-            smsEnabled?: boolean;
-        };
-        Auto: {
-            type: "Auto";
-        } & Omit<components["schemas"]["QuorumRule"], "type">;
-        Count: {
-            type: "Count";
-        } & (Omit<components["schemas"]["QuorumRule"], "type"> & {
-            /** Format: int32 */
-            approvals?: number;
-        });
-        Majority: {
-            type: "Majority";
-        } & Omit<components["schemas"]["QuorumRule"], "type">;
-        PolicyView: {
-            /** Format: int32 */
-            level?: number;
-            name?: string;
-            policy?: components["schemas"]["ApprovalPolicy"];
-        };
-        QuorumRule: {
-            type: string;
         };
         ContextSignal: {
             code?: string;
@@ -632,15 +1100,13 @@ export interface components {
             /** Format: date-time */
             decideBy?: string;
         };
-        UserProfile: {
-            /** Format: uuid */
-            id?: string;
-            username?: string;
-            displayName?: string;
-            /** @enum {string} */
-            role?: "TRADER" | "REQUESTER" | "APPROVER" | "ADMIN";
-            /** Format: int32 */
-            approvalLevel?: number;
+        AppConfig: {
+            demo?: boolean;
+        };
+        DemoCode: {
+            code?: string;
+            /** Format: date-time */
+            validUntil?: string;
         };
         AuditEntryView: {
             /** Format: int64 */
@@ -650,7 +1116,7 @@ export interface components {
             /** Format: date-time */
             recordedAt?: string;
             /** @enum {string} */
-            action?: "SUBMITTED" | "DECIDED" | "APPROVED" | "REJECTED" | "EXPIRED" | "CANCELLED";
+            action?: "SUBMITTED" | "DECIDED" | "APPROVED" | "REJECTED" | "EXPIRED" | "CANCELLED" | "USER_ADDED" | "USER_CHANGED" | "USER_CLOSED" | "USER_REOPENED" | "PASSWORD_RESET" | "CODE_RESET" | "RULE_CHANGED" | "SYSTEM_ADDED" | "SYSTEM_CHANGED" | "SYSTEM_KEY_RENEWED" | "SYSTEM_CLOSED" | "SYSTEM_REOPENED";
             /** Format: uuid */
             requestId?: string;
             subject?: components["schemas"]["SubjectRef"];
@@ -672,6 +1138,12 @@ export interface components {
             hash?: string;
             title?: string;
             details?: components["schemas"]["Detail"][];
+            changes?: components["schemas"]["Change"][];
+        };
+        Change: {
+            field?: string;
+            before?: string;
+            after?: string;
         };
         Detail: {
             label?: string;
@@ -740,6 +1212,84 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    change: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserChange"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["UserAdminView"];
+                };
+            };
+        };
+    };
+    changeSystem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SystemChange"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SystemAdminView"];
+                };
+            };
+        };
+    };
+    changeRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                level: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PolicyChange"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PolicyView"];
+                };
+            };
+        };
+    };
     open: {
         parameters: {
             query?: never;
@@ -940,6 +1490,30 @@ export interface operations {
             };
         };
     };
+    changePassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordChange"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["LoginResponse"];
+                };
+            };
+        };
+    };
     login: {
         parameters: {
             query?: never;
@@ -953,13 +1527,57 @@ export interface operations {
             };
         };
         responses: {
+            /** @description The token, and the step of the first login that is next, if any */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["LoginResponse"];
+                };
+            };
+        };
+    };
+    startCodeSetup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
             /** @description OK */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": Record<string, never>;
+                    "*/*": components["schemas"]["CodeSetup"];
+                };
+            };
+        };
+    };
+    confirmCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CodeConfirmation"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["LoginResponse"];
                 };
             };
         };
@@ -999,7 +1617,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Reason"];
+                "application/json": components["schemas"]["Bypass"];
             };
         };
         responses: {
@@ -1023,7 +1641,7 @@ export interface operations {
         };
         requestBody?: {
             content: {
-                "application/json": components["schemas"]["OptionalReason"];
+                "application/json": components["schemas"]["Approval"];
             };
         };
         responses: {
@@ -1061,6 +1679,238 @@ export interface operations {
         };
     };
     all: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["UserAdminView"][];
+                };
+            };
+        };
+    };
+    add: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewUser"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AddedUser"];
+                };
+            };
+        };
+    };
+    resetPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ResetPassword"];
+                };
+            };
+        };
+    };
+    resetCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    reopen: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    close: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    adminSystems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SystemAdminView"][];
+                };
+            };
+        };
+    };
+    connect: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewSystem"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AddedSystem"];
+                };
+            };
+        };
+    };
+    reopenSystem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    renewKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RenewedKey"];
+                };
+            };
+        };
+    };
+    closeSystem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    all_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -1149,7 +1999,7 @@ export interface operations {
             };
         };
     };
-    all_1: {
+    all_2: {
         parameters: {
             query?: never;
             header?: never;
@@ -1253,6 +2103,26 @@ export interface operations {
             };
         };
     };
+    appConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AppConfig"];
+                };
+            };
+        };
+    };
     me: {
         parameters: {
             query?: never;
@@ -1269,6 +2139,26 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["UserProfile"];
+                };
+            };
+        };
+    };
+    demoCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["DemoCode"];
                 };
             };
         };

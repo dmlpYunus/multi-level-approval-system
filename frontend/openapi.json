@@ -22,6 +22,10 @@
   ],
   "tags": [
     {
+      "name": "User administration",
+      "description": "Admins add, change, close and reopen users, and without the demo data reset a person's password or code"
+    },
+    {
       "name": "Authentication",
       "description": "Log in to get a bearer token"
     },
@@ -30,28 +34,40 @@
       "description": "Who is who, for staff screens"
     },
     {
-      "name": "Live updates",
-      "description": "Tells the web app what changed, as server-sent events"
-    },
-    {
       "name": "Request types",
       "description": "What the requests of each connected system are called"
-    },
-    {
-      "name": "Audit trail",
-      "description": "Everything the approval engine did, append-only and hash-chained"
     },
     {
       "name": "Approvals",
       "description": "Decide on requests that wait for approval"
     },
     {
+      "name": "Configuration",
+      "description": "What a screen needs to know before anyone has logged in"
+    },
+    {
       "name": "My requests",
       "description": "What a requester sent through the connected systems, and where it stands"
     },
     {
+      "name": "System administration",
+      "description": "Admins connect, change, renew the key of, close and reopen the systems that send requests to the gate"
+    },
+    {
       "name": "Connected systems",
       "description": "Put requests behind the gate with a system key, and follow them"
+    },
+    {
+      "name": "One-time codes",
+      "description": "The codes that approving at some levels and every bypass ask for"
+    },
+    {
+      "name": "Live updates",
+      "description": "Tells the web app what changed, as server-sent events"
+    },
+    {
+      "name": "Audit trail",
+      "description": "Everything the approval engine did and every change an admin made, in one append-only, hash-chained record. A change an admin makes to a user, a connected system or a level's rule records who made it, when, what it changed and the values before and after, never a secret."
     },
     {
       "name": "Orders",
@@ -60,9 +76,142 @@
     {
       "name": "Policies",
       "description": "Severity levels and their approval rules"
+    },
+    {
+      "name": "Account setup",
+      "description": "A person's first login: a password of their own, and a phone for one-time codes"
     }
   ],
   "paths": {
+    "/api/admin/users/{id}": {
+      "put": {
+        "tags": [
+          "User administration"
+        ],
+        "summary": "Admin: change a user",
+        "description": "Gives the user a new name, e-mail address, phone number and, for an approver, level, within the limits of adding a user (400). The username and the role never change: a body that says otherwise is not read for them. With the demo data on, the accounts of the demo itself stay as shipped (409), the people an admin adds do not. A user who is not there is not found (404). The change goes into the audit trail with its values before and after; saving what the user has already records nothing.",
+        "operationId": "change",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserAdminView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/systems/{id}": {
+      "put": {
+        "tags": [
+          "System administration"
+        ],
+        "summary": "Admin: change a system",
+        "description": "Gives the system a new name, request type and webhook address, within the limits of connecting one (400). A webhook address that is left out takes the system's webhook away. The code never changes: a body that says otherwise is not read for it. With the demo data on, the systems of the demo itself stay as shipped (409), the systems an admin adds do not. A system that is not there is not found (404). The change goes into the audit trail with its values before and after; saving what the system has already records nothing.",
+        "operationId": "changeSystem",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SystemChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemAdminView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/policies/{level}": {
+      "put": {
+        "tags": [
+          "Policies"
+        ],
+        "summary": "Admin: change the rule of a level",
+        "description": "Gives a level its rule: how many approvals it needs (a number of at least 1, a majority or all), the time limit in seconds (60 to 86400), whether approving asks for a code, and whether an SMS is sent. Requests made afterwards follow it; a request that is waiting keeps the rule it was made under. Level 0 always passes without approval and cannot change (409), no other level can pass without approval (400), and a level that does not exist is not found (404). The change goes into the audit trail with its values before and after; saving the rule a level already has records nothing.",
+        "operationId": "changeRule",
+        "parameters": [
+          {
+            "name": "level",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PolicyChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/requests": {
       "post": {
         "tags": [
@@ -319,13 +468,45 @@
         }
       }
     },
+    "/api/auth/password": {
+      "post": {
+        "tags": [
+          "Account setup"
+        ],
+        "summary": "Choose a password of my own",
+        "description": "Replaces the password the caller has with a new one. The current password must be given (403 otherwise), and the new one must differ from it (400), have at least 10 characters, take at most 72 bytes in UTF-8, a character outside ASCII taking two to four, and hold no NUL character (400). Open to a token that has a password to choose, and to anyone else. Not available while the demo data is on: the demo people share their passwords (409). The answer is the same as a login's: a token, with setup naming the step that is next (CODE, for an approver or admin who has no phone linked), or without it, with the caller's role. The token the caller used so far ends with the change (401 from then on): the answer's is the one to go on with.",
+        "operationId": "changePassword",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/auth/login": {
       "post": {
         "tags": [
           "Authentication"
         ],
         "summary": "Log in",
-        "description": "Returns an access token. Send it as 'Authorization: Bearer <token>'.",
+        "description": "Returns an access token. Send it as 'Authorization: Bearer <token>'. A person who has a step of their first login to take, choosing a password of their own or, for an approver or an admin, linking a phone, gets a token that opens only the steps of the first login and /api/auth/me; setup names the step that is next (PASSWORD or CODE). Without a step to take, setup is not there and the token has the person's role. A username or a password with a NUL character is a 400.",
         "operationId": "login",
         "requestBody": {
           "content": {
@@ -339,11 +520,65 @@
         },
         "responses": {
           "200": {
+            "description": "The token, and the step of the first login that is next, if any",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/code/setup": {
+      "post": {
+        "tags": [
+          "Account setup"
+        ],
+        "summary": "Start linking my phone",
+        "description": "Gives the key to take into an authenticator app: key, in groups of four to type, and uri, the same secret as an otpauth link that a QR code can carry or the phone can open. This is the only time the key is shown, and each call makes a new one: it replaces a setup that was not confirmed. The phone is linked by /api/auth/code/confirm. A caller who has a phone linked already gets 409, and so does one whose role gives no codes, which is anyone but an approver or an admin, and one whose setup lost a race with another started at the same moment, whose key stands. Open to a token that has a step of the first login to take.",
+        "operationId": "startCodeSetup",
+        "responses": {
+          "200": {
             "description": "OK",
             "content": {
               "*/*": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/CodeSetup"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/code/confirm": {
+      "post": {
+        "tags": [
+          "Account setup"
+        ],
+        "summary": "Finish linking my phone",
+        "description": "Links the phone with a code that the app shows for the key of /api/auth/code/setup. The code is checked as a decision's is, and may have spaces in it: a code that is wrong, or was used before, or a call without a setup to confirm, is a 403; after too many wrong codes in a row, code entry is closed for a while and the answer is 429, to the right code too. A caller whose role gives no codes gets 409. A caller whose credentials changed while the request was on its way, by a reset or a closing, gets 401. A linked phone gives the code that approving at some levels and every bypass ask for. The answer is the same as a login's: a token, with setup naming the step that is next (PASSWORD, if the caller still has a password to choose), or without it, with the caller's role.",
+        "operationId": "confirmCode",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CodeConfirmation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginResponse"
                 }
               }
             }
@@ -357,7 +592,7 @@
           "Approvals"
         ],
         "summary": "Reject",
-        "description": "A reason is optional, at most 500 characters. An approver's own request is not found.",
+        "description": "A reason is optional, at most 500 characters. No code is asked. An approver's own request is not found.",
         "operationId": "reject",
         "parameters": [
           {
@@ -392,7 +627,7 @@
           "Approvals"
         ],
         "summary": "Admin: approve alone, skipping the quorum",
-        "description": "A reason is required.",
+        "description": "A reason is required. The admin's one-time code is needed on every bypass, whatever the request's level. A reason or a code that is missing or blank is a 400. A code that is wrong or was used before is a 403 with the violation CODE_REFUSED; after too many wrong codes in a row, code entry is closed for a while: the answer is 429 and CODE_LOCKED, to the right code too. A code that is accepted is used up even when the bypass then fails (a 409 because the request was decided meanwhile, for example): the next try needs the next code.",
         "operationId": "bypass",
         "parameters": [
           {
@@ -409,7 +644,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Reason"
+                "$ref": "#/components/schemas/Bypass"
               }
             }
           },
@@ -428,7 +663,7 @@
           "Approvals"
         ],
         "summary": "Approve",
-        "description": "A reason is optional, at most 500 characters. An approver's own request is not found.",
+        "description": "A reason is optional, at most 500 characters. The approver's one-time code is needed when the request asks for one (otpRequired). Without it, or with a code that is wrong or was used before, the answer is 403 and the violation CODE_REFUSED. After too many wrong codes in a row, code entry is closed for a while: the answer is 429 and CODE_LOCKED, to the right code too. A code that is accepted is used up even when the approval then fails (a 409 because the request was decided meanwhile, for example): the next try needs the next code. A code sent where none is asked is ignored. An approver's own request is not found.",
         "operationId": "approve",
         "parameters": [
           {
@@ -445,7 +680,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/OptionalReason"
+                "$ref": "#/components/schemas/Approval"
               }
             }
           }
@@ -463,7 +698,7 @@
           "Approvals"
         ],
         "summary": "Admin: reject alone",
-        "description": "A reason is required.",
+        "description": "A reason is required. No code is asked.",
         "operationId": "adminReject",
         "parameters": [
           {
@@ -493,6 +728,312 @@
         }
       }
     },
+    "/api/admin/users": {
+      "get": {
+        "tags": [
+          "User administration"
+        ],
+        "summary": "Admin: every user, by display name",
+        "description": "Closed users too. Each has the details an admin keeps (name, e-mail address, phone number, role and, for an approver, level), active, which says whether the account is open, and ready, which says whether the person is through their first login: no password left to choose and, for an approver or an admin, a phone linked. No password or key is in it.",
+        "operationId": "all",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UserAdminView"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "User administration"
+        ],
+        "summary": "Admin: add a user",
+        "description": "The username (3 to 32 characters: lower-case letters, digits, dots, underscores and hyphens, the first a letter or a digit), the name (at most 80 characters), the e-mail address (at most 120, in ASCII), the phone number (international form, like +905551234567) and the role are needed (400 otherwise). An approver needs a level from 1 to the highest level that has a rule, and nobody else may have one (400). A username that is taken is a 409. With the demo data the person logs in at once with the password demo, an approver or an admin has a code that is ready, and oneTimePassword is null. Without it oneTimePassword is a password of 16 characters in four groups, for the admin to hand over: this answer is the only time it is shown, it is kept only as a hash, and the person replaces it with a password of their own at their first login, where an approver or an admin also links a phone. The change goes into the audit trail with the values the user began with.",
+        "operationId": "add",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewUser"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddedUser"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/users/{id}/reset-password": {
+      "post": {
+        "tags": [
+          "User administration"
+        ],
+        "summary": "Admin: give a user a new one-time password",
+        "description": "Only without the demo data, where the demo people share their passwords: 409 otherwise. The password the person has stops logging in, every token they hold ends at its next call, and oneTimePassword, in this answer, is the new one: the only time it is shown, and replaced by the person's own at their next login, which counts at once. A user who is not there is not found (404). The change goes into the audit trail, without the password.",
+        "operationId": "resetPassword",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResetPassword"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/users/{id}/reset-code": {
+      "post": {
+        "tags": [
+          "User administration"
+        ],
+        "summary": "Admin: take a user's linked phone away",
+        "description": "Only without the demo data, where the demo people share their codes: 409 otherwise. The person's code is removed, every token they hold ends at its next call, and they link a phone again at their next login; an approver is not among the approvers of a new request until they have. Only approvers and admins have a phone (409 otherwise), and a user who is not there is not found (404). The change goes into the audit trail.",
+        "operationId": "resetCode",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/admin/users/{id}/reopen": {
+      "post": {
+        "tags": [
+          "User administration"
+        ],
+        "summary": "Admin: open a user's account again",
+        "description": "The person can log in again, and a login after this counts at once. The tokens that ended when the account was closed stay ended. With the demo data on, the accounts of the demo itself stay as shipped (409). Opening an account that is open already changes nothing, and a user who is not there is not found (404). The change goes into the audit trail.",
+        "operationId": "reopen",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/admin/users/{id}/close": {
+      "post": {
+        "tags": [
+          "User administration"
+        ],
+        "summary": "Admin: close a user's account",
+        "description": "The person can no longer log in, and every token they hold ends, at its next call. Not the account of the admin who asks, and not the last active admin (409), and with the demo data on not an account of the demo itself (409). Closing an account that is closed already changes nothing, and a user who is not there is not found (404). The change goes into the audit trail.",
+        "operationId": "close",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/admin/systems": {
+      "get": {
+        "tags": [
+          "System administration"
+        ],
+        "summary": "Admin: every connected system, by name",
+        "description": "Closed systems too. Each has the details an admin keeps (name, request type, code, webhook address), active, which says whether the system is open, and when it was connected. No key, no hash of one and no secret is in it.",
+        "operationId": "adminSystems",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SystemAdminView"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "System administration"
+        ],
+        "summary": "Admin: connect a system",
+        "description": "The name and the request type (at most 60 characters each, not only spaces) and the code (2 to 40 characters: lower-case letters, digits and hyphens, the first a letter) are needed (400 otherwise), and the code trade-order is reserved (400). The webhook address is optional: an http or https address with a host, internal ones too (400 otherwise). A code that is taken, also by a closed system, is a 409, also when two admins add it at the same moment. The answer holds the system, its key (mlas_...) and its webhook secret (whsec_...): the only time either is shown. The gate keeps the hash of the key and the secret sealed, and the audit trail never holds either. The change goes into the audit trail with the values the system began with.",
+        "operationId": "connect",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewSystem"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddedSystem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/systems/{id}/reopen": {
+      "post": {
+        "tags": [
+          "System administration"
+        ],
+        "summary": "Admin: open a system again",
+        "description": "The system's key, the one it has, is accepted again, and the system goes on with the same code. Opening a system that is open already changes nothing. With the demo data on, the systems of the demo itself stay as shipped (409), and a system that is not there is not found (404). The change goes into the audit trail.",
+        "operationId": "reopenSystem",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/admin/systems/{id}/renew-key": {
+      "post": {
+        "tags": [
+          "System administration"
+        ],
+        "summary": "Admin: give a system a new key",
+        "description": "Gives the system a new key and a new webhook secret together. They are in this answer, the only time they are shown. The old key is refused from this moment on every call, and a webhook that is delivered from now on is signed with the new secret. The code and the requests of the system stay as they are. A closed system can be given a new key too, and it is refused until the system is opened again. With the demo data on, the systems of the demo itself stay as shipped (409), and a system that is not there is not found (404). The change goes into the audit trail, without the key, its hash or the secret.",
+        "operationId": "renewKey",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/RenewedKey"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/systems/{id}/close": {
+      "post": {
+        "tags": [
+          "System administration"
+        ],
+        "summary": "Admin: close a system",
+        "description": "The system's key is refused on every call from now on: it can send no request, ask after none and cancel none. Its requests that wait go on, and their outcomes still reach its webhook. It keeps its code: no other system gets it. Closing a system that is closed already changes nothing. With the demo data on, the systems of the demo itself stay as shipped (409), and a system that is not there is not found (404). The change goes into the audit trail.",
+        "operationId": "closeSystem",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/users": {
       "get": {
         "tags": [
@@ -500,7 +1041,7 @@
         ],
         "summary": "Every user, by display name",
         "description": "Approvers and admins only.",
-        "operationId": "all",
+        "operationId": "all_1",
         "responses": {
           "200": {
             "description": "OK",
@@ -617,7 +1158,7 @@
         ],
         "summary": "Every severity level and its policy",
         "description": "Approvers and admins only. Traders must not learn the thresholds.",
-        "operationId": "all_1",
+        "operationId": "all_2",
         "responses": {
           "200": {
             "description": "OK",
@@ -748,12 +1289,35 @@
         }
       }
     },
+    "/api/config": {
+      "get": {
+        "tags": [
+          "Configuration"
+        ],
+        "summary": "How this installation runs",
+        "description": "Open to everyone, also before login. demo is true while the demo data is on: the demo people exist, and their one-time codes can be shown on screen.",
+        "operationId": "appConfig",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppConfig"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/auth/me": {
       "get": {
         "tags": [
           "Authentication"
         ],
         "summary": "Who am I",
+        "description": "Also open to a token that has a step of the first login to take.",
         "operationId": "me",
         "responses": {
           "200": {
@@ -762,6 +1326,28 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/UserProfile"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/code/demo": {
+      "get": {
+        "tags": [
+          "One-time codes"
+        ],
+        "summary": "My one-time code to use now, for the demo",
+        "description": "Only while the demo data is on, where nobody has a phone to read the code from: the endpoint does not exist otherwise, and a caller who has no linked code finds nothing here. The code is always the caller's own, never another person's, and always one the server accepts: the code of the current 30-second step, or of the next step once the current one was used. When both were used, code is null until the step turns. validUntil is when the current step ends: ask again then.",
+        "operationId": "demoCode",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/DemoCode"
                 }
               }
             }
@@ -982,6 +1568,265 @@
   },
   "components": {
     "schemas": {
+      "UserChange": {
+        "type": "object",
+        "properties": {
+          "displayName": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 0,
+            "pattern": "[^\\u0000]*"
+          },
+          "email": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 0,
+            "pattern": "(?=.{1,120}\\z)[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*@[A-Za-z0-9]+(?:-+[A-Za-z0-9]+)*(?:\\.[A-Za-z0-9]+(?:-+[A-Za-z0-9]+)*)+"
+          },
+          "phoneNumber": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\+[1-9][0-9]{7,14}"
+          },
+          "approvalLevel": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "displayName",
+          "email",
+          "phoneNumber"
+        ]
+      },
+      "UserAdminView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "username": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "phoneNumber": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "TRADER",
+              "REQUESTER",
+              "APPROVER",
+              "ADMIN"
+            ]
+          },
+          "approvalLevel": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "ready": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SystemChange": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 0,
+            "pattern": "[^\\x00]*"
+          },
+          "requestType": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 0,
+            "pattern": "[^\\x00]*"
+          },
+          "webhookUrl": {
+            "type": "string",
+            "format": "uri"
+          }
+        },
+        "required": [
+          "name",
+          "requestType"
+        ]
+      },
+      "SystemAdminView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "requestType": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "webhookUrl": {
+            "type": "string",
+            "format": "uri"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "All": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/QuorumRule"
+          }
+        ]
+      },
+      "Auto": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/QuorumRule"
+          }
+        ]
+      },
+      "Count": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/QuorumRule"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "approvals": {
+                "type": "integer",
+                "format": "int32"
+              }
+            }
+          }
+        ]
+      },
+      "Majority": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/QuorumRule"
+          }
+        ]
+      },
+      "PolicyChange": {
+        "type": "object",
+        "properties": {
+          "quorum": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/All"
+              },
+              {
+                "$ref": "#/components/schemas/Auto"
+              },
+              {
+                "$ref": "#/components/schemas/Count"
+              },
+              {
+                "$ref": "#/components/schemas/Majority"
+              }
+            ]
+          },
+          "timeoutSeconds": {
+            "type": "integer",
+            "format": "int64",
+            "maximum": 86400,
+            "minimum": 60
+          },
+          "otpRequired": {
+            "type": "boolean"
+          },
+          "smsEnabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "otpRequired",
+          "quorum",
+          "smsEnabled"
+        ]
+      },
+      "QuorumRule": {
+        "discriminator": {
+          "propertyName": "type"
+        },
+        "properties": {
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "ApprovalPolicy": {
+        "type": "object",
+        "properties": {
+          "quorum": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/All"
+              },
+              {
+                "$ref": "#/components/schemas/Auto"
+              },
+              {
+                "$ref": "#/components/schemas/Count"
+              },
+              {
+                "$ref": "#/components/schemas/Majority"
+              }
+            ]
+          },
+          "timeout": {
+            "type": "string",
+            "format": "duration"
+          },
+          "otpRequired": {
+            "type": "boolean"
+          },
+          "smsEnabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PolicyView": {
+        "type": "object",
+        "properties": {
+          "level": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "name": {
+            "type": "string"
+          },
+          "policy": {
+            "$ref": "#/components/schemas/ApprovalPolicy"
+          }
+        }
+      },
       "NewRequest": {
         "type": "object",
         "properties": {
@@ -1175,21 +2020,118 @@
           }
         }
       },
-      "Credentials": {
+      "PasswordChange": {
         "type": "object",
         "properties": {
-          "username": {
+          "current": {
             "type": "string",
             "minLength": 1
           },
           "password": {
             "type": "string",
-            "minLength": 1
+            "maxLength": 72,
+            "minLength": 10,
+            "pattern": "[^\\u0000]*"
+          }
+        },
+        "required": [
+          "current",
+          "password"
+        ]
+      },
+      "LoginResponse": {
+        "type": "object",
+        "properties": {
+          "accessToken": {
+            "type": "string"
+          },
+          "tokenType": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "user": {
+            "$ref": "#/components/schemas/UserProfile"
+          },
+          "setup": {
+            "type": "string",
+            "enum": [
+              "PASSWORD",
+              "CODE"
+            ]
+          }
+        }
+      },
+      "UserProfile": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "username": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "TRADER",
+              "REQUESTER",
+              "APPROVER",
+              "ADMIN"
+            ]
+          },
+          "approvalLevel": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "Credentials": {
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "[^\\u0000]*"
+          },
+          "password": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "[^\\u0000]*"
           }
         },
         "required": [
           "password",
           "username"
+        ]
+      },
+      "CodeSetup": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "uri": {
+            "type": "string"
+          }
+        }
+      },
+      "CodeConfirmation": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "code"
         ]
       },
       "OptionalReason": {
@@ -1199,6 +2141,36 @@
             "type": "string",
             "maxLength": 500,
             "minLength": 0
+          }
+        }
+      },
+      "Bypass": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          },
+          "code": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "code",
+          "reason"
+        ]
+      },
+      "Approval": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 0
+          },
+          "code": {
+            "type": "string"
           }
         }
       },
@@ -1213,6 +2185,128 @@
         "required": [
           "reason"
         ]
+      },
+      "NewUser": {
+        "type": "object",
+        "properties": {
+          "displayName": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 0,
+            "pattern": "[^\\u0000]*"
+          },
+          "username": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "[a-z0-9][a-z0-9._-]{2,31}"
+          },
+          "email": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 0,
+            "pattern": "(?=.{1,120}\\z)[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*@[A-Za-z0-9]+(?:-+[A-Za-z0-9]+)*(?:\\.[A-Za-z0-9]+(?:-+[A-Za-z0-9]+)*)+"
+          },
+          "phoneNumber": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\+[1-9][0-9]{7,14}"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "TRADER",
+              "REQUESTER",
+              "APPROVER",
+              "ADMIN"
+            ]
+          },
+          "approvalLevel": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "required": [
+          "displayName",
+          "email",
+          "phoneNumber",
+          "role",
+          "username"
+        ]
+      },
+      "AddedUser": {
+        "type": "object",
+        "properties": {
+          "user": {
+            "$ref": "#/components/schemas/UserAdminView"
+          },
+          "oneTimePassword": {
+            "type": "string"
+          }
+        }
+      },
+      "ResetPassword": {
+        "type": "object",
+        "properties": {
+          "oneTimePassword": {
+            "type": "string"
+          }
+        }
+      },
+      "NewSystem": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 0,
+            "pattern": "[^\\x00]*"
+          },
+          "requestType": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 0,
+            "pattern": "[^\\x00]*"
+          },
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "[a-z][a-z0-9-]{1,39}"
+          },
+          "webhookUrl": {
+            "type": "string",
+            "format": "uri"
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "requestType"
+        ]
+      },
+      "AddedSystem": {
+        "type": "object",
+        "properties": {
+          "system": {
+            "$ref": "#/components/schemas/SystemAdminView"
+          },
+          "key": {
+            "type": "string"
+          },
+          "webhookSecret": {
+            "type": "string"
+          }
+        }
+      },
+      "RenewedKey": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "webhookSecret": {
+            "type": "string"
+          }
+        }
       },
       "UserSummary": {
         "type": "object",
@@ -1259,102 +2353,6 @@
             "type": "string"
           }
         }
-      },
-      "All": {
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/QuorumRule"
-          }
-        ]
-      },
-      "ApprovalPolicy": {
-        "type": "object",
-        "properties": {
-          "quorum": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/All"
-              },
-              {
-                "$ref": "#/components/schemas/Auto"
-              },
-              {
-                "$ref": "#/components/schemas/Count"
-              },
-              {
-                "$ref": "#/components/schemas/Majority"
-              }
-            ]
-          },
-          "timeout": {
-            "type": "string",
-            "format": "duration"
-          },
-          "otpRequired": {
-            "type": "boolean"
-          },
-          "smsEnabled": {
-            "type": "boolean"
-          }
-        }
-      },
-      "Auto": {
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/QuorumRule"
-          }
-        ]
-      },
-      "Count": {
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/QuorumRule"
-          },
-          {
-            "type": "object",
-            "properties": {
-              "approvals": {
-                "type": "integer",
-                "format": "int32"
-              }
-            }
-          }
-        ]
-      },
-      "Majority": {
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/QuorumRule"
-          }
-        ]
-      },
-      "PolicyView": {
-        "type": "object",
-        "properties": {
-          "level": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "name": {
-            "type": "string"
-          },
-          "policy": {
-            "$ref": "#/components/schemas/ApprovalPolicy"
-          }
-        }
-      },
-      "QuorumRule": {
-        "discriminator": {
-          "propertyName": "type"
-        },
-        "properties": {
-          "type": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "type"
-        ]
       },
       "ContextSignal": {
         "type": "object",
@@ -1439,31 +2437,23 @@
           }
         }
       },
-      "UserProfile": {
+      "AppConfig": {
         "type": "object",
         "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "username": {
+          "demo": {
+            "type": "boolean"
+          }
+        }
+      },
+      "DemoCode": {
+        "type": "object",
+        "properties": {
+          "code": {
             "type": "string"
           },
-          "displayName": {
-            "type": "string"
-          },
-          "role": {
+          "validUntil": {
             "type": "string",
-            "enum": [
-              "TRADER",
-              "REQUESTER",
-              "APPROVER",
-              "ADMIN"
-            ]
-          },
-          "approvalLevel": {
-            "type": "integer",
-            "format": "int32"
+            "format": "date-time"
           }
         }
       },
@@ -1490,7 +2480,19 @@
               "APPROVED",
               "REJECTED",
               "EXPIRED",
-              "CANCELLED"
+              "CANCELLED",
+              "USER_ADDED",
+              "USER_CHANGED",
+              "USER_CLOSED",
+              "USER_REOPENED",
+              "PASSWORD_RESET",
+              "CODE_RESET",
+              "RULE_CHANGED",
+              "SYSTEM_ADDED",
+              "SYSTEM_CHANGED",
+              "SYSTEM_KEY_RENEWED",
+              "SYSTEM_CLOSED",
+              "SYSTEM_REOPENED"
             ]
           },
           "requestId": {
@@ -1547,6 +2549,26 @@
             "items": {
               "$ref": "#/components/schemas/Detail"
             }
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Change"
+            }
+          }
+        }
+      },
+      "Change": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "before": {
+            "type": "string"
+          },
+          "after": {
+            "type": "string"
           }
         }
       },

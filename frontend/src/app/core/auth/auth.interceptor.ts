@@ -4,15 +4,21 @@ import { catchError, throwError } from 'rxjs';
 
 import { Auth } from './auth.service';
 
-/** Sends the bearer token; a 401 anywhere but the login call ends the session. */
+/**
+ * The calls that anyone may make. The server authenticates a token it is sent even there, and answers 401 to one that
+ * has ended, so they are sent none: a stale token must not fail the login, or the configuration the app starts with.
+ */
+const OPEN_TO_ALL = ['/api/auth/login', '/api/config'];
+
+/** Sends the bearer token; a 401 ends the session, except on the calls that are open to everyone. */
 export const authInterceptor: HttpInterceptorFn = (request, next) => {
   const auth = inject(Auth);
   const token = auth.token();
-  const isLogin = request.url.endsWith('/api/auth/login');
-  const sent = token && !isLogin ? request.clone({ setHeaders: { Authorization: `Bearer ${token}` } }) : request;
+  const open = OPEN_TO_ALL.some(path => request.url.endsWith(path));
+  const sent = token && !open ? request.clone({ setHeaders: { Authorization: `Bearer ${token}` } }) : request;
   return next(sent).pipe(
     catchError((error: unknown) => {
-      if (error instanceof HttpErrorResponse && error.status === 401 && !isLogin) {
+      if (error instanceof HttpErrorResponse && error.status === 401 && !open) {
         auth.logout('expired');
       }
       return throwError(() => error);

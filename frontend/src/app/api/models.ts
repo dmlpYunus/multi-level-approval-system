@@ -49,18 +49,35 @@ export type RequesterContext = {
 
 export type QuorumRule = { type: 'AUTO' | 'COUNT' | 'MAJORITY' | 'ALL'; approvals?: number };
 export type PolicyView = { level: number; name: string; policy: { quorum: QuorumRule; timeout: string; otpRequired: boolean; smsEnabled: boolean } };
+/** The rule an admin gives a level, every part each time; the rule is never AUTO, and the time limit is 60 to 86,400 seconds. */
+export type PolicyChange = { quorum: QuorumRule; timeoutSeconds: number; otpRequired: boolean; smsEnabled: boolean };
 
-export type LoginResponse = { accessToken: string; tokenType: string; expiresAt: string; user: UserProfile };
+/** A step of the first login: choosing a password of one's own, or linking a phone for one-time codes. */
+export type SetupStep = 'PASSWORD' | 'CODE';
+/** What a login, and each step of the first login, answers. setup is the step still to take; it is missing when none is left. */
+export type LoginResponse = Omit<Sent<S['LoginResponse']>, 'user' | 'setup'> & { user: UserProfile; setup?: SetupStep };
+/** What GET /api/config answers: demo is true while the demo data is on. */
+export type ConfigResponse = Sent<S['AppConfig']>;
+/** The caller's one-time code to use now, only with the demo data. code is null while the server accepts none, until validUntil. */
+export type DemoCodeResponse = Omit<Sent<S['DemoCode']>, 'code'> & { code: string | null };
+/** What a phone takes into an authenticator app: the key, in groups of four to type, and the same secret as an otpauth link. */
+export type CodeSetup = Sent<S['CodeSetup']>;
 export type PlaceOrder = { symbol: string; side: OrderSide; quantity: number; price: number };
 
 export type AuditAction = NonNullable<S['AuditEntryView']['action']>;
+/** One value an admin change replaced; before or after is null when there was none. */
+export type AuditChange = { field: string; before: string | null; after: string | null };
 /**
  * One entry of the audit trail. Fields that do not apply to its action are null; a null actor is the engine itself.
  * Every entry carries the request's title, only the one that opens it carries its details; both are null for a request
  * recorded before titles existed.
+ * A change an admin made concerns no request: its requestId is null, its actor is the admin, its subject says what was
+ * changed (a user, a system or a level) and its title names it, and its changes are the values before and after, empty
+ * when it has none. Every other entry has no changes (null).
  */
-export type AuditEntryView = Omit<Sent<S['AuditEntryView']>, 'action' | 'subject' | 'actorId' | 'level' | 'requiredApprovals' | 'eligibleApprovers' | 'deadline' | 'verdict' | 'reason' | 'title' | 'details'> & {
+export type AuditEntryView = Omit<Sent<S['AuditEntryView']>, 'action' | 'requestId' | 'subject' | 'actorId' | 'level' | 'requiredApprovals' | 'eligibleApprovers' | 'deadline' | 'verdict' | 'reason' | 'title' | 'details' | 'changes'> & {
   action: AuditAction;
+  requestId: string | null;
   subject: { type: string; id: string };
   actorId: string | null;
   level: number | null;
@@ -71,6 +88,7 @@ export type AuditEntryView = Omit<Sent<S['AuditEntryView']>, 'action' | 'subject
   reason: string | null;
   title: string | null;
   details: Detail[] | null;
+  changes: AuditChange[] | null;
 };
 /** brokenAt is null while the chain is intact; lastHash is null for an empty trail. */
 export type ChainCheck = Omit<Sent<S['ChainCheck']>, 'lastHash' | 'brokenAt'> & { lastHash: string | null; brokenAt: number | null };
@@ -86,3 +104,28 @@ export type MyRequest = Omit<Sent<S['MyRequestView']>, 'kind' | 'decideBy' | 'st
   kind?: string;
   decideBy?: string;
 };
+
+/**
+ * A user as an admin sees them, closed or not. approvalLevel is null for everyone but approvers; ready says whether the
+ * person is through their first login.
+ */
+export type AdminUser = Omit<Sent<S['UserAdminView']>, 'approvalLevel'> & { approvalLevel: number | null };
+/** What an admin gives to add a user. The username and the role never change after; approvalLevel is for approvers only. */
+export type NewUser = S['NewUser'];
+/** What an admin changes of a user: the name, e-mail address, phone number and, for an approver, the level. */
+export type UserChange = S['UserChange'];
+/** The user that was added, and the one-time password to hand over: shown once, and null with the demo data, where it is demo. */
+export type AddedUser = Omit<Sent<S['AddedUser']>, 'user' | 'oneTimePassword'> & { user: AdminUser; oneTimePassword: string | null };
+/** The new one-time password of a person: shown once. */
+export type ResetPassword = Sent<S['ResetPassword']>;
+
+/** A connected system as an admin sees it, closed or not. webhookUrl is null when the system asks for its outcomes instead. */
+export type AdminSystem = Omit<Sent<S['SystemAdminView']>, 'webhookUrl'> & { webhookUrl: string | null };
+/** What an admin gives to connect a system. The code never changes after; a webhook is optional and null (or missing) for none. */
+export type NewSystem = Omit<S['NewSystem'], 'webhookUrl'> & { webhookUrl?: string | null };
+/** What an admin changes of a system. A missing or null webhookUrl takes the webhook away. */
+export type SystemChange = Omit<S['SystemChange'], 'webhookUrl'> & { webhookUrl?: string | null };
+/** The system that was connected, with its key and its webhook secret: the only time either is shown. */
+export type AddedSystem = Omit<Sent<S['AddedSystem']>, 'system'> & { system: AdminSystem };
+/** The new key and the new webhook secret of a system: the only time either is shown. */
+export type RenewedKey = Sent<S['RenewedKey']>;

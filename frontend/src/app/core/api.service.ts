@@ -2,7 +2,11 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 
-import { ApprovalView, AuditEntryView, ChainCheck, MyRequest, OrderView, PlaceOrder, PolicyView, RequestType, RequesterContext, UserSummary } from '../api/models';
+import {
+  AddedSystem, AddedUser, AdminSystem, AdminUser, ApprovalView, AuditEntryView, ChainCheck, CodeSetup, ConfigResponse, DemoCodeResponse,
+  LoginResponse, MyRequest, NewSystem, NewUser, OrderView, PlaceOrder, PolicyChange, PolicyView, RenewedKey, RequestType,
+  RequesterContext, ResetPassword, SystemChange, UserChange, UserSummary
+} from '../api/models';
 
 /** Every backend call the screens make, typed by the models generated from the OpenAPI document. */
 @Injectable({ providedIn: 'root' })
@@ -22,9 +26,13 @@ export class Api {
   decidedSince(since: Date): Observable<ApprovalView[]> {
     return this.http.get<ApprovalView[]>('/api/approvals/decided', { params: { since: since.toISOString() } });
   }
-  decide(id: string, verdict: 'approve' | 'reject', reason: string): Observable<void> {
+  /** Approving at a level that asks for a code takes the approver's one-time code (six digits); rejecting never asks for one. */
+  decide(id: string, verdict: 'approve' | 'reject', reason: string, code?: string): Observable<void> {
     const text = reason.trim();
-    return this.http.post<void>(`/api/approvals/${id}/${verdict}`, text ? { reason: text } : null);
+    const body: { reason?: string; code?: string } = {};
+    if (text) body.reason = text;
+    if (code) body.code = code;
+    return this.http.post<void>(`/api/approvals/${id}/${verdict}`, text || code ? body : null);
   }
 
   allPending(): Observable<ApprovalView[]> {
@@ -32,6 +40,10 @@ export class Api {
   }
   adminReject(id: string, reason: string): Observable<void> {
     return this.http.post<void>(`/api/approvals/${id}/admin-reject`, { reason });
+  }
+  /** An admin approves alone: the reason and the admin's one-time code are both needed. */
+  bypass(id: string, reason: string, code: string): Observable<void> {
+    return this.http.post<void>(`/api/approvals/${id}/bypass`, { reason, code });
   }
 
   /** The latest entries, or those before {@code before}, the latest first. */
@@ -46,9 +58,69 @@ export class Api {
 
   users(): Observable<UserSummary[]> { return this.http.get<UserSummary[]>('/api/users'); }
   policies(): Observable<PolicyView[]> { return this.http.get<PolicyView[]>('/api/policies'); }
+  /** The rule of one level, in full: every part is given each time. */
+  changePolicy(level: number, change: PolicyChange): Observable<PolicyView> {
+    return this.http.put<PolicyView>(`/api/admin/policies/${level}`, change);
+  }
+
+  /** How the installation runs. Open to everyone, so it can be asked before anyone has logged in. */
+  config(): Observable<ConfigResponse> { return this.http.get<ConfigResponse>('/api/config'); }
+  /** The caller's one-time code to use now, for the demo, which has no phone to read it from. Exists only with the demo data. */
+  demoCode(): Observable<DemoCodeResponse> { return this.http.get<DemoCodeResponse>('/api/auth/code/demo'); }
+
+  /** The first login. Each answer is a login's: the token to go on with, and the step that is next, if any. */
+  changePassword(current: string, password: string): Observable<LoginResponse> {
+    return this.http.post<LoginResponse>('/api/auth/password', { current, password });
+  }
+  /** The key to take into an authenticator app. Shown this once; each call makes a new one. */
+  codeSetup(): Observable<CodeSetup> { return this.http.post<CodeSetup>('/api/auth/code/setup', null); }
+  confirmCode(code: string): Observable<LoginResponse> {
+    return this.http.post<LoginResponse>('/api/auth/code/confirm', { code });
+  }
+
+  /** Every user, closed ones too, by name. */
+  adminUsers(): Observable<AdminUser[]> { return this.http.get<AdminUser[]>('/api/admin/users'); }
+  /** The answer holds the one-time password of the new user, shown this once. */
+  addUser(user: NewUser): Observable<AddedUser> { return this.http.post<AddedUser>('/api/admin/users', user); }
+  changeUser(id: string, change: UserChange): Observable<AdminUser> {
+    return this.http.put<AdminUser>(`/api/admin/users/${id}`, change);
+  }
+  closeUser(id: string): Observable<void> { return this.http.post<void>(`/api/admin/users/${id}/close`, null); }
+  reopenUser(id: string): Observable<void> { return this.http.post<void>(`/api/admin/users/${id}/reopen`, null); }
+  /** Without the demo data. The answer holds the new one-time password, shown this once. */
+  resetPassword(id: string): Observable<ResetPassword> {
+    return this.http.post<ResetPassword>(`/api/admin/users/${id}/reset-password`, null);
+  }
+  /** Without the demo data: the person links a phone again at their next login. */
+  resetCode(id: string): Observable<void> { return this.http.post<void>(`/api/admin/users/${id}/reset-code`, null); }
+
+  /** Every connected system, closed ones too, by name. */
+  adminSystems(): Observable<AdminSystem[]> { return this.http.get<AdminSystem[]>('/api/admin/systems'); }
+  /**
+   * The answer holds the system's key and webhook secret, shown this once. A blank webhook address is sent as null:
+   * the server refuses an empty one.
+   */
+  addSystem(system: NewSystem): Observable<AddedSystem> {
+    return this.http.post<AddedSystem>('/api/admin/systems', { ...system, webhookUrl: Api.address(system.webhookUrl) });
+  }
+  /** Every part is given each time: a blank webhook address takes the system's webhook away. */
+  changeSystem(id: string, change: SystemChange): Observable<AdminSystem> {
+    return this.http.put<AdminSystem>(`/api/admin/systems/${id}`, { ...change, webhookUrl: Api.address(change.webhookUrl) });
+  }
+  /** The answer holds the new key and webhook secret, shown this once. */
+  renewKey(id: string): Observable<RenewedKey> {
+    return this.http.post<RenewedKey>(`/api/admin/systems/${id}/renew-key`, null);
+  }
+  closeSystem(id: string): Observable<void> { return this.http.post<void>(`/api/admin/systems/${id}/close`, null); }
+  reopenSystem(id: string): Observable<void> { return this.http.post<void>(`/api/admin/systems/${id}/reopen`, null); }
 
   /** What the requests of each connected system are called, and the system that sends them. */
   requestTypes(): Observable<RequestType[]> { return this.http.get<RequestType[]>('/api/request-types'); }
   /** The requester's requests: those awaiting approval, then the latest settled ones. */
   myRequests(): Observable<MyRequest[]> { return this.http.get<MyRequest[]>('/api/my-requests'); }
+
+  /** A webhook address as the server takes it: the address, or null for none. */
+  private static address(url?: string | null): string | null {
+    return url?.trim() || null;
+  }
 }

@@ -12,7 +12,7 @@ function entry(seq: number, subject: AuditEntryView['subject'], title: string): 
     seq, occurredAt: '2026-11-04T09:00:00Z', recordedAt: '2026-11-04T09:00:00Z', action: 'SUBMITTED', requestId: 'r' + seq,
     subject, actorId: 'u1', level: 3, requiredApprovals: 2, eligibleApprovers: 3, deadline: '2026-11-04T09:30:00Z',
     verdict: null, reason: null, bypass: false, previousHash: '0'.repeat(64), hash: String(seq).repeat(64).slice(0, 64),
-    title, details: [{ label: 'Ürün', value: 'Kulaklık' }]
+    title, details: [{ label: 'Ürün', value: 'Kulaklık' }], changes: null
   };
 }
 

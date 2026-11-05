@@ -54,7 +54,7 @@ export class LoginPage {
     this.failed.set(false);
     try {
       const user = await this.auth.login(username, password);
-      await this.router.navigateByUrl(homeOf(user.role as Role));
+      await this.router.navigateByUrl(homeOf(user.role as Role, this.auth.setup()));
     } catch {
       this.failed.set(true);
     } finally {

@@ -18,7 +18,7 @@ function entry(seq: number, fields: Partial<AuditEntryView>): AuditEntryView {
   return {
     seq, occurredAt: '2026-11-01T00:21:3' + seq + 'Z', recordedAt: '2026-11-01T00:21:3' + seq + 'Z', action: 'SUBMITTED',
     requestId: REQUEST, subject: { type: 'trade-order', id: ORDER }, actorId: null, level: null, requiredApprovals: null,
-    eligibleApprovers: null, deadline: null, verdict: null, reason: null, bypass: false, title: 'GARAN BUY 1000 @ 120.00', details: null,
+    eligibleApprovers: null, deadline: null, verdict: null, reason: null, bypass: false, title: 'GARAN BUY 1000 @ 120.00', details: null, changes: null,
     previousHash: String(seq - 1).repeat(64).slice(0, 64), hash: String(seq).repeat(64).slice(0, 64), ...fields
   };
 }

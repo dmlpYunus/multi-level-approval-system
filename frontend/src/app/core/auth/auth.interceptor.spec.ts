@@ -38,9 +38,24 @@ describe('authInterceptor', () => {
     expect(navigate).toHaveBeenCalledWith(['/login'], { queryParams: { reason: 'expired' } });
   });
 
+  it('sends no token to the calls that anyone may make, which refuse one that has ended', () => {
+    http.post('/api/auth/login', {}).subscribe();
+    http.get('/api/config').subscribe();
+
+    expect(backend.expectOne('/api/auth/login').request.headers.has('Authorization')).toBe(false);
+    expect(backend.expectOne('/api/config').request.headers.has('Authorization')).toBe(false);
+  });
+
   it('leaves a failed login alone', () => {
     http.post('/api/auth/login', {}).subscribe({ error: () => undefined });
     backend.expectOne('/api/auth/login').flush(null, { status: 401, statusText: 'Unauthorized' });
+
+    expect(auth.user()).not.toBeNull();
+  });
+
+  it('leaves a failed configuration alone', () => {
+    http.get('/api/config').subscribe({ error: () => undefined });
+    backend.expectOne('/api/config').flush(null, { status: 401, statusText: 'Unauthorized' });
 
     expect(auth.user()).not.toBeNull();
   });

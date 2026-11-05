@@ -18,12 +18,15 @@ export type LiveMessage =
 const RETRY_MS = [1_000, 2_000, 5_000, 10_000, 15_000];
 /** How often screens refresh on their own while the stream is down. */
 const FALLBACK_MS = 10_000;
+/** How often to look whether the steps of the first login are taken, which the stream waits for. */
+const SETUP_CHECK_MS = 1_000;
 /** The server writes at least every 20 seconds; a stream silent for longer was cut off without being closed. */
 const SILENCE_MS = 45_000;
 
 /**
  * The server's live stream: says what changed (a request, an order or a requester's own requests) while someone is logged in.
- * The app shell opens it; screens subscribe through {@link refreshOnChange}.
+ * The app shell opens it, though not before the person's first login is through; screens subscribe through
+ * {@link refreshOnChange}.
  */
 @Injectable({ providedIn: 'root' })
 export class Live {
@@ -52,6 +55,11 @@ export class Live {
     while (!signal.aborted) {
       const token = this.auth.token();
       if (!token) return;
+      if (this.auth.setup()) {
+        // the token of a first login is refused the stream (403): it opens once the person has their roles
+        await pause(SETUP_CHECK_MS, signal);
+        continue;
+      }
       try {
         const response = await fetch('/api/live', {
           headers: { Authorization: `Bearer ${token}`, Accept: 'text/event-stream' },
