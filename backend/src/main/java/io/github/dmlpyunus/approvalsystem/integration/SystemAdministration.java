@@ -28,7 +28,9 @@ import java.util.UUID;
  * <p>
  * Whoever changes a system reads it with a lock, so admins who change the same system take turns and the trail shows
  * what each one replaced. The lock leaves the share that a request of the system takes of its row alone, see
- * {@link ConnectedSystemRepository#findForUpdateById}, so a system that files a request never waits for an admin.
+ * {@link ConnectedSystemRepository#findForUpdateById}, so a system that files a request never waits for the admin's
+ * lock on the row. Once an admin has published to the trail, a request does wait for the trail's lock until the
+ * admin's transaction ends: that is why every change publishes last.
  * <p>
  * While the demo data is on, the two systems of the demo itself stay as shipped: their keys are published, everyone who
  * tries the demo shares them, and one visitor could otherwise close one or give it a key of their own for all the
@@ -154,6 +156,10 @@ class SystemAdministration {
 		String key = SystemKey.generate();
 		String webhookSecret = WebhookSecret.generate();
 		system.renewKey(SystemKey.hash(key), cipher.encrypt(webhookSecret));
+		// Nothing reads the system between the change and the publication: a query would write the new hash first, and
+		// a key is written under the strong lock on the row, taken ahead of the trail's lock, the order in which this
+		// and a request being filed wait for each other. The test that holds this renewal before the trail is
+		// SystemAdministrationTests.aKeyRenewalPausedBeforeTheTrailLetsASystemFileRequests.
 		// last: the trail holds its lock until this transaction commits
 		events.publishEvent(new AdminChange(adminId, AuditAction.SYSTEM_KEY_RENEWED, target(system), List.of(),
 				clock.instant()));

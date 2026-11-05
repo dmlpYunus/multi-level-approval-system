@@ -46,6 +46,13 @@ import java.util.UUID;
 class UserAdministration {
 
 	/**
+	 * What PostgreSQL calls the unique key of the username, which V4 declares with a {@code UNIQUE} on the column. The
+	 * table has one more, the id's, and only this one is a username that is taken. If it gets a third,
+	 * {@link #isUsernameTaken} has to be told of it: {@code UserAdministrationTests} counts them.
+	 */
+	private static final String USERNAME_UNIQUE_KEY = "app_user_username_key";
+
+	/**
 	 * A user that was added, and the one-time password that an admin hands over for them, or null where the demo data
 	 * gives them the password of the demo. It is shown once and kept nowhere.
 	 */
@@ -253,12 +260,26 @@ class UserAdministration {
 		}
 		catch (DataIntegrityViolationException e) {
 			// Two users added with the same username at the same moment both found it free, and the database lets one in
-			if (e.getCause() instanceof ConstraintViolationException violation
-					&& violation.getKind() == ConstraintKind.UNIQUE) {
+			if (isUsernameTaken(e)) {
 				throw usernameTaken();
 			}
 			throw e;
 		}
+	}
+
+	/**
+	 * Whether what the database refused is a username that is taken: a unique key, and the username's. Hibernate reads
+	 * the name of the key from PostgreSQL's message, in English, so a server that words it otherwise gives none; a
+	 * unique key without a name is taken for the username's, the one a caller can collide on, as the id of a user an
+	 * admin adds is made here. A unique key that is named, and is another's, is not a username that is taken: it stays
+	 * the database's refusal.
+	 */
+	static boolean isUsernameTaken(DataIntegrityViolationException refusal) {
+		if (refusal.getCause() instanceof ConstraintViolationException violation
+				&& violation.getKind() == ConstraintKind.UNIQUE) {
+			return violation.getConstraintName() == null || USERNAME_UNIQUE_KEY.equals(violation.getConstraintName());
+		}
+		return false;
 	}
 
 	private static UserRefused usernameTaken() {

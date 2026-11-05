@@ -90,12 +90,15 @@ class WebhookTests {
 
 	@Test
 	void aFailedDeliveryIsHandedOverAgain() throws IOException {
-		try (WebhookReceiver receiver = WebhookReceiver.answering(503, 204)) {
+		// The first try is answered 503, which is logged as a warning by design: it is collected, not printed
+		try (WebhookReceiver receiver = WebhookReceiver.answering(503, 204);
+				CollectedWarnings warnings = new CollectedWarnings()) {
 			RegisteredSystem system = register(receiver);
 			RequestId request = submit(system, "w-" + UUID.randomUUID());
 			approvals.approve(request, approver);
 			// The first delivery came back with an error, and is left for a later try
 			await().atMost(PATIENCE).until(() -> receiver.calls().size() == 1 && failed(request));
+			awaitWarningOf(warnings, request);
 
 			// Only this request's event: the failures of the other tests share the database
 			resubmit(request);
@@ -125,8 +128,7 @@ class WebhookTests {
 			approvals.approve(request, approver);
 			await().atMost(PATIENCE).until(() -> receiver.calls().size() == 1 && failed(request));
 			// ... and it is the warning for this delivery that was collected
-			await().atMost(PATIENCE)
-				.until(() -> warnings.messages().contains("Webhook " + request.value() + " was answered with 503"));
+			awaitWarningOf(warnings, request);
 
 			// An admin renews the key while the delivery waits to be tried again: the system holds the new secret now
 			RenewedKey renewed = administration.renewKey(DemoUsers.ADMIN, system.id());
@@ -248,6 +250,16 @@ class WebhookTests {
 			logger.setAdditive(true);
 			collected.stop();
 		}
+	}
+
+	/**
+	 * Waits until the warning for a delivery of the request that was answered 503 is collected: it is logged just
+	 * after the event is left incomplete, so it can come after the test saw that, and must be in before the collector
+	 * is closed.
+	 */
+	private static void awaitWarningOf(CollectedWarnings warnings, RequestId request) {
+		await().atMost(PATIENCE)
+			.until(() -> warnings.messages().contains("Webhook " + request.value() + " was answered with 503"));
 	}
 
 	/** Registers a system of its own, whose webhook is {@code receiver}. */

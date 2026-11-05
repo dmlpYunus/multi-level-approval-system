@@ -25,7 +25,8 @@ public class ConnectedSystems {
 
 	/**
 	 * What PostgreSQL calls the unique key of the code, which V13 declares with a {@code UNIQUE} on the column. The
-	 * table has two more, the id's and the hash of the key's, and only this one is a code that is taken.
+	 * table has two more, the id's and the hash of the key's, and only this one is a code that is taken. If it gets a
+	 * fourth, {@link #isCodeTaken} has to be told of it: {@code ConnectedSystemsTests} counts them.
 	 */
 	private static final String CODE_UNIQUE_KEY = "connected_system_code_key";
 
@@ -116,16 +117,27 @@ public class ConnectedSystems {
 			systems.saveAndFlush(system);
 		}
 		catch (DataIntegrityViolationException e) {
-			// Two systems added with the same code at the same moment both find it free, and the database lets one
-			// in. A violation of another unique key, the id or the hash of the key, is no code that is taken: it is
-			// not told as one
-			if (e.getCause() instanceof ConstraintViolationException violation
-					&& violation.getKind() == ConstraintKind.UNIQUE
-					&& CODE_UNIQUE_KEY.equals(violation.getConstraintName())) {
+			// Two systems added with the same code at the same moment both find it free, and the database lets one in
+			if (isCodeTaken(e)) {
 				throw codeTaken();
 			}
 			throw e;
 		}
+	}
+
+	/**
+	 * Whether what the database refused is a code that is taken: a unique key, and the code's. Hibernate reads the name
+	 * of the key from PostgreSQL's message, in English, so a server that words it otherwise gives none; a unique key
+	 * without a name is taken for the code's, the one a caller can collide on, as the id and the key of a system an
+	 * admin adds are made here. A unique key that is named, and is another's, is not a code that is taken: it stays the
+	 * database's refusal.
+	 */
+	static boolean isCodeTaken(DataIntegrityViolationException refusal) {
+		if (refusal.getCause() instanceof ConstraintViolationException violation
+				&& violation.getKind() == ConstraintKind.UNIQUE) {
+			return violation.getConstraintName() == null || CODE_UNIQUE_KEY.equals(violation.getConstraintName());
+		}
+		return false;
 	}
 
 	private static SystemRefused codeTaken() {

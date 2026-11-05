@@ -143,6 +143,18 @@ class ConnectedSystemsTests {
 			.isZero();
 	}
 
+	/**
+	 * The registry tells a code that is taken from the other unique keys of the table by their names: the id's, the
+	 * code's and the hash of the key's. A fourth one is a decision for it, and this is where that is found out.
+	 */
+	@Test
+	void theTableHasTheUniqueKeysThatTheRegistryKnows() {
+		assertThat(jdbc.queryForList("SELECT conname FROM pg_constraint WHERE conrelid = 'connected_system'::regclass "
+				+ "AND contype IN ('p', 'u')", String.class))
+			.containsExactlyInAnyOrder("connected_system_pkey", "connected_system_code_key",
+					"connected_system_key_hash_key");
+	}
+
 	@ParameterizedTest
 	@ValueSource(strings = { "", "key_without_prefix", "MLAS_upper_case", "mlas", "Bearer mlas_key" })
 	void aKeyWithoutThePrefixIsRefused(String key) {

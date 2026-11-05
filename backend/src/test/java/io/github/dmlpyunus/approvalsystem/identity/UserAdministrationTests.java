@@ -544,6 +544,17 @@ class UserAdministrationTests {
 	}
 
 	/**
+	 * A username that is taken is told from the other unique key of the table by name: the id's and the username's are
+	 * the two there are. A third one is a decision for it, and this is where that is found out.
+	 */
+	@Test
+	void theTableHasTheUniqueKeysThatTheAdministrationKnows() {
+		assertThat(jdbc.queryForList("SELECT conname FROM pg_constraint WHERE conrelid = 'app_user'::regclass "
+				+ "AND contype IN ('p', 'u')", String.class))
+			.containsExactlyInAnyOrder("app_user_pkey", "app_user_username_key");
+	}
+
+	/**
 	 * The levels of an approver are the lowest one to the highest one there is. The database is shared, and an approver
 	 * of level 4 or 5 would change how many approvals the requests of the tests after this one need, so the approvers
 	 * here are rolled back.

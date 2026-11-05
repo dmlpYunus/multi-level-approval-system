@@ -9,20 +9,26 @@ import static org.awaitility.Awaitility.await;
 import com.jayway.jsonpath.JsonPath;
 import io.github.dmlpyunus.approvalsystem.DemoLogin;
 import io.github.dmlpyunus.approvalsystem.TestcontainersConfiguration;
+import io.github.dmlpyunus.approvalsystem.audit.AdminChange;
 import io.github.dmlpyunus.approvalsystem.identity.DemoUsers;
 import io.github.dmlpyunus.approvalsystem.integration.SystemAdministration.AddedSystem;
 import io.github.dmlpyunus.approvalsystem.integration.SystemAdministration.RenewedKey;
 import io.github.dmlpyunus.approvalsystem.integration.WebhookReceiver.Call;
 import io.github.dmlpyunus.approvalsystem.secrets.SecretCipher;
 import org.assertj.core.api.InstanceOfAssertFactories;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.logging.LogLevel;
 import org.springframework.boot.logging.LoggingSystem;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.context.event.EventListener;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -41,6 +47,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -81,12 +88,18 @@ class SystemAdministrationTests {
 	@Autowired SecretCipher cipher;
 	@Autowired SystemAdministration administration;
 	@Autowired ConnectedSystemRepository repository;
+	@Autowired PausedAdminChanges pause;
 	@Autowired TransactionTemplate transactions;
 	DemoLogin demo;
 
 	@BeforeEach
 	void setUp() {
 		demo = new DemoLogin(mvc);
+	}
+
+	@AfterEach
+	void nothingWaits() {
+		pause.disarm();
 	}
 
 	// Connecting
@@ -643,12 +656,14 @@ class SystemAdministrationTests {
 	}
 
 	/**
-	 * Whoever gives a system a new key reads its row first and publishes to the audit trail last. A system that files a
-	 * request takes the trail first, in the engine, and the foreign key of the request takes a share of the system's row
-	 * last. That would be a deadlock if the admin's lock on the row kept that share out, and PostgreSQL's FOR NO KEY
-	 * UPDATE does not: it leaves a share alone. This holds the admin where it could show, in their transaction with the
-	 * row locked and the trail not yet taken, and files a request with the key the system has, made before the renewal.
-	 * The request comes through while the admin is still there, within a bound, and the admin then goes on to the end.
+	 * Whoever gives a system a new key reads its row first and publishes to the audit trail last. A system that files
+	 * a request takes the trail first, in the engine, and the foreign key of the request takes a share of the system's
+	 * row last. That would be a deadlock if the admin's lock on the row kept that share out, and PostgreSQL's FOR NO
+	 * KEY UPDATE does not: it leaves a share alone. This holds the admin where it could show, in their transaction
+	 * with the row locked and the trail not yet taken, and files a request with the key the system has, made before
+	 * the renewal. The request comes through while the admin is still there, within a bound, and the admin then goes
+	 * on to the end. It stands in for the first step of the renewal, so it pins the strength of the lock; the order of
+	 * the steps inside the renewal itself is pinned by {@link #aKeyRenewalPausedBeforeTheTrailLetsASystemFileRequests}.
 	 */
 	@Test
 	void aSystemFilesARequestWhileAnAdminHoldsItsRowToRenewTheKey() throws Exception {
@@ -673,6 +688,48 @@ class SystemAdministrationTests {
 
 		assertTheKeyIsRefused(oldKey);
 		assertThat(get(renewed.getFirst().key(), filedId)).hasStatusOk();
+	}
+
+	/**
+	 * The real renewal, held where it is about to write to the audit trail: it has read its system under its lock and
+	 * given it the new key, and the trail's lock is next. {@link PausedAdminChanges} holds it there, ahead of the
+	 * trail's own listener. A system files a request with the key it has, made before the renewal, and the request must
+	 * come through within a bound while the renewal waits. That pins the order of the steps inside {@code renewKey} as
+	 * well as the strength of the lock: a step between the change and the publication that wrote the new hash, such as
+	 * a query, which writes what is pending first, would take on the row the strong lock that a key is written under,
+	 * ahead of the trail's lock. The request would then wait for the renewal with the trail's lock in hand, and the
+	 * renewal would wait for the trail: each for the other, which PostgreSQL ends by failing one of them.
+	 */
+	@Test
+	void aKeyRenewalPausedBeforeTheTrailLetsASystemFileRequests() throws Exception {
+		String code = unique("paused");
+		MvcTestResult added = add("admin", system("Paused " + code, "Talep", code, null));
+		UUID id = UUID.fromString(read(added, "$.system.id"));
+		String oldKey = read(added, "$.key");
+		String filedId = "paused-" + code;
+		RenewedKey renewed;
+		try (ExecutorService threads = Executors.newFixedThreadPool(2)) {
+			Future<RenewedKey> renewal;
+			pause.arm(id);
+			try {
+				renewal = threads.submit(() -> administration.renewKey(DemoUsers.ADMIN, id));
+				assertThat(pause.awaitReached()).as("the renewal came to where it publishes").isTrue();
+
+				// the renewal waits there, and the system does not wait for it
+				Future<MvcTestResult> filing = threads
+					.submit(() -> send(oldKey, requestBody(filedId, 0, "Bekleyen talep")));
+				assertThat(within(filing)).hasStatus(HttpStatus.CREATED);
+			}
+			finally {
+				// also when the test failed: the renewal is let go, and nothing is left waiting
+				pause.disarm();
+			}
+			renewed = within(renewal);
+		}
+
+		assertTheKeyIsRefused(oldKey);
+		assertThat(get(renewed.key(), filedId)).hasStatusOk();
+		assertThat(trailOf(id.toString()).getFirst()).containsEntry("action", "SYSTEM_KEY_RENEWED");
 	}
 
 	/**
@@ -708,6 +765,58 @@ class SystemAdministrationTests {
 			.isOne();
 		assertThat(trailOf(jdbc.queryForObject("SELECT id::text FROM connected_system WHERE code = ?", String.class,
 				code))).hasSize(1);
+	}
+
+	/**
+	 * Holds the publication of an admin's change to one system where the audit trail is about to take its lock: this
+	 * listener is ahead of the trail's own, and once armed for a system it waits there until a test lets it go. Not
+	 * armed it does nothing, for any change of any test. It belongs to this class alone, so the contexts of the other
+	 * test classes are the ones they were.
+	 */
+	@TestConfiguration(proxyBeanMethods = false)
+	static class PausedAdminChanges {
+
+		/** What is being waited for: the system whose change is held, when it is there, and when it may go on. */
+		private record Pause(String system, CountDownLatch reached, CountDownLatch release) {
+		}
+
+		private volatile Pause armed;
+
+		@EventListener
+		@Order(Ordered.HIGHEST_PRECEDENCE)
+		void on(AdminChange change) {
+			Pause pause = armed;
+			if (pause == null || !pause.system().equals(change.target().id())) {
+				return;
+			}
+			pause.reached().countDown();
+			try {
+				// A bound, so that a test that never lets go does not hold this thread for good
+				pause.release().await(60, TimeUnit.SECONDS);
+			}
+			catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
+			}
+		}
+
+		/** From now on, the change of this system waits where the trail would be written. */
+		void arm(UUID system) {
+			armed = new Pause(system.toString(), new CountDownLatch(1), new CountDownLatch(1));
+		}
+
+		/** Whether the change is waiting, within a bound. */
+		boolean awaitReached() throws InterruptedException {
+			return armed.reached().await(20, TimeUnit.SECONDS);
+		}
+
+		/** Lets go of a change that waits and waits for nothing more. Doing it again, or unarmed, does nothing. */
+		void disarm() {
+			Pause pause = armed;
+			armed = null;
+			if (pause != null) {
+				pause.release().countDown();
+			}
+		}
 	}
 
 	// What the tests do as a person does
