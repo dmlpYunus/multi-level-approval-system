@@ -31,7 +31,11 @@ export class AppShell {
       case 'TRADER': return [{ label: 'nav.orders', link: '/orders', exact: true }];
       case 'REQUESTER': return [{ label: 'nav.myRequests', link: '/my-requests', exact: true }];
       case 'APPROVER': return [{ label: 'nav.queue', link: '/approvals' }, { label: 'nav.decisions', link: '/decisions', exact: true }];
-      case 'ADMIN': return [{ label: 'nav.adminPending', link: '/admin', exact: true }, { label: 'nav.policies', link: '/admin/policies', exact: true }, { label: 'nav.audit', link: '/admin/audit', exact: true }];
+      case 'ADMIN': return [
+        { label: 'nav.adminPending', link: '/admin', exact: true }, { label: 'nav.users', link: '/admin/users', exact: true },
+        { label: 'nav.systems', link: '/admin/systems', exact: true }, { label: 'nav.policies', link: '/admin/policies', exact: true },
+        { label: 'nav.audit', link: '/admin/audit', exact: true }
+      ];
       default: return [];
     }
   });

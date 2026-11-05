@@ -311,7 +311,7 @@ export interface paths {
         };
         /**
          * Admin: every user, by display name
-         * @description Closed users too. Each has the details an admin keeps (name, e-mail address, phone number, role and, for an approver, level), active, which says whether the account is open, and ready, which says whether the person is through their first login: no password left to choose and, for an approver or an admin, a phone linked. No password or key is in it.
+         * @description Closed users too. Each has the details an admin keeps (name, e-mail address, phone number, role and, for an approver, level), active, which says whether the account is open, and ready, which says whether the person is through their first login: no password left to choose and, for an approver or an admin, a phone linked, and demo, which says whether the account is one of the demo itself, to stay as shipped while the demo data is on. No password or key is in it.
          */
         get: operations["all"];
         put?: never;
@@ -415,7 +415,7 @@ export interface paths {
         };
         /**
          * Admin: every connected system, by name
-         * @description Closed systems too. Each has the details an admin keeps (name, request type, code, webhook address), active, which says whether the system is open, and when it was connected. No key, no hash of one and no secret is in it.
+         * @description Closed systems too. Each has the details an admin keeps (name, request type, code, webhook address), active, which says whether the system is open, when it was connected, and demo, which says whether the system is one of the demo itself, to stay as shipped while the demo data is on. No key, no hash of one and no secret is in it.
          */
         get: operations["adminSystems"];
         put?: never;
@@ -845,6 +845,7 @@ export interface components {
             approvalLevel?: number;
             active?: boolean;
             ready?: boolean;
+            demo?: boolean;
         };
         SystemChange: {
             name: string;
@@ -863,6 +864,7 @@ export interface components {
             active?: boolean;
             /** Format: date-time */
             createdAt?: string;
+            demo?: boolean;
         };
         All: {
             type: "All";

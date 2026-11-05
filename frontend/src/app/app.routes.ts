@@ -16,6 +16,7 @@ export const routes: Routes = [
       { path: 'decisions', canActivate: [roleGuard('APPROVER')], loadComponent: () => import('./features/approver/decided.page').then(m => m.DecidedPage) },
       { path: 'approvals', canActivate: [roleGuard('APPROVER')], loadComponent: () => import('./features/approver/approvals.page').then(m => m.ApprovalsPage) },
       { path: 'admin', canActivate: [roleGuard('ADMIN')], loadComponent: () => import('./features/admin/admin-pending.page').then(m => m.AdminPendingPage) },
+      { path: 'admin/users', canActivate: [roleGuard('ADMIN')], loadComponent: () => import('./features/admin/users.page').then(m => m.UsersPage) },
       { path: 'admin/policies', canActivate: [roleGuard('ADMIN')], loadComponent: () => import('./features/admin/policies.page').then(m => m.PoliciesPage) },
       { path: 'admin/audit', canActivate: [roleGuard('ADMIN')], loadComponent: () => import('./features/admin/audit.page').then(m => m.AuditPage) },
       { path: 'approvals/:id', canActivate: [roleGuard('APPROVER')], loadComponent: () => import('./features/approver/approvals.page').then(m => m.ApprovalsPage) }

@@ -1,0 +1,35 @@
+import { HttpErrorResponse } from '@angular/common/http';
+
+import { MessageKey } from './i18n/tr';
+
+/**
+ * Why the server turned a change down, as the problem it answers names it in `reason` (the refusals of users, of the
+ * steps of the first login and of systems carry one, as the approval engine's carry a `violation`). Only the reasons
+ * a screen has a text for are here; a screen that adds one adds its text to {@link REFUSAL_TEXT}.
+ */
+export type Reason = 'USERNAME_TAKEN' | 'OWN_ACCOUNT' | 'LAST_ADMIN' | 'NO_PHONE_FOR_ROLE' | 'DEMO_DATA';
+
+/** The app's own words for each reason, in the language of the screen: the `detail` of the server is English and never shown. */
+export const REFUSAL_TEXT: Record<Reason, MessageKey> = {
+  USERNAME_TAKEN: 'refusal.USERNAME_TAKEN',
+  OWN_ACCOUNT: 'refusal.OWN_ACCOUNT',
+  LAST_ADMIN: 'refusal.LAST_ADMIN',
+  NO_PHONE_FOR_ROLE: 'refusal.NO_PHONE_FOR_ROLE',
+  DEMO_DATA: 'refusal.DEMO_DATA'
+};
+
+/** The reason a failed call names, if the app has a text for it; null for any other failure, a 400 among them (it names none). */
+export function reasonOf(error: unknown): Reason | null {
+  if (!(error instanceof HttpErrorResponse)) return null;
+  const reason: unknown = error.error?.reason;
+  return typeof reason === 'string' && Object.hasOwn(REFUSAL_TEXT, reason) ? (reason as Reason) : null;
+}
+
+/**
+ * The text for a failed call: the one of the reason it names, or {@code general} for a 400, for a reason the app has no
+ * text for, and for any other failure.
+ */
+export function refusalText(error: unknown, general: MessageKey): MessageKey {
+  const reason = reasonOf(error);
+  return reason ? REFUSAL_TEXT[reason] : general;
+}

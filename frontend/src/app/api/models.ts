@@ -110,7 +110,8 @@ export type MyRequest = Omit<Sent<S['MyRequestView']>, 'kind' | 'decideBy' | 'st
 
 /**
  * A user as an admin sees them, closed or not. approvalLevel is null for everyone but approvers; ready says whether the
- * person is through their first login.
+ * person is through their first login; demo says the account is one of the demo's own, which stays as shipped while the
+ * demo data is on (the server refuses to change, close or open it).
  */
 export type AdminUser = Omit<Sent<S['UserAdminView']>, 'approvalLevel'> & { approvalLevel: number | null };
 /** What an admin gives to add a user. The username and the role never change after; approvalLevel is for approvers only. */
@@ -122,7 +123,10 @@ export type AddedUser = Omit<Sent<S['AddedUser']>, 'user' | 'oneTimePassword'> &
 /** The new one-time password of a person: shown once. */
 export type ResetPassword = Sent<S['ResetPassword']>;
 
-/** A connected system as an admin sees it, closed or not. webhookUrl is null when the system asks for its outcomes instead. */
+/**
+ * A connected system as an admin sees it, closed or not. webhookUrl is null when the system asks for its outcomes
+ * instead; demo says the system is one of the demo's own, which stays as shipped while the demo data is on.
+ */
 export type AdminSystem = Omit<Sent<S['SystemAdminView']>, 'webhookUrl'> & { webhookUrl: string | null };
 /** What an admin gives to connect a system. The code never changes after; a webhook is optional and null (or missing) for none. */
 export type NewSystem = Omit<S['NewSystem'], 'webhookUrl'> & { webhookUrl?: string | null };

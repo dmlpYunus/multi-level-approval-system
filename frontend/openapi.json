@@ -22,10 +22,6 @@
   ],
   "tags": [
     {
-      "name": "User administration",
-      "description": "Admins add, change, close and reopen users, and without the demo data reset a person's password or code"
-    },
-    {
       "name": "Authentication",
       "description": "Log in to get a bearer token"
     },
@@ -50,12 +46,12 @@
       "description": "What a requester sent through the connected systems, and where it stands"
     },
     {
-      "name": "System administration",
-      "description": "Admins connect, change, renew the key of, close and reopen the systems that send requests to the gate"
-    },
-    {
       "name": "Connected systems",
       "description": "Put requests behind the gate with a system key, and follow them"
+    },
+    {
+      "name": "System administration",
+      "description": "Admins connect, change, renew the key of, close and reopen the systems that send requests to the gate. A refusal is a 409 whose problem detail names its reason: CODE_TAKEN, or DEMO_DATA for a system of the demo itself."
     },
     {
       "name": "One-time codes",
@@ -70,16 +66,20 @@
       "description": "Everything the approval engine did and every change an admin made, in one append-only, hash-chained record. A change an admin makes to a user, a connected system or a level's rule records who made it, when, what it changed and the values before and after, never a secret."
     },
     {
+      "name": "User administration",
+      "description": "Admins add, change, close and reopen users, and without the demo data reset a person's password or code. A refusal is a 409 whose problem detail names its reason: USERNAME_TAKEN, OWN_ACCOUNT, LAST_ADMIN, NO_PHONE_FOR_ROLE, or DEMO_DATA, for an account of the demo itself and for a reset with the demo data on."
+    },
+    {
+      "name": "Account setup",
+      "description": "A person's first login: a password of their own, and a phone for one-time codes. A refusal names its reason in its problem detail: NO_ACCOUNT (401), WRONG_PASSWORD and CODE_REFUSED (403), CODE_LOCKED (429), and DEMO_DATA, CODE_LINKED, CODE_NOT_FOR_ROLE and CODE_SETUP_RACE (409)."
+    },
+    {
       "name": "Orders",
       "description": "Place and follow stock orders (the demo domain)"
     },
     {
       "name": "Policies",
       "description": "Severity levels and their approval rules"
-    },
-    {
-      "name": "Account setup",
-      "description": "A person's first login: a password of their own, and a phone for one-time codes"
     }
   ],
   "paths": {
@@ -734,7 +734,7 @@
           "User administration"
         ],
         "summary": "Admin: every user, by display name",
-        "description": "Closed users too. Each has the details an admin keeps (name, e-mail address, phone number, role and, for an approver, level), active, which says whether the account is open, and ready, which says whether the person is through their first login: no password left to choose and, for an approver or an admin, a phone linked. No password or key is in it.",
+        "description": "Closed users too. Each has the details an admin keeps (name, e-mail address, phone number, role and, for an approver, level), active, which says whether the account is open, and ready, which says whether the person is through their first login: no password left to choose and, for an approver or an admin, a phone linked, and demo, which says whether the account is one of the demo itself, to stay as shipped while the demo data is on. No password or key is in it.",
         "operationId": "all",
         "responses": {
           "200": {
@@ -900,7 +900,7 @@
           "System administration"
         ],
         "summary": "Admin: every connected system, by name",
-        "description": "Closed systems too. Each has the details an admin keeps (name, request type, code, webhook address), active, which says whether the system is open, and when it was connected. No key, no hash of one and no secret is in it.",
+        "description": "Closed systems too. Each has the details an admin keeps (name, request type, code, webhook address), active, which says whether the system is open, when it was connected, and demo, which says whether the system is one of the demo itself, to stay as shipped while the demo data is on. No key, no hash of one and no secret is in it.",
         "operationId": "adminSystems",
         "responses": {
           "200": {
@@ -1636,6 +1636,9 @@
           },
           "ready": {
             "type": "boolean"
+          },
+          "demo": {
+            "type": "boolean"
           }
         }
       },
@@ -1690,6 +1693,9 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "demo": {
+            "type": "boolean"
           }
         }
       },
