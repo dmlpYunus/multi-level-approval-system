@@ -2,6 +2,9 @@ package io.github.dmlpyunus.approvalsystem.identity;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -36,6 +39,9 @@ class AuthController {
 			+ "approver or an admin, linking a phone, gets a token that opens only the steps of the first login and "
 			+ "/api/auth/me; setup names the step that is next (PASSWORD or CODE). Without a step to take, setup is "
 			+ "not there and the token has the person's role. A username or a password with a NUL character is a 400.")
+	// The return type has to allow the 401's problem too, so it tells the docs nothing of the 200
+	@ApiResponse(responseCode = "200", description = "The token, and the step of the first login that is next, if any",
+			content = @Content(schema = @Schema(implementation = LoginResponse.class)))
 	@PostMapping("/login")
 	ResponseEntity<?> login(@Valid @RequestBody Credentials credentials) {
 		return auth.logIn(credentials.username(), credentials.password())

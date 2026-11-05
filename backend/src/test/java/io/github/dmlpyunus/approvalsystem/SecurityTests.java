@@ -380,6 +380,23 @@ class SecurityTests {
 		assertThat(docs).bodyJson().extractingPath("$.security[*].systemKey").asArray().isEmpty();
 	}
 
+	/** The web app's types are generated from the docs: a login and each step of the first login answer in one shape. */
+	@Test
+	void apiDocsTypeWhatALoginAndTheStepsOfTheFirstLoginAnswer() {
+		MvcTestResult docs = mvc.get().uri("/v3/api-docs").exchange();
+
+		assertThat(docs).hasStatusOk();
+		for (String path : List.of("/api/auth/login", "/api/auth/password", "/api/auth/code/confirm")) {
+			assertThat(docs).as(path).bodyJson()
+				.extractingPath("$.paths['" + path + "'].post.responses['200'].content['*/*'].schema['$ref']")
+				.isEqualTo("#/components/schemas/LoginResponse");
+		}
+		assertThat(docs).bodyJson().extractingPath("$.components.schemas.LoginResponse.properties").asMap()
+			.containsOnlyKeys("accessToken", "tokenType", "expiresAt", "user", "setup");
+		assertThat(docs).bodyJson().extractingPath("$.components.schemas.LoginResponse.properties.setup.enum")
+			.asArray().containsExactly("PASSWORD", "CODE");
+	}
+
 	@Test
 	void theRequestsApiTakesSystemKeysOnly() {
 		assertSystemKeyRequired(mvc.get().uri("/api/requests/nothing-here"));
