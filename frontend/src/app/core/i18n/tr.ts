@@ -323,6 +323,22 @@ export const tr = {
   'audit.bypass': 'Bypass',
   'audit.deadline': 'süre sonu {time}',
   'audit.noApproval': 'onay gerekmez',
+  'audit.USER_ADDED': 'Kullanıcı eklendi',
+  'audit.USER_CHANGED': 'Kullanıcı değiştirildi',
+  'audit.USER_CLOSED': 'Kullanıcı kapatıldı',
+  'audit.USER_REOPENED': 'Kullanıcı yeniden açıldı',
+  'audit.PASSWORD_RESET': 'Şifre sıfırlandı',
+  'audit.CODE_RESET': 'Kod sıfırlandı',
+  'audit.RULE_CHANGED': 'Kural değiştirildi',
+  'audit.SYSTEM_ADDED': 'Sistem bağlandı',
+  'audit.SYSTEM_CHANGED': 'Sistem değiştirildi',
+  'audit.SYSTEM_KEY_RENEWED': 'Anahtar yenilendi',
+  'audit.SYSTEM_CLOSED': 'Sistem kapatıldı',
+  'audit.SYSTEM_REOPENED': 'Sistem yeniden açıldı',
+  'audit.user': 'Kullanıcı: {name}',
+  'audit.systemTarget': 'Sistem: {name}',
+  'audit.level': 'Seviye {level}',
+  'audit.minutes': '{n} dk',
 
   'users.add': 'Kullanıcı ekle',
   'users.addSubmit': 'Ekle',
@@ -390,8 +406,21 @@ export const tr = {
   'refusal.CODE_TAKEN': 'Bu kod kullanılıyor.',
   'refusal.DEMO_DATA': 'Demo verisi açıkken bu işlem yapılamaz.',
 
-  'policies.note': 'Kod ve SMS doğrulaması (planlandı).',
-  'policies.noTimeout': 'Süre yok'
+  'policies.note': 'SMS bildirimi (planlandı).',
+  'policies.noTimeout': 'Süre yok',
+  'policies.edit': 'Düzenle',
+  'policies.rule': 'Kural',
+  'policies.count': 'n onay',
+  'policies.majority': 'Çoğunluk',
+  'policies.all': 'Hepsi',
+  'policies.approvals': 'Onay sayısı',
+  'policies.inMinutes': '(dakika)',
+  'policies.errApprovals': 'Onay sayısı girin (tam sayı, en az 1).',
+  'policies.errMinutes': 'Süre girin (1 ile 1440 dakika, tam sayı).',
+  'policies.saved': 'Kural kaydedildi',
+  'policies.saveFailed': 'Kural kaydedilemedi.',
+  'policies.fixedLevel': 'Bu seviyenin kuralı değiştirilemez.',
+  'policies.unknownLevel': 'Seviye bulunamadı.'
 } as const;
 
 export type MessageKey = keyof typeof tr;

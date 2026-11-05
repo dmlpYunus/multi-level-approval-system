@@ -1,57 +1,86 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { TableModule } from 'primeng/table';
-import { firstValueFrom } from 'rxjs';
 
 import { PolicyView } from '../../api/models';
-import { Api } from '../../core/api.service';
 import { trackByLevel } from '../../core/track';
 import { I18n } from '../../core/i18n/i18n.service';
 import { MessageKey } from '../../core/i18n/tr';
 import { LevelBadge } from '../../ui/level-badge';
+import { OpenPanel } from './open-panel';
+import { PoliciesStore, minutesOf } from './policies.store';
+import { PolicyForm } from './policy-form';
+import { RowActions } from './row-actions';
 
-/** The severity levels and what each asks for. */
+/**
+ * The severity levels and what each asks for. An admin changes the rule of every level above 0, row by row: Düzenle turns
+ * the row into the form of its rule (one at a time), and Kaydet or Vazgeç turns it back, with the cursor on its Düzenle.
+ * Level 0 always passes without approval and has no Düzenle.
+ *
+ * The form is in the row, so the layout on a phone is what it was: the table in its scrolling region. A save is not asked
+ * about first (Kaydet is the step); what the server turns down is told in the row's form, in the words of this app.
+ */
 @Component({
   selector: 'g-policies-page',
-  imports: [TableModule, LevelBadge],
+  imports: [TableModule, LevelBadge, PolicyForm],
+  providers: [PoliciesStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="g-panel" aria-labelledby="pol-h">
       <header><h1 id="pol-h">{{ i18n.t('nav.policies') }}</h1></header>
-      <div class="g-scroll" role="region" tabindex="0" [attr.aria-label]="i18n.t('nav.policies')">
-      <p-table [rowTrackBy]="trackByLevel" [value]="policies()" dataKey="level" styleClass="g-table" [tableStyle]="{ 'table-layout': 'fixed', 'min-width': '750px' }">
-        <ng-template #header>
-          <tr>
-            <th style="width: 150px">{{ i18n.t('col.level') }}</th>
-            <th style="width: 280px">{{ i18n.t('col.quorum') }}</th>
-            <th style="width: 120px">{{ i18n.t('col.timeout') }}</th>
-            <th style="width: 100px">{{ i18n.t('col.code') }}</th>
-            <th style="width: 100px">{{ i18n.t('col.sms') }}</th>
-          </tr>
-        </ng-template>
-        <ng-template #body let-p>
-          <tr>
-            <td><g-level-badge [level]="p.level" /></td>
-            <td>{{ quorum(p) }}</td>
-            <td>{{ minutes(p) ? i18n.t('common.minutes', { n: minutes(p) }) : i18n.t('policies.noTimeout') }}</td>
-            <td>{{ i18n.t(p.policy.otpRequired ? 'common.yes' : 'common.no') }}</td>
-            <td>{{ i18n.t(p.policy.smsEnabled ? 'common.yes' : 'common.no') }}</td>
-          </tr>
-        </ng-template>
-      </p-table>
-      </div>
+      <div class="sr-only" aria-live="polite">{{ rows.announcement() }}</div>
+      @if (store.failed()) { <p class="error" role="alert">{{ i18n.t('common.error') }} <button type="button" class="g-btn-sm" (click)="store.load()">{{ i18n.t('common.retry') }}</button></p> }
+      @if (store.policies().length) {
+        <div class="g-scroll" role="region" tabindex="0" [attr.aria-label]="i18n.t('nav.policies')">
+        <p-table [rowTrackBy]="trackByLevel" [value]="store.policies()" dataKey="level" styleClass="g-table" [tableStyle]="{ 'table-layout': 'fixed', 'min-width': '880px' }">
+          <ng-template #header>
+            <tr>
+              <th style="width: 150px">{{ i18n.t('col.level') }}</th>
+              <th style="width: 280px">{{ i18n.t('col.quorum') }}</th>
+              <th style="width: 120px">{{ i18n.t('col.timeout') }}</th>
+              <th style="width: 100px">{{ i18n.t('col.code') }}</th>
+              <th style="width: 100px">{{ i18n.t('col.sms') }}</th>
+              <th><span class="sr-only">{{ i18n.t('col.action') }}</span></th>
+            </tr>
+          </ng-template>
+          <ng-template #body let-p>
+            @if (panel.current()?.level === p.level) {
+              <tr class="editing">
+                <td><g-level-badge [level]="p.level" /></td>
+                <td class="wrap" colspan="5"><g-policy-form [policy]="p" (saved)="saved(p.level)" (closed)="panel.close()" /></td>
+              </tr>
+            } @else {
+              <tr>
+                <td><g-level-badge [level]="p.level" /></td>
+                <td>{{ quorum(p) }}</td>
+                <td>{{ minutes(p) ? i18n.t('common.minutes', { n: minutes(p) }) : i18n.t('policies.noTimeout') }}</td>
+                <td>{{ i18n.t(p.policy.otpRequired ? 'common.yes' : 'common.no') }}</td>
+                <td>{{ i18n.t(p.policy.smsEnabled ? 'common.yes' : 'common.no') }}</td>
+                <td class="wrap">
+                  @if (p.level > 0) {
+                    <button type="button" class="g-btn-sm" [attr.data-focus]="'edit-' + p.level" [disabled]="store.busy()" (click)="edit(p.level)">{{ i18n.t('policies.edit') }}<span class="sr-only"> {{ levelName(p.level) }}</span></button>
+                  }
+                </td>
+              </tr>
+            }
+          </ng-template>
+        </p-table>
+        </div>
+      }
       <p class="note">{{ i18n.t('policies.note') }}</p>
     </section>`,
   styles: `:host { display: block; min-width: 0; }
+    .error { display: flex; align-items: center; gap: 12px; margin: 0 16px 12px; padding: 8px 12px; background: var(--g-no-tint); color: var(--g-no); border-radius: 4px; font-weight: 600; }
+    tr.editing td, tr.editing:hover td { background: var(--g-white); vertical-align: top; padding-top: 12px; padding-bottom: 14px; }
     .note { padding: 8px 16px 12px; color: var(--g-muted); font-size: 12.5px; border-top: 1px solid var(--g-rule-soft); }`
 })
 export class PoliciesPage {
   protected readonly trackByLevel = trackByLevel;
   protected readonly i18n = inject(I18n);
-  protected readonly policies = signal<PolicyView[]>([]);
-
-  constructor() {
-    void firstValueFrom(inject(Api).policies()).then(p => this.policies.set(p));
-  }
+  protected readonly store = inject(PoliciesStore);
+  /** How a row ended, for a reader of the screen, which cannot hear a row change; and the cursor going back to the button of the row. */
+  protected readonly rows = new RowActions<never>({ busy: this.store.busy, failure: 'policies.saveFailed' });
+  /** The level whose row is a form: one at a time, and the cursor goes back to its Düzenle when it is closed. */
+  protected readonly panel = new OpenPanel<{ level: number }>({ busy: this.store.busy, rows: this.rows });
 
   protected quorum(p: PolicyView): string {
     const q = p.policy.quorum;
@@ -59,9 +88,24 @@ export class PoliciesPage {
     return this.i18n.t(`quorum.${q.type}` as MessageKey, { n: q.approvals ?? '' });
   }
 
-  /** ISO-8601 durations such as PT45M or PT1H, in minutes. */
   protected minutes(p: PolicyView): number {
-    const m = /PT(?:(\d+)H)?(?:(\d+)M)?/.exec(p.policy.timeout);
-    return m ? Number(m[1] ?? 0) * 60 + Number(m[2] ?? 0) : 0;
+    return minutesOf(p.policy.timeout);
+  }
+
+  /** `Seviye 3 (Orta)`, which tells a Düzenle of the table from the others to a screen reader. */
+  protected levelName(level: number): string {
+    return this.i18n.t('level.label', { level, name: this.i18n.t(`level.${level}` as MessageKey) });
+  }
+
+  /** Opens the form of a level in its row, which takes the one that was open back. Nothing is made over while a save is on its way. */
+  protected edit(level: number): void {
+    this.rows.announcement.set('');
+    this.panel.show({ level }, `edit-${level}`);
+  }
+
+  /** The rule was saved: the row is the level as the server has it, the form closes, and the cursor goes back to Düzenle. */
+  protected saved(level: number): void {
+    this.rows.announcement.set(`${this.levelName(level)}: ${this.i18n.t('policies.saved')}`);
+    this.panel.close();
   }
 }

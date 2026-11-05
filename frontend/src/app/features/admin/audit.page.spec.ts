@@ -2,10 +2,10 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { providePrimeNG } from 'primeng/config';
 import { Subject } from 'rxjs';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AuditEntryView, ChainCheck, OrderView, UserSummary } from '../../api/models';
 import { Live, LiveMessage } from '../../core/live.service';
@@ -66,7 +66,8 @@ describe('AuditPage', () => {
     backend.expectOne('/api/users').flush(users);
     await settle();
     if (list.some(e => e.subject.type === 'trade-order')) backend.expectOne(`/api/orders/${ORDER}`).flush(order);
-    if (list.some(e => e.subject.type !== 'trade-order')) backend.expectOne('/api/request-types').flush(TYPES);
+    // the subject of an admin's change is a user, a system or a level: not a kind of request, so nothing is asked for its name
+    if (list.some(e => e.requestId !== null && e.subject.type !== 'trade-order')) backend.expectOne('/api/request-types').flush(TYPES);
     await settle();
     fixture.detectChanges();
     backend.verify();
@@ -164,5 +165,172 @@ describe('AuditPage', () => {
     expect(row.map(cell => cell.textContent).join(' ').match(/₺120\.000,00/g)).toHaveLength(1);
     expect(detail.textContent).toContain('Seviye 3 (Orta), 2 / 3 yetkili onaycı');
     expect(detail.textContent).not.toContain('Adet');
+  });
+
+  /**
+   * What an admin changed concerns no request: its requestId is null, its subject says what was changed (a user, a
+   * system or a level) and its title names it. The mapping of what each change says, field by field, has its own spec
+   * (audit-changes.spec.ts); these are what the page does with it.
+   */
+  describe('changes an admin made', () => {
+    const adminChange = (seq: number, fields: Partial<AuditEntryView>) => entry(seq, {
+      requestId: null, subject: { type: 'level', id: '3' }, actorId: 'a', title: 'Medium', changes: [], ...fields
+    });
+    const quorumChange = [{ field: 'quorum', before: 'COUNT 2', after: 'COUNT 3' }];
+    const said = (node: Element | null) => node?.textContent?.replace(/\s+/g, ' ').trim();
+
+    it('shows a changed rule: what happened, who did it, which level, and the values before and after, in the words of the screen', async () => {
+      const fixture = await render(intact, [adminChange(2, {
+        action: 'RULE_CHANGED',
+        changes: [...quorumChange, { field: 'timeoutSeconds', before: '900', after: '1200' }]
+      })]);
+
+      const [row] = rowsOf(fixture);
+      expect(said(row[2])).toBe('Kural değiştirildi');
+      expect(said(row[3])).toBe('Admin');
+      expect(said(row[4])).toBe('Seviye 3');
+      expect(said(row[5])).toBe('Kural: 2 onay → 3 onay; Süre: 15 dk → 20 dk');
+    });
+
+    it('names what was changed in the request column: a user, a system, or a level by its number and not by its recorded name', async () => {
+      const fixture = await render(intact, [
+        adminChange(4, { action: 'USER_CLOSED', subject: { type: 'user', id: 'u-ayse' }, title: 'Ayşe Şahin' }),
+        adminChange(3, { action: 'SYSTEM_CHANGED', subject: { type: 'system', id: 's-shop' }, title: 'Online mağaza' }),
+        adminChange(2, { action: 'RULE_CHANGED', subject: { type: 'level', id: '4' }, title: 'High', changes: quorumChange })
+      ]);
+
+      expect(rowsOf(fixture).map(row => said(row[4]))).toEqual(['Kullanıcı: Ayşe Şahin', 'Sistem: Online mağaza', 'Seviye 4']);
+      expect(fixture.nativeElement.textContent).not.toContain('High');
+    });
+
+    it('draws what was changed beside the action: a person, a link for a system, sliders for a level, and a pencil for any other', async () => {
+      const fixture = await render(intact, [
+        adminChange(5, { action: 'USER_CLOSED', subject: { type: 'user', id: 'u-ayse' }, title: 'Ayşe Şahin' }),
+        adminChange(4, { action: 'SYSTEM_CLOSED', subject: { type: 'system', id: 's-shop' }, title: 'Online mağaza' }),
+        adminChange(3, { action: 'RULE_CHANGED', changes: quorumChange }),
+        adminChange(2, { action: 'SOMETHING_NEW' as AuditEntryView['action'], subject: { type: 'toString', id: 'x' }, title: 'y' })
+      ]);
+
+      const icons = rowsOf(fixture).map(row => row[2].querySelector('i.pi')?.className.replace('pi ', '').trim());
+      expect(icons).toEqual(['pi-user', 'pi-link', 'pi-sliders-h', 'pi-pencil']);
+      for (const row of rowsOf(fixture)) expect(row[2].querySelector('i.pi')?.getAttribute('aria-hidden')).toBe('true');
+    });
+
+    it('is no link to a request: no button, no reference and no status chip, where a request has all three', async () => {
+      const fixture = await render(intact, [adminChange(2, { action: 'RULE_CHANGED', changes: quorumChange })]);
+
+      const [row] = rowsOf(fixture);
+      expect(row[4].querySelector('button')).toBeNull();
+      expect(row[4].querySelector('.ref')).toBeNull();
+      expect(row[2].querySelector('g-status-chip')).toBeNull();
+    });
+
+    it('sits among the entries of requests, which are as they were: a button to the request, its reference, its chip', async () => {
+      const fixture = await render(intact, [
+        adminChange(3, { action: 'RULE_CHANGED', changes: quorumChange }),
+        entry(2, { action: 'APPROVED', actorId: 'a' }),
+        entry(1, { action: 'SUBMITTED', actorId: 't', level: 3, requiredApprovals: 2, eligibleApprovers: 3 })
+      ]);
+
+      const [rule, approved, submitted] = rowsOf(fixture);
+      expect(said(rule[2])).toBe('Kural değiştirildi');
+      expect(said(approved[2])).toBe('Onaylandı');
+      expect(said(approved[4].querySelector('button.g-pick .ref'))).toBe('E602AA');
+      expect(said(submitted[2])).toBe('Talep açıldı');
+    });
+
+    it('opens the entries of a request when its row is pressed, as it did, and never for an admin change', async () => {
+      const fixture = await render(intact, [
+        adminChange(2, { action: 'RULE_CHANGED', changes: quorumChange }),
+        entry(1, { action: 'SUBMITTED', actorId: 't', level: 3, requiredApprovals: 2, eligibleApprovers: 3 })
+      ]);
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      const [rule, submitted] = rowsOf(fixture);
+
+      (rule[4] as HTMLElement).click();
+      expect(navigate).not.toHaveBeenCalled();
+      (submitted[4].querySelector('button.g-pick') as HTMLButtonElement).click();
+
+      expect(navigate).toHaveBeenCalledOnce();
+      expect(navigate).toHaveBeenCalledWith(['/admin/audit'], { queryParams: { request: REQUEST } });
+    });
+
+    it('takes a request id that is null in each of its helpers: no reference, the whole trail, never an automatic approval', async () => {
+      const fixture = await render(intact, [adminChange(2, { action: 'RULE_CHANGED', changes: quorumChange })]);
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      const page = fixture.componentInstance as unknown as {
+        ref(id: string | null): string; only(request: string | null): void; isAutomatic(e: AuditEntryView): boolean; chip(e: AuditEntryView): string;
+      };
+      const rule = adminChange(2, { action: 'RULE_CHANGED' });
+
+      expect(page.ref(null)).toBe('');
+      page.only(null);
+      expect(navigate).toHaveBeenCalledWith(['/admin/audit'], {});
+      expect(page.isAutomatic(rule)).toBe(false);
+      expect(() => page.chip(rule)).not.toThrow();
+    });
+
+    it('shows a user that was added as the values it began with, and leaves the arrow to what was replaced', async () => {
+      const fixture = await render(intact, [adminChange(2, {
+        action: 'USER_ADDED', subject: { type: 'user', id: 'u-ayse' }, title: 'Ayşe Şahin',
+        changes: [
+          { field: 'displayName', before: null, after: 'Ayşe Şahin' }, { field: 'username', before: null, after: 'ayse.sahin' },
+          { field: 'email', before: null, after: 'ayse.sahin@sirket.com' }, { field: 'phoneNumber', before: null, after: '+905551234567' },
+          { field: 'role', before: null, after: 'APPROVER' }, { field: 'approvalLevel', before: null, after: '3' }
+        ]
+      })]);
+
+      const [row] = rowsOf(fixture);
+      expect(said(row[2])).toBe('Kullanıcı eklendi');
+      expect(said(row[5])).toBe('Ad: Ayşe Şahin; Kullanıcı adı: ayse.sahin; E-posta: ayse.sahin@sirket.com; Telefon: +905551234567; Rol: Onaycı; Seviye: 3');
+    });
+
+    it('has no details for a change that has no values: a key renewed, a user closed', async () => {
+      const fixture = await render(intact, [
+        adminChange(3, { action: 'SYSTEM_KEY_RENEWED', subject: { type: 'system', id: 's-shop' }, title: 'Online mağaza', changes: [] }),
+        adminChange(2, { action: 'USER_CLOSED', subject: { type: 'user', id: 'u-ayse' }, title: 'Ayşe Şahin', changes: [] })
+      ]);
+
+      expect(rowsOf(fixture).map(row => [said(row[2]), said(row[5])])).toEqual([['Anahtar yenilendi', ''], ['Kullanıcı kapatıldı', '']]);
+    });
+
+    it('wraps a long value in its cell instead of cutting it off', async () => {
+      const url = 'https://magaza.sirket.com/hooks/approval-outcomes/very-long-path-without-any-break';
+      const fixture = await render(intact, [adminChange(2, {
+        action: 'SYSTEM_CHANGED', subject: { type: 'system', id: 's-shop' }, title: 'Online mağaza',
+        changes: [{ field: 'webhookUrl', before: null, after: url }]
+      })]);
+
+      const changes: HTMLElement = rowsOf(fixture)[0][5].querySelector('.changes')!;
+      expect(changes.textContent).toBe(`Webhook: – → ${url}`);
+      expect(getComputedStyle(changes).overflowWrap).toBe('anywhere');
+    });
+
+    it('speaks English on an English screen: the action, what was changed, the labels and the values', async () => {
+      localStorage.setItem('mlas.lang', 'en');
+      const fixture = await render(intact, [
+        adminChange(3, { action: 'RULE_CHANGED', changes: [...quorumChange, { field: 'smsEnabled', before: 'false', after: 'true' }] }),
+        adminChange(2, { action: 'USER_REOPENED', subject: { type: 'user', id: 'u-ayse' }, title: 'Ayşe Şahin', changes: [] })
+      ]);
+
+      const [rule, reopened] = rowsOf(fixture);
+      expect(said(rule[2])).toBe('Rule changed');
+      expect(said(rule[4])).toBe('Level 3');
+      expect(said(rule[5])).toBe('Rule: 2 approvals → 3 approvals; SMS: No → Yes');
+      expect(said(reopened[2])).toBe('User reopened');
+      expect(said(reopened[4])).toBe('User: Ayşe Şahin');
+    });
+
+    it('shows what it has no words for as it was recorded, and does not break on it: an action, a kind of subject, a field', async () => {
+      const fixture = await render(intact, [adminChange(2, {
+        action: 'SOMETHING_NEW' as AuditEntryView['action'], subject: { type: 'galaxy', id: 'g1' }, title: 'Andromeda',
+        changes: [{ field: 'brightness', before: '3', after: '4' }]
+      })]);
+
+      const [row] = rowsOf(fixture);
+      expect(said(row[2])).toBe('SOMETHING_NEW');
+      expect(said(row[4])).toBe('galaxy: Andromeda');
+      expect(said(row[5])).toBe('brightness: 3 → 4');
+    });
   });
 });

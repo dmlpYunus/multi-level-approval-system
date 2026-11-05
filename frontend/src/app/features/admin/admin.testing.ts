@@ -67,6 +67,21 @@ export function type(fixture: ComponentFixture<unknown>, id: string, typed: stri
   fixture.detectChanges();
 }
 
+/** Chooses an option of a select, as a person does. */
+export function pick(fixture: ComponentFixture<unknown>, id: string, value: string): void {
+  const select = field(fixture, id);
+  select.value = value;
+  select.dispatchEvent(new Event('change'));
+  fixture.detectChanges();
+}
+
+/** Ticks a checkbox or clears it, with a press as a person does. */
+export function tick(fixture: ComponentFixture<unknown>, id: string, ticked: boolean): void {
+  const box = field(fixture, id);
+  if (box.checked !== ticked) box.click();
+  fixture.detectChanges();
+}
+
 export const submit = (fixture: ComponentFixture<unknown>) => panel(fixture)!.querySelector('button[type="submit"]') as HTMLButtonElement;
 
 /** Answers a call, and lets what follows from it happen. */

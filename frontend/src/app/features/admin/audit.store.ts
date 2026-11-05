@@ -6,6 +6,7 @@ import { Api } from '../../core/api.service';
 import { refreshOnChange } from '../../core/live.service';
 import { RequestTypes } from '../../core/request-types';
 import { isOrder } from '../../core/subject';
+import { isAdminChange } from './audit-changes';
 
 /** A page of the trail, as the backend sends it by default. */
 const PAGE = 50;
@@ -107,14 +108,16 @@ export class AuditStore {
 
   /**
    * Loads the order behind each entry about an order, and the names of the other kinds of request. An order that
-   * cannot be loaded is kept as null, so it is not asked for again and the trail still shows.
+   * cannot be loaded is kept as null, so it is not asked for again and the trail still shows. What an admin changed
+   * is no request: its subject is a user, a system or a level, none of them a kind of request to be named, and asking
+   * for the names would go out again at every refresh, as they are never in the list.
    */
   private async loadSubjects(entries: AuditEntryView[]): Promise<void> {
     const known = this.orders();
     const ids = [...new Set(entries.filter(e => isOrder(e.subject)).map(e => e.subject.id))].filter(id => !(id in known));
     const [found] = await Promise.all([
       Promise.all(ids.map(id => firstValueFrom(this.api.order(id)).catch(() => null))),
-      this.types.ensure(entries.map(e => e.subject.type))
+      this.types.ensure(entries.filter(e => !isAdminChange(e)).map(e => e.subject.type))
     ]);
     if (ids.length) this.orders.update(m => ({ ...m, ...Object.fromEntries(ids.map((id, i) => [id, found[i]])) }));
   }

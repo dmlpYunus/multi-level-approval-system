@@ -70,6 +70,42 @@ describe('AuditStore', () => {
     expect(store.failed()).toBe(false);
   });
 
+  it('asks for no name of a kind of request for an admin change, whose subject is a user, a system or a level', async () => {
+    const store = TestBed.inject(AuditStore);
+    await answer('/api/audit/check', check);
+    const ruleChange: AuditEntryView = {
+      ...entry(3, { type: 'level', id: '3' }, 'Medium'), action: 'RULE_CHANGED', requestId: null, details: null,
+      changes: [{ field: 'quorum', before: 'COUNT 2', after: 'COUNT 3' }]
+    };
+
+    const loaded = store.load();
+    await answer('/api/audit', [ruleChange]);
+    await answer('/api/users', []);
+    await loaded;
+
+    // `level` is no type of request, so the list of request types would be asked for in vain, again at every refresh
+    backend.expectNone('/api/request-types');
+    backend.expectNone(r => r.url.startsWith('/api/orders'));
+    expect(store.entries().map(e => e.seq)).toEqual([3]);
+    expect(store.failed()).toBe(false);
+  });
+
+  it('still asks for the names of the kinds of request that stand beside an admin change', async () => {
+    const store = TestBed.inject(AuditStore);
+    await answer('/api/audit/check', check);
+    const ruleChange: AuditEntryView = {
+      ...entry(3, { type: 'level', id: '3' }, 'Medium'), action: 'RULE_CHANGED', requestId: null, details: null, changes: []
+    };
+
+    const loaded = store.load();
+    await answer('/api/audit', [ruleChange, priceChange]);
+    await answer('/api/users', []);
+    await answer('/api/request-types', TYPES);
+    await loaded;
+
+    expect(store.entries().map(e => e.seq)).toEqual([3, 2]);
+  });
+
   it('an order that fails leaves its entries without it and the rest of the trail', async () => {
     const store = TestBed.inject(AuditStore);
     await answer('/api/audit/check', check);

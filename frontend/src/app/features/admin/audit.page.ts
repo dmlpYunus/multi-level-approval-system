@@ -10,10 +10,19 @@ import { isOrder, requestText } from '../../core/subject';
 import { ChipStatus, StatusChip } from '../../ui/status-chip';
 import { shortRef } from '../approver/request-spread';
 import { AuditStore } from './audit.store';
+import { adminActionText, changesText, isAdminChange, targetText } from './audit-changes';
+
+/** What each kind of subject of an admin's change is drawn as. */
+const ICONS: Record<string, string> = { user: 'pi-user', system: 'pi-link', level: 'pi-sliders-h' };
 
 /**
- * The audit trail: every step of every request, the latest first, with who took it and the hash that chains it
- * to the step before. Above it, the result of checking the whole chain. ?request=<id> shows one request's steps.
+ * The audit trail: every step of every request, and every change an admin made, the latest first, with who took it and
+ * the hash that chains it to the step before. Above it, the result of checking the whole chain. ?request=<id> shows one
+ * request's steps.
+ *
+ * What an admin changed (a user, a system, the rule of a level) concerns no request: its row says what was done, who
+ * did it, what it was done to in the column of the request, and the values before and after in the details; it is no
+ * link to a request, and has no status.
  */
 @Component({
   selector: 'g-audit-page',
@@ -66,24 +75,30 @@ import { AuditStore } from './audit.store';
                 <td class="num">{{ e.seq }}</td>
                 <td class="when">{{ i18n.day(e.occurredAt) }} {{ i18n.timeSeconds(e.occurredAt) }}</td>
                 <td>
-                  @switch (e.action) {
-                    @case ('SUBMITTED') { <span class="ev"><i class="pi pi-inbox" aria-hidden="true"></i>{{ i18n.t('audit.SUBMITTED') }}</span> }
-                    @case ('DECIDED') {
-                      <span class="vote" [class.reject]="e.verdict === 'REJECT'"><i class="pi" [class]="e.verdict === 'REJECT' ? 'pi-times' : 'pi-check'" aria-hidden="true"></i>{{ i18n.t(e.verdict === 'REJECT' ? 'audit.REJECT' : 'audit.APPROVE') }}</span>
-                    }
-                    @default {
-                      <g-status-chip [status]="chip(e)" [label]="automatic().has(e.requestId) && e.action === 'APPROVED' ? i18n.t('audit.auto') : undefined" />
-                      @if (e.bypass) { <span class="flag"><i class="pi pi-flag" aria-hidden="true"></i>{{ i18n.t('audit.bypass') }}</span> }
+                  @if (isAdmin(e)) {
+                    <span class="ev"><i class="pi" [class]="icon(e)" aria-hidden="true"></i>{{ action(e) }}</span>
+                  } @else {
+                    @switch (e.action) {
+                      @case ('SUBMITTED') { <span class="ev"><i class="pi pi-inbox" aria-hidden="true"></i>{{ i18n.t('audit.SUBMITTED') }}</span> }
+                      @case ('DECIDED') {
+                        <span class="vote" [class.reject]="e.verdict === 'REJECT'"><i class="pi" [class]="e.verdict === 'REJECT' ? 'pi-times' : 'pi-check'" aria-hidden="true"></i>{{ i18n.t(e.verdict === 'REJECT' ? 'audit.REJECT' : 'audit.APPROVE') }}</span>
+                      }
+                      @default {
+                        <g-status-chip [status]="chip(e)" [label]="isAutomatic(e) && e.action === 'APPROVED' ? i18n.t('audit.auto') : undefined" />
+                        @if (e.bypass) { <span class="flag"><i class="pi pi-flag" aria-hidden="true"></i>{{ i18n.t('audit.bypass') }}</span> }
+                      }
                     }
                   }
                 </td>
                 <td>@if (e.actorId) { {{ name(e.actorId) }} } @else { <span class="g-mut">{{ i18n.t('audit.system') }}</span> }</td>
                 <td>
-                  @if (store.request()) { <span class="req"><span class="ref">{{ ref(e.requestId) }}</span>{{ text(e) }}</span> }
+                  @if (isAdmin(e)) { <span class="req" [attr.title]="target(e)">{{ target(e) }}</span> }
+                  @else if (store.request()) { <span class="req"><span class="ref">{{ ref(e.requestId) }}</span>{{ text(e) }}</span> }
                   @else { <button type="button" class="g-pick req" (click)="only(e.requestId)"><span class="ref">{{ ref(e.requestId) }}</span><span class="txt">{{ text(e) }}</span></button> }
                 </td>
                 <td class="wrap">
-                  @if (e.action === 'SUBMITTED') { {{ submitted(e) }} @if (facts(e); as list) { <span class="facts">{{ list }}</span> } }
+                  @if (isAdmin(e)) { @if (changes(e); as list) { <span class="changes">{{ list }}</span> } }
+                  @else if (e.action === 'SUBMITTED') { {{ submitted(e) }} @if (facts(e); as list) { <span class="facts">{{ list }}</span> } }
                   @else if (e.reason) { <q>{{ e.reason }}</q> }
                 </td>
                 <td class="hash" [attr.title]="e.hash">{{ short(e.hash) }}</td>
@@ -123,6 +138,7 @@ import { AuditStore } from './audit.store';
     .ref { flex: none; color: var(--g-muted); margin-right: 8px; font-variant-numeric: tabular-nums; }
     .txt { overflow: hidden; text-overflow: ellipsis; }
     .facts { display: block; white-space: pre-line; }
+    .changes { overflow-wrap: anywhere; }
     .hash { color: var(--g-muted); font-variant-numeric: tabular-nums; letter-spacing: .02em; }
     q { quotes: '“' '”'; }
     tr.is-broken td { background: var(--g-no-tint); font-weight: 600; }
@@ -142,7 +158,7 @@ export class AuditPage {
   protected readonly broken = computed(() => this.store.check()?.intact === false);
   /** Requests that passed without approval: their submission asked for none. */
   protected readonly automatic = computed(() => new Set(this.store.entries()
-    .filter(e => e.action === 'SUBMITTED' && e.requiredApprovals === 0).map(e => e.requestId)));
+    .flatMap(e => (e.action === 'SUBMITTED' && e.requiredApprovals === 0 && e.requestId !== null ? [e.requestId] : []))));
 
   constructor() {
     effect(() => {
@@ -155,8 +171,9 @@ export class AuditPage {
     void this.router.navigate(['/admin/audit'], request ? { queryParams: { request } } : {});
   }
 
-  protected ref(id: string): string {
-    return shortRef(id);
+  /** The short reference of a request; none for what concerns no request. */
+  protected ref(id: string | null): string {
+    return id === null ? '' : shortRef(id);
   }
 
   protected short(hash: string): string {
@@ -176,9 +193,39 @@ export class AuditPage {
     return isOrder(e.subject) ? this.store.orders()[e.subject.id] ?? null : null;
   }
 
+  /** Whether the entry is of a request that passed without approval; what an admin changed is of no request. */
+  protected isAutomatic(e: AuditEntryView): boolean {
+    return e.requestId !== null && this.automatic().has(e.requestId);
+  }
+
   protected chip(e: AuditEntryView): ChipStatus {
-    if (e.action === 'APPROVED') return this.automatic().has(e.requestId) ? 'AUTO' : 'APPROVED';
+    if (e.action === 'APPROVED') return this.isAutomatic(e) ? 'AUTO' : 'APPROVED';
     return e.action === 'REJECTED' || e.action === 'EXPIRED' || e.action === 'CANCELLED' ? e.action : 'APPROVED';
+  }
+
+  /** Whether the entry is a change an admin made, which concerns no request. */
+  protected isAdmin(e: AuditEntryView): boolean {
+    return isAdminChange(e);
+  }
+
+  /** What the admin did: Kural değiştirildi. */
+  protected action(e: AuditEntryView): string {
+    return adminActionText(this.i18n, e.action);
+  }
+
+  /** What was changed, in the column of the request: Kullanıcı: Ayşe Şahin, Sistem: Online mağaza, Seviye 4. */
+  protected target(e: AuditEntryView): string {
+    return targetText(this.i18n, e);
+  }
+
+  /** The values before and after, in the words of the screen. */
+  protected changes(e: AuditEntryView): string {
+    return changesText(this.i18n, e);
+  }
+
+  /** The icon of what was changed: a person, a system, a level; a pencil for what this screen has no icon for. */
+  protected icon(e: AuditEntryView): string {
+    return Object.hasOwn(ICONS, e.subject.type) ? ICONS[e.subject.type] : 'pi-pencil';
   }
 
   /** Level, approval rule and deadline, as the request was opened. */
