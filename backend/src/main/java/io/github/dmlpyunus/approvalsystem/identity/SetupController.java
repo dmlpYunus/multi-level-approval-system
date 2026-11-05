@@ -18,7 +18,8 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.UUID;
 
 @Tag(name = "Account setup", description = "A person's first login: a password of their own, and a phone for one-time "
-		+ "codes")
+		+ "codes. A refusal names its reason in its problem detail: NO_ACCOUNT (401), WRONG_PASSWORD and CODE_REFUSED "
+		+ "(403), CODE_LOCKED (429), and DEMO_DATA, CODE_LINKED, CODE_NOT_FOR_ROLE and CODE_SETUP_RACE (409).")
 @RestController
 @RequestMapping("/api/auth")
 class SetupController {

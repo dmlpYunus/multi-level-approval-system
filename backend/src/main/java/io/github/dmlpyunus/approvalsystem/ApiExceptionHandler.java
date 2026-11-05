@@ -20,7 +20,11 @@ import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-/** Turns business rule violations into RFC 9457 problem responses. */
+/**
+ * Turns business rule violations into RFC 9457 problem responses. The engine's carry the name of the rule in
+ * {@code violation}, and the refusals of users, setup steps and systems carry theirs in {@code reason}: a client words
+ * each one itself, and does not read the English of the detail.
+ */
 @RestControllerAdvice
 class ApiExceptionHandler {
 
@@ -45,17 +49,17 @@ class ApiExceptionHandler {
 			case DEMO_DATA, CODE_LINKED, CODE_NOT_FOR_ROLE, CODE_SETUP_RACE -> HttpStatus.CONFLICT;
 			case CODE_LOCKED -> HttpStatus.TOO_MANY_REQUESTS;
 		};
-		return ProblemDetail.forStatusAndDetail(status, e.getMessage());
+		return refusal(status, e.getMessage(), e.reason());
 	}
 
 	@ExceptionHandler
 	ProblemDetail userRefused(UserRefused e) {
-		return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
+		return refusal(HttpStatus.CONFLICT, e.getMessage(), e.reason());
 	}
 
 	@ExceptionHandler
 	ProblemDetail systemRefused(SystemRefused e) {
-		return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
+		return refusal(HttpStatus.CONFLICT, e.getMessage(), e.reason());
 	}
 
 	@ExceptionHandler
@@ -93,5 +97,12 @@ class ApiExceptionHandler {
 	ProblemDetail concurrentChange(ObjectOptimisticLockingFailureException e) {
 		return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
 				"Someone else changed this at the same moment. Reload and try again.");
+	}
+
+	/** A refusal that names its reason, as the constant of the enum that the exception holds. */
+	private static ProblemDetail refusal(HttpStatus status, String detail, Enum<?> reason) {
+		ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail);
+		problem.setProperty("reason", reason.name());
+		return problem;
 	}
 }

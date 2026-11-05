@@ -95,7 +95,7 @@ class UserAdministration {
 		Collator turkish = Collator.getInstance(Locale.forLanguageTag("tr"));
 		return users.findAll().stream()
 			.sorted(Comparator.comparing(AppUser::displayName, turkish).thenComparing(AppUser::username))
-			.map(user -> UserAdminView.of(user, linked.contains(user.id())))
+			.map(user -> UserAdminView.of(user, linked.contains(user.id()), isDemoAccount(user.id().value())))
 			.toList();
 	}
 
@@ -298,9 +298,14 @@ class UserAdministration {
 	 * This is looked at before the account is read, and whatever else is wrong with the request.
 	 */
 	private void requireNotADemoAccount(UUID id) {
-		if (demo && DemoUsers.ALL.contains(id)) {
+		if (isDemoAccount(id)) {
 			throw new SetupRefused(SetupRefused.Reason.DEMO_DATA, AccountSetup.NOT_WITH_DEMO_DATA);
 		}
+	}
+
+	/** Whether the account is one of the demo itself: an id of {@link DemoUsers}, while the demo data is on. */
+	private boolean isDemoAccount(UUID id) {
+		return demo && DemoUsers.ALL.contains(id);
 	}
 
 	/**
@@ -329,7 +334,7 @@ class UserAdministration {
 	}
 
 	private UserAdminView view(AppUser user) {
-		return UserAdminView.of(user, user.givesCodes() && codes.linked(user.id()));
+		return UserAdminView.of(user, user.givesCodes() && codes.linked(user.id()), isDemoAccount(user.id().value()));
 	}
 
 	/** The user as the admin knows them: by name, and by the id that the trail says them by. */

@@ -23,7 +23,8 @@ import java.util.UUID;
 
 /** Everything here is for admins. */
 @Tag(name = "System administration", description = "Admins connect, change, renew the key of, close and reopen the "
-		+ "systems that send requests to the gate")
+		+ "systems that send requests to the gate. A refusal is a 409 whose problem detail names its reason: "
+		+ "CODE_TAKEN, or DEMO_DATA for a system of the demo itself.")
 @RestController
 @RequestMapping("/api/admin/systems")
 @PreAuthorize("hasRole('ADMIN')")
@@ -37,8 +38,9 @@ class SystemAdminController {
 
 	@Operation(summary = "Admin: every connected system, by name",
 			description = "Closed systems too. Each has the details an admin keeps (name, request type, code, webhook "
-					+ "address), active, which says whether the system is open, and when it was connected. No key, no "
-					+ "hash of one and no secret is in it.")
+					+ "address), active, which says whether the system is open, when it was connected, and demo, "
+					+ "which says whether the system is one of the demo itself, to stay as shipped while the demo "
+					+ "data is on. No key, no hash of one and no secret is in it.")
 	@GetMapping
 	List<SystemAdminView> adminSystems() {
 		return administration.all();

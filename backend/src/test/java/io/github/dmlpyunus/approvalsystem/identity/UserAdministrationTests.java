@@ -407,6 +407,8 @@ class UserAdministrationTests {
 
 		assertThat(refused).hasStatus(HttpStatus.CONFLICT);
 		assertThat(refused).bodyJson().extractingPath("$.detail").isEqualTo("An admin cannot close their own account.");
+		// the web app words a refusal itself, by this name, and not by the English of the detail
+		assertThat(refused).bodyJson().extractingPath("$.reason").isEqualTo("OWN_ACCOUNT");
 		assertThat(endOfTrail()).isEqualTo(end);
 		assertThat(login(username, "demo")).hasStatusOk();
 		assertThat(demo.as("admin", mvc.get().uri(ADMIN_USERS)))
@@ -437,6 +439,7 @@ class UserAdministrationTests {
 				assertThat(refused).as("the demo account %s", id).hasStatus(HttpStatus.CONFLICT);
 				assertThat(refused).bodyJson().extractingPath("$.detail")
 					.isEqualTo("Not available with the demo data.");
+				assertThat(refused).bodyJson().extractingPath("$.reason").isEqualTo("DEMO_DATA");
 			}
 		}
 
@@ -455,6 +458,28 @@ class UserAdministrationTests {
 		assertThat(change("admin", id, changeBody("Someone Else", "else@example.com", PHONE, null))).hasStatusOk();
 		assertThat(close("admin", id)).hasStatus(HttpStatus.NO_CONTENT);
 		assertThat(reopen("admin", id)).hasStatus(HttpStatus.NO_CONTENT);
+	}
+
+	/**
+	 * The screen offers nothing to do to the demo's own accounts, which would only be refused, so every row says whether
+	 * it is one: the accounts of {@link DemoUsers}, while the demo data is on, and nobody an admin adds. The answers that
+	 * give one user say it too. RealModeTests has the other side: nobody is the demo's without the demo data.
+	 */
+	@Test
+	void theDemosOwnAccountsSayTheyAre() {
+		MvcTestResult added = add("admin", user(unique("not-demo"), "TRADER", null));
+		String id = read(added, "$.user.id");
+
+		MvcTestResult list = demo.as("admin", mvc.get().uri(ADMIN_USERS));
+
+		assertThat(list).bodyJson().extractingPath("$[?(@.demo == true)].id").asArray()
+			.containsExactlyInAnyOrderElementsOf(DemoUsers.ALL.stream().map(UUID::toString).toList());
+		assertThat(list).bodyJson().extractingPath("$[?(@.id == '" + id + "')].demo").asArray().containsExactly(false);
+		// the person who was added, in the answers that give them
+		assertThat(added).bodyJson().extractingPath("$.user.demo").isEqualTo(false);
+		MvcTestResult changed = change("admin", id, changeBody("Someone Else", "else@example.com", PHONE, null));
+		assertThat(changed).hasStatusOk();
+		assertThat(changed).bodyJson().extractingPath("$.demo").isEqualTo(false);
 	}
 
 	@Test
@@ -534,11 +559,14 @@ class UserAdministrationTests {
 		assertThat(endOfTrail()).isEqualTo(end);
 
 		// a username that is taken: a demo one, and one that was just added
-		assertThat(add("admin", user("trader", "TRADER", null))).hasStatus(HttpStatus.CONFLICT);
+		MvcTestResult takenByTheDemo = add("admin", user("trader", "TRADER", null));
+		assertThat(takenByTheDemo).hasStatus(HttpStatus.CONFLICT);
+		assertThat(takenByTheDemo).bodyJson().extractingPath("$.reason").isEqualTo("USERNAME_TAKEN");
 		assertThat(add("admin", user(free, "TRADER", null))).hasStatus(HttpStatus.CREATED);
 		MvcTestResult taken = add("admin", user(free, "TRADER", null));
 		assertThat(taken).hasStatus(HttpStatus.CONFLICT);
 		assertThat(taken).bodyJson().extractingPath("$.detail").isEqualTo("This username is taken.");
+		assertThat(taken).bodyJson().extractingPath("$.reason").isEqualTo("USERNAME_TAKEN");
 		assertThat(jdbc.queryForObject("SELECT count(*) FROM app_user", Long.class)).isEqualTo(users + 1);
 		assertThat(endOfTrail()).isEqualTo(end + 1);
 	}
@@ -617,6 +645,7 @@ class UserAdministrationTests {
 
 			assertThat(refused).as(reset).hasStatus(HttpStatus.CONFLICT);
 			assertThat(refused).bodyJson().extractingPath("$.detail").isEqualTo("Not available with the demo data.");
+			assertThat(refused).bodyJson().extractingPath("$.reason").isEqualTo("DEMO_DATA");
 		}
 
 		assertThat(endOfTrail()).isEqualTo(end);

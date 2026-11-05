@@ -279,6 +279,7 @@ class SecurityTests {
 
 		assertThat(refused).hasStatus(HttpStatus.CONFLICT);
 		assertThat(refused).bodyJson().extractingPath("$.detail").isEqualTo("Not available with the demo data.");
+		assertThat(refused).bodyJson().extractingPath("$.reason").isEqualTo("DEMO_DATA");
 		assertThat(demo.login("trader", "demo")).hasStatusOk();
 		assertThat(demo.login("trader", "a-password-of-my-own")).hasStatus(HttpStatus.UNAUTHORIZED);
 	}
@@ -292,7 +293,9 @@ class SecurityTests {
 		assertThat(demo.as("approver5", mvc.get().uri("/api/approvals/pending"))).hasStatusOk();
 
 		// and their codes are linked already
-		assertThat(demo.as("approver5", mvc.post().uri("/api/auth/code/setup"))).hasStatus(HttpStatus.CONFLICT);
+		MvcTestResult linked = demo.as("approver5", mvc.post().uri("/api/auth/code/setup"));
+		assertThat(linked).hasStatus(HttpStatus.CONFLICT);
+		assertThat(linked).bodyJson().extractingPath("$.reason").isEqualTo("CODE_LINKED");
 		assertThat(demo.as("admin", mvc.post().uri("/api/auth/code/setup"))).hasStatus(HttpStatus.CONFLICT);
 	}
 
@@ -304,6 +307,7 @@ class SecurityTests {
 			MvcTestResult setup = demo.as(person, mvc.post().uri("/api/auth/code/setup"));
 			assertThat(setup).as("setup for %s", person).hasStatus(HttpStatus.CONFLICT);
 			assertThat(setup).bodyJson().extractingPath("$.detail").isEqualTo("Only approvers and admins link a phone.");
+			assertThat(setup).bodyJson().extractingPath("$.reason").isEqualTo("CODE_NOT_FOR_ROLE");
 
 			MvcTestResult confirmation = demo.as(person, mvc.post().uri("/api/auth/code/confirm")
 				.contentType(MediaType.APPLICATION_JSON).content("{\"code\":\"123456\"}"));

@@ -42,7 +42,7 @@ class RequestBodiesTest {
 	@Test
 	void anAddedUserPrintsNotTheirOneTimePassword() {
 		UserAdminView user = new UserAdminView(UUID.randomUUID(), "ada.lovelace", "Ada Lovelace", "ada@example.com",
-				"+905550000100", Role.TRADER, null, true, false);
+				"+905550000100", Role.TRADER, null, true, false, false);
 
 		String printed = new AddedUser(user, "k7mq-2xte-p9rw-hn4c").toString();
 

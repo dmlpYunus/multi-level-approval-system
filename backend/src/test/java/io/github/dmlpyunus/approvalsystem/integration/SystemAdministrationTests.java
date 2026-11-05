@@ -123,7 +123,7 @@ class SystemAdministrationTests {
 			assertThat(key).startsWith("mlas_");
 			assertThat(secret).startsWith("whsec_");
 			assertThat(added).bodyJson().extractingPath("$.system").asMap()
-				.containsOnlyKeys("id", "name", "requestType", "code", "webhookUrl", "active", "createdAt")
+				.containsOnlyKeys("id", "name", "requestType", "code", "webhookUrl", "active", "createdAt", "demo")
 				.containsEntry("name", "Online mağaza " + code)
 				.containsEntry("requestType", "Fiyat değişikliği")
 				.containsEntry("code", code)
@@ -155,7 +155,7 @@ class SystemAdministrationTests {
 			assertThat(list).hasStatusOk();
 			assertThat(list).bodyJson().extractingPath("$[?(@.id == '" + id + "')]").asArray().singleElement()
 				.asInstanceOf(InstanceOfAssertFactories.MAP)
-				.containsOnlyKeys("id", "name", "requestType", "code", "webhookUrl", "active", "createdAt")
+				.containsOnlyKeys("id", "name", "requestType", "code", "webhookUrl", "active", "createdAt", "demo")
 				.containsEntry("code", code)
 				.containsEntry("webhookUrl", webhook)
 				.containsEntry("active", true);
@@ -312,7 +312,7 @@ class SystemAdministrationTests {
 
 		assertThat(changed).hasStatusOk();
 		assertThat(changed).bodyJson().extractingPath("$").asMap()
-			.containsOnlyKeys("id", "name", "requestType", "code", "webhookUrl", "active", "createdAt")
+			.containsOnlyKeys("id", "name", "requestType", "code", "webhookUrl", "active", "createdAt", "demo")
 			.containsEntry("id", id)
 			.containsEntry("name", "Yeni ad " + code)
 			.containsEntry("requestType", "Yeni talep")
@@ -400,7 +400,9 @@ class SystemAdministrationTests {
 			.containsEntry("title", "Closing " + code)
 			.containsEntry("changes", List.of());
 		// a closed system keeps its code: nobody else gets it
-		assertThat(add("admin", system("Another", "Talep", code, null))).hasStatus(HttpStatus.CONFLICT);
+		MvcTestResult refused = add("admin", system("Another", "Talep", code, null));
+		assertThat(refused).hasStatus(HttpStatus.CONFLICT);
+		assertThat(refused).bodyJson().extractingPath("$.reason").isEqualTo("CODE_TAKEN");
 
 		assertThat(reopen("admin", id)).hasStatus(HttpStatus.NO_CONTENT);
 
@@ -483,11 +485,15 @@ class SystemAdministrationTests {
 		assertThat(endOfTrail()).isEqualTo(end);
 
 		// a code that is taken: a demo one, and one that was just added
-		assertThat(add("admin", system("Name", "Talep", "price-change", null))).hasStatus(HttpStatus.CONFLICT);
+		MvcTestResult takenByTheDemo = add("admin", system("Name", "Talep", "price-change", null));
+		assertThat(takenByTheDemo).hasStatus(HttpStatus.CONFLICT);
+		assertThat(takenByTheDemo).bodyJson().extractingPath("$.reason").isEqualTo("CODE_TAKEN");
 		assertThat(add("admin", system("Name", "Talep", free, null))).hasStatus(HttpStatus.CREATED);
 		MvcTestResult taken = add("admin", system("Name", "Talep", free, null));
 		assertThat(taken).hasStatus(HttpStatus.CONFLICT);
 		assertThat(taken).bodyJson().extractingPath("$.detail").isEqualTo("This code is taken.");
+		// the web app words a refusal itself, by this name, and not by the English of the detail
+		assertThat(taken).bodyJson().extractingPath("$.reason").isEqualTo("CODE_TAKEN");
 		assertThat(jdbc.queryForObject("SELECT count(*) FROM connected_system", Long.class)).isEqualTo(count + 1);
 		assertThat(endOfTrail()).isEqualTo(end + 1);
 	}
@@ -566,6 +572,7 @@ class SystemAdministrationTests {
 				assertThat(refused).as("the demo system %s", id).hasStatus(HttpStatus.CONFLICT);
 				assertThat(refused).bodyJson().extractingPath("$.detail")
 					.isEqualTo("Not available with the demo data.");
+				assertThat(refused).bodyJson().extractingPath("$.reason").isEqualTo("DEMO_DATA");
 			}
 		}
 
@@ -588,6 +595,29 @@ class SystemAdministrationTests {
 		assertThat(renew("admin", id)).hasStatusOk();
 		assertThat(close("admin", id)).hasStatus(HttpStatus.NO_CONTENT);
 		assertThat(reopen("admin", id)).hasStatus(HttpStatus.NO_CONTENT);
+	}
+
+	/**
+	 * The screen offers nothing to do to the demo's own systems, which would only be refused, so every row says whether
+	 * it is one: the systems of {@link DemoSystems}, while the demo data is on, and no system an admin adds. The answers
+	 * that give one system say it too.
+	 */
+	@Test
+	void theDemosOwnSystemsSayTheyAre() {
+		String code = unique("not-demo-flag");
+		MvcTestResult added = add("admin", system("Not demo " + code, "Talep", code, null));
+		String id = read(added, "$.system.id");
+
+		MvcTestResult list = demo.as("admin", mvc.get().uri(ADMIN_SYSTEMS));
+
+		assertThat(list).bodyJson().extractingPath("$[?(@.demo == true)].id").asArray()
+			.containsExactlyInAnyOrderElementsOf(DemoSystems.ALL.stream().map(UUID::toString).toList());
+		assertThat(list).bodyJson().extractingPath("$[?(@.id == '" + id + "')].demo").asArray().containsExactly(false);
+		// the system that was added, in the answers that give it
+		assertThat(added).bodyJson().extractingPath("$.system.demo").isEqualTo(false);
+		MvcTestResult changed = change("admin", id, systemChange("Still not demo " + code, "Talep", null));
+		assertThat(changed).hasStatusOk();
+		assertThat(changed).bodyJson().extractingPath("$.demo").isEqualTo(false);
 	}
 
 	@Test

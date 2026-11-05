@@ -22,7 +22,9 @@ import java.util.UUID;
 
 /** Everything here is for admins. */
 @Tag(name = "User administration", description = "Admins add, change, close and reopen users, and without the demo "
-		+ "data reset a person's password or code")
+		+ "data reset a person's password or code. A refusal is a 409 whose problem detail names its reason: "
+		+ "USERNAME_TAKEN, OWN_ACCOUNT, LAST_ADMIN, NO_PHONE_FOR_ROLE, or DEMO_DATA, for an account of the demo itself "
+		+ "and for a reset with the demo data on.")
 @RestController
 @RequestMapping("/api/admin/users")
 @PreAuthorize("hasRole('ADMIN')")
@@ -38,7 +40,8 @@ class UserAdminController {
 			description = "Closed users too. Each has the details an admin keeps (name, e-mail address, phone number, "
 					+ "role and, for an approver, level), active, which says whether the account is open, and ready, "
 					+ "which says whether the person is through their first login: no password left to choose and, "
-					+ "for an approver or an admin, a phone linked. No password or key is in it.")
+					+ "for an approver or an admin, a phone linked, and demo, which says whether the account is one "
+					+ "of the demo itself, to stay as shipped while the demo data is on. No password or key is in it.")
 	@GetMapping
 	List<UserAdminView> all() {
 		return administration.all();

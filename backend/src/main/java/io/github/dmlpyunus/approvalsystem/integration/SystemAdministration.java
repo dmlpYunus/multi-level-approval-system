@@ -91,7 +91,7 @@ class SystemAdministration {
 	List<SystemAdminView> all() {
 		Collator turkish = Collator.getInstance(Locale.forLanguageTag("tr"));
 		return systems.findAll().stream()
-			.map(SystemAdminView::of)
+			.map(this::view)
 			.sorted(Comparator.comparing(SystemAdminView::name, turkish).thenComparing(SystemAdminView::code))
 			.toList();
 	}
@@ -111,7 +111,7 @@ class SystemAdministration {
 				body.webhookUrl());
 		// The system that was just saved is in the persistence context already, so nothing is read here
 		ConnectedSystem system = systems.findById(registered.id()).orElseThrow();
-		AddedSystem added = new AddedSystem(SystemAdminView.of(system), registered.key(), registered.webhookSecret());
+		AddedSystem added = new AddedSystem(view(system), registered.key(), registered.webhookSecret());
 		// last: the trail holds its lock until this transaction commits
 		events.publishEvent(new AdminChange(adminId, AuditAction.SYSTEM_ADDED, target(system), valuesOf(system),
 				system.createdAt()));
@@ -131,7 +131,7 @@ class SystemAdministration {
 		requireNotADemoSystem(id);
 		ConnectedSystem system = locked(id);
 		List<Change> changes = system.change(change.name(), change.requestType(), change.webhookUrl());
-		SystemAdminView changed = SystemAdminView.of(system);
+		SystemAdminView changed = view(system);
 		if (!changes.isEmpty()) {
 			// last: the trail holds its lock until this transaction commits
 			events.publishEvent(new AdminChange(adminId, AuditAction.SYSTEM_CHANGED, target(system), changes,
@@ -216,9 +216,18 @@ class SystemAdministration {
 	 * fine makes no difference.
 	 */
 	private void requireNotADemoSystem(UUID id) {
-		if (demo && DemoSystems.ALL.contains(id)) {
+		if (isDemoSystem(id)) {
 			throw new SystemRefused(SystemRefused.Reason.DEMO_DATA, NOT_WITH_DEMO_DATA);
 		}
+	}
+
+	/** Whether the system is one of the demo itself: an id of {@link DemoSystems}, while the demo data is on. */
+	private boolean isDemoSystem(UUID id) {
+		return demo && DemoSystems.ALL.contains(id);
+	}
+
+	private SystemAdminView view(ConnectedSystem system) {
+		return SystemAdminView.of(system, isDemoSystem(system.id()));
 	}
 
 	/** The system as the admin knows it: by name, and by the id that the trail says it by. */

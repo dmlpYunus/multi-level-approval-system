@@ -483,6 +483,7 @@ class RealModeTests {
 			MvcTestResult setup = post(token, "/api/auth/code/setup", null);
 			assertThat(setup).as("setup for %s", person.role()).hasStatus(HttpStatus.CONFLICT);
 			assertThat(setup).bodyJson().extractingPath("$.detail").isEqualTo("Only approvers and admins link a phone.");
+			assertThat(setup).bodyJson().extractingPath("$.reason").isEqualTo("CODE_NOT_FOR_ROLE");
 			assertThat(post(token, "/api/auth/code/confirm", codeBody("123456"))).hasStatus(HttpStatus.CONFLICT);
 			assertThat(jdbc.queryForObject("SELECT count(*) FROM user_code WHERE user_id = ?", Integer.class,
 					person.id().value())).isZero();
@@ -619,8 +620,9 @@ class RealModeTests {
 
 		// and as the current password of a change, which the person has to give right
 		String token = tokenOf(login(person.username(), longest));
-		assertThat(post(token, "/api/auth/password", passwordChange(longest + "x", OWN_PASSWORD)))
-			.hasStatus(HttpStatus.FORBIDDEN);
+		MvcTestResult wrong = post(token, "/api/auth/password", passwordChange(longest + "x", OWN_PASSWORD));
+		assertThat(wrong).hasStatus(HttpStatus.FORBIDDEN);
+		assertThat(wrong).bodyJson().extractingPath("$.reason").isEqualTo("WRONG_PASSWORD");
 		assertThat(post(token, "/api/auth/password", passwordChange(longest, OWN_PASSWORD))).hasStatusOk();
 	}
 
@@ -681,9 +683,12 @@ class RealModeTests {
 			MvcTestResult refused = post(token, "/api/auth/code/confirm", codeBody(wrong));
 			assertThat(refused).as("wrong code %d", attempt).hasStatus(HttpStatus.FORBIDDEN);
 			assertThat(refused).bodyJson().extractingPath("$.detail").isEqualTo("The one-time code was not accepted");
+			assertThat(refused).bodyJson().extractingPath("$.reason").isEqualTo("CODE_REFUSED");
 		}
 		// what is not six digits is a wrong code too; the fifth in a row closes code entry, as it does for a decision
-		assertThat(post(token, "/api/auth/code/confirm", codeBody("not a code"))).hasStatus(HttpStatus.TOO_MANY_REQUESTS);
+		MvcTestResult closedNow = post(token, "/api/auth/code/confirm", codeBody("not a code"));
+		assertThat(closedNow).hasStatus(HttpStatus.TOO_MANY_REQUESTS);
+		assertThat(closedNow).bodyJson().extractingPath("$.reason").isEqualTo("CODE_LOCKED");
 		// and it stays closed to the right code
 		assertThat(post(token, "/api/auth/code/confirm", codeBody(codeFor(key)))).hasStatus(HttpStatus.TOO_MANY_REQUESTS);
 		assertThat(codes.linked(approver.id())).isFalse();
@@ -781,6 +786,7 @@ class RealModeTests {
 		MvcTestResult refused = post(token, "/api/auth/code/setup", null);
 
 		assertThat(refused).hasStatus(HttpStatus.CONFLICT);
+		assertThat(refused).bodyJson().extractingPath("$.reason").isEqualTo("CODE_LINKED");
 		// the phone they have is the phone they keep
 		assertThat(jdbc.queryForObject("SELECT secret FROM user_code WHERE user_id = ?", String.class,
 				approver.id().value())).isEqualTo(sealed);
@@ -878,6 +884,29 @@ class RealModeTests {
 
 		assertThat(get(admin, "/api/admin/users")).bodyJson()
 			.extractingPath("$[?(@.id == '" + read(added, "$.user.id") + "')].ready").asArray().containsExactly(true);
+	}
+
+	/**
+	 * Nobody is the demo's own without the demo data, not even an account that carries the id of one: it is a person like
+	 * any other, and the screen offers what it offers for everyone. UserAdministrationTests has the other side.
+	 */
+	@Test
+	void withoutTheDemoDataNobodyIsTheDemosOwn() {
+		String admin = tokenOf(login(linkedAdmin().username(), OWN_PASSWORD));
+		MvcTestResult added = post(admin, "/api/admin/users", newUser(unique("added"), "TRADER", null));
+		insertDemoAccount(jdbc, DemoUsers.REQUESTER_2, "requester2");
+		try {
+			MvcTestResult list = get(admin, "/api/admin/users");
+
+			assertThat(list).hasStatusOk();
+			assertThat(list).bodyJson().extractingPath("$[?(@.id == '" + DemoUsers.REQUESTER_2 + "')].demo").asArray()
+				.containsExactly(false);
+			assertThat(list).bodyJson().extractingPath("$[?(@.demo == true)]").asArray().isEmpty();
+			assertThat(added).bodyJson().extractingPath("$.user.demo").isEqualTo(false);
+		}
+		finally {
+			jdbc.update("DELETE FROM app_user WHERE id = ?", DemoUsers.REQUESTER_2);
+		}
 	}
 
 	@Test
@@ -988,6 +1017,7 @@ class RealModeTests {
 		assertThat(refused).hasStatus(HttpStatus.CONFLICT);
 		assertThat(refused).bodyJson().extractingPath("$.detail")
 			.isEqualTo("Only approvers and admins have a phone linked.");
+		assertThat(refused).bodyJson().extractingPath("$.reason").isEqualTo("NO_PHONE_FOR_ROLE");
 		// nothing happened to them: no entry, and their session goes on
 		assertThat(trailEntries(admin, id)).hasSize(entries);
 		assertThat(get(session, "/api/orders")).hasStatusOk();
