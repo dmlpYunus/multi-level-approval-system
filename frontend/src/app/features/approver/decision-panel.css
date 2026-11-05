@@ -32,6 +32,8 @@ textarea::placeholder { color: var(--g-muted); opacity: 1; }
 .fill-no { background: var(--g-no); color: var(--g-white); }
 .fill-no:hover:not(:disabled) { background: var(--g-no-hover); }
 .btn:disabled { cursor: progress; opacity: .75; }
+/* not in flight but not ready either (the code is short): muted on the rule, as every disabled button */
+.btn:disabled:not([aria-busy="true"]) { background: var(--g-rule-soft); color: var(--g-muted); border-color: var(--g-rule); cursor: not-allowed; opacity: 1; }
 .confirm { display: grid; gap: 10px; padding: 12px; background: var(--g-paper); border-radius: 4px; animation: g-in .2s ease-out; }
 .conseq { font-weight: 700; font-size: 14px; line-height: 1.4; }
 .phone .btn { height: 46px; font-size: 15px; }

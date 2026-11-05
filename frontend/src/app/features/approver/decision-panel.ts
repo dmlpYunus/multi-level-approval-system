@@ -1,13 +1,15 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, inject, input, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { firstValueFrom } from 'rxjs';
+import { finalize, firstValueFrom } from 'rxjs';
 
 import { ApprovalView, OrderView, UserSummary } from '../../api/models';
 import { Api } from '../../core/api.service';
 import { Auth } from '../../core/auth/auth.service';
+import { DemoCode } from '../../core/demo-code';
 import { I18n } from '../../core/i18n/i18n.service';
 import { isOrder } from '../../core/subject';
+import { CODE_LENGTH, CodeField, CodeProblem, codeProblemOf } from '../../ui/code-field';
 import { StatusChip } from '../../ui/status-chip';
 import { ApproverStore } from './approver.store';
 
@@ -16,10 +18,11 @@ type Verdict = 'approve' | 'reject';
 /**
  * Decide once: choose, see the consequence restated, confirm; then a receipt that shows every vote.
  * An order's consequence and receipt speak of the order sent to the exchange; any other request's, of the request alone.
+ * An approval at a level that asks for a code takes the approver's one-time code in the confirm step; a rejection never does.
  */
 @Component({
   selector: 'g-decision-panel',
-  imports: [FormsModule, StatusChip],
+  imports: [FormsModule, CodeField, StatusChip],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './decision-panel.html',
   styleUrl: './decision-panel.css'
@@ -29,6 +32,7 @@ export class DecisionPanel {
   private readonly api = inject(Api);
   private readonly auth = inject(Auth);
   private readonly store = inject(ApproverStore);
+  private readonly demoCode = inject(DemoCode);
 
   readonly approval = input.required<ApprovalView>();
   readonly order = input<OrderView | null>(null);
@@ -39,6 +43,9 @@ export class DecisionPanel {
 
   protected readonly choice = signal<Verdict | null>(null);
   protected readonly reason = signal('');
+  protected readonly code = signal('');
+  /** Why the server turned the code down; the confirm step stays open with the text. */
+  protected readonly codeProblem = signal<CodeProblem | null>(null);
   protected readonly busy = signal(false);
   protected readonly failed = signal<'conflict' | 'error' | null>(null);
   protected readonly decidedAt = signal<string | null>(null);
@@ -47,10 +54,15 @@ export class DecisionPanel {
   private readonly rejectBtn = viewChild<ElementRef<HTMLButtonElement>>('rejectBtn');
   private readonly approveBtn = viewChild<ElementRef<HTMLButtonElement>>('approveBtn');
   private readonly receipt = viewChild<ElementRef<HTMLElement>>('receipt');
+  private readonly codeField = viewChild(CodeField);
 
   /** An order whose data could not be loaded is still an order, and keeps its texts. */
   protected readonly aboutOrder = computed(() => isOrder(this.approval().subject));
   protected readonly done = computed(() => this.approval().decidedByMe || this.decidedAt() !== null);
+  /** The code goes with an approval at a level that asks for one, and with nothing else. */
+  protected readonly asksForCode = computed(() => this.choice() === 'approve' && this.approval().otpRequired);
+  /** Whether what the decision needs is there: the six digits of the code, where one is asked. */
+  protected readonly ready = computed(() => !this.asksForCode() || this.code().length === CODE_LENGTH);
   protected readonly consequence = computed(() => {
     const a = this.approval(), o = this.order(), forOrder = this.aboutOrder();
     if (this.choice() === 'approve') {
@@ -74,7 +86,11 @@ export class DecisionPanel {
   protected choose(v: Verdict): void {
     this.choice.set(v);
     this.failed.set(null);
-    this.focusAfterRender(() => this.back());
+    this.code.set('');
+    this.codeProblem.set(null);
+    // where a code is asked, the person types it next
+    if (this.asksForCode()) this.focusCode();
+    else this.focusAfterRender(() => this.back());
   }
 
   protected cancel(): void {
@@ -88,19 +104,37 @@ export class DecisionPanel {
     afterNextRender(() => target()?.nativeElement.focus(), { injector: this.injector });
   }
 
+  private focusCode(): void {
+    afterNextRender(() => this.codeField()?.focus(), { injector: this.injector });
+  }
+
   protected async confirm(): Promise<void> {
     const v = this.choice();
-    if (!v || this.busy()) return;
+    if (!v || this.busy() || !this.ready()) return;
+    const code = this.asksForCode() ? this.code() : undefined;
+    // however the attempt ends, the code shown was spent or wrong: the next one is asked for
+    const decision = this.api.decide(this.approval().id, v, this.reason(), code).pipe(finalize(() => {
+      if (code) this.demoCode.refresh();
+    }));
     this.busy.set(true);
+    this.codeProblem.set(null);
     try {
-      await firstValueFrom(this.api.decide(this.approval().id, v, this.reason()));
+      await firstValueFrom(decision);
       this.decidedAt.set(new Date().toISOString());
       this.focusAfterRender(() => this.receipt());
       await this.store.refresh(this.approval().id);
     } catch (e) {
-      this.failed.set(e instanceof HttpErrorResponse && e.status === 409 ? 'conflict' : 'error');
-      this.choice.set(null);
-      if (this.failed() === 'conflict') await this.store.refresh(this.approval().id);
+      const problem = codeProblemOf(e);
+      if (problem) {
+        // the step stays open for the next code; a refused one is not kept, and the button that was pressed is off again
+        this.codeProblem.set(problem);
+        if (problem === 'refused') this.code.set('');
+        this.focusCode();
+      } else {
+        this.failed.set(e instanceof HttpErrorResponse && e.status === 409 ? 'conflict' : 'error');
+        this.choice.set(null);
+        if (this.failed() === 'conflict') await this.store.refresh(this.approval().id);
+      }
     } finally {
       this.busy.set(false);
     }

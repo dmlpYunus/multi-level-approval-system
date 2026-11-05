@@ -42,9 +42,13 @@
       <!-- the confirm button stays on the side of the choice it confirms, so a second click never lands on the other verdict -->
       <div class="confirm" role="group" aria-labelledby="conseq">
         <p class="conseq" id="conseq">{{ consequence() }}</p>
+        @if (asksForCode()) {
+          <g-code-field id="decide-code" [(value)]="code" [invalid]="codeProblem() !== null" errorId="decide-code-error" />
+          @if (codeProblem(); as problem) { <p class="error" id="decide-code-error" role="alert">{{ i18n.t(problem === 'locked' ? 'code.locked' : 'code.refused') }}</p> }
+        }
         <div class="actions" [class.reverse]="choice() === 'reject'">
           <button #backBtn type="button" class="btn ghost" (click)="cancel()">{{ i18n.t('common.back') }}</button>
-          <button type="button" class="btn" [class]="choice() === 'approve' ? 'btn fill-ok' : 'btn fill-no'" [disabled]="busy()" [attr.aria-busy]="busy()" (click)="confirm()">
+          <button type="button" class="btn" [class]="choice() === 'approve' ? 'btn fill-ok' : 'btn fill-no'" [disabled]="busy() || !ready()" [attr.aria-busy]="busy()" (click)="confirm()">
             <i class="pi" [class]="choice() === 'approve' ? 'pi-check' : 'pi-times'" aria-hidden="true"></i>{{ i18n.t(choice() === 'approve' ? 'decide.approveDone' : 'decide.rejectDone') }}
           </button>
         </div>

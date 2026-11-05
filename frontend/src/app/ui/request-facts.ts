@@ -20,7 +20,7 @@ import { RequestTypes } from '../core/request-types';
       <dt>{{ i18n.t('leaf.submitted') }}</dt><dd>{{ i18n.time(approval().submittedAt) }}</dd>
       <dt>{{ i18n.t('leaf.rule') }}</dt><dd>{{ ruleValue() }}</dd>
       <dt>{{ i18n.t('leaf.deadline') }}</dt><dd>{{ i18n.time(approval().deadline) }}</dd>
-      <dt>{{ i18n.t('leaf.verification') }}</dt><dd>{{ i18n.t(approval().otpRequired ? 'leaf.otp' : 'leaf.otpNone') }}</dd>
+      <dt>{{ i18n.t('leaf.verification') }}</dt><dd>{{ i18n.t(approval().otpRequired ? 'code.label' : 'leaf.otpNone') }}</dd>
     </dl>
     @if (approval().details.length) {
       <div class="details">

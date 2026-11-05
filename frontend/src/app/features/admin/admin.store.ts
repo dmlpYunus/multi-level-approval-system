@@ -100,4 +100,10 @@ export class AdminStore {
     await firstValueFrom(this.api.adminReject(id, reason));
     await this.load();
   }
+
+  /** Approves alone, with the admin's one-time code. A code the server turns down fails the call, and nothing is loaded. */
+  async bypass(id: string, reason: string, code: string): Promise<void> {
+    await firstValueFrom(this.api.bypass(id, reason, code));
+    await this.load();
+  }
 }

@@ -127,6 +127,77 @@ describe('DemoCode', () => {
     expect(demo.code()).toBe('482 913');
   });
 
+  describe('waiting for the next code, and having none to wait for', () => {
+    it('is not waiting before the server has answered', () => {
+      demo.watch();
+
+      expect(demo.waiting()).toBe(false);
+      backend.expectOne(ENDPOINT);
+    });
+
+    it('is not waiting while a code is shown', () => {
+      demo.watch();
+      answer('482913', endsIn(23));
+
+      expect(demo.waiting()).toBe(false);
+    });
+
+    it('is waiting, with no code, while the server has none to give until the step turns, and is not once it has', async () => {
+      demo.watch();
+      answer('482913', endsIn(23));
+      await advance(23_000);
+
+      answer(null, endsIn(30));
+      expect(demo.code()).toBeNull();
+      expect(demo.waiting()).toBe(true);
+
+      await advance(30_000);
+      answer('135790', endsIn(30));
+      expect(demo.code()).toBe('135 790');
+      expect(demo.waiting()).toBe(false);
+    });
+
+    it('is not waiting where the server has no code for the caller at all', () => {
+      demo.watch();
+      answer(null, endsIn(23));
+      expect(demo.waiting()).toBe(true);
+
+      demo.refresh();
+      backend.expectOne(ENDPOINT).flush(null, { status: 404, statusText: 'Not Found' });
+
+      expect(demo.code()).toBeNull();
+      expect(demo.waiting()).toBe(false);
+    });
+
+    it('is not waiting where the server cannot be asked, or reached', async () => {
+      demo.watch();
+      answer(null, endsIn(5));
+      await advance(5_000);
+
+      backend.expectOne(ENDPOINT).flush(null, { status: 500, statusText: 'Internal Server Error' });
+      expect(demo.code()).toBeNull();
+      expect(demo.waiting()).toBe(false);
+
+      await advance(30_000);
+      answer(null, endsIn(5));
+      expect(demo.waiting()).toBe(true);
+      await advance(5_000);
+
+      backend.expectOne(ENDPOINT).error(new ProgressEvent('error'));
+      expect(demo.waiting()).toBe(false);
+    });
+
+    it('is not waiting any more when nobody watches', () => {
+      const stop = demo.watch();
+      answer(null, endsIn(23));
+      expect(demo.waiting()).toBe(true);
+
+      stop();
+
+      expect(demo.waiting()).toBe(false);
+    });
+  });
+
   it('asks again for someone who starts to watch after the server had no code, though others still watch', () => {
     demo.watch();
     backend.expectOne(ENDPOINT).flush(null, { status: 404, statusText: 'Not Found' });

@@ -101,6 +101,27 @@ describe('RequestSpread', () => {
       ]);
     });
 
+    it('names the code on its Doğrulama row when the request asks for one, with no word of what is planned', async () => {
+      await nameKinds();
+      const fixture = render({ approval: { ...priceChange, otpRequired: true }, users });
+
+      const [facts] = fixture.nativeElement.querySelectorAll('g-request-facts dl');
+      expect(pairs(facts).filter(([label]) => label === 'Doğrulama')).toEqual([['Doğrulama', 'Doğrulama kodu']]);
+      expect(fixture.nativeElement.querySelector('g-request-facts').textContent).not.toContain('planlandı');
+    });
+
+    it('says it in English', async () => {
+      await nameKinds();
+      TestBed.inject(I18n).setLang('en');
+      const asking = render({ approval: { ...priceChange, otpRequired: true }, users });
+      const [asks] = asking.nativeElement.querySelectorAll('g-request-facts dl');
+      const plain = render({ approval: priceChange, users });
+      const [none] = plain.nativeElement.querySelectorAll('g-request-facts dl');
+
+      expect(pairs(asks).filter(([label]) => label === 'Verification')).toEqual([['Verification', 'One-time code']]);
+      expect(pairs(none).filter(([label]) => label === 'Verification')).toEqual([['Verification', 'Not required']]);
+    });
+
     it('lists what the system sent under Ayrıntılar, in the order it sent it', async () => {
       await nameKinds();
       const fixture = render({ approval: priceChange, users });
@@ -242,6 +263,18 @@ describe('RequestSpread', () => {
       expect(pairs(el.querySelector('.leaf dl.facts') ?? undefined).map(([label]) => label))
         .toEqual(['Talep sahibi', 'Gönderim', 'Onay kuralı', 'Süre sonu', 'Doğrulama']);
       expect(el.querySelector('g-person-card button')).not.toBeNull();
+    });
+
+    it('names the code on its Doğrulama row when the request asks for one, and says Gerekmez when it does not', () => {
+      const row = (otpRequired: boolean) => {
+        const fixture = render({ approval: { ...orderRequest, otpRequired }, order: order('o1', 'ASELS', 284600), context, users });
+        const el: HTMLElement = fixture.nativeElement;
+        expect(el.textContent).not.toContain('planlandı');
+        return pairs(el.querySelector('.leaf dl.facts') ?? undefined).filter(([label]) => label === 'Doğrulama');
+      };
+
+      expect(row(true)).toEqual([['Doğrulama', 'Doğrulama kodu']]);
+      expect(row(false)).toEqual([['Doğrulama', 'Gerekmez']]);
     });
 
     it('keeps the heading of its requester in sight, as the label of the stub', () => {
