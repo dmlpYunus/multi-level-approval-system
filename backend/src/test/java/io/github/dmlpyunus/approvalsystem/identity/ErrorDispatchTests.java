@@ -58,7 +58,7 @@ class ErrorDispatchTests {
 
 	@BeforeEach
 	void leaveTheExpectedFailuresOutOfTheLog() {
-		// the container logs a failure that nobody expected with its whole stack, and these tests make three
+		// the container logs a failure that nobody expected with its whole stack, and these tests make two
 		LoggingSystem.get(getClass().getClassLoader()).setLogLevel(CONTAINER_LOGGER, LogLevel.OFF);
 	}
 

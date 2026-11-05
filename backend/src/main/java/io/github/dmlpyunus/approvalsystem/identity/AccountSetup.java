@@ -9,6 +9,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -24,6 +25,9 @@ class AccountSetup {
 
 	/** What an authenticator app calls the codes of this system. */
 	static final String ISSUER = "Multi-Level Approval System";
+
+	/** What is said where the demo data takes a step away, because the demo people share their passwords and codes. */
+	static final String NOT_WITH_DEMO_DATA = "Not available with the demo data.";
 
 	/**
 	 * A phone's setup, shown to the person once.
@@ -61,6 +65,10 @@ class AccountSetup {
 	 * Gives the person the password they chose, in place of the one they have, and answers with the token they have
 	 * now: for the next step, or with their roles. The moment is noted ({@link AppUser#credentialsChangedAt}), so that
 	 * the tokens issued before it can be told from the ones issued after.
+	 * <p>
+	 * The account is locked from the moment it is read, as an admin's change of it is, so that the two take turns. A
+	 * password given at the moment an admin resets it is checked against what the reset left, and refused, and does not
+	 * write over the reset.
 	 *
 	 * @throws SetupRefused with the demo data on, where the demo people share their passwords and one visitor could
 	 * lock the others out; when {@code current} is not the person's password (one that takes more bytes than a hash
@@ -70,9 +78,9 @@ class AccountSetup {
 	@Transactional
 	AuthService.IssuedToken choosePassword(UUID userId, String current, String password) {
 		if (demo) {
-			throw new SetupRefused(Reason.DEMO_DATA, "Not available with the demo data.");
+			throw new SetupRefused(Reason.DEMO_DATA, NOT_WITH_DEMO_DATA);
 		}
-		AppUser user = loggingIn(userId);
+		AppUser user = ableToLogIn(users.findForUpdateById(userId));
 		if (!UserRules.fitsTheHash(password)) {
 			throw new IllegalArgumentException("The new password may take at most " + UserRules.PASSWORD_MAX_BYTES
 					+ " bytes in UTF-8, and a character outside ASCII takes two to four.");
@@ -144,8 +152,11 @@ class AccountSetup {
 
 	/** The user of a token, who must still be able to log in: a closed user's token is of no use to them. */
 	private AppUser loggingIn(UUID userId) {
-		return users.findById(userId)
-			.filter(AppUser::canLogIn)
+		return ableToLogIn(users.findById(userId));
+	}
+
+	private static AppUser ableToLogIn(Optional<AppUser> user) {
+		return user.filter(AppUser::canLogIn)
 			.orElseThrow(() -> new SetupRefused(Reason.NO_ACCOUNT, "Nobody can log in as the person of this token."));
 	}
 }

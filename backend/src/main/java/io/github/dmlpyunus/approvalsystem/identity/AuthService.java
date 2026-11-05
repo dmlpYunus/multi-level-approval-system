@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -75,11 +76,13 @@ class AuthService {
 	 * A setup token has no roles, and the security configuration lets it call the setup steps and nothing else.
 	 * <p>
 	 * The issue time of a token is written in whole seconds, and has to stay so: the tokens that a change of someone's
-	 * credentials ends are told from the ones issued after it by comparing the two, second by second.
+	 * credentials ends are told from the ones issued after it by comparing the two, second by second, see
+	 * {@link AppUser#acceptsTokenIssuedAt}. It is cut to whole seconds here, so that the token and what the answer says
+	 * of it, when it expires, agree to the second.
 	 */
 	IssuedToken issue(AppUser user) {
 		Setup setup = setupOf(user);
-		Instant now = clock.instant();
+		Instant now = clock.instant().truncatedTo(ChronoUnit.SECONDS);
 		Instant expiresAt = now.plus(tokenLifetime);
 		JwtClaimsSet.Builder claims = JwtClaimsSet.builder()
 			.issuer("multi-level-approval-system")

@@ -5,7 +5,9 @@ import static io.github.dmlpyunus.approvalsystem.TestcontainersConfiguration.KAF
 import static io.github.dmlpyunus.approvalsystem.TestcontainersConfiguration.POSTGRES;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assumptions.assumeThat;
+import static org.awaitility.Awaitility.await;
 
 import com.jayway.jsonpath.JsonPath;
 import com.jayway.jsonpath.PathNotFoundException;
@@ -16,6 +18,7 @@ import io.github.dmlpyunus.approvalsystem.approval.RequestId;
 import io.github.dmlpyunus.approvalsystem.approval.SubjectRef;
 import io.github.dmlpyunus.approvalsystem.approval.UserId;
 import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.DefaultApplicationArguments;
@@ -31,11 +34,17 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.JwsHeader;
+import org.springframework.security.oauth2.jwt.JwtClaimsSet;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.io.UnsupportedEncodingException;
 import java.nio.charset.StandardCharsets;
@@ -52,8 +61,13 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.IntStream;
 
 /**
@@ -63,7 +77,8 @@ import java.util.stream.IntStream;
  * <p>
  * The first admin is the first admin of the database: only {@link #theFirstAdminComesFromTheEnvironment} logs in as
  * them. Everyone else in these tests is saved through the repository, as an admin's new user will be, and with a
- * one-time password when they have steps to take.
+ * one-time password when they have steps to take. The admin who manages users in these tests is one of those, and
+ * is removed with the test, so that the first admin is the only admin there is for the tests that count them.
  */
 @SpringBootTest(properties = { "app.demo.enabled=false", "app.security.jwt-secret=" + RealModeTests.JWT_SECRET,
 		"app.security.encryption-key=" + RealModeTests.ENCRYPTION_KEY,
@@ -88,6 +103,10 @@ class RealModeTests {
 
 	/** The password the people in these tests choose for themselves. */
 	static final String OWN_PASSWORD = "a-password-of-my-own";
+
+	/** The 16 characters of a one-time password an admin hands over, in four groups of four. */
+	static final String ONE_TIME_PASSWORD_FORMAT = "[abcdefghjkmnpqrstuvwxyz23456789]{4}"
+			+ "(-[abcdefghjkmnpqrstuvwxyz23456789]{4}){3}";
 
 	/** The fields of a problem, which every refusal of a value is made of. */
 	static final String[] PROBLEM_FIELDS = { "detail", "instance", "status", "title" };
@@ -121,7 +140,22 @@ class RealModeTests {
 	@Autowired PasswordEncoder passwords;
 	@Autowired ApprovalService approvals;
 	@Autowired JwtDecoder jwtDecoder;
+	@Autowired JwtEncoder jwtEncoder;
 	@Autowired FirstAdmin firstAdmin;
+	@Autowired UserAdministration administration;
+	@Autowired AccountSetup setup;
+	@Autowired TransactionTemplate transactions;
+
+	/** The admins that a test made to manage users with, who are removed when it ends. */
+	final List<UUID> admins = new ArrayList<>();
+
+	@AfterEach
+	void removeTheAdmins() {
+		for (UUID admin : admins) {
+			jdbc.update("DELETE FROM user_code WHERE user_id = ?", admin);
+			jdbc.update("DELETE FROM app_user WHERE id = ?", admin);
+		}
+	}
 
 	// The first admin
 
@@ -441,9 +475,13 @@ class RealModeTests {
 	void aSetupTokenThatIsStaleDoesNotBecomeATokenWithRoles() {
 		AppUser trader = saved(AppUser.trader(unique("trader"), "Trader", "trader@example.com", "+905550000001"),
 				ONE_TIME_PASSWORD, true);
-		String stale = tokenOf(login(trader.username(), ONE_TIME_PASSWORD));
+		String loginToken = tokenOf(login(trader.username(), ONE_TIME_PASSWORD));
 		// the password is chosen, with a token of its own: the one from the login is out of date
-		assertThat(post(stale, "/api/auth/password", passwordChange(ONE_TIME_PASSWORD, OWN_PASSWORD))).hasStatusOk();
+		assertThat(post(loginToken, "/api/auth/password", passwordChange(ONE_TIME_PASSWORD, OWN_PASSWORD))).hasStatusOk();
+		// A token issued before the second of the change is refused outright, see
+		// aSetupTokenIssuedBeforeThePasswordWasChosenIsRefused. One issued in that second is not, tokens carrying whole
+		// seconds, and it is as stale: the steps must not open anything to it either.
+		String stale = setupTokenOf(trader, changedAt(trader).truncatedTo(ChronoUnit.SECONDS));
 
 		// it could still link a phone, and be answered with the token of someone with nothing left to do
 		assertThat(post(stale, "/api/auth/code/setup", null)).hasStatus(HttpStatus.CONFLICT);
@@ -752,6 +790,299 @@ class RealModeTests {
 			.content(codeBody("123456"))).hasStatus(HttpStatus.UNAUTHORIZED);
 	}
 
+	// Managing users
+
+	@Test
+	void aUserAddedInRealUseGetsAOneTimePassword() {
+		String admin = tokenOf(login(linkedAdmin().username(), OWN_PASSWORD));
+		String username = unique("added");
+
+		MvcTestResult added = post(admin, "/api/admin/users", newUser(username, "APPROVER", 2));
+
+		assertThat(added).hasStatus(HttpStatus.CREATED);
+		// a password is not kept by a browser or a proxy
+		assertThat(added.getResponse().getHeader(HttpHeaders.CACHE_CONTROL)).contains("no-store");
+		// 16 characters in four groups, that the admin hands over; the person has a password to choose and no phone
+		String oneTimePassword = read(added, "$.oneTimePassword");
+		assertThat(oneTimePassword).matches(ONE_TIME_PASSWORD_FORMAT);
+		assertThat(added).bodyJson().extractingPath("$.user.username").isEqualTo(username);
+		assertThat(added).bodyJson().extractingPath("$.user.active").isEqualTo(true);
+		assertThat(added).bodyJson().extractingPath("$.user.ready").isEqualTo(false);
+		String id = read(added, "$.user.id");
+		assertThat(passwordHashOf(username)).startsWith("{bcrypt}$2").doesNotContain(oneTimePassword);
+		assertThat(jdbc.queryForObject("SELECT password_change_required FROM app_user WHERE username = ?", Boolean.class,
+				username)).isTrue();
+		assertThat(codes.linked(new UserId(UUID.fromString(id)))).isFalse();
+
+		// shown once: the list of users and the trail, which an admin reads, never carry it
+		assertThat(get(admin, "/api/admin/users")).hasStatusOk().bodyText().doesNotContain(oneTimePassword);
+		assertThat(get(admin, "/api/audit?limit=20")).hasStatusOk().bodyText().doesNotContain(oneTimePassword);
+		assertThat(get(admin, "/api/admin/users")).bodyJson()
+			.extractingPath("$[?(@.id == '" + id + "')].ready").asArray().containsExactly(false);
+
+		// their first login: a password of their own comes first, and the token opens no screen of an admin
+		MvcTestResult login = login(username, oneTimePassword);
+		assertThat(login).hasStatusOk();
+		assertThat(login).bodyJson().extractingPath("$.setup").isEqualTo("PASSWORD");
+		assertThat(get(read(login, "$.accessToken"), "/api/admin/users")).hasStatus(HttpStatus.FORBIDDEN);
+		// an approver is not eligible before they link a phone
+		RequestId request = approvals.submit(SubjectRef.of("real-mode", unique("request")), 1, UserId.random(),
+				"A request");
+		assertThat(approvals.eligibleApprovers(request)).doesNotContain(new UserId(UUID.fromString(id)));
+
+		// the steps: the password, then the phone, and then they are ready
+		String token = completeSetup(username, oneTimePassword);
+		assertThat(get(token, "/api/approvals/pending")).hasStatusOk();
+		assertThat(get(admin, "/api/admin/users")).bodyJson()
+			.extractingPath("$[?(@.id == '" + id + "')].ready").asArray().containsExactly(true);
+		assertThat(approvals.eligibleApprovers(approvals.submit(SubjectRef.of("real-mode", unique("request")), 1,
+				UserId.random(), "Another request"))).contains(new UserId(UUID.fromString(id)));
+		assertThat(login(username, oneTimePassword)).hasStatus(HttpStatus.UNAUTHORIZED);
+
+		// the trail has the user, and not a password
+		assertThat(trailText(admin, id)).contains("USER_ADDED", username).doesNotContain(oneTimePassword, OWN_PASSWORD);
+	}
+
+	@Test
+	void aTraderAddedInRealUseHasOnlyAPasswordToChoose() {
+		String admin = tokenOf(login(linkedAdmin().username(), OWN_PASSWORD));
+		String username = unique("added");
+		MvcTestResult added = post(admin, "/api/admin/users", newUser(username, "TRADER", null));
+		assertThat(added).hasStatus(HttpStatus.CREATED);
+		String oneTimePassword = read(added, "$.oneTimePassword");
+
+		// no phone for a trader: ready when the password is chosen
+		assertThat(added).bodyJson().extractingPath("$.user.ready").isEqualTo(false);
+		completeSetup(username, oneTimePassword);
+
+		assertThat(get(admin, "/api/admin/users")).bodyJson()
+			.extractingPath("$[?(@.id == '" + read(added, "$.user.id") + "')].ready").asArray().containsExactly(true);
+	}
+
+	@Test
+	void aResetPasswordEndsTheSessions() {
+		String admin = tokenOf(login(linkedAdmin().username(), OWN_PASSWORD));
+		String username = unique("reset");
+		MvcTestResult added = post(admin, "/api/admin/users", newUser(username, "APPROVER", 2));
+		String id = read(added, "$.user.id");
+		String session = completeSetup(username, read(added, "$.oneTimePassword"));
+		assertThat(get(session, "/api/approvals/pending")).hasStatusOk();
+		// tokens carry whole seconds: the password is reset in a second after the session began
+		awaitASecondAfter(session);
+
+		MvcTestResult reset = post(admin, "/api/admin/users/" + id + "/reset-password", null);
+
+		assertThat(reset).hasStatusOk();
+		assertThat(reset.getResponse().getHeader(HttpHeaders.CACHE_CONTROL)).contains("no-store");
+		String fresh = read(reset, "$.oneTimePassword");
+		assertThat(fresh).matches(ONE_TIME_PASSWORD_FORMAT);
+		assertThat(reset).bodyJson().extractingPath("$").asMap().containsOnlyKeys("oneTimePassword");
+		// their session ends at the next call, and the password they chose does not log in any more
+		assertThat(get(session, "/api/approvals/pending")).hasStatus(HttpStatus.UNAUTHORIZED);
+		assertThat(get(session, "/api/auth/me")).hasStatus(HttpStatus.UNAUTHORIZED);
+		assertThat(login(username, OWN_PASSWORD)).hasStatus(HttpStatus.UNAUTHORIZED);
+		assertThat(jdbc.queryForObject("SELECT password_change_required FROM app_user WHERE username = ?", Boolean.class,
+				username)).isTrue();
+		// the new one-time password logs in, to a password of their own to choose; the phone they linked stays linked
+		MvcTestResult login = login(username, fresh);
+		assertThat(login).hasStatusOk();
+		assertThat(login).bodyJson().extractingPath("$.setup").isEqualTo("PASSWORD");
+		assertThat(get(read(login, "$.accessToken"), "/api/auth/me")).hasStatusOk();
+		assertThat(codes.linked(new UserId(UUID.fromString(id)))).isTrue();
+		assertThat(get(completeSetup(username, fresh), "/api/approvals/pending")).hasStatusOk();
+
+		// each reset makes a one-time password of its own
+		assertThat(read(post(admin, "/api/admin/users/" + id + "/reset-password", null), "$.oneTimePassword"))
+			.matches(ONE_TIME_PASSWORD_FORMAT).isNotEqualTo(fresh);
+
+		// the trail says who did it, and not what the password is
+		String trail = trailText(admin, id);
+		assertThat(trail).contains("PASSWORD_RESET", username).doesNotContain(fresh, OWN_PASSWORD);
+		assertThat(trailEntries(admin, id)).first().satisfies(entry -> assertThat(entry)
+			.containsEntry("action", "PASSWORD_RESET").containsEntry("changes", List.of())
+			.containsEntry("title", "Added " + username));
+	}
+
+	@Test
+	void aResetCodeMakesTheApproverIneligibleUntilLinked() {
+		String admin = tokenOf(login(linkedAdmin().username(), OWN_PASSWORD));
+		String username = unique("reset");
+		MvcTestResult added = post(admin, "/api/admin/users", newUser(username, "APPROVER", 1));
+		String id = read(added, "$.user.id");
+		UserId person = new UserId(UUID.fromString(id));
+		String session = completeSetup(username, read(added, "$.oneTimePassword"));
+		assertThat(approvals.eligibleApprovers(approvals.submit(SubjectRef.of("real-mode", unique("request")), 1,
+				UserId.random(), "A request"))).contains(person);
+		awaitASecondAfter(session);
+
+		MvcTestResult reset = post(admin, "/api/admin/users/" + id + "/reset-code", null);
+
+		assertThat(reset).hasStatus(HttpStatus.NO_CONTENT);
+		assertThat(reset).body().isEmpty();
+		// the code is gone, and with it the place in new requests; the session ended
+		assertThat(codes.linked(person)).isFalse();
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM user_code WHERE user_id = ?", Integer.class,
+				person.value())).isZero();
+		RequestId request = approvals.submit(SubjectRef.of("real-mode", unique("request")), 1, UserId.random(),
+				"A request after the reset");
+		assertThat(approvals.eligibleApprovers(request)).doesNotContain(person);
+		// the request from before keeps them: it was made with the approvers it had
+		assertThat(approvals.pendingFor(person)).extracting(view -> view.id()).doesNotContain(request.value());
+		assertThat(get(session, "/api/auth/me")).hasStatus(HttpStatus.UNAUTHORIZED);
+		assertThat(get(admin, "/api/admin/users")).bodyJson()
+			.extractingPath("$[?(@.id == '" + id + "')].ready").asArray().containsExactly(false);
+
+		// the password they have still logs in; the phone is linked again at the login, and then they count again
+		MvcTestResult login = login(username, OWN_PASSWORD);
+		assertThat(login).hasStatusOk();
+		assertThat(login).bodyJson().extractingPath("$.setup").isEqualTo("CODE");
+		completeSetup(username, OWN_PASSWORD);
+		assertThat(codes.linked(person)).isTrue();
+		assertThat(approvals.eligibleApprovers(approvals.submit(SubjectRef.of("real-mode", unique("request")), 1,
+				UserId.random(), "A request once linked again"))).contains(person);
+		// the request that came while they had no phone keeps the approvers it was made with
+		assertThat(approvals.eligibleApprovers(request)).doesNotContain(person);
+		assertThat(get(admin, "/api/admin/users")).bodyJson()
+			.extractingPath("$[?(@.id == '" + id + "')].ready").asArray().containsExactly(true);
+
+		assertThat(trailEntries(admin, id)).extracting(entry -> entry.get("action")).containsExactly("CODE_RESET",
+				"USER_ADDED");
+		assertThat(trailEntries(admin, id)).first().satisfies(entry -> assertThat(entry)
+			.containsEntry("changes", List.of()).containsEntry("title", "Added " + username));
+	}
+
+	@Test
+	void aResetCodeIsOnlyForAPersonWhoGivesCodes() {
+		String admin = tokenOf(login(linkedAdmin().username(), OWN_PASSWORD));
+		String username = unique("reset");
+		MvcTestResult added = post(admin, "/api/admin/users", newUser(username, "TRADER", null));
+		String id = read(added, "$.user.id");
+		String session = completeSetup(username, read(added, "$.oneTimePassword"));
+		awaitASecondAfter(session);
+		int entries = trailEntries(admin, id).size();
+
+		MvcTestResult refused = post(admin, "/api/admin/users/" + id + "/reset-code", null);
+
+		assertThat(refused).hasStatus(HttpStatus.CONFLICT);
+		assertThat(refused).bodyJson().extractingPath("$.detail")
+			.isEqualTo("Only approvers and admins have a phone linked.");
+		// nothing happened to them: no entry, and their session goes on
+		assertThat(trailEntries(admin, id)).hasSize(entries);
+		assertThat(get(session, "/api/orders")).hasStatusOk();
+	}
+
+	@Test
+	void aResetOfSomeoneWhoIsNotThereIsNotFound() {
+		String admin = tokenOf(login(linkedAdmin().username(), OWN_PASSWORD));
+		String nobody = UUID.randomUUID().toString();
+
+		for (String reset : List.of("reset-password", "reset-code")) {
+			MvcTestResult answer = post(admin, "/api/admin/users/" + nobody + "/" + reset, null);
+
+			assertThat(answer).as(reset).hasStatus(HttpStatus.NOT_FOUND);
+			assertThat(answer).bodyJson().extractingPath("$.detail").isEqualTo("No user with id " + nobody);
+		}
+	}
+
+	/**
+	 * The first admin is the only admin there is, besides the ones a test makes, so these are the only two that count.
+	 * Whoever asks, the last active admin is not closed.
+	 */
+	@Test
+	void theLastActiveAdminCannotBeClosed() {
+		UUID first = userIdOf(ADMIN_USERNAME).value();
+
+		assertThatThrownBy(() -> administration.close(UUID.randomUUID(), first))
+			.isInstanceOfSatisfying(UserRefused.class,
+					refused -> assertThat(refused.reason()).isEqualTo(UserRefused.Reason.LAST_ADMIN));
+
+		assertThat(jdbc.queryForObject("SELECT active FROM app_user WHERE id = ?", Boolean.class, first)).isTrue();
+	}
+
+	/**
+	 * Two admins close each other at the same moment, the only two there are: the first commits only once the second is
+	 * waiting behind it, so the two overlap every time. The second counts the admins after the first, finds one, and is
+	 * refused, where counting before the first committed would have found two and left none.
+	 */
+	@Test
+	void twoAdminsClosingEachOtherCannotLeaveNone() throws Exception {
+		UUID first = userIdOf(ADMIN_USERNAME).value();
+		UUID second = linkedAdmin().id().value();
+		List<Future<?>> closing = new ArrayList<>();
+		try (ExecutorService admins = Executors.newSingleThreadExecutor()) {
+			transactions.executeWithoutResult(mine -> {
+				administration.close(first, second);
+				closing.add(admins.submit(() -> administration.close(second, first)));
+				awaitAWaiterBehindThisTransaction();
+			});
+
+			assertThatThrownBy(() -> closing.getFirst().get(30, TimeUnit.SECONDS)).hasCauseInstanceOf(UserRefused.class)
+				.cause()
+				.isInstanceOfSatisfying(UserRefused.class,
+						refused -> assertThat(refused.reason()).isEqualTo(UserRefused.Reason.LAST_ADMIN));
+		}
+
+		assertThat(jdbc.queryForList("SELECT id FROM app_user WHERE role = 'ADMIN' AND active", UUID.class))
+			.containsExactly(first);
+	}
+
+	/**
+	 * A person chooses a password at the moment an admin gives them a new one-time password: the admin commits first, and
+	 * the person's change, which waits for the account behind it, is checked against what the reset left. The password
+	 * they give is refused, and does not write over the reset.
+	 */
+	@Test
+	void aPasswordChosenAtTheMomentOfAResetDoesNotUndoIt() throws Exception {
+		AppUser person = saved(AppUser.requester(unique("requester"), "Requester", "requester@example.com",
+				"+905550000021"), OWN_PASSWORD, false);
+		UUID admin = linkedAdmin().id().value();
+		String[] oneTimePassword = new String[1];
+		List<Future<?>> choosing = new ArrayList<>();
+		try (ExecutorService people = Executors.newSingleThreadExecutor()) {
+			transactions.executeWithoutResult(mine -> {
+				oneTimePassword[0] = administration.resetPassword(admin, person.id().value());
+				choosing.add(people.submit(() -> setup.choosePassword(person.id().value(), OWN_PASSWORD,
+						"a-password-of-another-kind")));
+				awaitAWaiterBehindThisTransaction();
+			});
+
+			assertThatThrownBy(() -> choosing.getFirst().get(30, TimeUnit.SECONDS)).hasCauseInstanceOf(SetupRefused.class)
+				.cause()
+				.isInstanceOfSatisfying(SetupRefused.class,
+						refused -> assertThat(refused.reason()).isEqualTo(SetupRefused.Reason.WRONG_PASSWORD));
+		}
+
+		// the reset stands: the one-time password logs in, and neither password the person tried does
+		MvcTestResult login = login(person.username(), oneTimePassword[0]);
+		assertThat(login).hasStatusOk();
+		assertThat(login).bodyJson().extractingPath("$.setup").isEqualTo("PASSWORD");
+		assertThat(login(person.username(), OWN_PASSWORD)).hasStatus(HttpStatus.UNAUTHORIZED);
+		assertThat(login(person.username(), "a-password-of-another-kind")).hasStatus(HttpStatus.UNAUTHORIZED);
+	}
+
+	@Test
+	void aSetupTokenIssuedBeforeThePasswordWasChosenIsRefused() {
+		AppUser approver = saved(AppUser.approver(unique("approver"), "Approver", "approver@example.com",
+				"+905550000002", 2), ONE_TIME_PASSWORD, true);
+		String stale = tokenOf(login(approver.username(), ONE_TIME_PASSWORD));
+		// tokens carry whole seconds: the password is chosen in a second after the token was issued
+		awaitASecondAfter(stale);
+
+		MvcTestResult chosen = post(stale, "/api/auth/password", passwordChange(ONE_TIME_PASSWORD, OWN_PASSWORD));
+
+		assertThat(chosen).hasStatusOk();
+		String fresh = read(chosen, "$.accessToken");
+		// the token from before is of no use at any step, the ones that open to a setup token included
+		assertThat(post(stale, "/api/auth/code/setup", null)).hasStatus(HttpStatus.UNAUTHORIZED);
+		assertThat(post(stale, "/api/auth/code/confirm", codeBody("123456"))).hasStatus(HttpStatus.UNAUTHORIZED);
+		assertThat(post(stale, "/api/auth/password", passwordChange(OWN_PASSWORD, "another-password-of-mine")))
+			.hasStatus(HttpStatus.UNAUTHORIZED);
+		assertThat(get(stale, "/api/auth/me")).hasStatus(HttpStatus.UNAUTHORIZED);
+		// the token that the change itself returned is not one of them, though it was issued in the second of the change
+		assertThat(get(fresh, "/api/auth/me")).hasStatusOk();
+		assertThat(post(fresh, "/api/auth/code/setup", null)).hasStatusOk();
+	}
+
 	// What the tests do as a person does
 
 	/**
@@ -844,7 +1175,74 @@ class RealModeTests {
 			.orElseThrow();
 	}
 
+	/** Waits until a statement of another connection waits for a lock that the transaction of this thread holds. */
+	private void awaitAWaiterBehindThisTransaction() {
+		int me = jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class);
+		await().atMost(Duration.ofSeconds(15)).until(() -> jdbc.queryForObject(
+				"SELECT count(*) FROM pg_locks WHERE NOT granted AND ? = ANY(pg_blocking_pids(pid))", Integer.class,
+				me) >= 1);
+	}
+
+	/**
+	 * Waits until the clock shows a later second than the one {@code token} was issued in. Tokens carry whole seconds,
+	 * and a change of someone's credentials ends the tokens issued before its second, so a test that expects one to end
+	 * lets the second go by first.
+	 */
+	private void awaitASecondAfter(String token) {
+		long issuedAt = jwtDecoder.decode(token).getIssuedAt().getEpochSecond();
+		await().atMost(Duration.ofSeconds(5)).pollInterval(Duration.ofMillis(20))
+			.until(() -> Instant.now().getEpochSecond() > issuedAt);
+	}
+
+	/** A setup token for the person, signed with the application's key, as a login at {@code issuedAt} would issue it. */
+	private String setupTokenOf(AppUser person, Instant issuedAt) {
+		JwtClaimsSet claims = JwtClaimsSet.builder()
+			.issuer("multi-level-approval-system")
+			.subject(person.id().value().toString())
+			.issuedAt(issuedAt)
+			.expiresAt(issuedAt.plusSeconds(600))
+			.claim("username", person.username())
+			.claim("setup", "PASSWORD")
+			.build();
+		return jwtEncoder.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims))
+			.getTokenValue();
+	}
+
+	/** The body of a user to add: the name, the e-mail address and the phone are made from the username. */
+	private static String newUser(String username, String role, Integer level) {
+		return "{\"displayName\":\"Added " + username + "\",\"username\":\"" + username + "\",\"email\":\""
+				+ username + "@example.com\",\"phoneNumber\":\"+905550000123\",\"role\":\"" + role
+				+ "\",\"approvalLevel\":" + level + "}";
+	}
+
+	/** The entries of the trail about one user, the latest first, as an admin with {@code token} reads them. */
+	private List<Map<String, Object>> trailEntries(String token, String userId) {
+		MvcTestResult trail = get(token, "/api/audit?limit=200");
+		assertThat(trail).hasStatusOk();
+		try {
+			return JsonPath.read(trail.getResponse().getContentAsString(),
+					"$[?(@.subject.type == 'user' && @.subject.id == '" + userId + "')]");
+		}
+		catch (UnsupportedEncodingException e) {
+			throw new IllegalStateException(e);
+		}
+	}
+
+	/** What the trail says of one user, as text. */
+	private String trailText(String token, String userId) {
+		return trailEntries(token, userId).toString();
+	}
+
 	// The people
+
+	/** An admin with a phone linked and a password of their own, who has nothing to set up; removed after the test. */
+	private AppUser linkedAdmin() {
+		AppUser admin = saved(AppUser.admin(unique("admin"), "Admin", "admin@example.com", "+905550000003"),
+				OWN_PASSWORD, false);
+		codes.linkNow(admin.id());
+		admins.add(admin.id().value());
+		return admin;
+	}
 
 	private AppUser saved(AppUser person, String password, boolean passwordToChoose) {
 		person.changePassword(passwords.encode(password));

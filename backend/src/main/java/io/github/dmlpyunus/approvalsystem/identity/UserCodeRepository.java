@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -36,6 +37,10 @@ interface UserCodeRepository extends Repository<UserCode, UUID> {
 
 	/** Whether the person has a linked code. A setup that waits for its first code is not one. */
 	boolean existsByUserIdAndLinkedAtIsNotNull(UUID userId);
+
+	/** Everyone who has a linked code. A setup that waits for its first code is not one. */
+	@Query("select c.userId from UserCode c where c.linkedAt is not null")
+	List<UUID> findLinkedUserIds();
 
 	/** Removes the code of a person. Nothing happens when there is none. */
 	void deleteById(UUID userId);

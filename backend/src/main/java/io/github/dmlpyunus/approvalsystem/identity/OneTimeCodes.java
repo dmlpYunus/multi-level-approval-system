@@ -18,6 +18,8 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * The one-time codes of people: RFC 6238 codes from a secret that the person's phone shares with the server, checked
@@ -201,6 +203,14 @@ class OneTimeCodes implements CodeVerifier {
 	/** Whether the person has a linked code. A setup that waits for its first code is not one. */
 	boolean linked(UserId user) {
 		return codes.existsByUserIdAndLinkedAtIsNotNull(user.value());
+	}
+
+	/**
+	 * Everyone who has a linked code, for a list that tells who is ready. A setup that waits for its first code is not
+	 * one.
+	 */
+	Set<UserId> linkedUsers() {
+		return codes.findLinkedUserIds().stream().map(UserId::new).collect(Collectors.toSet());
 	}
 
 	/** Removes the code of a person, linked or not. Nothing happens for a person who has none. */

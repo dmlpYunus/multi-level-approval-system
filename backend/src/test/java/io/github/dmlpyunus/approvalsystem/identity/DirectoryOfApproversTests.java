@@ -21,7 +21,7 @@ import java.util.UUID;
  * Hierarchical eligibility, see docs/business-rules.md section 2, and the one-time code an approver needs to be
  * eligible at all. The people here are saved straight to the database, so each gets the code they need.
  */
-@ApplicationModuleTest(extraIncludes = "secrets")
+@ApplicationModuleTest(extraIncludes = { "policy", "secrets" })
 @Import(TestcontainersConfiguration.class)
 class DirectoryOfApproversTests {
 

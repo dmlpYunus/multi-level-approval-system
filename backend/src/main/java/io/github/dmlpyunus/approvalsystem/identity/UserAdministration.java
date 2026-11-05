@@ -1,0 +1,301 @@
+package io.github.dmlpyunus.approvalsystem.identity;
+
+import io.github.dmlpyunus.approvalsystem.approval.ApprovalPolicyProvider;
+import io.github.dmlpyunus.approvalsystem.approval.UserId;
+import io.github.dmlpyunus.approvalsystem.audit.AdminChange;
+import io.github.dmlpyunus.approvalsystem.audit.AdminChange.Change;
+import io.github.dmlpyunus.approvalsystem.audit.AdminChange.Target;
+import io.github.dmlpyunus.approvalsystem.audit.AuditAction;
+import org.hibernate.exception.ConstraintViolationException;
+import org.hibernate.exception.ConstraintViolationException.ConstraintKind;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * What admins do with users: add them, change them, close them and open them again, and, without the demo data, give a
+ * person a new one-time password or take their phone away. Every change that is made goes to the audit trail, which
+ * records it in this transaction, with the values before and after where there are some; a change that changes nothing
+ * records nothing. Nothing here writes a password, a hash or a key into the trail or into a message.
+ * <p>
+ * Whoever changes a user reads them with a lock, so admins who change the same user take turns and the trail shows what
+ * each one replaced. Closing a user locks the active admins as well, before it counts them: the system is never left
+ * without one, not even when two admins close each other at the same moment.
+ */
+@Service
+@Transactional
+class UserAdministration {
+
+	/**
+	 * A user that was added, and the one-time password that an admin hands over for them, or null where the demo data
+	 * gives them the password of the demo. It is shown once and kept nowhere.
+	 */
+	record AddedUser(UserAdminView user, String oneTimePassword) {
+
+		/** Leaves the password out: an answer may end up in a log line. */
+		@Override
+		public String toString() {
+			return "AddedUser[user=" + user + "]";
+		}
+	}
+
+	private final AppUserRepository users;
+	private final OneTimeCodes codes;
+	private final PasswordEncoder passwords;
+	private final ApprovalPolicyProvider levels;
+	private final ApplicationEventPublisher events;
+	private final Clock clock;
+	private final boolean demo;
+
+	UserAdministration(AppUserRepository users, OneTimeCodes codes, PasswordEncoder passwords,
+			ApprovalPolicyProvider levels, ApplicationEventPublisher events, Clock clock,
+			@Value("${app.demo.enabled}") boolean demo) {
+		this.users = users;
+		this.codes = codes;
+		this.passwords = passwords;
+		this.levels = levels;
+		this.events = events;
+		this.clock = clock;
+		this.demo = demo;
+	}
+
+	/** Every user, closed or not, by display name. */
+	@Transactional(readOnly = true)
+	List<UserAdminView> all() {
+		Set<UserId> linked = codes.linkedUsers();
+		return users.findAll().stream()
+			.sorted(Comparator.comparing(AppUser::displayName).thenComparing(AppUser::username))
+			.map(user -> UserAdminView.of(user, linked.contains(user.id())))
+			.toList();
+	}
+
+	/**
+	 * Adds a user on behalf of the admin {@code adminId}. With the demo data the user has the password of the demo and
+	 * logs in at once, with a code that is ready if they give codes. Without it they have a one-time password, which is
+	 * in the answer and nowhere else, and a password to choose and, if they give codes, a phone to link at their first
+	 * login.
+	 *
+	 * @throws IllegalArgumentException for an approver without a level that has a rule, and for anyone else with a level
+	 * @throws UserRefused when the username is taken, also by another admin's user who is added at the same moment
+	 */
+	AddedUser add(UUID adminId, NewUser body) {
+		requireALevelThatFits(body.role(), body.approvalLevel());
+		if (users.existsByUsername(body.username())) {
+			throw usernameTaken();
+		}
+		AppUser user = AppUser.of(body.role(), body.username(), body.displayName(), body.email(), body.phoneNumber(),
+				body.approvalLevel());
+		Instant now = clock.instant();
+		user.memberSince(now);
+		String oneTimePassword = demo ? null : OneTimePassword.generate();
+		user.changePassword(passwords.encode(demo ? DemoUsers.PASSWORD : oneTimePassword));
+		if (!demo) {
+			user.requirePasswordChange();
+		}
+		save(user);
+		if (demo && user.givesCodes()) {
+			codes.linkNow(user.id());
+		}
+		AddedUser added = new AddedUser(view(user), oneTimePassword);
+		// last: the trail holds its lock until this transaction commits
+		events.publishEvent(new AdminChange(adminId, AuditAction.USER_ADDED, target(user), valuesOf(user), now));
+		return added;
+	}
+
+	/**
+	 * Gives the user the details {@code change} asks for, on behalf of the admin {@code adminId}, and returns them as
+	 * they are now. What changed goes to the audit trail; the details a user has already are no change, and record
+	 * nothing. The username and the role are not among the details: they never change.
+	 *
+	 * @throws UnknownUser when there is no such user
+	 * @throws IllegalArgumentException for an approver without a level that has a rule, and for anyone else with a level
+	 */
+	UserAdminView change(UUID adminId, UUID id, UserChange change) {
+		AppUser user = locked(id);
+		requireALevelThatFits(user.role(), change.approvalLevel());
+		List<Change> changes = user.change(change.displayName(), change.email(), change.phoneNumber(),
+				change.approvalLevel());
+		UserAdminView changed = view(user);
+		if (!changes.isEmpty()) {
+			// last: the trail holds its lock until this transaction commits
+			events.publishEvent(new AdminChange(adminId, AuditAction.USER_CHANGED, target(user), changes,
+					clock.instant()));
+		}
+		return changed;
+	}
+
+	/**
+	 * Closes the user's account on behalf of the admin {@code adminId}: the person cannot log in, and a session they
+	 * have ends at its next call. A closed account stays closed: closing it again changes nothing and records nothing.
+	 * <p>
+	 * The active admins are locked before the user is, all of them, in the order of their ids, and counted after the
+	 * lock. Two admins who close each other at the same moment take turns, and the second finds the first one's work:
+	 * one admin left, who cannot be closed. Locking the user first would have each hold the account the other waits for.
+	 *
+	 * @throws UserRefused when the user is the admin who asks, or the last active admin
+	 * @throws UnknownUser when there is no such user
+	 */
+	void close(UUID adminId, UUID id) {
+		if (adminId.equals(id)) {
+			throw new UserRefused(UserRefused.Reason.OWN_ACCOUNT, "An admin cannot close their own account.");
+		}
+		List<AppUser> activeAdmins = users.findForUpdateByRoleAndActiveTrueOrderById(Role.ADMIN);
+		AppUser user = locked(id);
+		if (!user.active()) {
+			return;
+		}
+		if (user.role() == Role.ADMIN && activeAdmins.size() <= 1) {
+			throw new UserRefused(UserRefused.Reason.LAST_ADMIN, "The last active admin cannot be closed.");
+		}
+		Instant now = clock.instant();
+		user.close(now);
+		// last: the trail holds its lock until this transaction commits
+		events.publishEvent(new AdminChange(adminId, AuditAction.USER_CLOSED, target(user), List.of(), now));
+	}
+
+	/**
+	 * Opens the user's account again on behalf of the admin {@code adminId}. The tokens that ended when it was closed
+	 * stay ended, and the person logs in again. An account that is open already stays as it is, and records nothing.
+	 *
+	 * @throws UnknownUser when there is no such user
+	 */
+	void reopen(UUID adminId, UUID id) {
+		AppUser user = locked(id);
+		if (user.active()) {
+			return;
+		}
+		user.reopen();
+		// last: the trail holds its lock until this transaction commits
+		events.publishEvent(new AdminChange(adminId, AuditAction.USER_REOPENED, target(user), List.of(),
+				clock.instant()));
+	}
+
+	/**
+	 * Gives the user a new one-time password on behalf of the admin {@code adminId}, and returns it: this is the only
+	 * time it is known. The password the person had no longer logs in, their sessions end at their next call, and they
+	 * choose a password of their own at their next login. Only without the demo data.
+	 *
+	 * @throws SetupRefused with the demo data on, where the demo people share their passwords and one admin could
+	 * lock the others out
+	 * @throws UnknownUser when there is no such user
+	 */
+	String resetPassword(UUID adminId, UUID id) {
+		requireRealUse();
+		AppUser user = locked(id);
+		String oneTimePassword = OneTimePassword.generate();
+		Instant now = clock.instant();
+		user.resetPassword(passwords.encode(oneTimePassword), now);
+		// last: the trail holds its lock until this transaction commits
+		events.publishEvent(new AdminChange(adminId, AuditAction.PASSWORD_RESET, target(user), List.of(), now));
+		return oneTimePassword;
+	}
+
+	/**
+	 * Takes the linked phone of the user away on behalf of the admin {@code adminId}: their sessions end at their next
+	 * call, the next login asks them to link a phone again, and an approver is not among the approvers of a new request
+	 * until they have. Only without the demo data.
+	 *
+	 * @throws SetupRefused with the demo data on, where the demo people share their codes
+	 * @throws UserRefused when the user's role gives no codes, so that there is no phone to take away
+	 * @throws UnknownUser when there is no such user
+	 */
+	void resetCode(UUID adminId, UUID id) {
+		requireRealUse();
+		AppUser user = locked(id);
+		if (!user.givesCodes()) {
+			throw new UserRefused(UserRefused.Reason.NO_PHONE_FOR_ROLE,
+					"Only approvers and admins have a phone linked.");
+		}
+		codes.reset(user.id());
+		Instant now = clock.instant();
+		user.resetCode(now);
+		// last: the trail holds its lock until this transaction commits
+		events.publishEvent(new AdminChange(adminId, AuditAction.CODE_RESET, target(user), List.of(), now));
+	}
+
+	/** The user, locked until the end of the transaction. Nothing may have read them before. */
+	private AppUser locked(UUID id) {
+		return users.findForUpdateById(id).orElseThrow(() -> new UnknownUser(id));
+	}
+
+	private void save(AppUser user) {
+		try {
+			users.saveAndFlush(user);
+		}
+		catch (DataIntegrityViolationException e) {
+			// Two users added with the same username at the same moment both found it free, and the database lets one in
+			if (e.getCause() instanceof ConstraintViolationException violation
+					&& violation.getKind() == ConstraintKind.UNIQUE) {
+				throw usernameTaken();
+			}
+			throw e;
+		}
+	}
+
+	private static UserRefused usernameTaken() {
+		return new UserRefused(UserRefused.Reason.USERNAME_TAKEN, "This username is taken.");
+	}
+
+	/** The demo people share their passwords and their codes, which one admin could take from the others. */
+	private void requireRealUse() {
+		if (demo) {
+			throw new SetupRefused(SetupRefused.Reason.DEMO_DATA, AccountSetup.NOT_WITH_DEMO_DATA);
+		}
+	}
+
+	/**
+	 * An approver has a level from 1 to the highest level that has a rule, and nobody else has one. The levels that
+	 * have a rule are the engine's to say: the policies it was given.
+	 */
+	private void requireALevelThatFits(Role role, Integer level) {
+		if (role != Role.APPROVER) {
+			if (level != null) {
+				throw new IllegalArgumentException("Only approvers have a level.");
+			}
+			return;
+		}
+		if (level == null || level < 1 || !levels.defines(level)) {
+			throw new IllegalArgumentException("An approver needs a level from 1 to " + highestLevel() + ".");
+		}
+	}
+
+	/** The highest level that has a rule: the levels are numbered from 0, without gaps. */
+	private int highestLevel() {
+		int highest = 0;
+		while (levels.defines(highest + 1)) {
+			highest++;
+		}
+		return highest;
+	}
+
+	private UserAdminView view(AppUser user) {
+		return UserAdminView.of(user, user.givesCodes() && codes.linked(user.id()));
+	}
+
+	/** The user as the admin knows them: by name, and by the id that the trail says them by. */
+	private static Target target(AppUser user) {
+		return new Target("user", user.id().value().toString(), user.displayName());
+	}
+
+	/** What a user begins with, after only: a level is among it for an approver. */
+	private static List<Change> valuesOf(AppUser user) {
+		List<Change> values = new ArrayList<>(List.of(new Change("displayName", null, user.displayName()),
+				new Change("username", null, user.username()), new Change("email", null, user.email()),
+				new Change("phoneNumber", null, user.phoneNumber()), new Change("role", null, user.role().name())));
+		if (user.approvalLevel() != null) {
+			values.add(new Change("approvalLevel", null, user.approvalLevel().toString()));
+		}
+		return values;
+	}
+}

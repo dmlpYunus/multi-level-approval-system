@@ -54,7 +54,7 @@ import java.util.stream.IntStream;
  * database is shared, and what a code remembers, the last step used and the wrong attempts, belongs to its person.
  * The people are requesters, so none of them becomes an eligible approver in the shared database.
  */
-@ApplicationModuleTest(extraIncludes = "secrets")
+@ApplicationModuleTest(extraIncludes = { "policy", "secrets" })
 @Import({ TestcontainersConfiguration.class, OneTimeCodesTests.Fixtures.class })
 class OneTimeCodesTests {
 

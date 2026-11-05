@@ -113,8 +113,8 @@ final class UserRules {
 	/**
 	 * Whether BCrypt hashes the whole of a password: it takes at most {@value #PASSWORD_MAX_BYTES} bytes of it in UTF-8.
 	 * Nobody may choose a longer one, and checked against a hash it would be read as its first bytes alone, so it is
-	 * refused as wrong without being checked. A letter outside A to Z takes two bytes or more, so this is not a count of
-	 * characters. How many characters a password must have is another rule, {@link #PASSWORD_MIN}.
+	 * refused as wrong without being checked. A character outside ASCII takes two to four bytes, so this is not a count
+	 * of characters. How many characters a password must have is another rule, {@link #PASSWORD_MIN}.
 	 */
 	static boolean fitsTheHash(CharSequence password) {
 		// no character takes less than a byte, so a text of more characters than that is too long, and is not counted

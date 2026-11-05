@@ -3,9 +3,15 @@ package io.github.dmlpyunus.approvalsystem.identity;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
+import io.github.dmlpyunus.approvalsystem.audit.AdminChange.Change;
 import org.junit.jupiter.api.Test;
 
+import java.time.Instant;
+import java.util.List;
+
 class AppUserTest {
+
+	static final Instant CHANGED_AT = Instant.parse("2026-01-01T10:00:00.700Z");
 
 	@Test
 	void approversNeedAnApprovalLevelOfAtLeastOne() {
@@ -19,5 +25,126 @@ class AppUserTest {
 
 		assertThat(requester.role()).isEqualTo(Role.REQUESTER);
 		assertThat(requester.approvalLevel()).isNull();
+	}
+
+	@Test
+	void aUserIsMadeWithTheRoleAndTheLevelThatFitIt() {
+		for (Role role : List.of(Role.TRADER, Role.REQUESTER, Role.ADMIN)) {
+			AppUser user = AppUser.of(role, "ada", "Ada Admin", "ada@example.com", "+905550000100", null);
+
+			assertThat(user.role()).isEqualTo(role);
+			assertThat(user.approvalLevel()).isNull();
+			assertThat(user.active()).isTrue();
+		}
+		AppUser approver = AppUser.of(Role.APPROVER, "ada", "Ada Admin", "ada@example.com", "+905550000100", 3);
+		assertThat(approver.role()).isEqualTo(Role.APPROVER);
+		assertThat(approver.approvalLevel()).isEqualTo(3);
+
+		assertThatIllegalArgumentException()
+			.isThrownBy(() -> AppUser.of(Role.APPROVER, "ada", "Ada Admin", "ada@example.com", "+905550000100", null));
+		assertThatIllegalArgumentException()
+			.isThrownBy(() -> AppUser.of(Role.APPROVER, "ada", "Ada Admin", "ada@example.com", "+905550000100", 0));
+		for (Role role : List.of(Role.TRADER, Role.REQUESTER, Role.ADMIN)) {
+			assertThatIllegalArgumentException()
+				.isThrownBy(() -> AppUser.of(role, "ada", "Ada Admin", "ada@example.com", "+905550000100", 1));
+		}
+	}
+
+	@Test
+	void changingTheDetailsSaysWhatChangedInTheOrderOfTheFields() {
+		AppUser approver = AppUser.approver("ada", "Ada Admin", "ada@example.com", "+905550000100", 2);
+
+		List<Change> changes = approver.change("Ada Lovelace", "ada@example.com", "+905550000101", 4);
+
+		assertThat(changes).containsExactly(new Change("displayName", "Ada Admin", "Ada Lovelace"),
+				new Change("phoneNumber", "+905550000100", "+905550000101"), new Change("approvalLevel", "2", "4"));
+		assertThat(approver.displayName()).isEqualTo("Ada Lovelace");
+		assertThat(approver.email()).isEqualTo("ada@example.com");
+		assertThat(approver.phoneNumber()).isEqualTo("+905550000101");
+		assertThat(approver.approvalLevel()).isEqualTo(4);
+		// the username and the role are not the user's to change
+		assertThat(approver.username()).isEqualTo("ada");
+		assertThat(approver.role()).isEqualTo(Role.APPROVER);
+	}
+
+	@Test
+	void theDetailsAUserHasAreNoChange() {
+		AppUser trader = AppUser.trader("ada", "Ada Admin", "ada@example.com", "+905550000100");
+
+		assertThat(trader.change("Ada Admin", "ada@example.com", "+905550000100", null)).isEmpty();
+	}
+
+	@Test
+	void aLevelThatDoesNotFitTheRoleIsRefusedAndChangesNothing() {
+		AppUser trader = AppUser.trader("ada", "Ada Admin", "ada@example.com", "+905550000100");
+		AppUser approver = AppUser.approver("bob", "Bob Approver", "bob@example.com", "+905550000102", 2);
+
+		assertThatIllegalArgumentException()
+			.isThrownBy(() -> trader.change("Ada Lovelace", "ada@example.com", "+905550000100", 3));
+		assertThatIllegalArgumentException()
+			.isThrownBy(() -> approver.change("Bob Approver", "bob@example.com", "+905550000102", null));
+		assertThatIllegalArgumentException()
+			.isThrownBy(() -> approver.change("Bob Approver", "bob@example.com", "+905550000102", 0));
+
+		assertThat(trader.displayName()).isEqualTo("Ada Admin");
+		assertThat(approver.approvalLevel()).isEqualTo(2);
+	}
+
+	@Test
+	void aTokenCountsUnlessTheCredentialsChangedAfterItsSecond() {
+		AppUser user = AppUser.trader("ada", "Ada Admin", "ada@example.com", "+905550000100");
+		assertThat(user.credentialsChangedAt()).isNull();
+		// nothing changed: every token counts, also one that says nothing of when it was issued
+		assertThat(user.acceptsTokenIssuedAt(Instant.parse("2020-01-01T00:00:00Z"))).isTrue();
+		assertThat(user.acceptsTokenIssuedAt(null)).isTrue();
+
+		user.choosePassword("{noop}a-password-of-my-own", CHANGED_AT);
+
+		// a token carries whole seconds: the one issued in the second of the change counts, as the change's own does
+		assertThat(user.acceptsTokenIssuedAt(Instant.parse("2026-01-01T09:59:59Z"))).isFalse();
+		assertThat(user.acceptsTokenIssuedAt(Instant.parse("2026-01-01T10:00:00Z"))).isTrue();
+		assertThat(user.acceptsTokenIssuedAt(Instant.parse("2026-01-01T10:00:01Z"))).isTrue();
+		assertThat(user.acceptsTokenIssuedAt(null)).isFalse();
+	}
+
+	@Test
+	void closingTheAccountEndsTheTokensAndOpeningItAgainDoesNotBringThemBack() {
+		AppUser user = AppUser.trader("ada", "Ada Admin", "ada@example.com", "+905550000100");
+
+		user.close(CHANGED_AT);
+
+		assertThat(user.active()).isFalse();
+		assertThat(user.credentialsChangedAt()).isEqualTo(CHANGED_AT);
+		user.reopen();
+		assertThat(user.active()).isTrue();
+		assertThat(user.credentialsChangedAt()).isEqualTo(CHANGED_AT);
+		assertThat(user.acceptsTokenIssuedAt(Instant.parse("2026-01-01T09:59:59Z"))).isFalse();
+	}
+
+	@Test
+	void resettingThePasswordAsksForAnotherAndEndsTheTokens() {
+		AppUser user = AppUser.trader("ada", "Ada Admin", "ada@example.com", "+905550000100");
+		user.choosePassword("{noop}a-password-of-my-own", Instant.parse("2025-12-31T10:00:00Z"));
+		assertThat(user.passwordChangeRequired()).isFalse();
+
+		user.resetPassword("{noop}the-one-time-one", CHANGED_AT);
+
+		assertThat(user.passwordHash()).isEqualTo("{noop}the-one-time-one");
+		assertThat(user.passwordChangeRequired()).isTrue();
+		assertThat(user.credentialsChangedAt()).isEqualTo(CHANGED_AT);
+		assertThat(user.active()).isTrue();
+	}
+
+	@Test
+	void resettingTheCodeEndsTheTokensAndNothingElse() {
+		AppUser user = AppUser.approver("ada", "Ada Admin", "ada@example.com", "+905550000100", 2);
+		user.changePassword("{noop}a-password-of-my-own");
+
+		user.resetCode(CHANGED_AT);
+
+		assertThat(user.credentialsChangedAt()).isEqualTo(CHANGED_AT);
+		assertThat(user.passwordHash()).isEqualTo("{noop}a-password-of-my-own");
+		assertThat(user.passwordChangeRequired()).isFalse();
+		assertThat(user.active()).isTrue();
 	}
 }

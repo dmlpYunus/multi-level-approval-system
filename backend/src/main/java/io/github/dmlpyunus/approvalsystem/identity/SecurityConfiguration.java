@@ -41,6 +41,9 @@ import java.nio.charset.StandardCharsets;
  * <p>
  * What the container dispatches to the error page after a failure that nobody expected passes, whoever the caller is,
  * so that the answer stays the 500 it is and does not become a 403 for a setup token or a 401 for a public endpoint.
+ * <p>
+ * A token counts only while its person has an open account and has not had their credentials changed since it was
+ * issued, the tokens of the first login included, see {@link ActiveAccountTokens}.
  */
 @Configuration(proxyBeanMethods = false)
 @EnableMethodSecurity
@@ -70,7 +73,8 @@ class SecurityConfiguration {
 			(authentication, request) -> new AuthorizationDecision(hasARole(authentication.get())));
 
 	@Bean
-	SecurityFilterChain apiSecurity(HttpSecurity http, JwtAuthenticationConverter tokens) throws Exception {
+	SecurityFilterChain apiSecurity(HttpSecurity http, JwtAuthenticationConverter roles, AppUserRepository users)
+			throws Exception {
 		return http
 			// Tokens travel in the Authorization header, never in cookies, so CSRF does not apply.
 			.csrf(csrf -> csrf.disable())
@@ -84,7 +88,8 @@ class SecurityConfiguration {
 				.permitAll()
 				.requestMatchers(SETUP_STEPS).authenticated()
 				.anyRequest().access(WITH_A_ROLE))
-			.oauth2ResourceServer(server -> server.jwt(jwt -> jwt.jwtAuthenticationConverter(tokens)))
+			.oauth2ResourceServer(server -> server
+				.jwt(jwt -> jwt.jwtAuthenticationConverter(new ActiveAccountTokens(roles, users))))
 			.build();
 	}
 

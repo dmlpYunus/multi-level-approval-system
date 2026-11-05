@@ -1,5 +1,7 @@
 package io.github.dmlpyunus.approvalsystem.identity;
 
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
@@ -12,9 +14,31 @@ interface AppUserRepository extends Repository<AppUser, UUID> {
 
 	AppUser save(AppUser user);
 
+	/** Saves a user and writes them to the database at once, so that a username that is taken is found out here. */
+	AppUser saveAndFlush(AppUser user);
+
 	boolean existsById(UUID id);
 
+	boolean existsByUsername(String username);
+
 	Optional<AppUser> findById(UUID id);
+
+	/**
+	 * A user, locked until the end of the transaction. Whoever changes a user reads them this way, so changes of the
+	 * same user run one after the other, and each one reads what the one before made. Read a user this way before
+	 * anything else reads them in the transaction: a user that was read already is not read again.
+	 */
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	Optional<AppUser> findForUpdateById(UUID id);
+
+	/**
+	 * The active users with a role, locked until the end of the transaction, in the order of their ids. Whoever counts
+	 * the admins to keep the last one reads them this way: the count is taken after the lock, so admins who close each
+	 * other at the same moment take turns. Every reader takes the locks in the same order, so none waits for another
+	 * that waits for it.
+	 */
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	List<AppUser> findForUpdateByRoleAndActiveTrueOrderById(Role role);
 
 	List<AppUser> findAll();
 

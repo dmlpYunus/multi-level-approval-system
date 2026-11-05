@@ -15,6 +15,14 @@
  * admins, link a phone: until they have, their token carries a {@code setup} claim instead of roles, and opens only
  * those steps. The demo data and real use never share a database: without the demo data a database that holds the
  * demo accounts is refused, and with it a database that is in real use is, before anything is seeded.
+ * <p>
+ * Admins add, change, close and reopen users, and without the demo data give a person a new one-time password or take
+ * their linked phone away. Each change is published as an {@link io.github.dmlpyunus.approvalsystem.audit.AdminChange},
+ * which the audit trail records in the same transaction, with the values before and after where there are some, and
+ * never a password or a key. Whoever changes a user locks them first, and closing a user locks the active admins too, so
+ * that the system is never left without one. A token counts only while its person has an open account and has not had
+ * their credentials changed since the token was issued: a person who is closed, or whose password or code was reset,
+ * is out at their next call, and not when their token expires.
  */
 @org.springframework.modulith.ApplicationModule(displayName = "Identity")
 package io.github.dmlpyunus.approvalsystem.identity;
