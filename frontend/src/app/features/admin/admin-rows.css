@@ -1,0 +1,20 @@
+/* What the admin screens of users and of connected systems share: a panel with a header, the panel that opens in place, the actions of a row, and the list a phone gets instead of the table. */
+:host { display: block; min-width: 0; }
+.g-panel > header .add { margin-left: auto; }
+.error { display: flex; align-items: center; gap: 12px; margin: 0 16px 12px; padding: 8px 12px; background: var(--g-no-tint); color: var(--g-no); border-radius: 4px; font-weight: 600; }
+.panel { display: grid; gap: 12px; margin: 0 16px 14px; padding: 12px 14px 14px; background: var(--g-white); border: 1px solid var(--g-acc); border-radius: 6px; animation: g-in .2s ease-out; }
+.panel:focus { outline: none; }
+.panel:focus-visible { outline: 2px solid var(--g-acc); outline-offset: 2px; }
+.panel h2 { font-size: 14px; }
+.state.off, .demo { color: var(--g-muted); }
+.acts { display: flex; flex-wrap: wrap; gap: 6px; }
+.confirm { display: inline-flex; gap: 6px; }
+.rows { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--g-rule); }
+.rows li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; align-items: start; padding: 10px 16px; border-bottom: 1px solid var(--g-rule-soft); }
+.rows li:last-child { border-bottom: 0; }
+.rows .txt { font-weight: 600; overflow-wrap: anywhere; }
+.rows .state { justify-self: end; }
+.rows .meta { color: var(--g-muted); font-size: 13px; overflow-wrap: anywhere; }
+.rows .wide, .rows .acts { grid-column: 1 / -1; }
+@keyframes g-in { from { opacity: .35; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+@media (max-width: 720px) { :host { padding: 16px; } }

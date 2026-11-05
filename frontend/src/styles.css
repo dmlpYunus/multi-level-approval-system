@@ -108,6 +108,29 @@
 .g-btn-sm.fill-no:hover:not(:disabled) { background: var(--g-no-hover); }
 .g-btn-sm:disabled { color: var(--g-muted); border-color: var(--g-rule); cursor: not-allowed; }
 
+/* What the admin screens open in place: a row of labelled facts, the large buttons, and the fields of a form with the message of each under it */
+.g-facts { display: flex; flex-wrap: wrap; gap: 4px 28px; margin: 0; font-size: 13px; }
+.g-facts div { display: flex; gap: 8px; }
+.g-facts dt { color: var(--g-muted); }
+.g-btn { display: inline-flex; align-items: center; justify-content: center; height: 40px; padding: 0 18px; border-radius: 6px; border: 1px solid transparent; font-weight: 600; cursor: pointer; transition: background-color .15s, color .15s; }
+.g-btn.primary { background: var(--g-acc); color: var(--g-white); }
+.g-btn.primary:hover:not(:disabled) { background: var(--g-acc-hover); }
+.g-btn.ghost { background: var(--g-leaf); color: var(--g-ink); border-color: var(--g-field); }
+.g-btn.ghost:hover { background: var(--g-paper); }
+.g-btn:disabled { cursor: progress; opacity: .75; }
+.g-form { display: grid; gap: 12px; }
+.g-form .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px 20px; }
+.g-form .field { display: grid; gap: 5px; align-content: start; min-width: 0; }
+.g-form .field label { font-size: 12.5px; font-weight: 600; }
+.g-form .hint { color: var(--g-muted); font-weight: 400; font-size: 12px; }
+.g-form .in { height: 38px; width: 100%; border: 1px solid var(--g-field); border-radius: 6px; background: var(--g-white); padding: 0 10px; }
+.g-form .in:hover { border-color: var(--g-ink); }
+.g-form .in[aria-invalid="true"] { border-color: var(--g-no); }
+.g-form .in:focus-visible { outline-offset: 0; border-color: var(--g-acc); }
+.g-form .err { color: var(--g-no); font-size: 12.5px; }
+.g-form .error { color: var(--g-no); font-weight: 600; font-size: 13px; }
+.g-form .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
+
 /* Al / Sat: a segmented control in the cheque's ink, the chosen side filled with the accent */
 .g-seg.p-selectbutton { display: flex; border: 1px solid var(--g-field); border-radius: 6px; overflow: hidden; height: 38px; background: var(--g-white); }
 .g-seg .p-togglebutton { flex: 1; height: 100%; padding: 0; background: var(--g-white); border: 0; border-radius: 0; color: var(--g-ink); font-weight: 600; }

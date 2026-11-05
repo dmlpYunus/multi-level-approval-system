@@ -8,9 +8,9 @@ import { Auth } from '../../core/auth/auth.service';
 import { I18n } from '../../core/i18n/i18n.service';
 import { MessageKey } from '../../core/i18n/tr';
 import { media } from '../../core/media';
-import { refusalText } from '../../core/refusal';
 import { trackById } from '../../core/track';
 import { LevelBadge } from '../../ui/level-badge';
+import { RowActions } from './row-actions';
 import { UserForm } from './user-form';
 import { UserHandover } from './user-handover';
 import { UsersStore } from './users.store';
@@ -38,9 +38,9 @@ const ASKING: Record<Action, { label: MessageKey; finish: MessageKey }> = {
  * the panel that shows it, and by nothing else: it is gone when the panel closes.
  *
  * Closing a user and resetting a password or a phone ask once, in place, as the trader's İptal et does: the button gives
- * way to one that finishes it and one that gives it up. The row of the admin who is signed in has no Kapat and no
- * Şifreyi sıfırla, which the server refuses or which would sign the admin out before the new password is read; their
- * own Kodu sıfırla signs them out as soon as it is done.
+ * way to one that finishes it and one that gives it up ({@link RowActions}, which the page of the systems uses as well).
+ * The row of the admin who is signed in has no Kapat and no Şifreyi sıfırla, which the server refuses or which would sign
+ * the admin out before the new password is read; their own Kodu sıfırla signs them out as soon as it is done.
  */
 @Component({
   selector: 'g-users-page',
@@ -54,7 +54,7 @@ const ASKING: Record<Action, { label: MessageKey; finish: MessageKey }> = {
       } @else {
         <button type="button" class="g-btn-sm" [attr.data-focus]="'edit-' + u.id" [disabled]="store.busy()" (click)="edit(u)">{{ i18n.t('users.edit') }}<span class="sr-only"> {{ u.displayName }}</span></button>
         @if (!u.active) {
-          <button type="button" class="g-btn-sm" [attr.data-focus]="'toggle-' + u.id" [disabled]="store.busy()" (click)="reopen(u)">{{ i18n.t('users.reopen') }}<span class="sr-only"> {{ u.displayName }}</span></button>
+          <button type="button" class="g-btn-sm" [attr.data-focus]="rows.buttonOf('close', u.id)" [disabled]="store.busy()" (click)="reopen(u)">{{ i18n.t('users.reopen') }}<span class="sr-only"> {{ u.displayName }}</span></button>
         } @else if (u.id !== me()) {
           <ng-container *ngTemplateOutlet="asks; context: { $implicit: u, action: 'close' }" />
         }
@@ -65,13 +65,13 @@ const ASKING: Record<Action, { label: MessageKey; finish: MessageKey }> = {
       }
     </ng-template>
     <ng-template #asks let-u let-action="action">
-      @if (confirming()?.id === u.id && confirming()?.action === action) {
+      @if (rows.isAsked(u.id, action)) {
         <span class="confirm">
-          <button type="button" class="g-btn-sm fill-no" [attr.data-focus]="'finish-' + action + '-' + u.id" [disabled]="store.busy()" (click)="finish(u, action)">{{ i18n.t(asking[action].finish) }}<span class="sr-only"> {{ u.displayName }}</span></button>
-          <button type="button" class="g-btn-sm" [disabled]="store.busy()" (click)="back(u, action)">{{ i18n.t('common.back') }}<span class="sr-only"> {{ u.displayName }}</span></button>
+          <button type="button" class="g-btn-sm fill-no" [attr.data-focus]="rows.finishKey(action, u.id)" [disabled]="store.busy()" (click)="finish(u, action)">{{ i18n.t(asking[action].finish) }}<span class="sr-only"> {{ u.displayName }}</span></button>
+          <button type="button" class="g-btn-sm" [disabled]="store.busy()" (click)="rows.back(u.id, action)">{{ i18n.t('common.back') }}<span class="sr-only"> {{ u.displayName }}</span></button>
         </span>
       } @else {
-        <button type="button" class="g-btn-sm" [attr.data-focus]="buttonOf(action, u.id)" [disabled]="store.busy()" (click)="ask(u, action)">{{ i18n.t(asking[action].label) }}<span class="sr-only"> {{ u.displayName }}</span></button>
+        <button type="button" class="g-btn-sm" [attr.data-focus]="rows.buttonOf(action, u.id)" [disabled]="store.busy()" (click)="rows.ask(u.id, action)">{{ i18n.t(asking[action].label) }}<span class="sr-only"> {{ u.displayName }}</span></button>
       }
     </ng-template>
     <section class="g-panel" aria-labelledby="users-h">
@@ -79,9 +79,9 @@ const ASKING: Record<Action, { label: MessageKey; finish: MessageKey }> = {
         <h1 id="users-h">{{ i18n.t('nav.users') }}</h1>
         <button type="button" class="g-btn-sm add" data-focus="add" [disabled]="store.busy()" (click)="openAdd()">{{ i18n.t('users.add') }}</button>
       </header>
-      <div class="sr-only" aria-live="polite">{{ announcement() }}</div>
+      <div class="sr-only" aria-live="polite">{{ rows.announcement() }}</div>
       @if (store.failed()) { <p class="error" role="alert">{{ i18n.t('common.error') }} <button type="button" class="g-btn-sm" (click)="store.load()">{{ i18n.t('common.retry') }}</button></p> }
-      @if (problem(); as p) { <p class="error" role="alert">{{ p.name }}: {{ i18n.t(p.text) }}</p> }
+      @if (rows.problem(); as p) { <p class="error" role="alert">{{ p.name }}: {{ i18n.t(p.text) }}</p> }
       @for (p of open(); track key(p)) {
         <div #box class="panel" role="region" tabindex="-1" aria-labelledby="user-panel-h">
           <h2 id="user-panel-h">{{ i18n.t(title(p)) }}</h2>
@@ -142,35 +142,14 @@ const ASKING: Record<Action, { label: MessageKey; finish: MessageKey }> = {
         }
       }
     </section>`,
-  styles: `
-    :host { display: block; min-width: 0; }
-    .g-panel > header .add { margin-left: auto; }
-    .error { display: flex; align-items: center; gap: 12px; margin: 0 16px 12px; padding: 8px 12px; background: var(--g-no-tint); color: var(--g-no); border-radius: 4px; font-weight: 600; }
-    .panel { display: grid; gap: 12px; margin: 0 16px 14px; padding: 12px 14px 14px; background: var(--g-white); border: 1px solid var(--g-acc); border-radius: 6px; animation: g-in .2s ease-out; }
-    .panel:focus { outline: none; }
-    .panel:focus-visible { outline: 2px solid var(--g-acc); outline-offset: 2px; }
-    .panel h2 { font-size: 14px; }
-    .state.off, .demo { color: var(--g-muted); }
-    .acts { display: flex; flex-wrap: wrap; gap: 6px; }
-    .confirm { display: inline-flex; gap: 6px; }
-    .rows { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--g-rule); }
-    .rows li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; align-items: start; padding: 10px 16px; border-bottom: 1px solid var(--g-rule-soft); }
-    .rows li:last-child { border-bottom: 0; }
-    .rows .txt { font-weight: 600; overflow-wrap: anywhere; }
-    .rows .state { justify-self: end; }
-    .rows .meta { color: var(--g-muted); font-size: 13px; overflow-wrap: anywhere; }
-    .rows .role { justify-self: end; }
-    .rows .wide, .rows .acts { grid-column: 1 / -1; }
-    @keyframes g-in { from { opacity: .35; transform: translateY(3px); } to { opacity: 1; transform: none; } }
-    @media (max-width: 720px) { :host { padding: 16px; } }
-  `
+  styleUrl: './admin-rows.css',
+  styles: `.rows .role { justify-self: end; }`
 })
 export class UsersPage {
   protected readonly i18n = inject(I18n);
   protected readonly store = inject(UsersStore);
   private readonly config = inject(AppConfig);
   private readonly auth = inject(Auth);
-  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
   private readonly box = viewChild<ElementRef<HTMLElement>>('box');
   protected readonly phone = media('(max-width: 720px)');
@@ -188,12 +167,8 @@ export class UsersPage {
   protected readonly asking = ASKING;
   /** The admin who is signed in, whose own row offers no Kapat and no Şifreyi sıfırla. */
   protected readonly me = computed(() => this.auth.user()?.id);
-  /** The question that is open, if one is: which action, for whom. One at a time on the page. */
-  protected readonly confirming = signal<{ id: string; action: Action } | null>(null);
-  /** What the server turned the last action of a row down for, with the name of the person it was for. */
-  protected readonly problem = signal<{ name: string; text: MessageKey } | null>(null);
-  /** How the last action of a row ended, for a reader of the screen: the row changes, and a reader would not hear it. */
-  protected readonly announcement = signal('');
+  /** The question that is open, what the server turned the last action down for, and how it ended, for a reader of the screen. */
+  protected readonly rows = new RowActions<Action>({ busy: this.store.busy, failure: 'users.actionFailed' });
   /** What opened the panel, which gets the cursor back when it closes. */
   private opener = 'add';
 
@@ -209,39 +184,19 @@ export class UsersPage {
     return panel.kind === 'add' ? 'add' : `${panel.kind}:${panel.user.id}`;
   }
 
-  /** The key of the button that starts an action, which gets the cursor back. */
-  protected buttonOf(action: Action, id: string): string {
-    return `${action === 'close' ? 'toggle' : action}-${id}`;
-  }
-
   /** Opening a panel, or doing something else, takes the open question back. Nothing is made over while a change is on its way. */
   protected openAdd(): void {
     if (this.store.busy()) return;
-    this.confirming.set(null);
-    this.problem.set(null);
+    this.rows.clear();
     this.opener = 'add';
     this.panel.set({ kind: 'add' });
   }
 
   protected edit(user: AdminUser): void {
     if (this.store.busy()) return;
-    this.confirming.set(null);
-    this.problem.set(null);
+    this.rows.clear();
     this.opener = `edit-${user.id}`;
     this.panel.set({ kind: 'edit', user });
-  }
-
-  /** Asks once before an action that has a consequence: its button gives way in place to the one that finishes it, which gets the cursor. */
-  protected ask(user: AdminUser, action: Action): void {
-    if (this.store.busy()) return;
-    this.confirming.set({ id: user.id, action });
-    this.giveBackTheCursor(`finish-${action}-${user.id}`);
-  }
-
-  /** Gives the question up, and the cursor back to the button that asked it. */
-  protected back(user: AdminUser, action: Action): void {
-    this.confirming.set(null);
-    this.giveBackTheCursor(this.buttonOf(action, user.id));
   }
 
   protected finish(user: AdminUser, action: Action): Promise<void> {
@@ -253,24 +208,25 @@ export class UsersPage {
     this.handOver(added.user, added.oneTimePassword, 'users.added');
   }
 
-  /** Closes the panel, and gives the cursor back to what opened it. */
+  /** Closes the panel, and gives the cursor back to what opened it. A question that was open beside it is not asked any more. */
   protected closePanel(): void {
     if (!this.panel()) return;
+    this.rows.dropQuestion();
     this.panel.set(null);
-    this.giveBackTheCursor(this.opener);
+    this.rows.giveBackTheCursor(this.opener);
   }
 
   protected reopen(user: AdminUser): Promise<void> {
-    return this.act(user, this.buttonOf('close', user.id), async () => {
+    return this.rows.act(user.displayName, this.rows.buttonOf('close', user.id), async () => {
       await this.store.reopen(user.id);
-      this.announcement.set(`${user.displayName}: ${this.i18n.t('users.active')}`);
+      this.rows.announcement.set(`${user.displayName}: ${this.i18n.t('users.active')}`);
     });
   }
 
   private close(user: AdminUser): Promise<void> {
-    return this.act(user, this.buttonOf('close', user.id), async () => {
+    return this.rows.act(user.displayName, this.rows.buttonOf('close', user.id), async () => {
       await this.store.close(user.id);
-      this.announcement.set(`${user.displayName}: ${this.i18n.t('users.closed')}`);
+      this.rows.announcement.set(`${user.displayName}: ${this.i18n.t('users.closed')}`);
     });
   }
 
@@ -281,51 +237,30 @@ export class UsersPage {
    */
   private resetCode(user: AdminUser): Promise<void> {
     const own = user.id === this.me();
-    return this.act(user, this.buttonOf('code', user.id), async () => {
+    return this.rows.act(user.displayName, this.rows.buttonOf('code', user.id), async () => {
       if (own) {
         await this.store.resetCode(user.id, false);
         this.auth.logout();
         return;
       }
       await this.store.resetCode(user.id);
-      this.announcement.set(`${user.displayName}: ${this.i18n.t('users.setupPending')}`);
+      this.rows.announcement.set(`${user.displayName}: ${this.i18n.t('users.setupPending')}`);
     }, !own);
   }
 
   /** The new one-time password goes to the panel, where the cursor goes; the button gets it back when the panel closes. */
   private resetPassword(user: AdminUser): Promise<void> {
-    return this.act(user, this.buttonOf('password', user.id), async () => {
+    return this.rows.act(user.displayName, this.rows.buttonOf('password', user.id), async () => {
       const reset = await this.store.resetPassword(user.id);
       this.opener = `password-${user.id}`;
       this.handOver(user, reset.oneTimePassword, 'users.passwordReset');
     }, false);
   }
 
-  /**
-   * Does something to a person, one thing at a time. The message of the one before is gone; what the server turns it
-   * down for is said in the words of this app; and the cursor goes back to the button of the row, which the action may
-   * have replaced, unless the action took it somewhere (a {@code cursorBack} of false) and did not fail.
-   */
-  private async act(user: AdminUser, button: string, action: () => Promise<void>, cursorBack = true): Promise<void> {
-    if (this.store.busy()) return;
-    this.confirming.set(null);
-    this.problem.set(null);
-    let failed = false;
-    try {
-      await action();
-    } catch (e) {
-      failed = true;
-      this.problem.set({ name: user.displayName, text: refusalText(e, 'users.actionFailed') });
-    }
-    if (failed || cursorBack) this.giveBackTheCursor(button);
-  }
-
+  /** What is handed over replaces the panel, and a question that was open beside it is not asked any more. */
   private handOver(user: AdminUser, password: string | null, title: MessageKey): void {
+    this.rows.dropQuestion();
     this.panel.set({ kind: 'handover', user, password, title });
     afterNextRender(() => this.box()?.nativeElement.focus(), { injector: this.injector });
-  }
-
-  private giveBackTheCursor(button: string): void {
-    afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>(`[data-focus="${button}"]`)?.focus(), { injector: this.injector });
   }
 }

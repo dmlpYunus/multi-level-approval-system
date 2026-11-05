@@ -7,7 +7,7 @@ import { MessageKey } from './i18n/tr';
  * steps of the first login and of systems carry one, as the approval engine's carry a `violation`). Only the reasons
  * a screen has a text for are here; a screen that adds one adds its text to {@link REFUSAL_TEXT}.
  */
-export type Reason = 'USERNAME_TAKEN' | 'OWN_ACCOUNT' | 'LAST_ADMIN' | 'NO_PHONE_FOR_ROLE' | 'DEMO_DATA';
+export type Reason = 'USERNAME_TAKEN' | 'OWN_ACCOUNT' | 'LAST_ADMIN' | 'NO_PHONE_FOR_ROLE' | 'CODE_TAKEN' | 'DEMO_DATA';
 
 /** The app's own words for each reason, in the language of the screen: the `detail` of the server is English and never shown. */
 export const REFUSAL_TEXT: Record<Reason, MessageKey> = {
@@ -15,6 +15,7 @@ export const REFUSAL_TEXT: Record<Reason, MessageKey> = {
   OWN_ACCOUNT: 'refusal.OWN_ACCOUNT',
   LAST_ADMIN: 'refusal.LAST_ADMIN',
   NO_PHONE_FOR_ROLE: 'refusal.NO_PHONE_FOR_ROLE',
+  CODE_TAKEN: 'refusal.CODE_TAKEN',
   DEMO_DATA: 'refusal.DEMO_DATA'
 };
 

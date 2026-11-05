@@ -15,7 +15,6 @@ const POLICIES = '/api/policies';
 const CONFIG = '/api/config';
 const CREATED = { status: 201, statusText: 'Created' };
 const CONFLICT = { status: 409, statusText: 'Conflict' };
-const BAD_REQUEST = { status: 400, statusText: 'Bad Request' };
 const FAILED = { status: 500, statusText: 'Internal Server Error' };
 const ONE_TIME = 'k7mq-2xte-p9rw-hn4c';
 
@@ -49,6 +48,8 @@ describe('UsersPage', () => {
   beforeEach(() => {
     localStorage.setItem('mlas.lang', 'tr');
     sessionStorage.clear();
+    // a browser that gives a clipboard, as every address that is secure does; the tests of one that does not take it away
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: vi.fn().mockResolvedValue(undefined) } });
     TestBed.configureTestingModule({
       providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), providePrimeNG({ theme: 'none' })]
     });
@@ -63,6 +64,7 @@ describe('UsersPage', () => {
       TestBed.resetTestingModule();
       vi.unstubAllGlobals();
       delete (navigator as { clipboard?: unknown }).clipboard;
+      window.getSelection()?.removeAllRanges();
       sessionStorage.clear();
     }
   });
@@ -425,6 +427,52 @@ describe('UsersPage', () => {
       await reload(fixture, [ada, burak, cem]);
     });
 
+    /** A question asked beside an open form is not the form's: it goes when the form finishes, however it does. */
+    describe('a question that is open while a form is', () => {
+      it('is taken back when the add hands the password over', async () => {
+        const fixture = await render([ada, burak], { demo: false });
+        fillAdd(fixture);
+        click(fixture, buttonIn(rowOf(fixture, 'Burak Kaya'), 'Kapat'));
+        expect(finishers(fixture, 'tamamla')).toEqual(['Kapatmayı tamamla Burak Kaya']);
+
+        click(fixture, submit(fixture));
+        await finishAdd(fixture, { user: { ...ayse, ready: false }, oneTimePassword: ONE_TIME }, [ada, burak, { ...ayse, ready: false }]);
+
+        expect(text(panel(fixture)!.querySelector('h2'))).toBe('Kullanıcı eklendi');
+        expect(finishers(fixture, 'tamamla')).toEqual([]);
+        expect(buttonIn(rowOf(fixture, 'Burak Kaya'), 'Kapat')).toBeDefined();
+        backend.expectNone(r => r.method === 'POST');
+      });
+
+      it('is taken back when a change is saved', async () => {
+        const fixture = await render();
+        click(fixture, buttonIn(rowOf(fixture, 'Ayşe Şahin'), 'Düzenle'));
+        click(fixture, buttonIn(rowOf(fixture, 'Ayşe Şahin'), 'Kapat'));
+        expect(finishers(fixture, 'tamamla')).toEqual(['Kapatmayı tamamla Ayşe Şahin']);
+
+        click(fixture, submit(fixture));
+        await answer(call('PUT', `${USERS}/u-ayse`), ayse);
+        await reload(fixture, IN_DEMO);
+
+        expect(panel(fixture)).toBeNull();
+        expect(finishers(fixture, 'tamamla')).toEqual([]);
+        backend.expectNone(r => r.method === 'POST');
+      });
+
+      it('is taken back when the form is given up', async () => {
+        const fixture = await render(IN_REAL_USE, { demo: false });
+        click(fixture, buttonIn(rowOf(fixture, 'Burak Kaya'), 'Düzenle'));
+        click(fixture, buttonIn(rowOf(fixture, 'Cem Özer'), 'Kapat'));
+        expect(finishers(fixture, 'tamamla')).toEqual(['Kapatmayı tamamla Cem Özer']);
+
+        click(fixture, buttonIn(panel(fixture), 'Vazgeç'));
+
+        expect(panel(fixture)).toBeNull();
+        expect(finishers(fixture, 'tamamla')).toEqual([]);
+        backend.expectNone(r => r.method === 'POST');
+      });
+    });
+
     it('posts Yeniden aç at once, and the row is Etkin again', async () => {
       const fixture = await render([{ ...ayse, active: false }, deniz]);
 
@@ -763,7 +811,7 @@ describe('UsersPage', () => {
         expect(text(panel(fixture)!.querySelector('.secret'))).toContain(`Tek seferlik şifre: ${ONE_TIME}`);
         expect(text(panel(fixture)!.querySelector('.note'))).toBe('Bu şifre bir daha gösterilmez.');
         expect(text(panel(fixture))).not.toContain('Şifre: demo');
-        expect(buttonsIn(panel(fixture)!)).toEqual(['Kopyala', 'Kapat']);
+        expect(buttonsIn(panel(fixture)!)).toEqual(['Kopyala Tek seferlik şifre', 'Kapat']);
         expect(rows(fixture).map(row => row[7])).toEqual(['Hazır', 'Kurulum bekliyor']);
       });
 
@@ -777,11 +825,11 @@ describe('UsersPage', () => {
         fixture.detectChanges();
 
         expect(writeText).toHaveBeenCalledExactlyOnceWith(ONE_TIME);
-        expect(buttonsIn(panel(fixture)!)).toEqual(['Kopyalandı', 'Kapat']);
+        expect(buttonsIn(panel(fixture)!)).toEqual(['Kopyalandı Tek seferlik şifre', 'Kapat']);
         expect(text(panel(fixture)!.querySelector('.sr-only[aria-live="polite"]'))).toBe('Kopyalandı');
       });
 
-      it('goes on without a word where the browser lets nothing be copied', async () => {
+      it('selects the password, to be copied by hand, where the browser refuses the copy', async () => {
         const writeText = vi.fn().mockRejectedValue(new Error('denied'));
         Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
         const fixture = await addAyse();
@@ -790,18 +838,35 @@ describe('UsersPage', () => {
         await settle();
         fixture.detectChanges();
 
-        expect(buttonsIn(panel(fixture)!)).toEqual(['Kopyala', 'Kapat']);
+        expect(window.getSelection()?.toString()).toBe(ONE_TIME);
+        // it was not copied, and does not say so
+        expect(buttonsIn(panel(fixture)!)).toEqual(['Kopyala Tek seferlik şifre', 'Kapat']);
         expect(text(panel(fixture)!.querySelector('.secret'))).toContain(ONE_TIME);
       });
 
-      it('goes on without a word where the browser has no clipboard at all', async () => {
+      it('has no Kopyala where the browser has no clipboard at all, and the password stays there to be selected', async () => {
+        delete (navigator as { clipboard?: unknown }).clipboard;
         const fixture = await addAyse();
 
+        expect(buttonsIn(panel(fixture)!)).toEqual(['Kapat']);
+        expect(text(panel(fixture)!.querySelector('.secret'))).toBe(`Tek seferlik şifre: ${ONE_TIME}`);
+      });
+
+      it('shows a new password as not copied yet when it replaces the one of the same person', async () => {
+        const fixture = await addAyse();
         click(fixture, buttonIn(panel(fixture), 'Kopyala'));
         await settle();
         fixture.detectChanges();
+        expect(buttonsIn(panel(fixture)!)).toEqual(['Kopyalandı Tek seferlik şifre', 'Kapat']);
 
-        expect(buttonsIn(panel(fixture)!)).toEqual(['Kopyala', 'Kapat']);
+        askAndFinish(fixture, () => rowOf(fixture, 'Ayşe Şahin'), 'Şifreyi sıfırla', 'Şifre sıfırlamayı tamamla');
+        await answer(call('POST', `${USERS}/u-ayse/reset-password`), { oneTimePassword: 'w3bz-8nfa-q5dk-ym2r' });
+        await reload(fixture, [ada, added.user]);
+
+        expect(text(panel(fixture)!.querySelector('h2'))).toBe('Şifre sıfırlandı');
+        expect(text(panel(fixture)!.querySelector('.secret'))).toContain('Tek seferlik şifre: w3bz-8nfa-q5dk-ym2r');
+        expect(buttonsIn(panel(fixture)!)).toEqual(['Kopyala Tek seferlik şifre', 'Kapat']);
+        expect(text(panel(fixture)!.querySelector('.sr-only[aria-live="polite"]'))).toBe('');
       });
 
       it('shows it once: it is gone from the screen, the store and the browser when the panel closes', async () => {
@@ -974,7 +1039,7 @@ describe('UsersPage', () => {
       expect(text(panel(fixture)!.querySelector('h2'))).toBe('Şifre sıfırlandı');
       expect(factsIn(panel(fixture))).toEqual({ 'Ad': 'Burak Kaya', 'Kullanıcı adı': 'burak' });
       expect(text(panel(fixture)!.querySelector('.secret'))).toContain(`Tek seferlik şifre: ${ONE_TIME}`);
-      expect(buttonsIn(panel(fixture)!)).toEqual(['Kopyala', 'Kapat']);
+      expect(buttonsIn(panel(fixture)!)).toEqual(['Kopyala Tek seferlik şifre', 'Kapat']);
       expect(document.activeElement).toBe(panel(fixture));
 
       click(fixture, buttonIn(panel(fixture), 'Kapat'));
@@ -1210,7 +1275,7 @@ describe('UsersPage', () => {
       expect(text(panel(fixture)!.querySelector('h2'))).toBe('Password reset');
       expect(text(panel(fixture)!.querySelector('.secret'))).toContain(`One-time password: ${ONE_TIME}`);
       expect(text(panel(fixture)!.querySelector('.note'))).toBe('This password is not shown again.');
-      expect(buttonsIn(panel(fixture)!)).toEqual(['Copy', 'Close']);
+      expect(buttonsIn(panel(fixture)!)).toEqual(['Copy One-time password', 'Close']);
     });
   });
 });

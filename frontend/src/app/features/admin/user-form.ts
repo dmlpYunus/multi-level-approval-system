@@ -28,9 +28,9 @@ type Field = 'name' | 'username' | 'email' | 'phone' | 'role' | 'level';
   selector: 'g-user-form',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <form #form class="form" novalidate (submit)="$event.preventDefault(); submit()">
+    <form #form class="g-form" novalidate (submit)="$event.preventDefault(); submit()">
       @if (user(); as person) {
-        <dl class="facts">
+        <dl class="g-facts">
           <div><dt>{{ i18n.t('col.username') }}</dt><dd>{{ person.username }}</dd></div>
           <div><dt>{{ i18n.t('col.role') }}</dt><dd>{{ i18n.t(roleKey(person.role)) }}</dd></div>
         </dl>
@@ -85,33 +85,11 @@ type Field = 'name' | 'username' | 'email' | 'phone' | 'role' | 'level';
       </div>
       @if (failure(); as message) { <p class="error" role="alert">{{ i18n.t(message) }}</p> }
       <div class="actions">
-        <button type="submit" class="btn primary" [disabled]="store.busy()" [attr.aria-busy]="store.busy()">{{ i18n.t(user() ? 'common.save' : 'users.addSubmit') }}</button>
-        <button type="button" class="btn ghost" [disabled]="store.busy()" (click)="leave()">{{ i18n.t('common.back') }}</button>
+        <button type="submit" class="g-btn primary" [disabled]="store.busy()" [attr.aria-busy]="store.busy()">{{ i18n.t(user() ? 'common.save' : 'users.addSubmit') }}</button>
+        <button type="button" class="g-btn ghost" [disabled]="store.busy()" (click)="leave()">{{ i18n.t('common.back') }}</button>
       </div>
     </form>`,
-  styles: `
-    :host { display: block; }
-    .form { display: grid; gap: 12px; }
-    .facts { display: flex; flex-wrap: wrap; gap: 4px 28px; margin: 0; font-size: 13px; }
-    .facts div { display: flex; gap: 8px; }
-    .facts dt { color: var(--g-muted); }
-    .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px 20px; }
-    .field { display: grid; gap: 5px; align-content: start; min-width: 0; }
-    .field label { font-size: 12.5px; font-weight: 600; }
-    .in { height: 38px; width: 100%; border: 1px solid var(--g-field); border-radius: 6px; background: var(--g-white); padding: 0 10px; }
-    .in:hover { border-color: var(--g-ink); }
-    .in[aria-invalid="true"] { border-color: var(--g-no); }
-    .in:focus-visible { outline-offset: 0; border-color: var(--g-acc); }
-    .err { color: var(--g-no); font-size: 12.5px; }
-    .error { color: var(--g-no); font-weight: 600; font-size: 13px; }
-    .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
-    .btn { display: inline-flex; align-items: center; justify-content: center; height: 40px; padding: 0 18px; border-radius: 6px; border: 1px solid transparent; font-weight: 600; cursor: pointer; transition: background-color .15s, color .15s; }
-    .primary { background: var(--g-acc); color: var(--g-white); }
-    .primary:hover:not(:disabled) { background: var(--g-acc-hover); }
-    .ghost { background: var(--g-leaf); color: var(--g-ink); border-color: var(--g-field); }
-    .ghost:hover { background: var(--g-paper); }
-    .btn:disabled { cursor: progress; opacity: .75; }
-  `
+  styles: `:host { display: block; }`
 })
 export class UserForm {
   protected readonly i18n = inject(I18n);
