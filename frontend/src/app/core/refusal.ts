@@ -23,8 +23,7 @@ export const REFUSAL_TEXT: Record<Reason, MessageKey> = {
   DEMO_DATA: 'refusal.DEMO_DATA',
   WRONG_PASSWORD: 'refusal.WRONG_PASSWORD',
   CODE_LINKED: 'refusal.CODE_LINKED',
-  // a role that gives no codes has no phone to link, and none to reset: one text for what both refusals say
-  CODE_NOT_FOR_ROLE: 'refusal.NO_PHONE_FOR_ROLE',
+  CODE_NOT_FOR_ROLE: 'refusal.CODE_NOT_FOR_ROLE',
   CODE_SETUP_RACE: 'refusal.CODE_SETUP_RACE'
 };
 

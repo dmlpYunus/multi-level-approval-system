@@ -17,9 +17,10 @@ import { FormChecks } from '../../ui/form-checks';
 const MIN_LENGTH = 10;
 const MAX_BYTES = 72;
 /**
- * A current password that the server reads as none: nothing but white space as Java's `String.isBlank` reads it, which is
- * what `@NotBlank` asks. That is not what JavaScript's `trim` takes off: the no-break spaces (U+00A0, U+2007, U+202F) are not
- * white space to Java and are part of a password, and a few controls (U+001C to U+001F) are white space to it.
+ * A password that the server reads as none, the current one and the new one alike (both are `@NotBlank`): nothing but white
+ * space as Java's `String.isBlank` reads it. That is not what JavaScript's `trim` takes off: the no-break spaces (U+00A0,
+ * U+2007, U+202F) are not white space to Java and are part of a password, and a few controls (U+001C to U+001F) are white
+ * space to it.
  */
 const BLANK = /^[\t-\r\x1c-\x20\u1680\u2000-\u2006\u2008-\u200a\u2028\u2029\u205f\u3000]*$/;
 
@@ -116,6 +117,7 @@ export class PasswordStep {
     // the one that the server said is wrong stays so until another is typed
     else if (current === this.checks.taken()) found.current = 'refusal.WRONG_PASSWORD';
     if (next.length < MIN_LENGTH) found.new = 'setup.errShort';
+    else if (BLANK.test(next)) found.new = 'setup.errBlank';
     else if (utf8Bytes(next) > MAX_BYTES) found.new = 'setup.errLong';
     else if (next === current) found.new = 'setup.errSame';
     if (this.repeat() !== next) found.repeat = 'setup.errMismatch';

@@ -88,7 +88,7 @@ describe('REFUSAL_TEXT', () => {
     expect(tr[REFUSAL_TEXT.WRONG_PASSWORD]).toBe('Mevcut şifre hatalı.');
     expect(tr[REFUSAL_TEXT.CODE_LINKED]).toBe('Telefonunuz zaten bağlı. Yeniden giriş yapın.');
     expect(tr[REFUSAL_TEXT.CODE_SETUP_RACE]).toBe('Kurulum başka bir yerde başlatıldı.');
-    expect(tr[REFUSAL_TEXT.CODE_NOT_FOR_ROLE]).toBe('Bu rolün bağlı telefonu yok.');
+    expect(tr[REFUSAL_TEXT.CODE_NOT_FOR_ROLE]).toBe('Bu rol için telefon bağlanmaz.');
     expect(en[REFUSAL_TEXT.USERNAME_TAKEN]).toBe('This username is taken.');
     expect(en[REFUSAL_TEXT.OWN_ACCOUNT]).toBe('You cannot close your own account.');
     expect(en[REFUSAL_TEXT.LAST_ADMIN]).toBe('The last active admin cannot be closed.');
@@ -98,7 +98,9 @@ describe('REFUSAL_TEXT', () => {
     expect(en[REFUSAL_TEXT.WRONG_PASSWORD]).toBe('The current password is wrong.');
     expect(en[REFUSAL_TEXT.CODE_LINKED]).toBe('Your phone is already linked. Log in again.');
     expect(en[REFUSAL_TEXT.CODE_SETUP_RACE]).toBe('The setup was started elsewhere.');
-    expect(en[REFUSAL_TEXT.CODE_NOT_FOR_ROLE]).toBe('This role has no linked phone.');
+    expect(en[REFUSAL_TEXT.CODE_NOT_FOR_ROLE]).toBe('This role does not link a phone.');
+    // the admin's Kodu sıfırla and the person's own setup are two different refusals, and each has its own words
+    expect(REFUSAL_TEXT.CODE_NOT_FOR_ROLE).not.toBe(REFUSAL_TEXT.NO_PHONE_FOR_ROLE);
     for (const key of Object.values(REFUSAL_TEXT)) {
       expect(tr[key], key).not.toMatch(/özür|üzgünüz/i);
       expect(en[key], key).not.toMatch(/sorry|apolog|unfortunately/i);

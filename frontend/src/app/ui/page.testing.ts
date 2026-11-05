@@ -91,6 +91,12 @@ export async function answer(request: TestRequest, body: unknown, status?: { sta
   await settle();
 }
 
+/** The server cannot be reached: the connection fails (status 0), with no answer to read, and what follows from it happens. */
+export async function unreachable(request: TestRequest): Promise<void> {
+  request.error(new ProgressEvent('error'));
+  await settle();
+}
+
 /**
  * Presses what an admin presses for an action that asks first, and then the button that finishes it. The row is looked
  * up again for each press: the screen draws it anew.

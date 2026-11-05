@@ -407,6 +407,7 @@ export const tr = {
   'setup.errCurrent': 'Mevcut şifrenizi girin.',
   'setup.errShort': 'Yeni şifre en az 10 karakter olmalı.',
   'setup.errLong': 'Yeni şifre en fazla 72 bayt olabilir (ç, ş gibi harfler 2 bayt sayılır).',
+  'setup.errBlank': 'Yeni şifre yalnızca boşluk karakterlerinden oluşamaz.',
   'setup.errSame': 'Yeni şifre mevcut şifreden farklı olmalı.',
   'setup.errMismatch': 'Şifreler aynı değil.',
   'setup.passwordFailed': 'Şifre belirlenemedi.',
@@ -425,6 +426,7 @@ export const tr = {
   'refusal.CODE_TAKEN': 'Bu kod kullanılıyor.',
   'refusal.DEMO_DATA': 'Demo verisi açıkken bu işlem yapılamaz.',
   'refusal.WRONG_PASSWORD': 'Mevcut şifre hatalı.',
+  'refusal.CODE_NOT_FOR_ROLE': 'Bu rol için telefon bağlanmaz.',
   'refusal.CODE_LINKED': 'Telefonunuz zaten bağlı. Yeniden giriş yapın.',
   'refusal.CODE_SETUP_RACE': 'Kurulum başka bir yerde başlatıldı.',
 

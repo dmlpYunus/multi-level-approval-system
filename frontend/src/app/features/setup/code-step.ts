@@ -1,5 +1,5 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, inject, signal, viewChild } from '@angular/core';
-import qrcode from 'qrcode-generator';
 import { firstValueFrom } from 'rxjs';
 
 import { CodeSetup } from '../../api/models';
@@ -8,34 +8,19 @@ import { Auth } from '../../core/auth/auth.service';
 import { CODE_PROBLEM_TEXT, CodeProblem, codeProblemOf } from '../../core/code-problem';
 import { I18n } from '../../core/i18n/i18n.service';
 import { MessageKey } from '../../core/i18n/tr';
-import { refusalText } from '../../core/refusal';
+import { reasonOf, refusalText } from '../../core/refusal';
 import { CODE_LENGTH, CodeField } from '../../ui/code-field';
+import { QUIET_ZONE, qrOf } from '../../ui/qr-path';
 import { SecretOnce } from '../../ui/secret-once';
 
-/** The light all around a QR code that a scanner needs, in modules; the standard asks for four. */
-const QUIET_ZONE = 4;
-
 /**
- * A QR code of {@code text} as one SVG path, drawn in units of one module, x across and y down: a rectangle for each run of
- * dark modules in a row. The page puts nothing of the text into markup, only the shape of the code into an attribute.
+ * Whether asking for the key again can end differently: the server did not answer (status 0) or failed (5xx), or the setup
+ * lost a race to another that stands, and a new call replaces the setup that stands. Any other refusal is the server's answer
+ * to this person, a phone that is linked already (CODE_LINKED) or a role that links none (CODE_NOT_FOR_ROLE) among them, and
+ * would be the same again.
  */
-function qrOf(text: string): { path: string; side: number } {
-  const qr = qrcode(0, 'M');
-  qr.addData(text);
-  qr.make();
-  const side = qr.getModuleCount();
-  let path = '';
-  for (let row = 0; row < side; row++) {
-    for (let col = 0; col < side; col++) {
-      if (!qr.isDark(row, col)) continue;
-      let end = col;
-      while (end + 1 < side && qr.isDark(row, end + 1)) end++;
-      const run = end - col + 1;
-      path += `M${col} ${row}h${run}v1h-${run}z`;
-      col = end;
-    }
-  }
-  return { path, side };
+function askingAgainCanHelp(error: unknown): boolean {
+  return error instanceof HttpErrorResponse && (error.status === 0 || error.status >= 500 || reasonOf(error) === 'CODE_SETUP_RACE');
 }
 
 /**
@@ -58,10 +43,10 @@ function qrOf(text: string): { path: string; side: number } {
       @if (setup(); as given) {
         <div class="spread">
           <div class="stub">
-            @if (qr(); as code) {
-              <svg class="qr" role="img" [attr.aria-label]="i18n.t('setup.qr')" [attr.viewBox]="code.box">
-                <rect [attr.x]="code.start" [attr.y]="code.start" [attr.width]="code.whole" [attr.height]="code.whole" />
-                <path [attr.d]="code.path" />
+            @if (qr(); as image) {
+              <svg class="qr" role="img" [attr.aria-label]="i18n.t('setup.qr')" [attr.viewBox]="image.box">
+                <rect [attr.x]="image.start" [attr.y]="image.start" [attr.width]="image.whole" [attr.height]="image.whole" />
+                <path [attr.d]="image.path" />
               </svg>
             }
             <a class="open" [href]="given.uri"><i class="pi pi-external-link" aria-hidden="true"></i>{{ i18n.t('setup.openInApp') }}</a>
@@ -78,8 +63,8 @@ function qrOf(text: string): { path: string; side: number } {
             </div>
           </form>
         </div>
-      } @else if (loadFailure(); as message) {
-        <p class="problem" role="alert">{{ i18n.t(message) }} <button type="button" class="g-btn-sm" (click)="start()">{{ i18n.t('common.retry') }}</button></p>
+      } @else if (loadFailure(); as failed) {
+        <p class="problem" role="alert">{{ i18n.t(failed.text) }} @if (failed.again) { <button type="button" class="g-btn-sm" (click)="start()">{{ i18n.t('common.retry') }}</button> }</p>
       } @else {
         <p class="loading" role="status">{{ i18n.t('common.loading') }}</p>
       }
@@ -115,8 +100,8 @@ export class CodeStep {
 
   /** The key and the link that the server gave, once; none until it does, and none again as soon as the phone is linked. */
   protected readonly setup = signal<CodeSetup | null>(null);
-  /** Why the key could not be had, in the words of this app. */
-  protected readonly loadFailure = signal<MessageKey | null>(null);
+  /** Why the key could not be had, in the words of this app, and whether asking again can end differently. */
+  protected readonly loadFailure = signal<{ text: MessageKey; again: boolean } | null>(null);
   /** The digits of the code that the phone shows. */
   protected readonly code = signal('');
   /** Why the server turned the code down; the step stays for the next one. */
@@ -149,7 +134,7 @@ export class CodeStep {
     try {
       this.setup.set(await firstValueFrom(this.api.codeSetup()));
     } catch (e) {
-      this.loadFailure.set(refusalText(e, 'setup.keyFailed'));
+      this.loadFailure.set({ text: refusalText(e, 'setup.keyFailed'), again: askingAgainCanHelp(e) });
     }
   }
 

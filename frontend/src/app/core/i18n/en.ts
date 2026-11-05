@@ -409,6 +409,7 @@ export const en: Record<MessageKey, string> = {
   'setup.errCurrent': 'Enter your current password.',
   'setup.errShort': 'The new password needs at least 10 characters.',
   'setup.errLong': 'The new password can take at most 72 bytes (letters such as ç or ş count as 2).',
+  'setup.errBlank': 'The new password cannot be only white space.',
   'setup.errSame': 'The new password must differ from the current one.',
   'setup.errMismatch': 'The passwords do not match.',
   'setup.passwordFailed': 'The password could not be set.',
@@ -427,6 +428,7 @@ export const en: Record<MessageKey, string> = {
   'refusal.CODE_TAKEN': 'This code is taken.',
   'refusal.DEMO_DATA': 'This is not available with the demo data.',
   'refusal.WRONG_PASSWORD': 'The current password is wrong.',
+  'refusal.CODE_NOT_FOR_ROLE': 'This role does not link a phone.',
   'refusal.CODE_LINKED': 'Your phone is already linked. Log in again.',
   'refusal.CODE_SETUP_RACE': 'The setup was started elsewhere.',
 
