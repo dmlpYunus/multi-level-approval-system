@@ -1,9 +1,10 @@
 import { provideHttpClient } from '@angular/common/http';
-import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { AddedUser, AdminUser, PolicyView } from '../../api/models';
+import { alerts, answer, buttonIn, click as press, el, factsIn, field, labelsIn, messagesIn, onBackend, settle, text, type } from './admin.testing';
 import { UserForm } from './user-form';
 import { UsersStore } from './users.store';
 
@@ -50,7 +51,7 @@ describe('UserForm', () => {
     }
   });
 
-  const settle = () => new Promise(resolve => setTimeout(resolve));
+  const { call } = onBackend(() => backend);
 
   /** What the form told its owner. */
   type Told = { added: AddedUser[]; saved: number; closed: number };
@@ -71,30 +72,7 @@ describe('UserForm', () => {
     return { fixture, told };
   }
 
-  const el = (fixture: ComponentFixture<unknown>) => fixture.nativeElement as HTMLElement;
-  const text = (node: Element | null | undefined) => node?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
-  const field = (fixture: ComponentFixture<unknown>, id: string) => el(fixture).querySelector('#' + id) as HTMLInputElement & HTMLSelectElement;
-  const labelsIn = (scope: Element | null) => Array.from(scope?.querySelectorAll('label') ?? []).map(label => text(label));
-  const alerts = (scope: Element | null) => Array.from(scope?.querySelectorAll('[role="alert"]') ?? []).map(alert => text(alert));
-  const messagesIn = (scope: Element | null) => Array.from(scope?.querySelectorAll('small.err') ?? []).map(small => text(small));
-  const factsIn = (scope: Element | null) =>
-    Object.fromEntries(Array.from(scope?.querySelectorAll('dt') ?? []).map(dt => [text(dt), text(dt.nextElementSibling)]));
   const submit = (fixture: ComponentFixture<unknown>) => el(fixture).querySelector('button[type="submit"]') as HTMLButtonElement;
-  const buttonIn = (scope: Element | null, label: string) =>
-    Array.from(scope?.querySelectorAll('button') ?? []).find(button => text(button).startsWith(label)) as HTMLButtonElement | undefined;
-
-  function press(fixture: ComponentFixture<unknown>, button: HTMLButtonElement | undefined): void {
-    if (!button) throw new Error('No such button');
-    button.click();
-    fixture.detectChanges();
-  }
-
-  function type(fixture: ComponentFixture<unknown>, id: string, typed: string): void {
-    const box = field(fixture, id);
-    box.value = typed;
-    box.dispatchEvent(new Event('input'));
-    fixture.detectChanges();
-  }
 
   function pick(fixture: ComponentFixture<unknown>, id: string, value: string): void {
     const select = field(fixture, id);
@@ -114,15 +92,6 @@ describe('UserForm', () => {
     type(fixture, 'uf-phone', v.phone);
     pick(fixture, 'uf-role', v.role);
     if (v.role === 'APPROVER') pick(fixture, 'uf-level', v.level);
-  }
-
-  /** The one call to {@code url} by {@code method} that the form has made. */
-  const call = (method: string, url: string): TestRequest => backend.expectOne(r => r.method === method && r.url === url);
-
-  /** Answers a call, and lets what follows from it happen. */
-  async function answer(request: TestRequest, body: unknown, status?: { status: number; statusText: string }): Promise<void> {
-    request.flush(body, status);
-    await settle();
   }
 
   /** The list that the store loads again after a change, which the server answers with nothing of interest here. */
@@ -285,18 +254,21 @@ describe('UserForm', () => {
       await reload();
     });
 
-    it('cannot be given up, or sent, while something else of the screen is being changed', async () => {
+    it('cannot be given up, or sent, while something else of the screen is being changed, however fast it is pressed', async () => {
       const { fixture, told } = await render();
       fillAdd(fixture);
       const store = TestBed.inject(UsersStore);
+      // the buttons are taken before the screen has drawn that the other change is on its way: they are still on, and only the guards of the code stand in the way
+      const giveUp = buttonIn(el(fixture), 'Vazgeç')!;
+      const send = submit(fixture);
 
       void store.close('u-other');
+      giveUp.click();
+      send.click();
       fixture.detectChanges();
+
       expect(buttonIn(el(fixture), 'Vazgeç')!.disabled).toBe(true);
       expect(submit(fixture).disabled).toBe(true);
-      buttonIn(el(fixture), 'Vazgeç')!.click();
-      submit(fixture).click();
-
       expect(told.closed).toBe(0);
       const sent = backend.match(r => r.method !== 'GET');
       expect(sent.map(r => `${r.request.method} ${r.request.url}`)).toEqual([`POST ${USERS}/u-other/close`]);

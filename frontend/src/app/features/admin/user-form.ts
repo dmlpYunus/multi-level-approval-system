@@ -1,9 +1,10 @@
-import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, inject, input, linkedSignal, output, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, afterNextRender, computed, inject, input, linkedSignal, output, signal, viewChild } from '@angular/core';
 
 import { AddedUser, AdminUser, NewUser, Role, UserChange } from '../../api/models';
 import { I18n } from '../../core/i18n/i18n.service';
 import { MessageKey } from '../../core/i18n/tr';
 import { reasonOf, refusalText } from '../../core/refusal';
+import { FormChecks } from './form-checks';
 import { UsersStore } from './users.store';
 
 /** What the server takes of a user, so that a 400 is rare: the limits of `UserRules` in the backend. */
@@ -39,54 +40,54 @@ type Field = 'name' | 'username' | 'email' | 'phone' | 'role' | 'level';
         <div class="field">
           <label for="uf-name">{{ i18n.t('col.name') }}</label>
           <input #first id="uf-name" class="in" type="text" autocomplete="off" maxlength="80" [value]="name()" (input)="name.set(typed($event))"
-                 [attr.aria-invalid]="invalid('name')" [attr.aria-describedby]="describedBy('name')" />
-          @if (shown().name; as message) { <small class="err" id="uf-name-err">{{ i18n.t(message) }}</small> }
+                 [attr.aria-invalid]="checks.invalid('name')" [attr.aria-describedby]="checks.describedBy('name')" />
+          @if (checks.shown().name; as message) { <small class="err" id="uf-name-err">{{ i18n.t(message) }}</small> }
         </div>
         @if (!user()) {
           <div class="field">
             <label for="uf-username">{{ i18n.t('col.username') }}</label>
             <input id="uf-username" class="in" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="32" [value]="username()" (input)="username.set(typed($event))"
-                   [attr.aria-invalid]="invalid('username')" [attr.aria-describedby]="describedBy('username')" />
-            @if (shown().username; as message) { <small class="err" id="uf-username-err">{{ i18n.t(message) }}</small> }
+                   [attr.aria-invalid]="checks.invalid('username')" [attr.aria-describedby]="checks.describedBy('username')" />
+            @if (checks.shown().username; as message) { <small class="err" id="uf-username-err">{{ i18n.t(message) }}</small> }
           </div>
         }
         <div class="field">
           <label for="uf-email">{{ i18n.t('col.email') }}</label>
           <input id="uf-email" class="in" type="email" autocomplete="off" spellcheck="false" maxlength="120" [value]="email()" (input)="email.set(typed($event))"
-                 [attr.aria-invalid]="invalid('email')" [attr.aria-describedby]="describedBy('email')" />
-          @if (shown().email; as message) { <small class="err" id="uf-email-err">{{ i18n.t(message) }}</small> }
+                 [attr.aria-invalid]="checks.invalid('email')" [attr.aria-describedby]="checks.describedBy('email')" />
+          @if (checks.shown().email; as message) { <small class="err" id="uf-email-err">{{ i18n.t(message) }}</small> }
         </div>
         <div class="field">
           <label for="uf-phone">{{ i18n.t('col.phone') }}</label>
           <input id="uf-phone" class="in" type="tel" autocomplete="off" maxlength="16" [value]="phone()" (input)="phone.set(typed($event))"
-                 [attr.aria-invalid]="invalid('phone')" [attr.aria-describedby]="describedBy('phone')" />
-          @if (shown().phone; as message) { <small class="err" id="uf-phone-err">{{ i18n.t(message) }}</small> }
+                 [attr.aria-invalid]="checks.invalid('phone')" [attr.aria-describedby]="checks.describedBy('phone')" />
+          @if (checks.shown().phone; as message) { <small class="err" id="uf-phone-err">{{ i18n.t(message) }}</small> }
         </div>
         @if (!user()) {
           <div class="field">
             <label for="uf-role">{{ i18n.t('col.role') }}</label>
-            <select id="uf-role" class="in" [attr.aria-invalid]="invalid('role')" [attr.aria-describedby]="describedBy('role')" (change)="chooseRole($event)">
+            <select id="uf-role" class="in" [attr.aria-invalid]="checks.invalid('role')" [attr.aria-describedby]="checks.describedBy('role')" (change)="chooseRole($event)">
               <option value="" [selected]="role() === ''">{{ i18n.t('users.choose') }}</option>
               @for (r of roles; track r) { <option [value]="r" [selected]="role() === r">{{ i18n.t(roleKey(r)) }}</option> }
             </select>
-            @if (shown().role; as message) { <small class="err" id="uf-role-err">{{ i18n.t(message) }}</small> }
+            @if (checks.shown().role; as message) { <small class="err" id="uf-role-err">{{ i18n.t(message) }}</small> }
           </div>
         }
         @if (asksForLevel()) {
           <div class="field">
             <label for="uf-level">{{ i18n.t('col.level') }}</label>
-            <select id="uf-level" class="in" [attr.aria-invalid]="invalid('level')" [attr.aria-describedby]="describedBy('level')" (change)="chooseLevel($event)">
+            <select id="uf-level" class="in" [attr.aria-invalid]="checks.invalid('level')" [attr.aria-describedby]="checks.describedBy('level')" (change)="chooseLevel($event)">
               <option value="" [selected]="level() === null">{{ i18n.t('users.choose') }}</option>
               @for (l of store.levels(); track l) { <option [value]="l" [selected]="level() === l">{{ l }} {{ i18n.t(levelKey(l)) }}</option> }
             </select>
-            @if (shown().level; as message) { <small class="err" id="uf-level-err">{{ i18n.t(message) }}</small> }
+            @if (checks.shown().level; as message) { <small class="err" id="uf-level-err">{{ i18n.t(message) }}</small> }
           </div>
         }
       </div>
-      @if (failure(); as message) { <p class="error" role="alert">{{ i18n.t(message) }}</p> }
+      @if (checks.failure(); as message) { <p class="error" role="alert">{{ i18n.t(message) }}</p> }
       <div class="actions">
         <button type="submit" class="g-btn primary" [disabled]="store.busy()" [attr.aria-busy]="store.busy()">{{ i18n.t(user() ? 'common.save' : 'users.addSubmit') }}</button>
-        <button type="button" class="g-btn ghost" [disabled]="store.busy()" (click)="leave()">{{ i18n.t('common.back') }}</button>
+        <button type="button" class="g-btn ghost" [disabled]="store.busy()" (click)="checks.leave()">{{ i18n.t('common.back') }}</button>
       </div>
     </form>`,
   styles: `:host { display: block; }`
@@ -94,7 +95,6 @@ type Field = 'name' | 'username' | 'email' | 'phone' | 'role' | 'level';
 export class UserForm {
   protected readonly i18n = inject(I18n);
   protected readonly store = inject(UsersStore);
-  private readonly injector = inject(Injector);
   private readonly first = viewChild<ElementRef<HTMLInputElement>>('first');
   private readonly form = viewChild<ElementRef<HTMLFormElement>>('form');
 
@@ -106,6 +106,9 @@ export class UserForm {
   readonly saved = output<void>();
   readonly closed = output<void>();
 
+  /** What is wrong, from the first try on, and the rest of what the forms of the admin screens do with their checks. */
+  protected readonly checks = new FormChecks<Field>({ prefix: 'uf', errors: () => this.errors(), form: () => this.form()?.nativeElement, busy: this.store.busy, closed: this.closed });
+
   protected readonly roles = ROLES;
   protected readonly name = linkedSignal(() => this.user()?.displayName ?? '');
   protected readonly username = signal('');
@@ -113,11 +116,6 @@ export class UserForm {
   protected readonly phone = linkedSignal(() => this.user()?.phoneNumber ?? '');
   protected readonly role = signal<Role | ''>('');
   protected readonly level = linkedSignal<number | null>(() => this.user()?.approvalLevel ?? null);
-  protected readonly attempted = signal(false);
-  /** What the server turned the save down for, when it was no field of the form's. */
-  protected readonly failure = signal<MessageKey | null>(null);
-  /** The user name that the server said is taken: it stays wrong until another is typed. */
-  private readonly taken = signal<string | null>(null);
 
   /** An approver has a level, which a person who is there has by their role, and a new user by the role that is chosen. */
   protected readonly asksForLevel = computed(() => (this.user()?.role ?? this.role()) === 'APPROVER');
@@ -128,7 +126,7 @@ export class UserForm {
     if (!this.user()) {
       const username = this.username().trim();
       if (!USERNAME.test(username)) found.username = 'users.errUsername';
-      else if (username === this.taken()) found.username = 'refusal.USERNAME_TAKEN';
+      else if (username === this.checks.taken()) found.username = 'refusal.USERNAME_TAKEN';
       if (!this.role()) found.role = 'users.errRole';
     }
     if (!EMAIL.test(this.email().trim())) found.email = 'users.errEmail';
@@ -136,8 +134,6 @@ export class UserForm {
     if (this.asksForLevel() && !this.store.levels().includes(this.level() ?? 0)) found.level = 'users.errLevel';
     return found;
   });
-  /** What is wrong, from the first try on. */
-  protected readonly shown = computed<Partial<Record<Field, MessageKey>>>(() => (this.attempted() ? this.errors() : {}));
 
   constructor() {
     afterNextRender(() => this.first()?.nativeElement.focus());
@@ -156,14 +152,6 @@ export class UserForm {
     this.level.set(Number(this.typed(event)) || null);
   }
 
-  protected invalid(field: Field): true | null {
-    return this.shown()[field] ? true : null;
-  }
-
-  protected describedBy(field: Field): string | null {
-    return this.shown()[field] ? `uf-${field}-err` : null;
-  }
-
   protected roleKey(role: Role): MessageKey {
     return `roleName.${role}`;
   }
@@ -172,22 +160,8 @@ export class UserForm {
     return `level.${level}` as MessageKey;
   }
 
-  /**
-   * Gives the form up. Not while the store is changing something: an add that is on its way has an answer, a one-time
-   * password, that needs this form to be there to be shown, and the owner makes the screen over when it has the answer.
-   */
-  protected leave(): void {
-    if (!this.store.busy()) this.closed.emit();
-  }
-
   protected async submit(): Promise<void> {
-    if (this.store.busy()) return;
-    this.attempted.set(true);
-    this.failure.set(null);
-    if (Object.keys(this.errors()).length) {
-      this.focusFirstError();
-      return;
-    }
+    if (!this.checks.begin()) return;
     try {
       const person = this.user();
       if (person) {
@@ -198,10 +172,10 @@ export class UserForm {
       }
     } catch (e) {
       if (reasonOf(e) === 'USERNAME_TAKEN') {
-        this.taken.set(this.username().trim());
-        this.focusFirstError();
+        this.checks.taken.set(this.username().trim());
+        this.checks.focusFirstError();
       } else {
-        this.failure.set(refusalText(e, 'users.saveFailed'));
+        this.checks.failure.set(refusalText(e, 'users.saveFailed'));
       }
     }
   }
@@ -220,10 +194,5 @@ export class UserForm {
       displayName: this.name().trim(), email: this.email().trim(), phoneNumber: this.phone().trim(),
       ...(this.asksForLevel() && { approvalLevel: this.level()! })
     };
-  }
-
-  /** Puts the cursor in the first field that is wrong, once its message is on the screen. */
-  private focusFirstError(): void {
-    afterNextRender(() => this.form()?.nativeElement.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(), { injector: this.injector });
   }
 }

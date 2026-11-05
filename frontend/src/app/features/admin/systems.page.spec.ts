@@ -1,11 +1,12 @@
 import { provideHttpClient } from '@angular/common/http';
-import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { providePrimeNG } from 'primeng/config';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AdminSystem } from '../../api/models';
+import { alerts, announced, answer, askAndFinish, buttonIn, buttonsIn, cellsOf, click, el, factsIn, field, finishers, headers, labelsIn, messagesIn, onBackend, panel, rowOf, rows, screen, settle, show, submit, text, type } from './admin.testing';
 import { SystemsPage } from './systems.page';
 import { SystemsStore } from './systems.store';
 
@@ -64,14 +65,7 @@ describe('SystemsPage', () => {
     }
   });
 
-  const settle = () => new Promise(resolve => setTimeout(resolve));
-
-  /** Lets the answers that were flushed reach the screen. */
-  async function show(fixture: ComponentFixture<unknown>): Promise<void> {
-    await settle();
-    await fixture.whenStable();
-    fixture.detectChanges();
-  }
+  const { call, reload: reloadFrom } = onBackend(() => backend);
 
   /** The screen, with the systems the server sends. */
   async function render(systems: AdminSystem[] = IN_DEMO): Promise<ComponentFixture<SystemsPage>> {
@@ -82,44 +76,9 @@ describe('SystemsPage', () => {
     return fixture;
   }
 
-  const el = (fixture: ComponentFixture<unknown>) => fixture.nativeElement as HTMLElement;
-  const text = (node: Element | null | undefined) => node?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
-  const headers = (fixture: ComponentFixture<unknown>) => Array.from(el(fixture).querySelectorAll('thead th')).map(th => text(th));
-  const cellsOf = (row: Element) => Array.from(row.querySelectorAll('td')).map(td => text(td));
-  const rows = (fixture: ComponentFixture<unknown>) => Array.from(el(fixture).querySelectorAll('tbody tr')).map(cellsOf);
-  /** The row of the system named {@code name}, on a desk. */
-  const rowOf = (fixture: ComponentFixture<unknown>, name: string) =>
-    Array.from(el(fixture).querySelectorAll('tbody tr')).find(row => text(row.querySelector('td')) === name) as HTMLElement;
-  /** The buttons in {@code scope}, by their names. */
-  const buttonsIn = (scope: Element) => Array.from(scope.querySelectorAll('button')).map(button => text(button));
-  const buttonIn = (scope: Element | null | undefined, label: string) =>
-    Array.from(scope?.querySelectorAll('button') ?? []).find(button => text(button).startsWith(label)) as HTMLButtonElement | undefined;
-  /** The facts of a list of labelled pairs: the label of each, and what it says. */
-  const factsIn = (scope: Element | null) =>
-    Object.fromEntries(Array.from(scope?.querySelectorAll('dt') ?? []).map(dt => [text(dt), text(dt.nextElementSibling)]));
   /** The one-time values a panel shows, each with its label. */
   const secretsIn = (scope: Element | null) => Array.from(scope?.querySelectorAll('g-secret-once .pair') ?? []).map(pair => text(pair));
-  const panel = (fixture: ComponentFixture<unknown>) => el(fixture).querySelector('.panel') as HTMLElement | null;
-  const field = (fixture: ComponentFixture<unknown>, id: string) => el(fixture).querySelector('#' + id) as HTMLInputElement;
-  const labelsIn = (scope: Element | null) => Array.from(scope?.querySelectorAll('label') ?? []).map(label => text(label));
-  const alerts = (scope: Element | null) => Array.from(scope?.querySelectorAll('[role="alert"]') ?? []).map(alert => text(alert));
-  const messagesIn = (scope: Element | null) => Array.from(scope?.querySelectorAll('small.err') ?? []).map(small => text(small));
-  /** What the screen says to a reader of the screen, after an action. */
-  const announced = (fixture: ComponentFixture<unknown>) => text(el(fixture).querySelector('.sr-only[aria-live="polite"]'));
   const addButton = (fixture: ComponentFixture<unknown>) => el(fixture).querySelector('button[data-focus="add"]') as HTMLButtonElement;
-
-  function click(fixture: ComponentFixture<unknown>, button: HTMLButtonElement | undefined): void {
-    if (!button) throw new Error('No such button');
-    button.click();
-    fixture.detectChanges();
-  }
-
-  function type(fixture: ComponentFixture<unknown>, id: string, typed: string): void {
-    const box = field(fixture, id);
-    box.value = typed;
-    box.dispatchEvent(new Event('input'));
-    fixture.detectChanges();
-  }
 
   const NEW_SYSTEM = { name: 'Müşteri sistemi', requestType: 'Kredi limiti', code: 'credit-limit', webhook: 'https://crm.sirket.com/hooks/approval' };
 
@@ -133,23 +92,8 @@ describe('SystemsPage', () => {
     type(fixture, 'sf-webhook', v.webhook);
   }
 
-  const submit = (fixture: ComponentFixture<unknown>) => panel(fixture)!.querySelector('button[type="submit"]') as HTMLButtonElement;
-
-  /** The one call to {@code url} by {@code method} that the screen has made. */
-  const call = (method: string, url: string): TestRequest => backend.expectOne(r => r.method === method && r.url === url);
-
-  /** Answers a call, and lets what follows from it happen. */
-  async function answer(request: TestRequest, body: unknown, status?: { status: number; statusText: string }): Promise<void> {
-    request.flush(body, status);
-    await settle();
-  }
-
   /** The list the screen loads again after a change, which the server answers with {@code systems}. */
-  async function reload(fixture: ComponentFixture<unknown>, systems: AdminSystem[]): Promise<void> {
-    await settle();
-    call('GET', SYSTEMS).flush(systems);
-    await show(fixture);
-  }
+  const reload = (fixture: ComponentFixture<unknown>, systems: AdminSystem[]) => reloadFrom(fixture, SYSTEMS, systems);
 
   /** Answers the add that is on its way as the server does, and the list that is loaded after it. */
   async function finishAdd(fixture: ComponentFixture<unknown>, added: unknown = ADDED, list: AdminSystem[] = IN_DEMO): Promise<void> {
@@ -157,37 +101,11 @@ describe('SystemsPage', () => {
     await reload(fixture, list);
   }
 
-  /**
-   * Presses what an admin presses for an action that asks first, and then the button that finishes it. The row is looked
-   * up again for each press: the screen draws it anew.
-   */
-  function askAndFinish(fixture: ComponentFixture<unknown>, scope: () => Element | undefined, action: string, finishing: string): void {
-    click(fixture, buttonIn(scope(), action));
-    click(fixture, buttonIn(scope(), finishing));
-  }
-
-  /** The buttons on the screen that finish what a question asked, by name. */
-  const finishers = (fixture: ComponentFixture<unknown>, word: string) => buttonsIn(el(fixture)).filter(name => name.includes(word));
-
   /** Renews the key of the row of {@code name}, with the buttons it has in the language of the screen, and answers as the server does, with the list after it. */
   async function renew(fixture: ComponentFixture<unknown>, name: string, id: string, list: AdminSystem[], words = ['Anahtarı yenile', 'Yenilemeyi tamamla']): Promise<void> {
     askAndFinish(fixture, () => rowOf(fixture, name), words[0], words[1]);
     await answer(call('POST', `${SYSTEMS}/${id}/renew-key`), { key: NEW_KEY, webhookSecret: NEW_SECRET });
     await reload(fixture, list);
-  }
-
-  /**
-   * The answer {@code window.matchMedia} gives: a phone's screen or a desk's. {@code resize} is the screen crossing the
-   * breakpoint.
-   */
-  function screen(phone: boolean) {
-    let changed: (event: MediaQueryListEvent) => void = () => undefined;
-    vi.stubGlobal('matchMedia', (query: string) => ({
-      matches: phone, media: query,
-      addEventListener: (_: string, listener: (event: MediaQueryListEvent) => void) => { changed = listener; },
-      removeEventListener: () => undefined
-    }));
-    return { resize: (matches: boolean) => changed({ matches } as MediaQueryListEvent) };
   }
 
   describe('the list', () => {
@@ -536,29 +454,43 @@ describe('SystemsPage', () => {
       expect(secretsIn(panel(fixture))).toEqual([`Sistem anahtarı: ${NEW_KEY}`, `Webhook imza sırrı: ${NEW_SECRET}`]);
     });
 
-    it('lets nothing replace the screen while the renewal is on its way: Sistem bağla and every button of the rows are off, and pressed anyway they do nothing', async () => {
+    it('offers nothing that would replace the screen while the renewal is on its way: Sistem bağla and every button of the rows are off', async () => {
       const fixture = await render(IN_REAL_USE);
+
       askAndFinish(fixture, () => rowOf(fixture, 'Müşteri sistemi'), 'Anahtarı yenile', 'Yenilemeyi tamamla');
 
       const off = (button: HTMLButtonElement | undefined) => button?.disabled;
       expect(off(addButton(fixture))).toBe(true);
       for (const name of ['Düzenle', 'Anahtarı yenile', 'Kapat']) expect(off(buttonIn(rowOf(fixture, 'Portal'), name)), name).toBe(true);
       expect(off(buttonIn(rowOf(fixture, 'Eski sistem'), 'Yeniden aç'))).toBe(true);
-      // the presses come before the screen has drawn that the renewal is on its way
-      [addButton(fixture), buttonIn(rowOf(fixture, 'Portal'), 'Düzenle'), buttonIn(rowOf(fixture, 'Portal'), 'Anahtarı yenile'),
-        buttonIn(rowOf(fixture, 'Portal'), 'Kapat'), buttonIn(rowOf(fixture, 'Eski sistem'), 'Yeniden aç')].forEach(button => button!.click());
-      fixture.detectChanges();
-
-      expect(panel(fixture)).toBeNull();
-      expect(finishers(fixture, 'tamamla')).toEqual([]);
-      const sent = backend.match(r => r.method !== 'GET');
-      expect(sent.map(r => `${r.request.method} ${r.request.url}`)).toEqual([`POST ${SYSTEMS}/s-musteri/renew-key`]);
-      sent[0].flush({ key: NEW_KEY, webhookSecret: NEW_SECRET });
+      backend.match(r => r.method === 'POST')[0].flush({ key: NEW_KEY, webhookSecret: NEW_SECRET });
       await settle();
       await reload(fixture, IN_REAL_USE);
       // and the screen is as it was once the answer has come
       expect(off(buttonIn(rowOf(fixture, 'Portal'), 'Düzenle'))).toBe(false);
       expect(off(addButton(fixture))).toBe(false);
+    });
+
+    it('lets nothing replace the screen while the renewal is on its way, however fast it is pressed: Sistem bağla, Düzenle, and the actions of the rows', async () => {
+      const fixture = await render(IN_REAL_USE);
+      click(fixture, buttonIn(rowOf(fixture, 'Müşteri sistemi'), 'Anahtarı yenile'));
+      // the buttons are taken before the finishing press: the screen has not drawn that the renewal is on its way, so they are still on, and only the guards of the code stand in the way
+      const finish = buttonIn(rowOf(fixture, 'Müşteri sistemi'), 'Yenilemeyi tamamla')!;
+      const others = [addButton(fixture), buttonIn(rowOf(fixture, 'Portal'), 'Düzenle'), buttonIn(rowOf(fixture, 'Portal'), 'Anahtarı yenile'),
+        buttonIn(rowOf(fixture, 'Portal'), 'Kapat'), buttonIn(rowOf(fixture, 'Eski sistem'), 'Yeniden aç')];
+
+      finish.click();
+      others.forEach(button => button!.click());
+      fixture.detectChanges();
+
+      expect(panel(fixture)).toBeNull();
+      expect(finishers(fixture, 'tamamla')).toEqual([]);
+      // the renewal is the one call on its way
+      const sent = backend.match(r => r.method !== 'GET');
+      expect(sent.map(r => `${r.request.method} ${r.request.url}`)).toEqual([`POST ${SYSTEMS}/s-musteri/renew-key`]);
+      sent[0].flush({ key: NEW_KEY, webhookSecret: NEW_SECRET });
+      await settle();
+      await reload(fixture, IN_REAL_USE);
     });
 
     it('renews the key of a closed system as well', async () => {

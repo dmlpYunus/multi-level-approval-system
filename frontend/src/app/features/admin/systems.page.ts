@@ -1,5 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, inject, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { TableModule } from 'primeng/table';
 
 import { AddedSystem, AdminSystem } from '../../api/models';
@@ -7,6 +7,7 @@ import { I18n } from '../../core/i18n/i18n.service';
 import { MessageKey } from '../../core/i18n/tr';
 import { media } from '../../core/media';
 import { trackById } from '../../core/track';
+import { OpenPanel } from './open-panel';
 import { RowActions } from './row-actions';
 import { SystemForm } from './system-form';
 import { SystemHandover } from './system-handover';
@@ -33,9 +34,9 @@ const ASKING: Record<Action, { label: MessageKey; finish: MessageKey }> = {
  * The key and the webhook secret of a system that was connected, or whose key was renewed, are held by the panel that
  * shows them, and by nothing else: they are gone when the panel closes.
  *
- * Giving a new key and closing a system ask once, in place, as the trader's İptal et does ({@link RowActions}, which the
- * page of the users uses as well): a new key refuses the old one at once, and a closed system's key is refused until it
- * is opened again.
+ * Giving a new key and closing a system ask once, in place, as the trader's İptal et does: a new key refuses the old one
+ * at once, and a closed system's key is refused until it is opened again. That, and the panel that the forms and the
+ * hand-overs open in, are shared with the page of the users ({@link RowActions}, {@link OpenPanel}).
  */
 @Component({
   selector: 'g-systems-page',
@@ -74,8 +75,8 @@ const ASKING: Record<Action, { label: MessageKey; finish: MessageKey }> = {
       <div class="sr-only" aria-live="polite">{{ rows.announcement() }}</div>
       @if (store.failed()) { <p class="error" role="alert">{{ i18n.t('common.error') }} <button type="button" class="g-btn-sm" (click)="store.load()">{{ i18n.t('common.retry') }}</button></p> }
       @if (rows.problem(); as p) { <p class="error" role="alert">{{ p.name }}: {{ i18n.t(p.text) }}</p> }
-      @for (p of open(); track key(p)) {
-        <div #box class="panel" role="region" tabindex="-1" aria-labelledby="system-panel-h">
+      @for (p of panel.open(); track key(p)) {
+        <div class="panel" data-focus="panel" role="region" tabindex="-1" aria-labelledby="system-panel-h">
           <h2 id="system-panel-h">{{ i18n.t(title(p)) }}</h2>
           @if (p.kind === 'handover') {
             <g-system-handover [system]="p.system" [key]="p.key" [webhookSecret]="p.webhookSecret" (closed)="closePanel()" />
@@ -131,23 +132,15 @@ const ASKING: Record<Action, { label: MessageKey; finish: MessageKey }> = {
 export class SystemsPage {
   protected readonly i18n = inject(I18n);
   protected readonly store = inject(SystemsStore);
-  private readonly injector = inject(Injector);
-  private readonly box = viewChild<ElementRef<HTMLElement>>('box');
   protected readonly phone = media('(max-width: 720px)');
   protected readonly trackById = trackById;
   protected readonly tableStyle = { 'table-layout': 'fixed', 'min-width': '1180px' };
 
-  protected readonly panel = signal<Panel | null>(null);
-  /** The panel as a list of one, so that a form for another system is a new form, with nothing in it of the one before. */
-  protected readonly open = computed(() => {
-    const panel = this.panel();
-    return panel ? [panel] : [];
-  });
   protected readonly asking = ASKING;
   /** The question that is open, what the server turned the last action down for, and how it ended, for a reader of the screen. */
-  protected readonly rows = new RowActions<Action>({ busy: this.store.busy, failure: 'systems.actionFailed' });
-  /** What opened the panel, which gets the cursor back when it closes. */
-  private opener = 'add';
+  protected readonly rows = new RowActions<Action>({ busy: this.store.busy, failure: 'systems.actionFailed', toggle: 'close' });
+  /** The form to connect a system or to change one, or what is handed over: one at a time, above the list. */
+  protected readonly panel = new OpenPanel<Panel>({ busy: this.store.busy, rows: this.rows });
 
   /** Where the outcomes of a system's requests go, or a dash for a system that is asked for them instead. */
   protected webhook(system: AdminSystem): string {
@@ -162,19 +155,13 @@ export class SystemsPage {
     return panel.kind === 'add' ? 'add' : `${panel.kind}:${panel.system.id}`;
   }
 
-  /** Opening a panel, or doing something else, takes the open question back. Nothing is made over while a change is on its way. */
+  /** Opening a panel takes the open question back. Nothing is made over while a change is on its way. */
   protected openAdd(): void {
-    if (this.store.busy()) return;
-    this.rows.clear();
-    this.opener = 'add';
-    this.panel.set({ kind: 'add' });
+    this.panel.show({ kind: 'add' }, 'add');
   }
 
   protected edit(system: AdminSystem): void {
-    if (this.store.busy()) return;
-    this.rows.clear();
-    this.opener = `edit-${system.id}`;
-    this.panel.set({ kind: 'edit', system });
+    this.panel.show({ kind: 'edit', system }, `edit-${system.id}`);
   }
 
   protected finish(system: AdminSystem, action: Action): Promise<void> {
@@ -183,15 +170,12 @@ export class SystemsPage {
 
   /** A system was connected: the form gives way to what is handed over, with its key and its webhook secret in it. */
   protected added(added: AddedSystem): void {
-    this.handOver(added.system, added.key, added.webhookSecret, 'systems.added');
+    this.panel.handOver({ kind: 'handover', system: added.system, key: added.key, webhookSecret: added.webhookSecret, title: 'systems.added' });
   }
 
-  /** Closes the panel, and gives the cursor back to what opened it. A question that was open beside it is not asked any more. */
+  /** Closes the panel, and gives the cursor back to what opened it. */
   protected closePanel(): void {
-    if (!this.panel()) return;
-    this.rows.dropQuestion();
-    this.panel.set(null);
-    this.rows.giveBackTheCursor(this.opener);
+    this.panel.close();
   }
 
   protected reopen(system: AdminSystem): Promise<void> {
@@ -212,15 +196,8 @@ export class SystemsPage {
   private renew(system: AdminSystem): Promise<void> {
     return this.rows.act(system.name, this.rows.buttonOf('renew', system.id), async () => {
       const renewed = await this.store.renewKey(system.id);
-      this.opener = this.rows.buttonOf('renew', system.id);
-      this.handOver(system, renewed.key, renewed.webhookSecret, 'systems.renewed');
+      this.panel.handOver(
+        { kind: 'handover', system, key: renewed.key, webhookSecret: renewed.webhookSecret, title: 'systems.renewed' }, this.rows.buttonOf('renew', system.id));
     }, false);
-  }
-
-  /** What is handed over replaces the panel, and a question that was open beside it is not asked any more. */
-  private handOver(system: AdminSystem, key: string, webhookSecret: string, title: MessageKey): void {
-    this.rows.dropQuestion();
-    this.panel.set({ kind: 'handover', system, key, webhookSecret, title });
-    afterNextRender(() => this.box()?.nativeElement.focus(), { injector: this.injector });
   }
 }

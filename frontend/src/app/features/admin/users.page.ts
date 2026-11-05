@@ -1,5 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, inject, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { TableModule } from 'primeng/table';
 
 import { AddedUser, AdminUser } from '../../api/models';
@@ -10,6 +10,7 @@ import { MessageKey } from '../../core/i18n/tr';
 import { media } from '../../core/media';
 import { trackById } from '../../core/track';
 import { LevelBadge } from '../../ui/level-badge';
+import { OpenPanel } from './open-panel';
 import { RowActions } from './row-actions';
 import { UserForm } from './user-form';
 import { UserHandover } from './user-handover';
@@ -38,9 +39,10 @@ const ASKING: Record<Action, { label: MessageKey; finish: MessageKey }> = {
  * the panel that shows it, and by nothing else: it is gone when the panel closes.
  *
  * Closing a user and resetting a password or a phone ask once, in place, as the trader's İptal et does: the button gives
- * way to one that finishes it and one that gives it up ({@link RowActions}, which the page of the systems uses as well).
- * The row of the admin who is signed in has no Kapat and no Şifreyi sıfırla, which the server refuses or which would sign
- * the admin out before the new password is read; their own Kodu sıfırla signs them out as soon as it is done.
+ * way to one that finishes it and one that gives it up. That, and the panel that the forms and the hand-overs open in, are
+ * shared with the page of the systems ({@link RowActions}, {@link OpenPanel}). The row of the admin who is signed in has no
+ * Kapat and no Şifreyi sıfırla, which the server refuses or which would sign the admin out before the new password is read;
+ * their own Kodu sıfırla signs them out as soon as it is done.
  */
 @Component({
   selector: 'g-users-page',
@@ -82,8 +84,8 @@ const ASKING: Record<Action, { label: MessageKey; finish: MessageKey }> = {
       <div class="sr-only" aria-live="polite">{{ rows.announcement() }}</div>
       @if (store.failed()) { <p class="error" role="alert">{{ i18n.t('common.error') }} <button type="button" class="g-btn-sm" (click)="store.load()">{{ i18n.t('common.retry') }}</button></p> }
       @if (rows.problem(); as p) { <p class="error" role="alert">{{ p.name }}: {{ i18n.t(p.text) }}</p> }
-      @for (p of open(); track key(p)) {
-        <div #box class="panel" role="region" tabindex="-1" aria-labelledby="user-panel-h">
+      @for (p of panel.open(); track key(p)) {
+        <div class="panel" data-focus="panel" role="region" tabindex="-1" aria-labelledby="user-panel-h">
           <h2 id="user-panel-h">{{ i18n.t(title(p)) }}</h2>
           @if (p.kind === 'handover') {
             <g-user-handover [user]="p.user" [password]="p.password" (closed)="closePanel()" />
@@ -150,27 +152,19 @@ export class UsersPage {
   protected readonly store = inject(UsersStore);
   private readonly config = inject(AppConfig);
   private readonly auth = inject(Auth);
-  private readonly injector = inject(Injector);
-  private readonly box = viewChild<ElementRef<HTMLElement>>('box');
   protected readonly phone = media('(max-width: 720px)');
   protected readonly trackById = trackById;
 
   /** Outside the demo, people finish a first login, and passwords and phones are reset; a server that could not say is taken for outside it. */
   protected readonly inDemo = computed(() => this.config.demo() === true);
   protected readonly tableStyle = computed(() => ({ 'table-layout': 'fixed', 'min-width': this.inDemo() ? '1080px' : '1300px' }));
-  protected readonly panel = signal<Panel | null>(null);
-  /** The panel as a list of one, so that a form for another person is a new form, with nothing in it of the one before. */
-  protected readonly open = computed(() => {
-    const panel = this.panel();
-    return panel ? [panel] : [];
-  });
   protected readonly asking = ASKING;
   /** The admin who is signed in, whose own row offers no Kapat and no Şifreyi sıfırla. */
   protected readonly me = computed(() => this.auth.user()?.id);
   /** The question that is open, what the server turned the last action down for, and how it ended, for a reader of the screen. */
-  protected readonly rows = new RowActions<Action>({ busy: this.store.busy, failure: 'users.actionFailed' });
-  /** What opened the panel, which gets the cursor back when it closes. */
-  private opener = 'add';
+  protected readonly rows = new RowActions<Action>({ busy: this.store.busy, failure: 'users.actionFailed', toggle: 'close' });
+  /** The form to add a user or to change one, or what is handed over: one at a time, above the list. */
+  protected readonly panel = new OpenPanel<Panel>({ busy: this.store.busy, rows: this.rows });
 
   protected roleName(user: AdminUser): string {
     return this.i18n.t(`roleName.${user.role}`);
@@ -184,19 +178,13 @@ export class UsersPage {
     return panel.kind === 'add' ? 'add' : `${panel.kind}:${panel.user.id}`;
   }
 
-  /** Opening a panel, or doing something else, takes the open question back. Nothing is made over while a change is on its way. */
+  /** Opening a panel takes the open question back. Nothing is made over while a change is on its way. */
   protected openAdd(): void {
-    if (this.store.busy()) return;
-    this.rows.clear();
-    this.opener = 'add';
-    this.panel.set({ kind: 'add' });
+    this.panel.show({ kind: 'add' }, 'add');
   }
 
   protected edit(user: AdminUser): void {
-    if (this.store.busy()) return;
-    this.rows.clear();
-    this.opener = `edit-${user.id}`;
-    this.panel.set({ kind: 'edit', user });
+    this.panel.show({ kind: 'edit', user }, `edit-${user.id}`);
   }
 
   protected finish(user: AdminUser, action: Action): Promise<void> {
@@ -205,15 +193,12 @@ export class UsersPage {
 
   /** A user was added: the form gives way to what is handed over, with the one-time password in it. */
   protected added(added: AddedUser): void {
-    this.handOver(added.user, added.oneTimePassword, 'users.added');
+    this.panel.handOver({ kind: 'handover', user: added.user, password: added.oneTimePassword, title: 'users.added' });
   }
 
-  /** Closes the panel, and gives the cursor back to what opened it. A question that was open beside it is not asked any more. */
+  /** Closes the panel, and gives the cursor back to what opened it. */
   protected closePanel(): void {
-    if (!this.panel()) return;
-    this.rows.dropQuestion();
-    this.panel.set(null);
-    this.rows.giveBackTheCursor(this.opener);
+    this.panel.close();
   }
 
   protected reopen(user: AdminUser): Promise<void> {
@@ -252,15 +237,7 @@ export class UsersPage {
   private resetPassword(user: AdminUser): Promise<void> {
     return this.rows.act(user.displayName, this.rows.buttonOf('password', user.id), async () => {
       const reset = await this.store.resetPassword(user.id);
-      this.opener = `password-${user.id}`;
-      this.handOver(user, reset.oneTimePassword, 'users.passwordReset');
+      this.panel.handOver({ kind: 'handover', user, password: reset.oneTimePassword, title: 'users.passwordReset' }, this.rows.buttonOf('password', user.id));
     }, false);
-  }
-
-  /** What is handed over replaces the panel, and a question that was open beside it is not asked any more. */
-  private handOver(user: AdminUser, password: string | null, title: MessageKey): void {
-    this.rows.dropQuestion();
-    this.panel.set({ kind: 'handover', user, password, title });
-    afterNextRender(() => this.box()?.nativeElement.focus(), { injector: this.injector });
   }
 }

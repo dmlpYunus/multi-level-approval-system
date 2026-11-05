@@ -1,9 +1,10 @@
 import { provideHttpClient } from '@angular/common/http';
-import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { AddedSystem, AdminSystem } from '../../api/models';
+import { alerts, answer, buttonIn, click as press, el, factsIn, field, labelsIn, messagesIn, onBackend, settle, text, type } from './admin.testing';
 import { SystemForm } from './system-form';
 import { SystemsStore } from './systems.store';
 
@@ -46,7 +47,7 @@ describe('SystemForm', () => {
     }
   });
 
-  const settle = () => new Promise(resolve => setTimeout(resolve));
+  const { call } = onBackend(() => backend);
 
   /** What the form told its owner. */
   type Told = { added: AddedSystem[]; saved: number; closed: number };
@@ -66,30 +67,7 @@ describe('SystemForm', () => {
     return { fixture, told };
   }
 
-  const el = (fixture: ComponentFixture<unknown>) => fixture.nativeElement as HTMLElement;
-  const text = (node: Element | null | undefined) => node?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
-  const field = (fixture: ComponentFixture<unknown>, id: string) => el(fixture).querySelector('#' + id) as HTMLInputElement;
-  const labelsIn = (scope: Element | null) => Array.from(scope?.querySelectorAll('label') ?? []).map(label => text(label));
-  const alerts = (scope: Element | null) => Array.from(scope?.querySelectorAll('[role="alert"]') ?? []).map(alert => text(alert));
-  const messagesIn = (scope: Element | null) => Array.from(scope?.querySelectorAll('small.err') ?? []).map(small => text(small));
-  const factsIn = (scope: Element | null) =>
-    Object.fromEntries(Array.from(scope?.querySelectorAll('dt') ?? []).map(dt => [text(dt), text(dt.nextElementSibling)]));
   const submit = (fixture: ComponentFixture<unknown>) => el(fixture).querySelector('button[type="submit"]') as HTMLButtonElement;
-  const buttonIn = (scope: Element | null, label: string) =>
-    Array.from(scope?.querySelectorAll('button') ?? []).find(button => text(button).startsWith(label)) as HTMLButtonElement | undefined;
-
-  function press(fixture: ComponentFixture<unknown>, button: HTMLButtonElement | undefined): void {
-    if (!button) throw new Error('No such button');
-    button.click();
-    fixture.detectChanges();
-  }
-
-  function type(fixture: ComponentFixture<unknown>, id: string, typed: string): void {
-    const box = field(fixture, id);
-    box.value = typed;
-    box.dispatchEvent(new Event('input'));
-    fixture.detectChanges();
-  }
 
   const NEW_SYSTEM = { name: 'Müşteri sistemi', requestType: 'Kredi limiti', code: 'credit-limit', webhook: 'https://crm.sirket.com/hooks/approval' };
 
@@ -100,15 +78,6 @@ describe('SystemForm', () => {
     type(fixture, 'sf-type', v.requestType);
     type(fixture, 'sf-code', v.code);
     type(fixture, 'sf-webhook', v.webhook);
-  }
-
-  /** The one call to {@code url} by {@code method} that the form has made. */
-  const call = (method: string, url: string): TestRequest => backend.expectOne(r => r.method === method && r.url === url);
-
-  /** Answers a call, and lets what follows from it happen. */
-  async function answer(request: TestRequest, body: unknown, status?: { status: number; statusText: string }): Promise<void> {
-    request.flush(body, status);
-    await settle();
   }
 
   /** The list that the store loads again after a change, which the server answers with nothing of interest here. */
@@ -226,18 +195,21 @@ describe('SystemForm', () => {
       await reload();
     });
 
-    it('cannot be given up, or sent, while something else of the screen is being changed', async () => {
+    it('cannot be given up, or sent, while something else of the screen is being changed, however fast it is pressed', async () => {
       const { fixture, told } = await render();
       fillAdd(fixture);
       const store = TestBed.inject(SystemsStore);
+      // the buttons are taken before the screen has drawn that the other change is on its way: they are still on, and only the guards of the code stand in the way
+      const giveUp = buttonIn(el(fixture), 'Vazgeç')!;
+      const send = submit(fixture);
 
       void store.close('s-other');
+      giveUp.click();
+      send.click();
       fixture.detectChanges();
+
       expect(buttonIn(el(fixture), 'Vazgeç')!.disabled).toBe(true);
       expect(submit(fixture).disabled).toBe(true);
-      buttonIn(el(fixture), 'Vazgeç')!.click();
-      submit(fixture).click();
-
       expect(told.closed).toBe(0);
       const sent = backend.match(r => r.method !== 'GET');
       expect(sent.map(r => `${r.request.method} ${r.request.url}`)).toEqual([`POST ${SYSTEMS}/s-other/close`]);
@@ -337,7 +309,16 @@ describe('SystemForm', () => {
         ['a webhook with a port that is no number', 'webhook', 'http://shop.example.com:abc/hook'],
         ['a webhook with a character the server cannot read in its path', 'webhook', 'https://shop.example.com/<hook>'],
         ['a webhook with a broken escape', 'webhook', 'https://shop.example.com/hook%zz'],
-        ['a webhook with an unclosed bracket for an address', 'webhook', 'http://[::1/hook']
+        ['a webhook with an unclosed bracket for an address', 'webhook', 'http://[::1/hook'],
+        ['a webhook with a whole pair of brackets in its path', 'webhook', 'http://a.b/[1]'],
+        ['a webhook with an opening bracket in its path', 'webhook', 'http://a.b/a['],
+        ['a webhook with a closing bracket in its path', 'webhook', 'http://a.b/a]'],
+        ['a webhook with a broken escape in the user', 'webhook', 'http://a%zz@a.b/hook'],
+        ['a webhook with a bracket in the user', 'webhook', 'http://a[b@a.b/hook'],
+        ['a webhook with a second hash in its fragment', 'webhook', 'https://shop.example.com/hook#a#b'],
+        ['a webhook with a bracket in a path that has a query', 'webhook', 'https://shop.example.com/a[1]?ids[]=1'],
+        ['a webhook with a no-break space in it, which is a space', 'webhook', `https://shop.example.com/a${String.fromCharCode(0xa0)}b`],
+        ['a webhook with a control character from beyond ASCII in it', 'webhook', `https://shop.example.com/a${String.fromCharCode(0x85)}b`]
       ])('turns back %s', async (_, id, typed) => {
         const { fixture } = await render();
         fillAdd(fixture);
@@ -369,7 +350,10 @@ describe('SystemForm', () => {
         ['a webhook with a query and a fragment', 'webhook', 'webhookUrl', 'https://shop.example.com/hook?team=a#top'],
         ['a webhook with a letter outside ASCII in the path', 'webhook', 'webhookUrl', 'https://shop.example.com/onay/ünlü'],
         ['a webhook with an escape in the path', 'webhook', 'webhookUrl', 'https://shop.example.com/a%20hook'],
-        ['a webhook of a host alone', 'webhook', 'webhookUrl', 'https://shop.example.com']
+        ['a webhook of a host alone', 'webhook', 'webhookUrl', 'https://shop.example.com'],
+        ['a webhook with brackets in its query and its fragment, which the server takes', 'webhook', 'webhookUrl', 'https://shop.example.com/hook?ids[]=1&ids[]=2#part[1]'],
+        ['a webhook with a user with an escape and the signs a user may have', 'webhook', 'webhookUrl', 'http://hook%40team:s3cret!~*\'();&=+$,@shop.example.com/hook'],
+        ['a webhook with a zero-width no-break space in its path, which the server takes as a character beyond ASCII that is no space', 'webhook', 'webhookUrl', `https://shop.example.com/a${String.fromCharCode(0xfeff)}b`]
       ])('lets through %s', async (_, id, key, typed) => {
         const { fixture } = await render();
         fillAdd(fixture);

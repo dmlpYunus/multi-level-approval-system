@@ -1,5 +1,5 @@
 import { provideHttpClient } from '@angular/common/http';
-import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { providePrimeNG } from 'primeng/config';
@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AdminUser, PolicyView } from '../../api/models';
 import { AppConfig } from '../../core/app-config';
+import { alerts, announced, answer, askAndFinish, buttonIn, buttonsIn, cellsOf, click, el, factsIn, field, finishers, headers, labelsIn, messagesIn, onBackend, panel, rowOf, rows, screen, settle, show, submit, text, type } from './admin.testing';
 import { UsersPage } from './users.page';
 import { UsersStore } from './users.store';
 
@@ -69,14 +70,7 @@ describe('UsersPage', () => {
     }
   });
 
-  const settle = () => new Promise(resolve => setTimeout(resolve));
-
-  /** Lets the answers that were flushed reach the screen. */
-  async function show(fixture: ComponentFixture<unknown>): Promise<void> {
-    await settle();
-    await fixture.whenStable();
-    fixture.detectChanges();
-  }
+  const { call, reload: reloadFrom } = onBackend(() => backend);
 
   /** The server says how the installation runs, as it does when the app starts; null is a server that cannot say. */
   async function configure(demo: boolean | null): Promise<void> {
@@ -96,42 +90,6 @@ describe('UsersPage', () => {
     backend.expectOne(POLICIES).flush(options.levels ?? LEVELS_0_TO_5);
     await show(fixture);
     return fixture;
-  }
-
-  const el = (fixture: ComponentFixture<unknown>) => fixture.nativeElement as HTMLElement;
-  const text = (node: Element | null | undefined) => node?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
-  const headers = (fixture: ComponentFixture<unknown>) => Array.from(el(fixture).querySelectorAll('thead th')).map(th => text(th));
-  const cellsOf = (row: Element) => Array.from(row.querySelectorAll('td')).map(td => text(td));
-  const rows = (fixture: ComponentFixture<unknown>) => Array.from(el(fixture).querySelectorAll('tbody tr')).map(cellsOf);
-  /** The row of the person named {@code name}, on a desk. */
-  const rowOf = (fixture: ComponentFixture<unknown>, name: string) =>
-    Array.from(el(fixture).querySelectorAll('tbody tr')).find(row => text(row.querySelector('td')) === name) as HTMLElement;
-  /** The buttons in {@code scope}, by their names. */
-  const buttonsIn = (scope: Element) => Array.from(scope.querySelectorAll('button')).map(button => text(button));
-  const buttonIn = (scope: Element | null | undefined, label: string) =>
-    Array.from(scope?.querySelectorAll('button') ?? []).find(button => text(button).startsWith(label)) as HTMLButtonElement | undefined;
-  /** The facts of a list of labelled pairs: the label of each, and what it says. */
-  const factsIn = (scope: Element | null) =>
-    Object.fromEntries(Array.from(scope?.querySelectorAll('dt') ?? []).map(dt => [text(dt), text(dt.nextElementSibling)]));
-  const panel = (fixture: ComponentFixture<unknown>) => el(fixture).querySelector('.panel') as HTMLElement | null;
-  const field = (fixture: ComponentFixture<unknown>, id: string) => el(fixture).querySelector('#' + id) as HTMLInputElement & HTMLSelectElement;
-  const labelsIn = (scope: Element | null) => Array.from(scope?.querySelectorAll('label') ?? []).map(label => text(label));
-  const alerts = (scope: Element | null) => Array.from(scope?.querySelectorAll('[role="alert"]') ?? []).map(alert => text(alert));
-  const messagesIn = (scope: Element | null) => Array.from(scope?.querySelectorAll('small.err') ?? []).map(small => text(small));
-  /** What the screen says to a reader of the screen, after an action. */
-  const announced = (fixture: ComponentFixture<unknown>) => text(el(fixture).querySelector('.sr-only[aria-live="polite"]'));
-
-  function click(fixture: ComponentFixture<unknown>, button: HTMLButtonElement | undefined): void {
-    if (!button) throw new Error('No such button');
-    button.click();
-    fixture.detectChanges();
-  }
-
-  function type(fixture: ComponentFixture<unknown>, id: string, typed: string): void {
-    const box = field(fixture, id);
-    box.value = typed;
-    box.dispatchEvent(new Event('input'));
-    fixture.detectChanges();
   }
 
   function pick(fixture: ComponentFixture<unknown>, id: string, value: string): void {
@@ -155,23 +113,8 @@ describe('UsersPage', () => {
     if (v.role === 'APPROVER') pick(fixture, 'uf-level', v.level);
   }
 
-  const submit = (fixture: ComponentFixture<unknown>) => panel(fixture)!.querySelector('button[type="submit"]') as HTMLButtonElement;
-
-  /** The one call to {@code url} by {@code method} that the screen has made. */
-  const call = (method: string, url: string): TestRequest => backend.expectOne(r => r.method === method && r.url === url);
-
-  /** Answers a call, and lets what follows from it happen. */
-  async function answer(request: TestRequest, body: unknown, status?: { status: number; statusText: string }): Promise<void> {
-    request.flush(body, status);
-    await settle();
-  }
-
   /** The list the screen loads again after a change, which the server answers with {@code users}. */
-  async function reload(fixture: ComponentFixture<unknown>, users: AdminUser[]): Promise<void> {
-    await settle();
-    call('GET', USERS).flush(users);
-    await show(fixture);
-  }
+  const reload = (fixture: ComponentFixture<unknown>, users: AdminUser[]) => reloadFrom(fixture, USERS, users);
 
   /** Answers the add that is on its way as the server does, and the list that is loaded after it. */
   async function finishAdd(fixture: ComponentFixture<unknown>, added: unknown = { user: ayse, oneTimePassword: null }, list: AdminUser[] = IN_DEMO): Promise<void> {
@@ -179,36 +122,10 @@ describe('UsersPage', () => {
     await reload(fixture, list);
   }
 
-  /**
-   * Presses what an admin presses for an action that asks first, and then the button that finishes it. The row is looked
-   * up again for each press: the screen draws it anew.
-   */
-  function askAndFinish(fixture: ComponentFixture<unknown>, scope: () => Element | undefined, action: string, finishing: string): void {
-    click(fixture, buttonIn(scope(), action));
-    click(fixture, buttonIn(scope(), finishing));
-  }
-
-  /** The buttons on the screen that finish what a question asked, by name. */
-  const finishers = (fixture: ComponentFixture<unknown>, word: string) => buttonsIn(el(fixture)).filter(name => name.includes(word));
-
   /** Signs in as {@code admin}, as the login leaves the session in the browser. */
   function signIn(admin: AdminUser): void {
     sessionStorage.setItem('mlas.token', JSON.stringify('t0ken'));
     sessionStorage.setItem('mlas.user', JSON.stringify({ id: admin.id, username: admin.username, displayName: admin.displayName, role: admin.role, approvalLevel: null }));
-  }
-
-  /**
-   * The answer {@code window.matchMedia} gives: a phone's screen or a desk's. {@code resize} is the screen crossing the
-   * breakpoint.
-   */
-  function screen(phone: boolean) {
-    let changed: (event: MediaQueryListEvent) => void = () => undefined;
-    vi.stubGlobal('matchMedia', (query: string) => ({
-      matches: phone, media: query,
-      addEventListener: (_: string, listener: (event: MediaQueryListEvent) => void) => { changed = listener; },
-      removeEventListener: () => undefined
-    }));
-    return { resize: (matches: boolean) => changed({ matches } as MediaQueryListEvent) };
   }
 
   describe('the list', () => {

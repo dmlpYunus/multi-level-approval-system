@@ -1,9 +1,10 @@
-import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, inject, input, linkedSignal, output, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, afterNextRender, computed, inject, input, linkedSignal, output, signal, viewChild } from '@angular/core';
 
 import { AddedSystem, AdminSystem, NewSystem, SystemChange } from '../../api/models';
 import { I18n } from '../../core/i18n/i18n.service';
 import { MessageKey } from '../../core/i18n/tr';
 import { reasonOf, refusalText } from '../../core/refusal';
+import { FormChecks } from './form-checks';
 import { SystemsStore } from './systems.store';
 
 /** What the server takes of a system, so that a 400 is rare: the limits of `ConnectedSystem` in the backend. */
@@ -12,18 +13,30 @@ const CODE = /^[a-z][a-z0-9-]{1,39}$/;
 /** The code of the trading demo, which no connected system can have. */
 const RESERVED = 'trade-order';
 
+const ESCAPE = '%[0-9A-Fa-f]{2}';
+/** A character beyond ASCII that is no control and no space: the server takes it as it is. */
+const OTHER = String.raw`[^\x00-\x9f\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]`;
+const USER = String.raw`(?:[A-Za-z0-9\-_.!~*'();:&=+$,]|${ESCAPE}|${OTHER})*`;
+const PATH = String.raw`(?:[A-Za-z0-9\-_.!~*'():@&=+$,;/]|${ESCAPE}|${OTHER})*`;
+const QUERY = String.raw`(?:[A-Za-z0-9\-_.!~*'();/?:@&=+$,\[\]]|${ESCAPE}|${OTHER})*`;
 const LABEL = String.raw`[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?`;
 const HOST = String.raw`(?:${LABEL}(?:\.${LABEL})*\.?|\[[0-9A-Fa-f:.]+\])`;
-const REST = String.raw`(?:[^\s<>"{}|\\^\x60%]|%[0-9A-Fa-f]{2})*`;
 /**
  * An http or https address with a host, and nothing more (the policy of R19: where the host is, inside the network or
- * outside, is for the admin to say). The host is read the way `java.net.URI` reads it, whose answer decides: labels of
- * ASCII letters, digits and inner hyphens (an underscore, as in a service called `shop_api`, makes it no host), or an
- * address in brackets; then a port, a path, a query or a fragment that has no space and none of the characters the server
- * cannot read. It stays a little more open than the server, which also refuses a host such as `1.2.3` or `a.1b`: that
- * is left to the server's answer, which the form words as a failure to save, and no valid address is turned back.
+ * outside, is for the admin to say). What is checked is the grammar of `java.net.URI`, which reads it on the server:
+ * - the user, if there is one: letters, digits, `-_.!~*'()`, `;:&=+$,` and `%` with two hex digits;
+ * - the host: labels of letters, digits and inner hyphens between dots (an underscore, as in a service called `shop_api`,
+ *   makes it no host), or an address in brackets; then a port of digits, if there is one;
+ * - the path: letters, digits, `-_.!~*'()`, `:@&=+$,;/` and `%` with two hex digits, and no brackets;
+ * - the query, and the fragment after it: letters, digits, `-_.!~*'()`, `;/?:@&=+$,`, brackets and `%` with two hex
+ *   digits, and a fragment has no `#` of its own;
+ * - in every one of them, any character beyond ASCII that is no control and no space.
+ * Nothing that the server takes is turned back: a run of about 2,000 addresses against `java.net.URI` found none. It
+ * stays a little more open in two places, which the server's 400 answers and the form words as a failure to save: a host
+ * whose last label starts with a digit and is not four numbers up to 255 (`1.2.3`, `a.1b`, `256.1.1.1`), and an address
+ * in brackets that is no IPv6 address (`[1:2:3]`).
  */
-const WEBHOOK = new RegExp(String.raw`^https?://(?:[^\s/?#@]*@)?${HOST}(?::[0-9]*)?(?:[/?#]${REST})?$`, 'i');
+const WEBHOOK = new RegExp(String.raw`^https?://(?:${USER}@)?${HOST}(?::[0-9]*)?(?:/${PATH})?(?:\?${QUERY})?(?:#${QUERY})?$`, 'i');
 
 type Field = 'name' | 'type' | 'code' | 'webhook';
 
@@ -47,34 +60,34 @@ type Field = 'name' | 'type' | 'code' | 'webhook';
         <div class="field">
           <label for="sf-name">{{ i18n.t('col.name') }}</label>
           <input #first id="sf-name" class="in" type="text" autocomplete="off" maxlength="60" [value]="name()" (input)="name.set(typed($event))"
-                 [attr.aria-invalid]="invalid('name')" [attr.aria-describedby]="describedBy('name')" />
-          @if (shown().name; as message) { <small class="err" id="sf-name-err">{{ i18n.t(message) }}</small> }
+                 [attr.aria-invalid]="checks.invalid('name')" [attr.aria-describedby]="checks.describedBy('name')" />
+          @if (checks.shown().name; as message) { <small class="err" id="sf-name-err">{{ i18n.t(message) }}</small> }
         </div>
         <div class="field">
           <label for="sf-type">{{ i18n.t('col.requestType') }}</label>
           <input id="sf-type" class="in" type="text" autocomplete="off" maxlength="60" [value]="requestType()" (input)="requestType.set(typed($event))"
-                 [attr.aria-invalid]="invalid('type')" [attr.aria-describedby]="describedBy('type')" />
-          @if (shown().type; as message) { <small class="err" id="sf-type-err">{{ i18n.t(message) }}</small> }
+                 [attr.aria-invalid]="checks.invalid('type')" [attr.aria-describedby]="checks.describedBy('type')" />
+          @if (checks.shown().type; as message) { <small class="err" id="sf-type-err">{{ i18n.t(message) }}</small> }
         </div>
         @if (!system()) {
           <div class="field">
             <label for="sf-code">{{ i18n.t('col.code') }}</label>
             <input id="sf-code" class="in" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="40" [value]="code()" (input)="code.set(typed($event))"
-                   [attr.aria-invalid]="invalid('code')" [attr.aria-describedby]="describedBy('code')" />
-            @if (shown().code; as message) { <small class="err" id="sf-code-err">{{ i18n.t(message) }}</small> }
+                   [attr.aria-invalid]="checks.invalid('code')" [attr.aria-describedby]="checks.describedBy('code')" />
+            @if (checks.shown().code; as message) { <small class="err" id="sf-code-err">{{ i18n.t(message) }}</small> }
           </div>
         }
         <div class="field">
           <label for="sf-webhook">{{ i18n.t('systems.webhookUrl') }} <small class="hint">{{ i18n.t('systems.optional') }}</small></label>
           <input id="sf-webhook" class="in" type="url" autocomplete="off" autocapitalize="none" spellcheck="false" [value]="webhook()" (input)="webhook.set(typed($event))"
-                 [attr.aria-invalid]="invalid('webhook')" [attr.aria-describedby]="describedBy('webhook')" />
-          @if (shown().webhook; as message) { <small class="err" id="sf-webhook-err">{{ i18n.t(message) }}</small> }
+                 [attr.aria-invalid]="checks.invalid('webhook')" [attr.aria-describedby]="checks.describedBy('webhook')" />
+          @if (checks.shown().webhook; as message) { <small class="err" id="sf-webhook-err">{{ i18n.t(message) }}</small> }
         </div>
       </div>
-      @if (failure(); as message) { <p class="error" role="alert">{{ i18n.t(message) }}</p> }
+      @if (checks.failure(); as message) { <p class="error" role="alert">{{ i18n.t(message) }}</p> }
       <div class="actions">
         <button type="submit" class="g-btn primary" [disabled]="store.busy()" [attr.aria-busy]="store.busy()">{{ i18n.t(system() ? 'common.save' : 'systems.addSubmit') }}</button>
-        <button type="button" class="g-btn ghost" [disabled]="store.busy()" (click)="leave()">{{ i18n.t('common.back') }}</button>
+        <button type="button" class="g-btn ghost" [disabled]="store.busy()" (click)="checks.leave()">{{ i18n.t('common.back') }}</button>
       </div>
     </form>`,
   styles: `:host { display: block; }`
@@ -82,7 +95,6 @@ type Field = 'name' | 'type' | 'code' | 'webhook';
 export class SystemForm {
   protected readonly i18n = inject(I18n);
   protected readonly store = inject(SystemsStore);
-  private readonly injector = inject(Injector);
   private readonly first = viewChild<ElementRef<HTMLInputElement>>('first');
   private readonly form = viewChild<ElementRef<HTMLFormElement>>('form');
 
@@ -94,15 +106,13 @@ export class SystemForm {
   readonly saved = output<void>();
   readonly closed = output<void>();
 
+  /** What is wrong, from the first try on, and the rest of what the forms of the admin screens do with their checks. */
+  protected readonly checks = new FormChecks<Field>({ prefix: 'sf', errors: () => this.errors(), form: () => this.form()?.nativeElement, busy: this.store.busy, closed: this.closed });
+
   protected readonly name = linkedSignal(() => this.system()?.name ?? '');
   protected readonly requestType = linkedSignal(() => this.system()?.requestType ?? '');
   protected readonly code = signal('');
   protected readonly webhook = linkedSignal(() => this.system()?.webhookUrl ?? '');
-  protected readonly attempted = signal(false);
-  /** What the server turned the save down for, when it was no field of the form's. */
-  protected readonly failure = signal<MessageKey | null>(null);
-  /** The code that the server said is taken: it stays wrong until another is typed. */
-  private readonly taken = signal<string | null>(null);
 
   protected readonly errors = computed(() => {
     const found: Partial<Record<Field, MessageKey>> = {};
@@ -114,14 +124,12 @@ export class SystemForm {
       const code = this.code().trim();
       if (!CODE.test(code)) found.code = 'systems.errCode';
       else if (code === RESERVED) found.code = 'systems.errCodeReserved';
-      else if (code === this.taken()) found.code = 'refusal.CODE_TAKEN';
+      else if (code === this.checks.taken()) found.code = 'refusal.CODE_TAKEN';
     }
     const webhook = this.webhook().trim();
     if (webhook && !WEBHOOK.test(webhook)) found.webhook = 'systems.errWebhook';
     return found;
   });
-  /** What is wrong, from the first try on. */
-  protected readonly shown = computed<Partial<Record<Field, MessageKey>>>(() => (this.attempted() ? this.errors() : {}));
 
   constructor() {
     afterNextRender(() => this.first()?.nativeElement.focus());
@@ -131,30 +139,8 @@ export class SystemForm {
     return (event.target as HTMLInputElement).value;
   }
 
-  protected invalid(field: Field): true | null {
-    return this.shown()[field] ? true : null;
-  }
-
-  protected describedBy(field: Field): string | null {
-    return this.shown()[field] ? `sf-${field}-err` : null;
-  }
-
-  /**
-   * Gives the form up. Not while the store is changing something: an add that is on its way has an answer, a key and a
-   * webhook secret, that need this form to be there to be shown, and the owner makes the screen over when it has the answer.
-   */
-  protected leave(): void {
-    if (!this.store.busy()) this.closed.emit();
-  }
-
   protected async submit(): Promise<void> {
-    if (this.store.busy()) return;
-    this.attempted.set(true);
-    this.failure.set(null);
-    if (Object.keys(this.errors()).length) {
-      this.focusFirstError();
-      return;
-    }
+    if (!this.checks.begin()) return;
     try {
       const connected = this.system();
       if (connected) {
@@ -165,10 +151,10 @@ export class SystemForm {
       }
     } catch (e) {
       if (reasonOf(e) === 'CODE_TAKEN') {
-        this.taken.set(this.code().trim());
-        this.focusFirstError();
+        this.checks.taken.set(this.code().trim());
+        this.checks.focusFirstError();
       } else {
-        this.failure.set(refusalText(e, 'systems.saveFailed'));
+        this.checks.failure.set(refusalText(e, 'systems.saveFailed'));
       }
     }
   }
@@ -180,10 +166,5 @@ export class SystemForm {
 
   private change(): SystemChange {
     return { name: this.name().trim(), requestType: this.requestType().trim(), webhookUrl: this.webhook().trim() };
-  }
-
-  /** Puts the cursor in the first field that is wrong, once its message is on the screen. */
-  private focusFirstError(): void {
-    afterNextRender(() => this.form()?.nativeElement.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(), { injector: this.injector });
   }
 }

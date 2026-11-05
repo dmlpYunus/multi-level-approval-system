@@ -1,0 +1,120 @@
+import { HttpTestingController, TestRequest } from '@angular/common/http/testing';
+import { ComponentFixture } from '@angular/core/testing';
+import { vi } from 'vitest';
+
+/**
+ * What the specs of the admin screens (the pages of users and of systems, and the forms of each) do alike: read what a
+ * screen shows, press its buttons, type in its fields, and answer what it asks of the server. A spec takes what it uses;
+ * what is its own (how it renders, what it fills in, which list it loads again) stays in the spec.
+ */
+
+export const settle = () => new Promise(resolve => setTimeout(resolve));
+
+/** Lets the answers that were flushed reach the screen. */
+export async function show(fixture: ComponentFixture<unknown>): Promise<void> {
+  await settle();
+  await fixture.whenStable();
+  fixture.detectChanges();
+}
+
+export const el = (fixture: ComponentFixture<unknown>) => fixture.nativeElement as HTMLElement;
+
+export const text = (node: Element | null | undefined) => node?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+
+export const headers = (fixture: ComponentFixture<unknown>) => Array.from(el(fixture).querySelectorAll('thead th')).map(th => text(th));
+
+export const cellsOf = (row: Element) => Array.from(row.querySelectorAll('td')).map(td => text(td));
+
+export const rows = (fixture: ComponentFixture<unknown>) => Array.from(el(fixture).querySelectorAll('tbody tr')).map(cellsOf);
+
+/** The row of a table whose first cell says {@code name}. */
+export const rowOf = (fixture: ComponentFixture<unknown>, name: string) =>
+  Array.from(el(fixture).querySelectorAll('tbody tr')).find(row => text(row.querySelector('td')) === name) as HTMLElement;
+
+/** The buttons in {@code scope}, by their names. */
+export const buttonsIn = (scope: Element) => Array.from(scope.querySelectorAll('button')).map(button => text(button));
+
+export const buttonIn = (scope: Element | null | undefined, label: string) =>
+  Array.from(scope?.querySelectorAll('button') ?? []).find(button => text(button).startsWith(label)) as HTMLButtonElement | undefined;
+
+/** The facts of a list of labelled pairs: the label of each, and what it says. */
+export const factsIn = (scope: Element | null) =>
+  Object.fromEntries(Array.from(scope?.querySelectorAll('dt') ?? []).map(dt => [text(dt), text(dt.nextElementSibling)]));
+
+export const panel = (fixture: ComponentFixture<unknown>) => el(fixture).querySelector('.panel') as HTMLElement | null;
+
+export const field = (fixture: ComponentFixture<unknown>, id: string) => el(fixture).querySelector('#' + id) as HTMLInputElement & HTMLSelectElement;
+
+export const labelsIn = (scope: Element | null) => Array.from(scope?.querySelectorAll('label') ?? []).map(label => text(label));
+
+export const alerts = (scope: Element | null) => Array.from(scope?.querySelectorAll('[role="alert"]') ?? []).map(alert => text(alert));
+
+export const messagesIn = (scope: Element | null) => Array.from(scope?.querySelectorAll('small.err') ?? []).map(small => text(small));
+
+/** What the screen says to a reader of the screen, after an action. */
+export const announced = (fixture: ComponentFixture<unknown>) => text(el(fixture).querySelector('.sr-only[aria-live="polite"]'));
+
+export function click(fixture: ComponentFixture<unknown>, button: HTMLButtonElement | undefined): void {
+  if (!button) throw new Error('No such button');
+  button.click();
+  fixture.detectChanges();
+}
+
+export function type(fixture: ComponentFixture<unknown>, id: string, typed: string): void {
+  const box = field(fixture, id);
+  box.value = typed;
+  box.dispatchEvent(new Event('input'));
+  fixture.detectChanges();
+}
+
+export const submit = (fixture: ComponentFixture<unknown>) => panel(fixture)!.querySelector('button[type="submit"]') as HTMLButtonElement;
+
+/** Answers a call, and lets what follows from it happen. */
+export async function answer(request: TestRequest, body: unknown, status?: { status: number; statusText: string }): Promise<void> {
+  request.flush(body, status);
+  await settle();
+}
+
+/**
+ * Presses what an admin presses for an action that asks first, and then the button that finishes it. The row is looked
+ * up again for each press: the screen draws it anew.
+ */
+export function askAndFinish(fixture: ComponentFixture<unknown>, scope: () => Element | undefined, action: string, finishing: string): void {
+  click(fixture, buttonIn(scope(), action));
+  click(fixture, buttonIn(scope(), finishing));
+}
+
+/** The buttons on the screen that finish what a question asked, by name. */
+export const finishers = (fixture: ComponentFixture<unknown>, word: string) => buttonsIn(el(fixture)).filter(name => name.includes(word));
+
+/**
+ * The answer {@code window.matchMedia} gives: a phone's screen or a desk's. {@code resize} is the screen crossing the
+ * breakpoint.
+ */
+export function screen(phone: boolean) {
+  let changed: (event: MediaQueryListEvent) => void = () => undefined;
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: phone, media: query,
+    addEventListener: (_: string, listener: (event: MediaQueryListEvent) => void) => { changed = listener; },
+    removeEventListener: () => undefined
+  }));
+  return { resize: (matches: boolean) => changed({ matches } as MediaQueryListEvent) };
+}
+
+/**
+ * The helpers that need the testing backend, for a spec to make once it has one: {@code backend} is looked up when a helper
+ * is used, as the spec makes the backend before each test.
+ */
+export function onBackend(backend: () => HttpTestingController) {
+  /** The one call to {@code url} by {@code method} that the screen has made. */
+  const call = (method: string, url: string): TestRequest => backend().expectOne(r => r.method === method && r.url === url);
+
+  /** The list a screen loads again after a change, which the server answers with {@code body}. */
+  async function reload(fixture: ComponentFixture<unknown>, url: string, body: unknown): Promise<void> {
+    await settle();
+    call('GET', url).flush(body);
+    await show(fixture);
+  }
+
+  return { call, reload };
+}

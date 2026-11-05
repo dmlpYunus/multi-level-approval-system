@@ -35,12 +35,14 @@ export class RowActions<Action extends string> {
   /**
    * @param options.busy whether something is being changed: nothing is asked or done until it is not
    * @param options.failure what an action is told as when the server names no reason this app has a text for
+   * @param options.toggle the action whose button and its opposite (Kapat and Yeniden aç) are one place on a row, and so
+   * share a key; none where a screen has no such pair
    */
-  constructor(private readonly options: { busy: Signal<boolean>; failure: MessageKey }) {}
+  constructor(private readonly options: { busy: Signal<boolean>; failure: MessageKey; toggle?: Action }) {}
 
-  /** The key of the button that starts an action, which gets the cursor back. Kapat and Yeniden aç share one: a row has the one or the other. */
+  /** The key of the button that starts an action, which gets the cursor back. The toggling action shares one with its opposite: a row has the one or the other. */
   buttonOf(action: Action, id: string): string {
-    return `${action === 'close' ? 'toggle' : action}-${id}`;
+    return `${action === this.options.toggle ? 'toggle' : action}-${id}`;
   }
 
   /** Whether the question that is open is this action for this row. */

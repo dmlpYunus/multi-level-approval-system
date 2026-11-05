@@ -59,6 +59,11 @@ describe('SecretOnce', () => {
   /** What is read out when something is announced politely. */
   const announced = (scope: Element) => text(scope.querySelector('.sr-only[aria-live="polite"]'));
 
+  /** What the Tab key goes through, in order: the elements that take the focus, each by its role and its name. */
+  const tabStops = (scope: Element) => Array.from(scope.querySelectorAll<HTMLElement>('[tabindex], button, input, select, textarea, a[href]'))
+    .filter(node => node.tabIndex >= 0 && !(node as HTMLButtonElement).disabled)
+    .map(node => `${node.getAttribute('role') ?? node.tagName.toLowerCase()}: ${node.getAttribute('aria-label') ?? text(node)}`);
+
   async function copy(fixture: ComponentFixture<unknown>, index = 0): Promise<void> {
     (el(fixture).querySelectorAll('button')[index] as HTMLButtonElement).click();
     await settle();
@@ -94,6 +99,13 @@ describe('SecretOnce', () => {
       expect(style.fontFamily).not.toMatch(/mono|courier|consolas|menlo/i);
     });
 
+    it('sets its figures to line up itself, and does not wait for the page to hand that down', () => {
+      withClipboard();
+      const fixture = render();
+
+      expect(getComputedStyle(value(el(fixture))).fontVariantNumeric).toBe('tabular-nums');
+    });
+
     it('follows the label and the value its owner gives', () => {
       withClipboard();
       const fixture = render();
@@ -115,6 +127,99 @@ describe('SecretOnce', () => {
 
       expect(text(el(fixture).querySelector('.secret'))).toContain(`System key: ${KEY}`);
       expect(buttons(el(fixture))).toEqual(['Copy System key']);
+    });
+  });
+
+  /** R35: where there is no Kopyala, the value is the one way to the key for a person on the keyboard. */
+  describe('the value, for a person on the keyboard', () => {
+    it('is a stop of the Tab key, named by its label, before the Kopyala that follows it', () => {
+      withClipboard();
+      const fixture = render();
+
+      expect(tabStops(el(fixture))).toEqual(['textbox: Sistem anahtarı', 'button: Kopyala Sistem anahtarı']);
+    });
+
+    it('is a stop of the Tab key where there is no Kopyala, and then the only one', () => {
+      const fixture = render();
+
+      expect(buttons(el(fixture))).toEqual([]);
+      expect(tabStops(el(fixture))).toEqual(['textbox: Sistem anahtarı']);
+    });
+
+    it('is no stop out of order: it takes its place in the page and never goes before it with a positive tab index', () => {
+      withClipboard();
+      const fixture = TestBed.createComponent(Pair);
+      fixture.detectChanges();
+
+      expect(tabStops(el(fixture))).toEqual([
+        'textbox: Sistem anahtarı', 'button: Kopyala Sistem anahtarı', 'textbox: Webhook imza sırrı', 'button: Kopyala Webhook imza sırrı'
+      ]);
+      for (const node of Array.from(el(fixture).querySelectorAll<HTMLElement>('[tabindex]'))) expect(node.tabIndex, text(node)).toBe(0);
+    });
+
+    it('is read out as a read-only text box, which says what it is and that it cannot be typed in', () => {
+      withClipboard();
+      const fixture = render();
+
+      const box = value(el(fixture));
+
+      expect(box.getAttribute('role')).toBe('textbox');
+      expect(box.getAttribute('aria-label')).toBe('Sistem anahtarı');
+      expect(box.getAttribute('aria-readonly')).toBe('true');
+      expect(box.hasAttribute('contenteditable')).toBe(false);
+    });
+
+    it('keeps its name in step with the label its owner gives', () => {
+      withClipboard();
+      const fixture = render();
+
+      fixture.componentInstance.label.set('Tek seferlik şifre');
+      fixture.detectChanges();
+
+      expect(value(el(fixture)).getAttribute('aria-label')).toBe('Tek seferlik şifre');
+    });
+
+    it('has all of its text selected when it takes the focus, so that Ctrl or Cmd and C copy it', () => {
+      withClipboard();
+      const fixture = render();
+      expect(window.getSelection()?.toString()).toBe('');
+
+      value(el(fixture)).focus();
+
+      expect(document.activeElement).toBe(value(el(fixture)));
+      expect(window.getSelection()?.toString()).toBe(KEY);
+    });
+
+    it('has all of its text selected when it takes the focus where there is no Kopyala', () => {
+      const fixture = render();
+
+      value(el(fixture)).focus();
+
+      expect(window.getSelection()?.toString()).toBe(KEY);
+    });
+
+    it('selects the value of the one that takes the focus, and only that one', () => {
+      withClipboard();
+      const fixture = TestBed.createComponent(Pair);
+      fixture.detectChanges();
+      const [first, second] = Array.from(el(fixture).querySelectorAll<HTMLElement>('.value'));
+
+      second.focus();
+      expect(window.getSelection()?.toString()).toBe(SECRET);
+
+      first.focus();
+      expect(window.getSelection()?.toString()).toBe(KEY);
+    });
+
+    it('selects the value it has now, after its owner has given it another', () => {
+      withClipboard();
+      const fixture = render();
+      fixture.componentInstance.value.set(SECRET);
+      fixture.detectChanges();
+
+      value(el(fixture)).focus();
+
+      expect(window.getSelection()?.toString()).toBe(SECRET);
     });
   });
 
