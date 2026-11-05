@@ -4,7 +4,7 @@ import { AddedUser, AdminUser, NewUser, Role, UserChange } from '../../api/model
 import { I18n } from '../../core/i18n/i18n.service';
 import { MessageKey } from '../../core/i18n/tr';
 import { reasonOf, refusalText } from '../../core/refusal';
-import { FormChecks } from './form-checks';
+import { FormChecks } from '../../ui/form-checks';
 import { UsersStore } from './users.store';
 
 /** What the server takes of a user, so that a 400 is rare: the limits of `UserRules` in the backend. */

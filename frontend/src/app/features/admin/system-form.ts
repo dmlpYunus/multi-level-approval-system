@@ -4,7 +4,7 @@ import { AddedSystem, AdminSystem, NewSystem, SystemChange } from '../../api/mod
 import { I18n } from '../../core/i18n/i18n.service';
 import { MessageKey } from '../../core/i18n/tr';
 import { reasonOf, refusalText } from '../../core/refusal';
-import { FormChecks } from './form-checks';
+import { FormChecks } from '../../ui/form-checks';
 import { SystemsStore } from './systems.store';
 
 /** What the server takes of a system, so that a 400 is rare: the limits of `ConnectedSystem` in the backend. */

@@ -15,11 +15,12 @@ function stream(text: string): Response {
 
 describe('Live', () => {
   const logout = vi.fn();
+  const token = signal<string | null>('t0k3n');
   const setup = signal<SetupStep | null>(null);
 
   function live(response: Response): Live {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response));
-    TestBed.configureTestingModule({ providers: [{ provide: Auth, useValue: { token: signal('t0k3n'), setup, logout } }] });
+    TestBed.configureTestingModule({ providers: [{ provide: Auth, useValue: { token, setup, logout } }] });
     return TestBed.inject(Live);
   }
 
@@ -29,6 +30,7 @@ describe('Live', () => {
     vi.unstubAllGlobals();
     vi.useRealTimers();
     logout.mockReset();
+    token.set('t0k3n');
     setup.set(null);
   });
 
@@ -90,6 +92,29 @@ describe('Live', () => {
     await vi.advanceTimersByTimeAsync(1_000);
     expect(fetch).toHaveBeenCalledTimes(1);
     await vi.waitFor(() => expect(service.connected()).toBe(true));
+  });
+
+  it('opens with the token of the person once the last step is taken, and never with the one of a step: each answer of the first login brings a new one', async () => {
+    vi.useFakeTimers();
+    token.set('token-of-the-password-step');
+    setup.set('PASSWORD');
+    const service = live(stream(':open\n\n'));
+    service.start();
+    await vi.advanceTimersByTimeAsync(2_000);
+
+    // the password step answered, with the token of the phone step; the code is confirmed, and the answer has the roles
+    token.set('token-of-the-code-step');
+    setup.set('CODE');
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(fetch).not.toHaveBeenCalled();
+    token.set('token-with-the-roles');
+    setup.set(null);
+    await vi.advanceTimersByTimeAsync(1_000);
+
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledWith('/api/live', expect.objectContaining({
+      headers: expect.objectContaining({ Authorization: 'Bearer token-with-the-roles' })
+    }));
   });
 
   it('ends the session when the token is no longer accepted', async () => {

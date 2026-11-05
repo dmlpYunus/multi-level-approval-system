@@ -12,9 +12,14 @@ describe('codeProblemOf', () => {
     expect(codeProblemOf(failed(403, { violation: 'CODE_REFUSED' }))).toBe('refused');
   });
 
+  it('reads a 403 with the reason CODE_REFUSED, which the confirmation of a phone names, the same way', () => {
+    expect(codeProblemOf(failed(403, { reason: 'CODE_REFUSED', detail: 'The one-time code was not accepted' }))).toBe('refused');
+  });
+
   it('reads a 403 about anything else as no problem of the code', () => {
     expect(codeProblemOf(failed(403, { violation: 'NOT_ELIGIBLE' }))).toBeNull();
     expect(codeProblemOf(failed(403, { violation: 'OWN_REQUEST' }))).toBeNull();
+    expect(codeProblemOf(failed(403, { reason: 'WRONG_PASSWORD' }))).toBeNull();
     expect(codeProblemOf(failed(403, {}))).toBeNull();
     expect(codeProblemOf(failed(403, 'Forbidden'))).toBeNull();
     expect(codeProblemOf(failed(403))).toBeNull();
@@ -22,12 +27,14 @@ describe('codeProblemOf', () => {
 
   it('reads a 429 as code entry closed for a while, whatever it says', () => {
     expect(codeProblemOf(failed(429, { violation: 'CODE_LOCKED' }))).toBe('locked');
+    expect(codeProblemOf(failed(429, { reason: 'CODE_LOCKED', detail: 'Too many wrong one-time codes in a row' }))).toBe('locked');
     expect(codeProblemOf(failed(429))).toBe('locked');
   });
 
   it('reads any other failure as no problem of the code', () => {
     for (const status of [0, 400, 401, 404, 409, 500, 503]) {
       expect(codeProblemOf(failed(status, { violation: 'CODE_REFUSED' })), String(status)).toBeNull();
+      expect(codeProblemOf(failed(status, { reason: 'CODE_REFUSED' })), String(status)).toBeNull();
     }
   });
 

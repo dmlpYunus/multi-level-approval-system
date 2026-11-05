@@ -3,10 +3,10 @@ import { ComponentFixture } from '@angular/core/testing';
 import { vi } from 'vitest';
 
 /**
- * What the specs of the admin screens (the pages of users, of systems and of the level rules, and the forms of each) do
- * alike: read what a screen shows, press its buttons, type in its fields, choose and tick, and answer what it asks of the
- * server. A spec takes what it uses; what is its own (how it renders, what it fills in, which list it loads again) stays
- * in the spec.
+ * What the specs of the screens (the admin pages of users, of systems and of the level rules and the forms of each, and the
+ * steps of the first login) do alike: read what a screen shows, press its buttons, type in its fields, choose and tick, and
+ * answer what it asks of the server. A spec takes what it uses; what is its own (how it renders, what it fills in, which
+ * list it loads again) stays in the spec.
  */
 
 export const settle = () => new Promise(resolve => setTimeout(resolve));

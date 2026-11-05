@@ -18,6 +18,17 @@ export function roleGuard(role: Role): CanActivateFn {
   };
 }
 
+/**
+ * Lets in only a person who still has a step of the first login to take. A visitor goes to the login page, and everyone
+ * else, who has nothing to set up, to their own home.
+ */
+export const setupGuard: CanActivateFn = () => {
+  const auth = inject(Auth), router = inject(Router);
+  const user = auth.user();
+  if (!user || !auth.token()) return router.parseUrl('/login');
+  return auth.setup() ? true : router.parseUrl(homeOf(user.role as Role));
+};
+
 /** The bare root sends a logged-in user home (to the steps of the first login, while any is left) and everyone else to the login page. */
 export const homeRedirect: CanActivateFn = () => {
   const auth = inject(Auth), router = inject(Router);

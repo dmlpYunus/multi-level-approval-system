@@ -5,7 +5,7 @@ import { providePrimeNG } from 'primeng/config';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { PolicyView, QuorumRule } from '../../api/models';
-import { alerts, announced, answer, buttonIn, buttonsIn, click, el, field, headers, labelsIn, messagesIn, onBackend, pick, rowOf, rows, screen, show, text, tick, type } from './admin.testing';
+import { alerts, announced, answer, buttonIn, buttonsIn, click, el, field, headers, labelsIn, messagesIn, onBackend, pick, rowOf, rows, screen, show, text, tick, type } from '../../ui/page.testing';
 import { PoliciesPage } from './policies.page';
 import { PoliciesStore } from './policies.store';
 

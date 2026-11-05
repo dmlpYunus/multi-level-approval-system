@@ -11,8 +11,9 @@ import { LangSwitch } from '../ui/lang-switch';
 type NavItem = { label: MessageKey; link?: string; exact?: boolean };
 
 /**
- * The cheque-book cover: product name, the role's navigation, who is logged in, TR/EN and log out.
- * While it is on screen, the live stream is open.
+ * The cheque-book cover: product name, the role's navigation, who is logged in, TR/EN and log out. Someone who still has a
+ * step of the first login to take has no navigation, as no other screen opens before it is taken; the rest of the cover
+ * stays. While it is on screen, the live stream is open, and the live stream waits for the first login to be through.
  */
 @Component({
   selector: 'g-app-shell',
@@ -27,6 +28,7 @@ export class AppShell {
   protected readonly queue = inject(QueueCount);
 
   protected readonly nav = computed<NavItem[]>(() => {
+    if (this.auth.setup()) return [];
     switch (this.auth.user()?.role) {
       case 'TRADER': return [{ label: 'nav.orders', link: '/orders', exact: true }];
       case 'REQUESTER': return [{ label: 'nav.myRequests', link: '/my-requests', exact: true }];

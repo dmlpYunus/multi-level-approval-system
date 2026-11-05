@@ -5,9 +5,13 @@ import { MessageKey } from './i18n/tr';
 /**
  * Why the server turned a change down, as the problem it answers names it in `reason` (the refusals of users, of the
  * steps of the first login and of systems carry one, as the approval engine's carry a `violation`). Only the reasons
- * a screen has a text for are here; a screen that adds one adds its text to {@link REFUSAL_TEXT}.
+ * a screen has a text for are here; a screen that adds one adds its text to {@link REFUSAL_TEXT}. Of the first login's,
+ * CODE_REFUSED and CODE_LOCKED are not: `code-problem.ts` words them beside the field that holds the code. Nor is NO_ACCOUNT,
+ * a 401, which ends the session (the interceptor) before a screen could word it.
  */
-export type Reason = 'USERNAME_TAKEN' | 'OWN_ACCOUNT' | 'LAST_ADMIN' | 'NO_PHONE_FOR_ROLE' | 'CODE_TAKEN' | 'DEMO_DATA';
+export type Reason =
+  | 'USERNAME_TAKEN' | 'OWN_ACCOUNT' | 'LAST_ADMIN' | 'NO_PHONE_FOR_ROLE' | 'CODE_TAKEN' | 'DEMO_DATA'
+  | 'WRONG_PASSWORD' | 'CODE_LINKED' | 'CODE_NOT_FOR_ROLE' | 'CODE_SETUP_RACE';
 
 /** The app's own words for each reason, in the language of the screen: the `detail` of the server is English and never shown. */
 export const REFUSAL_TEXT: Record<Reason, MessageKey> = {
@@ -16,7 +20,12 @@ export const REFUSAL_TEXT: Record<Reason, MessageKey> = {
   LAST_ADMIN: 'refusal.LAST_ADMIN',
   NO_PHONE_FOR_ROLE: 'refusal.NO_PHONE_FOR_ROLE',
   CODE_TAKEN: 'refusal.CODE_TAKEN',
-  DEMO_DATA: 'refusal.DEMO_DATA'
+  DEMO_DATA: 'refusal.DEMO_DATA',
+  WRONG_PASSWORD: 'refusal.WRONG_PASSWORD',
+  CODE_LINKED: 'refusal.CODE_LINKED',
+  // a role that gives no codes has no phone to link, and none to reset: one text for what both refusals say
+  CODE_NOT_FOR_ROLE: 'refusal.NO_PHONE_FOR_ROLE',
+  CODE_SETUP_RACE: 'refusal.CODE_SETUP_RACE'
 };
 
 /** The reason a failed call names, if the app has a text for it; null for any other failure, a 400 among them (it names none). */

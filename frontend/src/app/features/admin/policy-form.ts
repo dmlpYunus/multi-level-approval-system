@@ -4,7 +4,7 @@ import { ChangeDetectionStrategy, Component, ElementRef, afterNextRender, comput
 import { PolicyChange, PolicyView, QuorumRule } from '../../api/models';
 import { I18n } from '../../core/i18n/i18n.service';
 import { MessageKey } from '../../core/i18n/tr';
-import { FormChecks } from './form-checks';
+import { FormChecks } from '../../ui/form-checks';
 import { PoliciesStore, minutesOf } from './policies.store';
 
 /** What a rule can ask for above level 0: a number of approvals, a majority or all. The rule that asks for none is level 0's, and is never offered. */

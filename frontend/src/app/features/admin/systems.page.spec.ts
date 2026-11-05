@@ -6,7 +6,7 @@ import { providePrimeNG } from 'primeng/config';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AdminSystem } from '../../api/models';
-import { alerts, announced, answer, askAndFinish, buttonIn, buttonsIn, cellsOf, click, el, factsIn, field, finishers, headers, labelsIn, messagesIn, onBackend, panel, rowOf, rows, screen, settle, show, submit, text, type } from './admin.testing';
+import { alerts, announced, answer, askAndFinish, buttonIn, buttonsIn, cellsOf, click, el, factsIn, field, finishers, headers, labelsIn, messagesIn, onBackend, panel, rowOf, rows, screen, settle, show, submit, text, type } from '../../ui/page.testing';
 import { SystemsPage } from './systems.page';
 import { SystemsStore } from './systems.store';
 

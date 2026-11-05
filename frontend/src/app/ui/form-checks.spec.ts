@@ -2,7 +2,7 @@ import { Component, ElementRef, output, signal, viewChild } from '@angular/core'
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { MessageKey } from '../../core/i18n/tr';
+import { MessageKey } from '../core/i18n/tr';
 import { FormChecks } from './form-checks';
 
 type Field = 'name' | 'code';
@@ -23,7 +23,7 @@ class Host {
   readonly checks = new FormChecks<Field>({ prefix: 'tf', errors: () => this.errors(), form: () => this.form()?.nativeElement, busy: this.busy, closed: this.closed });
 }
 
-/** The checks that the forms of the admin screens share; the forms' specs say that each form works with them. */
+/** The checks that the forms of the admin screens and of the first login share; the forms' specs say that each form works with them. */
 describe('FormChecks', () => {
   beforeEach(() => localStorage.setItem('mlas.lang', 'tr'));
   afterEach(() => TestBed.resetTestingModule());
@@ -158,6 +158,13 @@ describe('FormChecks', () => {
       host.checks.leave();
 
       expect(closed).toBe(0);
+    });
+
+    it('has nothing to tell when the form is one that cannot be given up, such as a step that has to be taken', () => {
+      const checks = TestBed.runInInjectionContext(() =>
+        new FormChecks<Field>({ prefix: 'tf', errors: () => ({}), form: () => undefined, busy: signal(false) }));
+
+      expect(() => checks.leave()).not.toThrow();
     });
   });
 });

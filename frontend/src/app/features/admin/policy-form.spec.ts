@@ -4,7 +4,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { PolicyView, QuorumRule } from '../../api/models';
-import { alerts, answer, buttonIn, click as press, el, field, labelsIn, messagesIn, onBackend, pick, settle, text, tick, type } from './admin.testing';
+import { alerts, answer, buttonIn, click as press, el, field, labelsIn, messagesIn, onBackend, pick, settle, text, tick, type } from '../../ui/page.testing';
 import { PoliciesStore } from './policies.store';
 import { PolicyForm } from './policy-form';
 

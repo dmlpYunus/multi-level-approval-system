@@ -4,7 +4,7 @@ import { ActivatedRouteSnapshot, CanActivateFn, RouterStateSnapshot, UrlTree, pr
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { Auth } from './auth.service';
-import { homeRedirect, roleGuard } from './role.guard';
+import { homeRedirect, roleGuard, setupGuard } from './role.guard';
 
 describe('the guards', () => {
   let auth: Auth;
@@ -54,6 +54,35 @@ describe('the guards', () => {
 
       expect(ruling(roleGuard('ADMIN'))).toBe('/setup');
       expect(ruling(roleGuard('TRADER'))).toBe('/setup');
+    });
+  });
+
+  describe('setupGuard', () => {
+    it('sends a visitor to the login page', () => {
+      expect(ruling(setupGuard)).toBe('/login');
+    });
+
+    it('lets in someone who has a step of the first login to take, whichever it is', () => {
+      logIn('TRADER', 'PASSWORD');
+      expect(ruling(setupGuard)).toBe(true);
+
+      logIn('ADMIN', 'CODE');
+      expect(ruling(setupGuard)).toBe(true);
+    });
+
+    it('sends everyone else to their own home', () => {
+      logIn('TRADER');
+      expect(ruling(setupGuard)).toBe('/orders');
+
+      logIn('ADMIN');
+      expect(ruling(setupGuard)).toBe('/admin');
+    });
+
+    it('sends a session without its token to the login page, whatever step it still holds', () => {
+      logIn('ADMIN', 'CODE');
+      auth.token.set(null);
+
+      expect(ruling(setupGuard)).toBe('/login');
     });
   });
 

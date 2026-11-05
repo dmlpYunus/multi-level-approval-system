@@ -1,6 +1,6 @@
 import { Routes } from '@angular/router';
 
-import { homeRedirect, roleGuard } from './core/auth/role.guard';
+import { homeRedirect, roleGuard, setupGuard } from './core/auth/role.guard';
 import { LoginPage } from './features/login/login.page';
 import { AppShell } from './shell/app-shell';
 
@@ -11,6 +11,7 @@ export const routes: Routes = [
     path: '',
     component: AppShell,
     children: [
+      { path: 'setup', canActivate: [setupGuard], loadComponent: () => import('./features/setup/setup.page').then(m => m.SetupPage) },
       { path: 'orders', canActivate: [roleGuard('TRADER')], loadComponent: () => import('./features/trader/trader.page').then(m => m.TraderPage) },
       { path: 'my-requests', canActivate: [roleGuard('REQUESTER')], loadComponent: () => import('./features/requester/my-requests.page').then(m => m.MyRequestsPage) },
       { path: 'decisions', canActivate: [roleGuard('APPROVER')], loadComponent: () => import('./features/approver/decided.page').then(m => m.DecidedPage) },

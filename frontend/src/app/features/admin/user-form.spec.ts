@@ -4,7 +4,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { AddedUser, AdminUser, PolicyView } from '../../api/models';
-import { alerts, answer, buttonIn, click as press, el, factsIn, field, labelsIn, messagesIn, onBackend, pick, settle, text, type } from './admin.testing';
+import { alerts, answer, buttonIn, click as press, el, factsIn, field, labelsIn, messagesIn, onBackend, pick, settle, text, type } from '../../ui/page.testing';
 import { UserForm } from './user-form';
 import { UsersStore } from './users.store';
 
