@@ -58,11 +58,6 @@ class UserCode {
 		return new UserCode(user.value(), sealedSecret, Objects.requireNonNull(now, "now"));
 	}
 
-	/** A setup that waits for its first code, as {@code OneTimeCodes.startSetup} makes it. */
-	static UserCode waiting(UserId user, String sealedSecret) {
-		return new UserCode(user.value(), sealedSecret, null);
-	}
-
 	/** Whether the person's phone is linked. A setup that waits for its first code is not. */
 	boolean linked() {
 		return linkedAt != null;

@@ -75,7 +75,7 @@ class AccountSetup {
 		AppUser user = loggingIn(userId);
 		if (!UserRules.fitsTheHash(password)) {
 			throw new IllegalArgumentException("The new password may take at most " + UserRules.PASSWORD_MAX_BYTES
-					+ " bytes in UTF-8, and a letter outside A to Z takes two or more.");
+					+ " bytes in UTF-8, and a character outside ASCII takes two to four.");
 		}
 		// a current password that is longer would be read as its first bytes alone: it is wrong, and is not checked
 		if (!UserRules.fitsTheHash(current) || !passwords.matches(current, user.passwordHash())) {
@@ -92,13 +92,15 @@ class AccountSetup {
 	 * Starts linking the person's phone, or starts again if they did not finish: a new secret each time, shown here and
 	 * never again. The phone is linked by {@link #confirmCode}.
 	 *
-	 * @throws SetupRefused when the person has a linked code, or can no longer log in
+	 * @throws SetupRefused when the person's role gives no codes, so that they have no phone to link; when they have a
+	 * linked code; when a setup for them was started at the same moment and got there first; or when the user can no
+	 * longer log in
 	 */
 	@Transactional
 	CodeSetup startCodeSetup(UUID userId) {
 		AppUser user = loggingIn(userId);
-		String key = codes.startSetup(user.id())
-			.orElseThrow(() -> new SetupRefused(Reason.CODE_LINKED, "A phone is linked already."));
+		requireARoleThatGivesCodes(user);
+		String key = codes.startSetup(user.id());
 		return new CodeSetup(Base32.inGroupsOfFour(key), Totp.setupLink(ISSUER, user.username(), key));
 	}
 
@@ -110,11 +112,13 @@ class AccountSetup {
 	 * No transaction is open around the check, which has one of its own and keeps its count whatever happens here, so
 	 * the step never holds two connections at once, as a decision does not.
 	 *
-	 * @throws SetupRefused when the code is refused, or code entry is closed, or the user can no longer log in
+	 * @throws SetupRefused when the person's role gives no codes; when the code is refused, or code entry is closed; or
+	 * when the user can no longer log in
 	 */
 	@Transactional(propagation = Propagation.NOT_SUPPORTED)
 	AuthService.IssuedToken confirmCode(UUID userId, String code) {
 		AppUser user = loggingIn(userId);
+		requireARoleThatGivesCodes(user);
 		CodeVerdict verdict = codes.confirm(user.id(), code);
 		if (verdict == CodeVerdict.LOCKED) {
 			throw new SetupRefused(Reason.CODE_LOCKED,
@@ -125,6 +129,17 @@ class AccountSetup {
 		}
 		// read again: what the person has to do now is what is stored now
 		return auth.issue(loggingIn(userId));
+	}
+
+	/**
+	 * Approvers and admins give a code with their decisions, so they link a phone. Nobody else has one to link, and a
+	 * setup token of theirs that is out of date could otherwise be answered with the token of a person with nothing
+	 * left to do.
+	 */
+	private static void requireARoleThatGivesCodes(AppUser user) {
+		if (!user.givesCodes()) {
+			throw new SetupRefused(Reason.CODE_NOT_FOR_ROLE, "Only approvers and admins link a phone.");
+		}
 	}
 
 	/** The user of a token, who must still be able to log in: a closed user's token is of no use to them. */

@@ -13,7 +13,8 @@
  * Without the demo data the first admin is created from the environment when there is no active admin, and people
  * begin with a one-time password. At their first login they choose a password of their own and, as approvers and
  * admins, link a phone: until they have, their token carries a {@code setup} claim instead of roles, and opens only
- * those steps.
+ * those steps. The demo data and real use never share a database: without the demo data a database that holds the
+ * demo accounts is refused, and with it a database that is in real use is, before anything is seeded.
  */
 @org.springframework.modulith.ApplicationModule(displayName = "Identity")
 package io.github.dmlpyunus.approvalsystem.identity;

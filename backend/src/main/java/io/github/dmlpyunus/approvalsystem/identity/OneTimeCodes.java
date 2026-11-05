@@ -3,6 +3,7 @@ package io.github.dmlpyunus.approvalsystem.identity;
 import io.github.dmlpyunus.approvalsystem.approval.CodeVerdict;
 import io.github.dmlpyunus.approvalsystem.approval.CodeVerifier;
 import io.github.dmlpyunus.approvalsystem.approval.UserId;
+import io.github.dmlpyunus.approvalsystem.identity.SetupRefused.Reason;
 import io.github.dmlpyunus.approvalsystem.secrets.SecretCipher;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -164,26 +165,31 @@ class OneTimeCodes implements CodeVerifier {
 	 * Starts linking a person's phone: makes a secret that nobody has seen but the person, who takes it into an app, and
 	 * keeps it sealed in a setup that waits for its first code, see {@link #confirm}. A setup that was started and not
 	 * confirmed is replaced, with a secret of its own and nothing remembered of the old one.
+	 * <p>
+	 * Two first setups at the same moment find no row, and one of them wins the insert. The other is refused, and the
+	 * secret that is stored stays the one the winner was answered with, which is the one its person is taking into an app.
 	 *
-	 * @return the secret in Base32, which the caller shows to the person once, or empty when the person has a linked
-	 * code already: a phone that is linked is not replaced by starting again
+	 * @return the secret in Base32, which the caller shows to the person once
+	 * @throws SetupRefused when the person has a linked code already: a phone that is linked is not replaced by starting
+	 * again; or when the setup lost the race described above
 	 */
 	@Transactional
-	Optional<String> startSetup(UserId user) {
+	String startSetup(UserId user) {
 		// Locked as a code is when it is checked, so that a setup started at the moment another is confirmed does not
 		// replace the secret that was just linked
 		Optional<UserCode> found = codes.findForUpdateByUserId(user.value());
 		if (found.filter(UserCode::linked).isPresent()) {
-			return Optional.empty();
+			throw new SetupRefused(Reason.CODE_LINKED, "A phone is linked already.");
 		}
 		String key = Base32.encode(newSecret());
 		if (found.isPresent()) {
 			found.get().restart(cipher.encrypt(key));
 		}
-		else {
-			codes.save(UserCode.waiting(user, cipher.encrypt(key)));
+		else if (codes.insertWaiting(user.value(), cipher.encrypt(key)) == 0) {
+			throw new SetupRefused(Reason.CODE_SETUP_RACE,
+					"Another setup was started at the same moment, and the key it was given stands.");
 		}
-		return Optional.of(key);
+		return key;
 	}
 
 	private byte[] newSecret() {

@@ -85,13 +85,17 @@ class FirstAdmin implements ApplicationRunner {
 	/**
 	 * What is wrong with the five values, a phrase for each, or nothing when they describe an admin. The password is a
 	 * one-time one, but it is a password until it is replaced: a short one would let whoever knows it take the account
-	 * before its owner logs in, so it has the length a person's own has, at least {@link UserRules#PASSWORD_MIN}
-	 * characters and at most {@link UserRules#PASSWORD_MAX_BYTES} bytes in UTF-8.
+	 * before its owner logs in, so it is what a person's own is: at least {@link UserRules#PASSWORD_MIN} characters, at
+	 * most {@link UserRules#PASSWORD_MAX_BYTES} bytes in UTF-8, and no NUL character.
 	 */
 	static List<String> problems(String username, String password, String name, String email, String phone) {
 		List<String> problems = new ArrayList<>(UserRules.problems(username, name, email, phone));
 		if (UserRules.isMissing(password)) {
 			problems.add("the password is missing");
+		}
+		else if (!UserRules.isWithoutNul(password)) {
+			// the login would refuse it, so whoever started with it could never log in
+			problems.add("the password must not contain a NUL character");
 		}
 		else if (password.length() < UserRules.PASSWORD_MIN || !UserRules.fitsTheHash(password)) {
 			problems.add("the password must have at least " + UserRules.PASSWORD_MIN + " characters and at most "

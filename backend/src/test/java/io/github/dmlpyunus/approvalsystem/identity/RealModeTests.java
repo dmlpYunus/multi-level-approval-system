@@ -47,6 +47,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -94,6 +96,9 @@ class RealModeTests {
 
 	/** What the application says to a database that ran with the demo data, started without it. */
 	static final String DEMO_DATABASE = "This database holds the demo data. Without the demo data, use an empty database.";
+
+	/** What the application says to a database that is in real use, started with the demo data. */
+	static final String REAL_DATABASE = "This database is in real use. Start it without the demo data (DEMO_DATA=false).";
 
 	static final String DATABASE = newDatabase();
 
@@ -216,7 +221,7 @@ class RealModeTests {
 
 	@Test
 	void withoutTheVariablesStartupFails() {
-		assertThat(startupFailure(newDatabase(), "", "", "", "", "")).isInstanceOf(IllegalStateException.class)
+		assertThat(startupFailure(newDatabase(), withoutDemo("", "", "", "", ""))).isInstanceOf(IllegalStateException.class)
 			.hasMessageContaining(FIVE_VARIABLES);
 	}
 
@@ -224,7 +229,8 @@ class RealModeTests {
 	void aPasswordTheHashCannotTakeFailsStartup() {
 		// 100 characters is more than 72 bytes: the application says so, and names the variables, and does not leave it
 		// to the library that would refuse the password to say it
-		assertThat(startupFailure(newDatabase(), ADMIN_USERNAME, "p".repeat(100), ADMIN_NAME, ADMIN_EMAIL, ADMIN_PHONE))
+		assertThat(startupFailure(newDatabase(), withoutDemo(ADMIN_USERNAME, "p".repeat(100), ADMIN_NAME, ADMIN_EMAIL,
+				ADMIN_PHONE)))
 			.isInstanceOf(IllegalStateException.class)
 			.hasMessageContaining(FIVE_VARIABLES)
 			.hasMessageContaining("the password must have at least 10 characters and at most 72 bytes in UTF-8")
@@ -235,12 +241,11 @@ class RealModeTests {
 	void aDemoDatabaseIsRefusedWithoutTheDemoData() {
 		// a database that ran with the demo data: its accounts have passwords that are written in the README
 		String database = newDatabase();
-		Flyway.configure().dataSource(urlOf(database), POSTGRES.getUsername(), POSTGRES.getPassword()).load().migrate();
-		JdbcTemplate demo = new JdbcTemplate(new DriverManagerDataSource(urlOf(database), POSTGRES.getUsername(),
-				POSTGRES.getPassword()));
+		JdbcTemplate demo = migrated(database);
 		insertDemoAccount(demo, DemoUsers.TRADER, "trader");
 
-		assertThat(startupFailure(database, ADMIN_USERNAME, ADMIN_PASSWORD, ADMIN_NAME, ADMIN_EMAIL, ADMIN_PHONE))
+		assertThat(startupFailure(database, withoutDemo(ADMIN_USERNAME, ADMIN_PASSWORD, ADMIN_NAME, ADMIN_EMAIL,
+				ADMIN_PHONE)))
 			.isInstanceOf(IllegalStateException.class)
 			.hasMessage(DEMO_DATABASE);
 
@@ -266,6 +271,51 @@ class RealModeTests {
 
 		// and when the account is not there, nothing is refused
 		firstAdmin.run(new DefaultApplicationArguments());
+	}
+
+	@Test
+	void aRealDatabaseIsRefusedWithTheDemoData() {
+		// a database in real use: it has its people, and none of them is a demo account
+		String database = newDatabase();
+		JdbcTemplate real = migrated(database);
+		real.update("""
+				INSERT INTO app_user (id, username, display_name, email, phone_number, role, active)
+				VALUES (?, 'first.admin', 'Ada Admin', 'ada@example.com', '+905550000100', 'ADMIN', TRUE)""",
+				UUID.randomUUID());
+		int systems = real.queryForObject("SELECT count(*) FROM connected_system", Integer.class);
+
+		// DEMO_DATA is true unless it is said not to be, and a restart that forgot to say so would give this database
+		// the demo accounts, with passwords and keys that are written in the README
+		assertThat(startupFailure(database, "--app.demo.enabled=true")).isInstanceOf(IllegalStateException.class)
+			.hasMessage(REAL_DATABASE);
+
+		// nothing was seeded: not a demo user, and not a demo system
+		assertThat(real.queryForObject("SELECT count(*) FROM app_user WHERE id IN (%s)"
+			.formatted(String.join(", ", Collections.nCopies(DemoUsers.ALL.size(), "?"))), Integer.class,
+				DemoUsers.ALL.toArray())).isZero();
+		assertThat(real.queryForList("SELECT username FROM app_user", String.class)).containsExactly("first.admin");
+		assertThat(real.queryForObject("SELECT count(*) FROM connected_system", Integer.class)).isEqualTo(systems);
+	}
+
+	@Test
+	void aDatabaseWithUsersAndNoDemoAccountIsInRealUseAndOneWithDemoAccountsIsNot() {
+		RealDatabaseGuard guard = new RealDatabaseGuard(users);
+
+		// this database has its admin, and no demo account
+		assertThatIllegalStateException().isThrownBy(() -> guard.run(new DefaultApplicationArguments()))
+			.withMessage(REAL_DATABASE);
+
+		// a demo database holds the demo accounts, and also the people an admin added to it: it starts
+		insertDemoAccount(jdbc, DemoUsers.TRADER_2, "trader2");
+		try {
+			guard.run(new DefaultApplicationArguments());
+		}
+		finally {
+			jdbc.update("DELETE FROM app_user WHERE id = ?", DemoUsers.TRADER_2);
+		}
+
+		assertThatIllegalStateException().isThrownBy(() -> guard.run(new DefaultApplicationArguments()))
+			.withMessage(REAL_DATABASE);
 	}
 
 	// Without the demo data
@@ -370,6 +420,40 @@ class RealModeTests {
 	}
 
 	@Test
+	void aPersonWhoGivesNoCodesHasNoPhoneToLink() {
+		for (AppUser person : List.of(
+				saved(AppUser.trader(unique("trader"), "Trader", "trader@example.com", "+905550000001"),
+						ONE_TIME_PASSWORD, true),
+				saved(AppUser.requester(unique("requester"), "Requester", "requester@example.com", "+905550000021"),
+						ONE_TIME_PASSWORD, true))) {
+			String token = tokenOf(login(person.username(), ONE_TIME_PASSWORD));
+
+			MvcTestResult setup = post(token, "/api/auth/code/setup", null);
+			assertThat(setup).as("setup for %s", person.role()).hasStatus(HttpStatus.CONFLICT);
+			assertThat(setup).bodyJson().extractingPath("$.detail").isEqualTo("Only approvers and admins link a phone.");
+			assertThat(post(token, "/api/auth/code/confirm", codeBody("123456"))).hasStatus(HttpStatus.CONFLICT);
+			assertThat(jdbc.queryForObject("SELECT count(*) FROM user_code WHERE user_id = ?", Integer.class,
+					person.id().value())).isZero();
+		}
+	}
+
+	@Test
+	void aSetupTokenThatIsStaleDoesNotBecomeATokenWithRoles() {
+		AppUser trader = saved(AppUser.trader(unique("trader"), "Trader", "trader@example.com", "+905550000001"),
+				ONE_TIME_PASSWORD, true);
+		String stale = tokenOf(login(trader.username(), ONE_TIME_PASSWORD));
+		// the password is chosen, with a token of its own: the one from the login is out of date
+		assertThat(post(stale, "/api/auth/password", passwordChange(ONE_TIME_PASSWORD, OWN_PASSWORD))).hasStatusOk();
+
+		// it could still link a phone, and be answered with the token of someone with nothing left to do
+		assertThat(post(stale, "/api/auth/code/setup", null)).hasStatus(HttpStatus.CONFLICT);
+		MvcTestResult confirmation = post(stale, "/api/auth/code/confirm", codeBody("123456"));
+		assertThat(confirmation).hasStatus(HttpStatus.CONFLICT);
+		assertThat(confirmation).bodyText().doesNotContain("accessToken");
+		assertThat(get(stale, "/api/orders")).hasStatus(HttpStatus.FORBIDDEN);
+	}
+
+	@Test
 	void someoneWithNothingToDoHasTheirRolesAtOnce() {
 		AppUser approver = linkedApprover();
 
@@ -454,7 +538,7 @@ class RealModeTests {
 			assertThat(refused).hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON);
 			assertThat(refused).bodyJson().extractingPath("$").asMap().containsOnlyKeys(PROBLEM_FIELDS);
 			assertThat(refused).bodyJson().extractingPath("$.detail").isEqualTo("The new password may take at most 72 "
-					+ "bytes in UTF-8, and a letter outside A to Z takes two or more.");
+					+ "bytes in UTF-8, and a character outside ASCII takes two to four.");
 		}
 
 		assertThat(login(person.username(), ONE_TIME_PASSWORD)).bodyJson().extractingPath("$.setup").isEqualTo("PASSWORD");
@@ -797,24 +881,21 @@ class RealModeTests {
 	}
 
 	/**
-	 * What stopped the application from starting on {@code database} with the demo data off and these values for the
-	 * first admin; a start that is not stopped fails the test. Spring Boot logs a failed start with its whole stack,
-	 * and the failure is what is wanted here, so the application is told to leave that out of the log: through its own
-	 * settings, as a level set beforehand is lost when it starts the logging system again.
+	 * What stopped the application from starting on {@code database} with these settings, each as {@code --name=value};
+	 * a start that is not stopped fails the test. Spring Boot logs a failed start with its whole stack, and the failure
+	 * is what is wanted here, so the application is told to leave that out of the log: through its own settings, as a
+	 * level set beforehand is lost when it starts the logging system again.
 	 */
-	private static Throwable startupFailure(String database, String username, String password, String name, String email,
-			String phone) {
-		String[] arguments = { "--server.port=0", "--spring.datasource.url=" + urlOf(database),
+	private static Throwable startupFailure(String database, String... settings) {
+		List<String> arguments = new ArrayList<>(List.of("--server.port=0", "--spring.datasource.url=" + urlOf(database),
 				"--spring.datasource.username=" + POSTGRES.getUsername(),
 				"--spring.datasource.password=" + POSTGRES.getPassword(),
-				"--spring.kafka.bootstrap-servers=" + KAFKA.getBootstrapServers(), "--app.demo.enabled=false",
+				"--spring.kafka.bootstrap-servers=" + KAFKA.getBootstrapServers(),
 				"--app.security.jwt-secret=" + JWT_SECRET, "--app.security.encryption-key=" + ENCRYPTION_KEY,
-				// given on the command line, which beats whatever the environment of the machine holds
-				"--app.first-admin.username=" + username, "--app.first-admin.password=" + password,
-				"--app.first-admin.name=" + name, "--app.first-admin.email=" + email,
-				"--app.first-admin.phone=" + phone, "--logging.level." + SpringApplication.class.getName() + "=OFF" };
+				"--logging.level." + SpringApplication.class.getName() + "=OFF"));
+		arguments.addAll(List.of(settings));
 		try (ConfigurableApplicationContext started = new SpringApplicationBuilder(ApprovalSystemApplication.class)
-			.run(arguments)) {
+			.run(arguments.toArray(String[]::new))) {
 			throw new AssertionError("The application started on " + database + " though it should have been stopped");
 		}
 		catch (RuntimeException failure) {
@@ -824,6 +905,21 @@ class RealModeTests {
 			// the level belongs to the logging system, which outlives the application that was stopped
 			LoggingSystem.get(RealModeTests.class.getClassLoader()).setLogLevel(SpringApplication.class.getName(), null);
 		}
+	}
+
+	/** The settings of a start without the demo data, with these values for the first admin. They are given on the
+	 * command line, which beats whatever the environment of the machine holds. */
+	private static String[] withoutDemo(String username, String password, String name, String email, String phone) {
+		return new String[] { "--app.demo.enabled=false", "--app.first-admin.username=" + username,
+				"--app.first-admin.password=" + password, "--app.first-admin.name=" + name,
+				"--app.first-admin.email=" + email, "--app.first-admin.phone=" + phone };
+	}
+
+	/** A database of its own, migrated, with the schema of the application and nothing in it. */
+	private static JdbcTemplate migrated(String database) {
+		Flyway.configure().dataSource(urlOf(database), POSTGRES.getUsername(), POSTGRES.getPassword()).load().migrate();
+		return new JdbcTemplate(new DriverManagerDataSource(urlOf(database), POSTGRES.getUsername(),
+				POSTGRES.getPassword()));
 	}
 
 	/** An account of the demo data, as the demo seeder makes it. */

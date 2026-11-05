@@ -37,8 +37,30 @@ final class UserRules {
 	 */
 	static final String NO_NUL = "[^\\u0000]*";
 
-	/** Something before and after a single at sign, and no white space: the check {@code @Email} makes. */
-	private static final Pattern EMAIL = Pattern.compile("[^@\\s]+@[^@\\s]+");
+	/** A word of an address before the at sign: letters, digits and the symbols that RFC 5322 allows in an atom. */
+	private static final String ATOM = "[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+";
+
+	/** A part of the domain: letters and digits, with single hyphens or longer runs of them between, never at the ends. */
+	private static final String LABEL = "[A-Za-z0-9]+(?:-+[A-Za-z0-9]+)*";
+
+	/**
+	 * An e-mail address, in ASCII: words of {@code ATOM} separated by single dots, an at sign, and a domain of at least
+	 * two labels separated by single dots. That keeps out what a slip of typing makes of an address, such as two dots in
+	 * a row, a dot at the end of a part, a hyphen at the end of a label, and a domain with one part; and it keeps out
+	 * every kind of white space and every control character, because it says what is allowed and not what is not,
+	 * which a negated class such as {@code [^@\s]} does not reach for a no-break space. Quoted words, comments, angle
+	 * brackets and letters outside ASCII are not allowed, and nothing here says whether the address exists.
+	 * <p>
+	 * The text must also be no longer than {@link #EMAIL_MAX} characters, and that is looked at first: a long text is
+	 * turned away at once, and the repetitions below, which Java works out one level of recursion at a time, never see
+	 * more than that. For annotations as well as {@link #problems}: {@code @Pattern(regexp = UserRules.EMAIL)}.
+	 */
+	static final String EMAIL = "(?=.{1," + EMAIL_MAX + "}\\z)" + ATOM + "(?:\\." + ATOM + ")*@" + LABEL + "(?:\\." + LABEL
+			+ ")+";
+
+	private static final Pattern EMAIL_FORMAT = Pattern.compile(EMAIL);
+
+	private static final Pattern WITHOUT_NUL = Pattern.compile(NO_NUL);
 
 	private static final Pattern USERNAME_FORMAT = Pattern.compile(USERNAME);
 
@@ -64,17 +86,20 @@ final class UserRules {
 		if (isMissing(name)) {
 			problems.add("the name is missing");
 		}
+		else if (!isWithoutNul(name)) {
+			problems.add("the name must not contain a NUL character");
+		}
 		else if (name.length() > NAME_MAX) {
 			problems.add("the name must be at most " + NAME_MAX + " characters");
 		}
 		if (isMissing(email)) {
 			problems.add("the e-mail address is missing");
 		}
-		else if (!EMAIL.matcher(email).matches()) {
-			problems.add("the e-mail address is not valid");
-		}
 		else if (email.length() > EMAIL_MAX) {
 			problems.add("the e-mail address must be at most " + EMAIL_MAX + " characters");
+		}
+		else if (!EMAIL_FORMAT.matcher(email).matches()) {
+			problems.add("the e-mail address is not valid");
 		}
 		if (isMissing(phone)) {
 			problems.add("the phone number is missing");
@@ -95,6 +120,11 @@ final class UserRules {
 		// no character takes less than a byte, so a text of more characters than that is too long, and is not counted
 		return password.length() <= PASSWORD_MAX_BYTES
 				&& password.toString().getBytes(StandardCharsets.UTF_8).length <= PASSWORD_MAX_BYTES;
+	}
+
+	/** Whether the text holds no NUL character, see {@link #NO_NUL}. */
+	static boolean isWithoutNul(CharSequence text) {
+		return WITHOUT_NUL.matcher(text).matches();
 	}
 
 	/** Whether a value was not given: not set, or only white space. */

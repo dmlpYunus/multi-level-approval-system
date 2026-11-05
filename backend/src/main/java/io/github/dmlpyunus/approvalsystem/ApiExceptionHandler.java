@@ -38,7 +38,7 @@ class ApiExceptionHandler {
 		HttpStatus status = switch (e.reason()) {
 			case NO_ACCOUNT -> HttpStatus.UNAUTHORIZED;
 			case WRONG_PASSWORD, CODE_REFUSED -> HttpStatus.FORBIDDEN;
-			case DEMO_DATA, CODE_LINKED -> HttpStatus.CONFLICT;
+			case DEMO_DATA, CODE_LINKED, CODE_NOT_FOR_ROLE, CODE_SETUP_RACE -> HttpStatus.CONFLICT;
 			case CODE_LOCKED -> HttpStatus.TOO_MANY_REQUESTS;
 		};
 		return ProblemDetail.forStatusAndDetail(status, e.getMessage());

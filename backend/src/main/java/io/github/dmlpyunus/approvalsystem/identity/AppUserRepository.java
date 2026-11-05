@@ -23,6 +23,9 @@ interface AppUserRepository extends Repository<AppUser, UUID> {
 	/** Whether there is an active user with the role. */
 	boolean existsByRoleAndActiveTrue(Role role);
 
+	/** How many users there are, active or not. */
+	long count();
+
 	/** Whether the database holds any of these users, active or not. */
 	boolean existsByIdIn(Collection<UUID> ids);
 

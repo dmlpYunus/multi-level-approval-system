@@ -16,7 +16,6 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
-import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
@@ -36,7 +35,9 @@ import java.nio.charset.StandardCharsets;
  * <p>
  * A token with the claim {@code setup} belongs to a person who has a step of their first login to take, see
  * {@link Setup}. It has no roles, and it opens the setup steps and nothing else: not even an endpoint that asks for no
- * role, such as the live stream, which an authenticated caller may otherwise open.
+ * role, such as the live stream, which an authenticated caller may otherwise open. The rule is that a role is needed
+ * for anything else, not that the setup claim is absent: a token that has neither opens the setup steps alone as
+ * well, whatever kind of principal it makes, so that the rule fails closed.
  * <p>
  * What the container dispatches to the error page after a failure that nobody expected passes, whoever the caller is,
  * so that the answer stays the 500 it is and does not become a 403 for a setup token or a 401 for a public endpoint.
@@ -46,6 +47,9 @@ import java.nio.charset.StandardCharsets;
 class SecurityConfiguration {
 
 	static final String ROLES_CLAIM = "roles";
+
+	/** What the name of a role is given in front of, as an authority. */
+	static final String ROLE_PREFIX = "ROLE_";
 
 	/** The claim that marks a setup token, with the step that is next as its value. */
 	static final String SETUP_CLAIM = "setup";
@@ -57,10 +61,13 @@ class SecurityConfiguration {
 	private static final String[] SETUP_STEPS = { "/api/auth/me", "/api/auth/password", "/api/auth/code/setup",
 			"/api/auth/code/confirm" };
 
-	/** Authenticated, and not with a setup token: whatever is not a setup step is for someone who has finished theirs. */
-	private static final AuthorizationManager<RequestAuthorizationContext> AFTER_SETUP = AuthorizationManagers.allOf(
+	/**
+	 * Authenticated, and with a role: whatever is not a setup step is for someone who has finished their setup, and
+	 * that is who has a role. A setup token never has one.
+	 */
+	private static final AuthorizationManager<RequestAuthorizationContext> WITH_A_ROLE = AuthorizationManagers.allOf(
 			AuthenticatedAuthorizationManager.authenticated(),
-			(authentication, request) -> new AuthorizationDecision(!isSetupToken(authentication.get())));
+			(authentication, request) -> new AuthorizationDecision(hasARole(authentication.get())));
 
 	@Bean
 	SecurityFilterChain apiSecurity(HttpSecurity http, JwtAuthenticationConverter tokens) throws Exception {
@@ -76,21 +83,21 @@ class SecurityConfiguration {
 						"/swagger-ui.html", "/actuator/health")
 				.permitAll()
 				.requestMatchers(SETUP_STEPS).authenticated()
-				.anyRequest().access(AFTER_SETUP))
+				.anyRequest().access(WITH_A_ROLE))
 			.oauth2ResourceServer(server -> server.jwt(jwt -> jwt.jwtAuthenticationConverter(tokens)))
 			.build();
 	}
 
-	private static boolean isSetupToken(Authentication authentication) {
-		return authentication != null && authentication.getPrincipal() instanceof Jwt token
-				&& token.hasClaim(SETUP_CLAIM);
+	private static boolean hasARole(Authentication authentication) {
+		return authentication != null && authentication.getAuthorities().stream()
+			.anyMatch(authority -> authority.getAuthority() != null && authority.getAuthority().startsWith(ROLE_PREFIX));
 	}
 
 	@Bean
 	JwtAuthenticationConverter jwtAuthenticationConverter() {
 		JwtGrantedAuthoritiesConverter roles = new JwtGrantedAuthoritiesConverter();
 		roles.setAuthoritiesClaimName(ROLES_CLAIM);
-		roles.setAuthorityPrefix("ROLE_");
+		roles.setAuthorityPrefix(ROLE_PREFIX);
 		JwtAuthenticationConverter converter = new JwtAuthenticationConverter();
 		converter.setJwtGrantedAuthoritiesConverter(roles);
 		return converter;

@@ -4,11 +4,14 @@ import static io.github.dmlpyunus.approvalsystem.approval.CodeVerdict.ACCEPTED;
 import static io.github.dmlpyunus.approvalsystem.approval.CodeVerdict.LOCKED;
 import static io.github.dmlpyunus.approvalsystem.approval.CodeVerdict.REFUSED;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assumptions.assumeThat;
+import static org.awaitility.Awaitility.await;
 
 import io.github.dmlpyunus.approvalsystem.TestcontainersConfiguration;
 import io.github.dmlpyunus.approvalsystem.approval.CodeVerdict;
 import io.github.dmlpyunus.approvalsystem.approval.UserId;
+import io.github.dmlpyunus.approvalsystem.identity.SetupRefused.Reason;
 import io.github.dmlpyunus.approvalsystem.secrets.SecretCipher;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -41,6 +44,8 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.UnaryOperator;
 import java.util.stream.IntStream;
 
@@ -359,6 +364,42 @@ class OneTimeCodesTests {
 		assertThat(verdicts).filteredOn(verdict -> verdict != ACCEPTED).containsOnly(REFUSED);
 		// the others found the code used: they were not guessing
 		assertThat(failuresOf(person)).isZero();
+	}
+
+	/**
+	 * Two first setups for the same person at the same moment: the first inserts its row and commits only once the second
+	 * is waiting behind it, so the two overlap every time. The second is refused, and not with a failure of the
+	 * database, and the secret that is stored stays the one the first was answered with.
+	 */
+	@Test
+	void twoFirstSetupsAtTheSameMomentLeaveTheSecretOfTheFirst() throws Exception {
+		UserId person = newPerson();
+		AtomicReference<String> first = new AtomicReference<>();
+		List<Future<String>> second = new ArrayList<>();
+
+		try (ExecutorService other = Executors.newSingleThreadExecutor()) {
+			tx.executeWithoutResult(status -> {
+				first.set(codes.startSetup(person));
+				second.add(other.submit(() -> codes.startSetup(person)));
+				int me = jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class);
+				await().atMost(Duration.ofSeconds(15)).until(() -> jdbc.queryForObject(
+						"SELECT count(*) FROM pg_locks WHERE NOT granted AND ? = ANY(pg_blocking_pids(pid))",
+						Integer.class, me) >= 1);
+			});
+
+			assertThatThrownBy(() -> second.getFirst().get(30, TimeUnit.SECONDS)).isInstanceOf(ExecutionException.class)
+				.cause()
+				.isInstanceOf(SetupRefused.class)
+				.extracting(refusal -> ((SetupRefused) refusal).reason())
+				.isEqualTo(Reason.CODE_SETUP_RACE);
+		}
+
+		assertThat(keyOf(person)).isEqualTo(first.get());
+		assertThat(codes.linked(person)).isFalse();
+		// the person goes on from the key they were given, or starts again with a new one
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM user_code WHERE user_id = ?", Integer.class, person.value()))
+			.isOne();
+		assertThat(codes.startSetup(person)).isNotEqualTo(first.get());
 	}
 
 	@Test

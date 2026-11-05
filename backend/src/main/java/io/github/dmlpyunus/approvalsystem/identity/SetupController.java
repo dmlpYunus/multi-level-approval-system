@@ -32,7 +32,7 @@ class SetupController {
 	@Operation(summary = "Choose a password of my own",
 			description = "Replaces the password the caller has with a new one. The current password must be given "
 					+ "(403 otherwise), and the new one must differ from it (400), have at least 10 characters, take "
-					+ "at most 72 bytes in UTF-8, a letter outside A to Z taking two or more, and hold no NUL "
+					+ "at most 72 bytes in UTF-8, a character outside ASCII taking two to four, and hold no NUL "
 					+ "character (400). Open to a token that has a password to choose, and to anyone else. Not "
 					+ "available while the demo data is on: the demo people share their passwords (409). The answer "
 					+ "is the same as a login's: a token, with setup naming the step that is next (CODE, for an "
@@ -48,7 +48,9 @@ class SetupController {
 					+ "the same secret as an otpauth link that a QR code can carry or the phone can open. This is "
 					+ "the only time the key is shown, and each call makes a new one: it replaces a setup that was "
 					+ "not confirmed. The phone is linked by /api/auth/code/confirm. A caller who has a phone "
-					+ "linked already gets 409. Open to a token that has a step of the first login to take.")
+					+ "linked already gets 409, and so does one whose role gives no codes, which is anyone but an "
+					+ "approver or an admin, and one whose setup lost a race with another started at the same "
+					+ "moment, whose key stands. Open to a token that has a step of the first login to take.")
 	@PostMapping("/code/setup")
 	CodeSetup startCodeSetup(@AuthenticationPrincipal Jwt caller) {
 		return setup.startCodeSetup(userOf(caller));
@@ -59,7 +61,8 @@ class SetupController {
 					+ "code is checked as a decision's is, and may have spaces in it: a code that is wrong, or was "
 					+ "used before, or a call without a setup to confirm, is a 403; after too many wrong codes in a "
 					+ "row, code entry is closed for a while and the answer is 429, to the right code too. A "
-					+ "linked phone gives the code that approving at some levels and every bypass ask for. The "
+					+ "caller whose role gives no codes gets 409. A linked phone gives the code that approving at "
+					+ "some levels and every bypass ask for. The "
 					+ "answer is the same as a login's: a token, with setup naming the step that is next (PASSWORD, "
 					+ "if the caller still has a password to choose), or without it, with the caller's role.")
 	@PostMapping("/code/confirm")
@@ -74,14 +77,28 @@ class SetupController {
 	/**
 	 * The password of the caller, and the one they choose in its place, which no login would refuse. The size counts
 	 * characters, and no character takes less than a byte: a text of more than the bytes a hash holds is turned away
-	 * here, and one of fewer characters but more bytes by {@link AccountSetup#choosePassword}.
+	 * here, and one of fewer characters but more bytes by {@link AccountSetup#choosePassword}. Spring MVC logs the
+	 * bodies it reads at DEBUG level, so neither password is in {@code toString}.
 	 */
 	record PasswordChange(@NotBlank String current,
 			@NotBlank @Size(min = UserRules.PASSWORD_MIN, max = UserRules.PASSWORD_MAX_BYTES)
 			@Pattern(regexp = UserRules.NO_NUL) String password) {
+
+		@Override
+		public String toString() {
+			return "PasswordChange[]";
+		}
 	}
 
-	/** The code the caller's phone shows. */
+	/**
+	 * The code the caller's phone shows. Spring MVC logs the bodies it reads at DEBUG level, so it is not in
+	 * {@code toString}.
+	 */
 	record CodeConfirmation(@NotBlank String code) {
+
+		@Override
+		public String toString() {
+			return "CodeConfirmation[]";
+		}
 	}
 }

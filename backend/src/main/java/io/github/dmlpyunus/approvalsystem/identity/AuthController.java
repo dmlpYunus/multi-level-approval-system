@@ -50,9 +50,17 @@ class AuthController {
 		return ResponseEntity.of(auth.profile(UUID.fromString(jwt.getSubject())));
 	}
 
-	/** A NUL character is refused in both: PostgreSQL takes none in text, and no password a person chooses has one. */
+	/**
+	 * A NUL character is refused in both: PostgreSQL takes none in text, and no password a person chooses has one.
+	 * Spring MVC logs the bodies it reads at DEBUG level, so the password stays out of {@code toString}.
+	 */
 	record Credentials(@NotBlank @Pattern(regexp = UserRules.NO_NUL) String username,
 			@NotBlank @Pattern(regexp = UserRules.NO_NUL) String password) {
+
+		@Override
+		public String toString() {
+			return "Credentials[username=" + username + "]";
+		}
 	}
 
 	/**

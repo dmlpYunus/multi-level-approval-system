@@ -14,6 +14,8 @@ class FirstAdminTest {
 
 	static final String PASSWORD = "the-first-password";
 
+	static final String NUL_PROBLEM = "the password must not contain a NUL character";
+
 	static final String PASSWORD_PROBLEM = "the password must have at least 10 characters and at most 72 bytes in UTF-8";
 
 	@Test
@@ -42,6 +44,14 @@ class FirstAdminTest {
 		assertThat(problemsWith("p".repeat(72))).isEmpty();
 		assertThat(problemsWith("p".repeat(73))).containsExactly(PASSWORD_PROBLEM);
 		assertThat(problemsWith("p".repeat(129))).containsExactly(PASSWORD_PROBLEM);
+	}
+
+	@Test
+	void aPasswordWithANulCharacterIsNoPassword() {
+		// the login would refuse it, so whoever started with it could never log in; environment variables hold none, but
+		// a setting from a file or a command line can
+		assertThat(problemsWith("a-password\u0000of-my-own")).containsExactly(NUL_PROBLEM);
+		assertThat(problemsWith("\u0000".repeat(12))).containsExactly(NUL_PROBLEM);
 	}
 
 	@Test

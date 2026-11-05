@@ -2,6 +2,8 @@ package io.github.dmlpyunus.approvalsystem.identity;
 
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
 import java.util.Optional;
@@ -21,6 +23,16 @@ interface UserCodeRepository extends Repository<UserCode, UUID> {
 	 */
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	Optional<UserCode> findForUpdateByUserId(UUID userId);
+
+	/**
+	 * Saves a setup that waits for its first code, unless the person has a row already, and tells whether it did: 1, or 0
+	 * where the row was there. Two first setups at the same moment both find none, and the database lets one of the
+	 * inserts through: the other waits for it and then does nothing, instead of failing on the primary key.
+	 */
+	@Modifying
+	@Query(value = "INSERT INTO user_code (user_id, secret) VALUES (:userId, :secret) ON CONFLICT (user_id) DO NOTHING",
+			nativeQuery = true)
+	int insertWaiting(UUID userId, String secret);
 
 	/** Whether the person has a linked code. A setup that waits for its first code is not one. */
 	boolean existsByUserIdAndLinkedAtIsNotNull(UUID userId);

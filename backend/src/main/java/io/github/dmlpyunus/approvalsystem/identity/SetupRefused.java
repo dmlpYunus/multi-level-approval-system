@@ -12,6 +12,10 @@ public class SetupRefused extends RuntimeException {
 		WRONG_PASSWORD,
 		/** The person has a linked code already, so there is no phone to set up. */
 		CODE_LINKED,
+		/** The person's role gives no codes, so there is no phone for them to link. */
+		CODE_NOT_FOR_ROLE,
+		/** A setup for the person was started at the same moment and got there first, and its key stands. */
+		CODE_SETUP_RACE,
 		/** The code is wrong, or was used before, or no setup waits for one. */
 		CODE_REFUSED,
 		/** Too many wrong codes in a row: code entry is closed for the person for a while. */

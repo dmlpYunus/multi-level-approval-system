@@ -11,6 +11,8 @@ import io.github.dmlpyunus.approvalsystem.identity.DemoUsers;
 import io.github.dmlpyunus.approvalsystem.integration.ConnectedSystems;
 import io.github.dmlpyunus.approvalsystem.integration.ConnectedSystems.RegisteredSystem;
 import io.github.dmlpyunus.approvalsystem.integration.DemoSystems;
+import jakarta.servlet.DispatcherType;
+import jakarta.servlet.RequestDispatcher;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -30,7 +32,9 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MockMvcTester.MockMvcRequestBuilder;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
+import java.time.Duration;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 
@@ -299,6 +303,68 @@ class SecurityTests {
 	}
 
 	@Test
+	void theDemoTradersAndRequestersHaveNoPhoneToLink() {
+		// they give no code, so there is nothing to set up for them: the demo accounts are shared, and a row written
+		// for one of them by whoever visits would be written for everyone
+		for (String person : List.of("trader", "trader2", "requester", "requester2")) {
+			MvcTestResult setup = demo.as(person, mvc.post().uri("/api/auth/code/setup"));
+			assertThat(setup).as("setup for %s", person).hasStatus(HttpStatus.CONFLICT);
+			assertThat(setup).bodyJson().extractingPath("$.detail").isEqualTo("Only approvers and admins link a phone.");
+
+			MvcTestResult confirmation = demo.as(person, mvc.post().uri("/api/auth/code/confirm")
+				.contentType(MediaType.APPLICATION_JSON).content("{\"code\":\"123456\"}"));
+			assertThat(confirmation).as("confirmation for %s", person).hasStatus(HttpStatus.CONFLICT);
+		}
+
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM user_code WHERE user_id IN (?, ?, ?, ?)", Integer.class,
+				DemoUsers.TRADER, DemoUsers.TRADER_2, DemoUsers.REQUESTER, DemoUsers.REQUESTER_2)).isZero();
+	}
+
+	@Test
+	void aTokenWithoutRolesOpensOnlyTheStepsOfTheFirstLoginWhateverItCarries() {
+		// Roles are what a token needs for anything else: not a claim of a certain name, which a token can lack, and
+		// not a certain kind of principal. These carry the setup claim, another claim, an empty list of roles, nothing.
+		String order = "/api/orders/" + UUID.randomUUID();
+		for (String token : List.of(tokenWith(null, null), tokenWith("setup", "PASSWORD"), tokenWith("setup", "CODE"),
+				tokenWith("step", "PASSWORD"), tokenWith("roles", List.of()))) {
+			assertThat(get(order, token)).hasStatus(HttpStatus.FORBIDDEN);
+			assertThat(get("/api/users", token)).hasStatus(HttpStatus.FORBIDDEN);
+			// the live stream asks for no role either, and would stream until the token expires
+			assertThat(mvc.get().uri("/api/live").header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+				.exchange(Duration.ofSeconds(3))).hasStatus(HttpStatus.FORBIDDEN);
+			assertThat(get("/api/auth/me", token)).hasStatusOk();
+		}
+
+		// the same person with a role is not refused: there is no such order
+		assertThat(get(order, tokenWith("roles", List.of("TRADER")))).hasStatus(HttpStatus.NOT_FOUND);
+	}
+
+	@Test
+	void theErrorDispatchOfAnyCallerIsLetThrough() {
+		// What the container does after a failure that nobody expected: it dispatches the request to the error page, as an
+		// ERROR dispatch, and that page is not a call anyone made. The caller holds a setup token, roles, or nothing.
+		for (String token : Arrays.asList(null, tokenWith("setup", "PASSWORD"), tokenWith("roles", List.of("TRADER")))) {
+			MockMvcRequestBuilder dispatch = mvc.get().uri("/error")
+				.requestAttr(RequestDispatcher.ERROR_STATUS_CODE, 503)
+				.with(request -> {
+					request.setDispatcherType(DispatcherType.ERROR);
+					return request;
+				});
+			if (token != null) {
+				dispatch.header(HttpHeaders.AUTHORIZATION, "Bearer " + token);
+			}
+
+			// answered by the error page itself, with the status the failure had
+			assertThat(dispatch).as("a caller with %s", token == null ? "no token" : "a token")
+				.hasStatus(HttpStatus.SERVICE_UNAVAILABLE);
+		}
+
+		// a call to the same address is a call, and is refused as any other
+		assertThat(mvc.get().uri("/error")).hasStatus(HttpStatus.UNAUTHORIZED);
+		assertThat(get("/error", tokenWith("setup", "PASSWORD"))).hasStatus(HttpStatus.FORBIDDEN);
+	}
+
+	@Test
 	void apiDocsArePublicAndDescribeBearerTokens() {
 		assertThat(mvc.get().uri("/v3/api-docs"))
 			.hasStatusOk()
@@ -376,6 +442,24 @@ class SecurityTests {
 			jdbc.update("UPDATE user_code SET last_step = NULL, failures = 0, locked_until = NULL WHERE user_id = ?",
 					person.value());
 		}
+	}
+
+	private MvcTestResult get(String path, String token) {
+		return mvc.get().uri(path).header(HttpHeaders.AUTHORIZATION, "Bearer " + token).exchange();
+	}
+
+	/** A token for the demo trader that carries the claim given, if any, and no other: it is signed with the key. */
+	private String tokenWith(String claim, Object value) {
+		Instant now = Instant.now();
+		JwtClaimsSet.Builder claims = JwtClaimsSet.builder()
+			.subject(DemoUsers.TRADER.toString())
+			.issuedAt(now)
+			.expiresAt(now.plusSeconds(600));
+		if (claim != null) {
+			claims.claim(claim, value);
+		}
+		return jwt.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims.build()))
+			.getTokenValue();
 	}
 
 	/** A token for the demo trader, signed with the application's key, that expires at {@code expiresAt}. */

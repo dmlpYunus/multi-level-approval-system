@@ -42,7 +42,7 @@ app:
     encryption-key: ${ENCRYPTION_KEY:bG9jYWwtZGV2ZWxvcG1lbnQta2V5LWNoYW5nZS1tZSE=}
   demo:
     # Creates the demo users of identity.DemoUsers on startup (password: demo). Turned off, the backend refuses a
-    # database that holds them.
+    # database that holds them; turned on, one that is in real use.
     enabled: ${DEMO_DATA:true}
   first-admin:
     # Without the demo data, the admin the system starts with when it has no active admin. All five are needed then,

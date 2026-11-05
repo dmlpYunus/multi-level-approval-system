@@ -11,9 +11,7 @@ import org.springframework.boot.logging.LogLevel;
 import org.springframework.boot.logging.LoggingSystem;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
-import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
@@ -21,8 +19,6 @@ import org.springframework.security.oauth2.jwt.JwsHeader;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
 import java.net.URI;
@@ -37,13 +33,17 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * What a caller is told when something fails that nobody expected: 500, whatever token they hold, or none. The
- * container answers such a failure with a dispatch of its own to the error page, which the security rules have to let
- * through; rules that did not would turn the 500 into a 403 for a person with a setup token and into a 401 for
- * someone calling a public endpoint. That dispatch does not happen in MockMvc, so this goes over real HTTP.
+ * What a caller is told when something fails that nobody expected: 500, whatever token they hold. The container answers
+ * such a failure with a dispatch of its own to the error page, which the security rules have to let through; rules that
+ * did not would turn the 500 into a 403 for a person with a setup token. That dispatch does not happen in MockMvc, so
+ * this goes over real HTTP, in the context that the tests of the live stream and of the request race use as well.
+ * <p>
+ * An anonymous caller of a public endpoint, who would be told 401, has no failure to cause in this context that is not
+ * made for the purpose, and a context made for it would be one more to start; {@code SecurityTests} sends an error
+ * dispatch through the same rules instead.
  */
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
-@Import({ TestcontainersConfiguration.class, ErrorDispatchTests.Fixtures.class })
+@Import(TestcontainersConfiguration.class)
 class ErrorDispatchTests {
 
 	/** Where Tomcat logs a request that failed with an exception nothing handled. */
@@ -79,21 +79,13 @@ class ErrorDispatchTests {
 
 		HttpResponse<String> withSetupToken = post("/api/auth/code/confirm", token(person, "setup", "PASSWORD"),
 				"{\"code\":\"123456\"}");
-		HttpResponse<String> withRoles = post("/api/auth/code/confirm", token(person, "roles", List.of("REQUESTER")),
+		HttpResponse<String> withRoles = post("/api/auth/code/confirm", token(person, "roles", List.of("ADMIN")),
 				"{\"code\":\"123456\"}");
 
 		assertThat(withSetupToken.statusCode()).isEqualTo(500);
 		assertThat(withRoles.statusCode()).isEqualTo(500);
 		// and it tells nothing of what failed
 		assertThat(withSetupToken.body()).doesNotContain("sealed", "secret");
-	}
-
-	@Test
-	void aPublicEndpointThatFailsUnexpectedlyAnswers500() throws Exception {
-		HttpResponse<String> failed = get("/swagger-ui/unexpected-failure", null);
-
-		assertThat(failed.statusCode()).isEqualTo(500);
-		assertThat(failed.body()).doesNotContain("nobody expected");
 	}
 
 	@Test
@@ -104,13 +96,13 @@ class ErrorDispatchTests {
 		assertThat(get("/error", token(person, "setup", "PASSWORD")).statusCode()).isEqualTo(403);
 	}
 
-	/** A requester who can log in; the database is shared, so they are removed after the test. */
+	/** An admin, who gives codes and so links a phone, and who can log in; the database is shared, so they are removed. */
 	private UUID person() {
 		UUID id = UUID.randomUUID();
 		people.add(id);
 		jdbc.update("""
 				INSERT INTO app_user (id, username, display_name, email, phone_number, role, active, password_hash)
-				VALUES (?, ?, 'Unexpected', 'unexpected@example.com', '+905550000077', 'REQUESTER', TRUE, '{noop}unused')""",
+				VALUES (?, ?, 'Unexpected', 'unexpected@example.com', '+905550000077', 'ADMIN', TRUE, '{noop}unused')""",
 				id, "unexpected-" + id.toString().substring(0, 8));
 		return id;
 	}
@@ -150,24 +142,5 @@ class ErrorDispatchTests {
 
 	private HttpResponse<String> send(HttpRequest request) throws IOException, InterruptedException {
 		return http.send(request, BodyHandlers.ofString());
-	}
-
-	@TestConfiguration(proxyBeanMethods = false)
-	static class Fixtures {
-
-		@Bean
-		UnexpectedFailure unexpectedFailure() {
-			return new UnexpectedFailure();
-		}
-	}
-
-	/** An endpoint on a path that is open to everyone, which fails the way nobody expects. */
-	@RestController
-	static class UnexpectedFailure {
-
-		@GetMapping("/swagger-ui/unexpected-failure")
-		String fail() {
-			throw new IllegalStateException("Something nobody expected");
-		}
 	}
 }
