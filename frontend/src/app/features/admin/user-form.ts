@@ -85,8 +85,8 @@ type Field = 'name' | 'username' | 'email' | 'phone' | 'role' | 'level';
       </div>
       @if (failure(); as message) { <p class="error" role="alert">{{ i18n.t(message) }}</p> }
       <div class="actions">
-        <button type="submit" class="btn primary" [disabled]="busy()" [attr.aria-busy]="busy()">{{ i18n.t(user() ? 'common.save' : 'users.addSubmit') }}</button>
-        <button type="button" class="btn ghost" (click)="closed.emit()">{{ i18n.t('common.back') }}</button>
+        <button type="submit" class="btn primary" [disabled]="store.busy()" [attr.aria-busy]="store.busy()">{{ i18n.t(user() ? 'common.save' : 'users.addSubmit') }}</button>
+        <button type="button" class="btn ghost" [disabled]="store.busy()" (click)="leave()">{{ i18n.t('common.back') }}</button>
       </div>
     </form>`,
   styles: `
@@ -136,7 +136,6 @@ export class UserForm {
   protected readonly role = signal<Role | ''>('');
   protected readonly level = linkedSignal<number | null>(() => this.user()?.approvalLevel ?? null);
   protected readonly attempted = signal(false);
-  protected readonly busy = signal(false);
   /** What the server turned the save down for, when it was no field of the form's. */
   protected readonly failure = signal<MessageKey | null>(null);
   /** The user name that the server said is taken: it stays wrong until another is typed. */
@@ -195,15 +194,22 @@ export class UserForm {
     return `level.${level}` as MessageKey;
   }
 
+  /**
+   * Gives the form up. Not while the store is changing something: an add that is on its way has an answer, a one-time
+   * password, that needs this form to be there to be shown, and the owner makes the screen over when it has the answer.
+   */
+  protected leave(): void {
+    if (!this.store.busy()) this.closed.emit();
+  }
+
   protected async submit(): Promise<void> {
-    if (this.busy()) return;
+    if (this.store.busy()) return;
     this.attempted.set(true);
     this.failure.set(null);
     if (Object.keys(this.errors()).length) {
       this.focusFirstError();
       return;
     }
-    this.busy.set(true);
     try {
       const person = this.user();
       if (person) {
@@ -219,8 +225,6 @@ export class UserForm {
       } else {
         this.failure.set(refusalText(e, 'users.saveFailed'));
       }
-    } finally {
-      this.busy.set(false);
     }
   }
 

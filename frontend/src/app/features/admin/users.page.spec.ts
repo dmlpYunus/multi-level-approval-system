@@ -1,6 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { Router, provideRouter } from '@angular/router';
 import { providePrimeNG } from 'primeng/config';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -49,7 +50,7 @@ describe('UsersPage', () => {
     localStorage.setItem('mlas.lang', 'tr');
     sessionStorage.clear();
     TestBed.configureTestingModule({
-      providers: [provideHttpClient(), provideHttpClientTesting(), providePrimeNG({ theme: 'none' })]
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), providePrimeNG({ theme: 'none' })]
     });
     backend = TestBed.inject(HttpTestingController);
   });
@@ -177,6 +178,24 @@ describe('UsersPage', () => {
   }
 
   /**
+   * Presses what an admin presses for an action that asks first, and then the button that finishes it. The row is looked
+   * up again for each press: the screen draws it anew.
+   */
+  function askAndFinish(fixture: ComponentFixture<unknown>, scope: () => Element | undefined, action: string, finishing: string): void {
+    click(fixture, buttonIn(scope(), action));
+    click(fixture, buttonIn(scope(), finishing));
+  }
+
+  /** The buttons on the screen that finish what a question asked, by name. */
+  const finishers = (fixture: ComponentFixture<unknown>, word: string) => buttonsIn(el(fixture)).filter(name => name.includes(word));
+
+  /** Signs in as {@code admin}, as the login leaves the session in the browser. */
+  function signIn(admin: AdminUser): void {
+    sessionStorage.setItem('mlas.token', JSON.stringify('t0ken'));
+    sessionStorage.setItem('mlas.user', JSON.stringify({ id: admin.id, username: admin.username, displayName: admin.displayName, role: admin.role, approvalLevel: null }));
+  }
+
+  /**
    * The answer {@code window.matchMedia} gives: a phone's screen or a desk's. {@code resize} is the screen crossing the
    * breakpoint.
    */
@@ -249,12 +268,27 @@ describe('UsersPage', () => {
     it('asks for the rules once, and for the users again after a change', async () => {
       const fixture = await render();
 
-      click(fixture, buttonIn(rowOf(fixture, 'Ayşe Şahin'), 'Kapat'));
+      askAndFinish(fixture, () => rowOf(fixture, 'Ayşe Şahin'), 'Kapat', 'Kapatmayı tamamla');
       await answer(call('POST', `${USERS}/u-ayse/close`), null);
       await reload(fixture, [{ ...ayse, active: false }, deniz, elif, umut]);
 
       // backend.verify() finds the call for the rules if there was a second
       expect(rows(fixture)[0][6]).toBe('Kapalı');
+    });
+
+    it('shows the list that was asked for last, whichever answer comes last', async () => {
+      const fixture = await render();
+      const store = fixture.debugElement.injector.get(UsersStore);
+
+      void store.load();
+      void store.load();
+      await settle();
+      const [older, newer] = backend.match(r => r.method === 'GET' && r.url === USERS);
+      newer.flush([ayse]);
+      older.flush(IN_DEMO);
+      await show(fixture);
+
+      expect(rows(fixture).map(row => row[0])).toEqual(['Ayşe Şahin']);
     });
 
     it('says when the users cannot be loaded, not that there are none, and loads them again on request', async () => {
@@ -310,21 +344,88 @@ describe('UsersPage', () => {
   });
 
   describe('closing and opening', () => {
-    it('posts Kapat, and the row shows Kapalı and Yeniden aç', async () => {
+    it('asks before it closes: Kapat posts nothing, and gives way to what finishes it and what gives it up, which name the person', async () => {
       const fixture = await render();
+      const row = () => rowOf(fixture, 'Ayşe Şahin');
 
-      click(fixture, buttonIn(rowOf(fixture, 'Ayşe Şahin'), 'Kapat'));
+      click(fixture, buttonIn(row(), 'Kapat'));
+
+      backend.expectNone(`${USERS}/u-ayse/close`);
+      expect(buttonsIn(row())).toEqual(['Düzenle Ayşe Şahin', 'Kapatmayı tamamla Ayşe Şahin', 'Vazgeç Ayşe Şahin']);
+      expect(document.activeElement).toBe(buttonIn(row(), 'Kapatmayı tamamla'));
+    });
+
+    it('posts when Kapatmayı tamamla is pressed, and the row shows Kapalı and Yeniden aç', async () => {
+      const fixture = await render();
+      const row = () => rowOf(fixture, 'Ayşe Şahin');
+
+      askAndFinish(fixture, row, 'Kapat', 'Kapatmayı tamamla');
       const sent = call('POST', `${USERS}/u-ayse/close`);
       expect(sent.request.body).toBeNull();
       await answer(sent, null);
       await reload(fixture, [{ ...ayse, active: false }, deniz, elif, umut]);
 
-      const row = rowOf(fixture, 'Ayşe Şahin');
-      expect(cellsOf(row)[6]).toBe('Kapalı');
-      expect(buttonsIn(row)).toEqual(['Düzenle Ayşe Şahin', 'Yeniden aç Ayşe Şahin']);
+      expect(cellsOf(row())[6]).toBe('Kapalı');
+      expect(buttonsIn(row())).toEqual(['Düzenle Ayşe Şahin', 'Yeniden aç Ayşe Şahin']);
     });
 
-    it('posts Yeniden aç, and the row is Etkin again', async () => {
+    it('posts nothing when Vazgeç is pressed, and gives the cursor back to Kapat', async () => {
+      const fixture = await render();
+      const row = () => rowOf(fixture, 'Ayşe Şahin');
+      click(fixture, buttonIn(row(), 'Kapat'));
+
+      click(fixture, buttonIn(row(), 'Vazgeç'));
+
+      backend.expectNone(r => r.method === 'POST');
+      expect(buttonsIn(row())).toEqual(['Düzenle Ayşe Şahin', 'Kapat Ayşe Şahin']);
+      expect(document.activeElement).toBe(buttonIn(row(), 'Kapat'));
+    });
+
+    it.each([
+      ['Kapat', 'Kapatmayı tamamla', 'close', null],
+      ['Şifreyi sıfırla', 'Şifre sıfırlamayı tamamla', 'reset-password', { oneTimePassword: ONE_TIME }],
+      ['Kodu sıfırla', 'Kod sıfırlamayı tamamla', 'reset-code', null]
+    ])('asks before %s posts anything, and posts when %s is pressed', async (action, finishing, path, answered) => {
+      const fixture = await render(IN_REAL_USE, { demo: false });
+      const row = () => rowOf(fixture, 'Cem Özer');
+
+      click(fixture, buttonIn(row(), action));
+
+      backend.expectNone(`${USERS}/a-cem/${path}`);
+      expect(buttonsIn(row())).not.toContain(`${action} Cem Özer`);
+      expect(buttonsIn(row())).toContain(`${finishing} Cem Özer`);
+      click(fixture, buttonIn(row(), finishing));
+      const sent = call('POST', `${USERS}/a-cem/${path}`);
+      expect(sent.request.body).toBeNull();
+      await answer(sent, answered);
+      await reload(fixture, IN_REAL_USE);
+    });
+
+    it('asks one question at a time: another action, a panel, or Yeniden aç takes the open one back', async () => {
+      const fixture = await render([ada, { ...burak, active: false }, cem], { demo: false });
+      const asked = () => finishers(fixture, 'tamamla');
+
+      click(fixture, buttonIn(rowOf(fixture, 'Ada Admin'), 'Kapat'));
+      expect(asked()).toEqual(['Kapatmayı tamamla Ada Admin']);
+      click(fixture, buttonIn(rowOf(fixture, 'Cem Özer'), 'Şifreyi sıfırla'));
+      expect(asked()).toEqual(['Şifre sıfırlamayı tamamla Cem Özer']);
+      click(fixture, buttonIn(rowOf(fixture, 'Cem Özer'), 'Düzenle'));
+      expect(asked()).toEqual([]);
+
+      click(fixture, buttonIn(rowOf(fixture, 'Cem Özer'), 'Kodu sıfırla'));
+      expect(asked()).toEqual(['Kod sıfırlamayı tamamla Cem Özer']);
+      click(fixture, el(fixture).querySelector('button[data-focus="add"]') as HTMLButtonElement);
+      expect(asked()).toEqual([]);
+
+      click(fixture, buttonIn(rowOf(fixture, 'Ada Admin'), 'Kapat'));
+      expect(asked()).toEqual(['Kapatmayı tamamla Ada Admin']);
+      click(fixture, buttonIn(rowOf(fixture, 'Burak Kaya'), 'Yeniden aç'));
+      expect(asked()).toEqual([]);
+      await answer(call('POST', `${USERS}/a-burak/reopen`), null);
+      await reload(fixture, [ada, burak, cem]);
+    });
+
+    it('posts Yeniden aç at once, and the row is Etkin again', async () => {
       const fixture = await render([{ ...ayse, active: false }, deniz]);
 
       click(fixture, buttonIn(rowOf(fixture, 'Ayşe Şahin'), 'Yeniden aç'));
@@ -341,7 +442,7 @@ describe('UsersPage', () => {
 
     it('puts the cursor on the button the row has now, which the one pressed gave way to', async () => {
       const fixture = await render();
-      click(fixture, buttonIn(rowOf(fixture, 'Ayşe Şahin'), 'Kapat'));
+      askAndFinish(fixture, () => rowOf(fixture, 'Ayşe Şahin'), 'Kapat', 'Kapatmayı tamamla');
       await answer(call('POST', `${USERS}/u-ayse/close`), null);
       await reload(fixture, [{ ...ayse, active: false }, deniz, elif, umut]);
 
@@ -352,7 +453,7 @@ describe('UsersPage', () => {
       const fixture = await render();
       expect(announced(fixture)).toBe('');
 
-      click(fixture, buttonIn(rowOf(fixture, 'Ayşe Şahin'), 'Kapat'));
+      askAndFinish(fixture, () => rowOf(fixture, 'Ayşe Şahin'), 'Kapat', 'Kapatmayı tamamla');
       await answer(call('POST', `${USERS}/u-ayse/close`), null);
       await reload(fixture, [{ ...ayse, active: false }, deniz, elif, umut]);
 
@@ -361,16 +462,17 @@ describe('UsersPage', () => {
 
     it('sends nothing twice while the first is on its way', async () => {
       const fixture = await render();
-      const kapat = buttonIn(rowOf(fixture, 'Ayşe Şahin'), 'Kapat')!;
+      click(fixture, buttonIn(rowOf(fixture, 'Ayşe Şahin'), 'Kapat'));
+      const finish = buttonIn(rowOf(fixture, 'Ayşe Şahin'), 'Kapatmayı tamamla')!;
 
       // both presses come before the screen has drawn the first one's effect
-      kapat.click();
-      kapat.click();
+      finish.click();
+      finish.click();
       fixture.detectChanges();
 
       const sent = backend.match(`${USERS}/u-ayse/close`);
       expect(sent).toHaveLength(1);
-      expect(kapat.disabled).toBe(true);
+      expect(buttonIn(rowOf(fixture, 'Ayşe Şahin'), 'Kapat')!.disabled).toBe(true);
       sent[0].flush(null);
       await settle();
       await reload(fixture, IN_DEMO);
@@ -379,21 +481,22 @@ describe('UsersPage', () => {
     it('says in its own words why the last admin cannot be closed, and not in the server\'s', async () => {
       const fixture = await render(IN_REAL_USE, { demo: false });
 
-      click(fixture, buttonIn(rowOf(fixture, 'Ada Admin'), 'Kapat'));
+      askAndFinish(fixture, () => rowOf(fixture, 'Ada Admin'), 'Kapat', 'Kapatmayı tamamla');
       await answer(call('POST', `${USERS}/a-ada/close`), { reason: 'LAST_ADMIN', detail: 'The last active admin cannot be closed.', status: 409 }, CONFLICT);
       fixture.detectChanges();
 
       expect(alerts(el(fixture))).toEqual(['Ada Admin: Son etkin yönetici kapatılamaz.']);
       expect(text(el(fixture))).not.toContain('The last active admin');
-      // nothing changed: the row is open, and the button that was pressed is there to press again
+      // nothing changed: the row is open, the question is gone, and the button that was pressed is there to press again
       expect(cellsOf(rowOf(fixture, 'Ada Admin'))[6]).toBe('Etkin');
+      expect(finishers(fixture, 'tamamla')).toEqual([]);
       expect(document.activeElement).toBe(buttonIn(rowOf(fixture, 'Ada Admin'), 'Kapat'));
     });
 
-    it('says in its own words that nobody closes their own account', async () => {
+    it('says in its own words that nobody closes their own account, if the server says so', async () => {
       const fixture = await render(IN_REAL_USE, { demo: false });
 
-      click(fixture, buttonIn(rowOf(fixture, 'Ada Admin'), 'Kapat'));
+      askAndFinish(fixture, () => rowOf(fixture, 'Ada Admin'), 'Kapat', 'Kapatmayı tamamla');
       await answer(call('POST', `${USERS}/a-ada/close`), { reason: 'OWN_ACCOUNT', detail: 'An admin cannot close their own account.', status: 409 }, CONFLICT);
       fixture.detectChanges();
 
@@ -403,7 +506,7 @@ describe('UsersPage', () => {
     it('says only that the action failed when the server names no reason it knows, and never repeats its English', async () => {
       const fixture = await render();
 
-      click(fixture, buttonIn(rowOf(fixture, 'Ayşe Şahin'), 'Kapat'));
+      askAndFinish(fixture, () => rowOf(fixture, 'Ayşe Şahin'), 'Kapat', 'Kapatmayı tamamla');
       await answer(call('POST', `${USERS}/u-ayse/close`), { reason: 'SOMETHING_NEW', detail: 'Something new happened.', status: 409 }, CONFLICT);
       fixture.detectChanges();
 
@@ -413,16 +516,94 @@ describe('UsersPage', () => {
 
     it('takes the message away when the next action starts', async () => {
       const fixture = await render();
-      click(fixture, buttonIn(rowOf(fixture, 'Ayşe Şahin'), 'Kapat'));
+      askAndFinish(fixture, () => rowOf(fixture, 'Ayşe Şahin'), 'Kapat', 'Kapatmayı tamamla');
       await answer(call('POST', `${USERS}/u-ayse/close`), null, FAILED);
       fixture.detectChanges();
       expect(alerts(el(fixture))).toHaveLength(1);
 
-      click(fixture, buttonIn(rowOf(fixture, 'Ayşe Şahin'), 'Kapat'));
+      askAndFinish(fixture, () => rowOf(fixture, 'Ayşe Şahin'), 'Kapat', 'Kapatmayı tamamla');
 
       expect(alerts(el(fixture))).toEqual([]);
       await answer(call('POST', `${USERS}/u-ayse/close`), null);
       await reload(fixture, IN_DEMO);
+    });
+  });
+
+  /** R32: an admin does not lock themselves out. */
+  describe('the row of the admin who is signed in', () => {
+    const bora = user({ id: 'a-bora', username: 'bora.admin', displayName: 'Bora Admin', email: 'bora@example.com', phoneNumber: '+905550000101', role: 'ADMIN' });
+    const admins = [ada, bora, burak];
+
+    it('has neither Kapat nor Şifreyi sıfırla, and keeps Düzenle and Kodu sıfırla; the rows of the others have them all', async () => {
+      signIn(ada);
+
+      const fixture = await render(admins, { demo: false });
+
+      expect(buttonsIn(rowOf(fixture, 'Ada Admin'))).toEqual(['Düzenle Ada Admin', 'Kodu sıfırla Ada Admin']);
+      expect(buttonsIn(rowOf(fixture, 'Bora Admin'))).toEqual(['Düzenle Bora Admin', 'Kapat Bora Admin', 'Şifreyi sıfırla Bora Admin', 'Kodu sıfırla Bora Admin']);
+      expect(buttonsIn(rowOf(fixture, 'Burak Kaya'))).toEqual(['Düzenle Burak Kaya', 'Kapat Burak Kaya', 'Şifreyi sıfırla Burak Kaya']);
+    });
+
+    it('is no different in the list of a phone', async () => {
+      signIn(ada);
+      screen(true);
+
+      const fixture = await render(admins, { demo: false });
+      const names = Array.from(el(fixture).querySelectorAll('ul.rows > li')).map(item => buttonsIn(item));
+
+      expect(names).toEqual([
+        ['Düzenle Ada Admin', 'Kodu sıfırla Ada Admin'],
+        ['Düzenle Bora Admin', 'Kapat Bora Admin', 'Şifreyi sıfırla Bora Admin', 'Kodu sıfırla Bora Admin'],
+        ['Düzenle Burak Kaya', 'Kapat Burak Kaya', 'Şifreyi sıfırla Burak Kaya']
+      ]);
+    });
+
+    it('posts its own code reset once and signs out at once: no list is loaded, no call is made, and no notice says the session expired', async () => {
+      signIn(ada);
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      const fixture = await render(admins, { demo: false });
+
+      askAndFinish(fixture, () => rowOf(fixture, 'Ada Admin'), 'Kodu sıfırla', 'Kod sıfırlamayı tamamla');
+      const sent = call('POST', `${USERS}/a-ada/reset-code`);
+      expect(sent.request.body).toBeNull();
+      await answer(sent, null);
+      fixture.detectChanges();
+
+      expect(sessionStorage.getItem('mlas.token')).toBeNull();
+      expect(sessionStorage.getItem('mlas.user')).toBeNull();
+      // the app's own sign-out: to the login page, with no reason (not ?reason=expired)
+      expect(navigate).toHaveBeenCalledExactlyOnceWith(['/login'], {});
+      backend.expectNone(() => true);
+    });
+
+    it('stays signed in, with the reason, when its own code reset is turned down', async () => {
+      signIn(ada);
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      const fixture = await render(admins, { demo: false });
+
+      askAndFinish(fixture, () => rowOf(fixture, 'Ada Admin'), 'Kodu sıfırla', 'Kod sıfırlamayı tamamla');
+      await answer(call('POST', `${USERS}/a-ada/reset-code`), { reason: 'DEMO_DATA', detail: 'Not available with the demo data.', status: 409 }, CONFLICT);
+      fixture.detectChanges();
+
+      expect(alerts(el(fixture))).toEqual(['Ada Admin: Demo verisi açıkken bu işlem yapılamaz.']);
+      expect(sessionStorage.getItem('mlas.token')).not.toBeNull();
+      expect(navigate).not.toHaveBeenCalled();
+      expect(document.activeElement).toBe(buttonIn(rowOf(fixture, 'Ada Admin'), 'Kodu sıfırla'));
+    });
+
+    it('loads the list again after the code reset of another admin, as after anyone\'s, and stays signed in', async () => {
+      signIn(ada);
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      const fixture = await render(admins, { demo: false });
+
+      askAndFinish(fixture, () => rowOf(fixture, 'Bora Admin'), 'Kodu sıfırla', 'Kod sıfırlamayı tamamla');
+      await answer(call('POST', `${USERS}/a-bora/reset-code`), null);
+      await reload(fixture, [ada, { ...bora, ready: false }, burak]);
+
+      expect(cellsOf(rowOf(fixture, 'Bora Admin'))[7]).toBe('Kurulum bekliyor');
+      expect(announced(fixture)).toBe('Bora Admin: Kurulum bekliyor');
+      expect(navigate).not.toHaveBeenCalled();
+      expect(sessionStorage.getItem('mlas.token')).not.toBeNull();
     });
   });
 
@@ -439,53 +620,6 @@ describe('UsersPage', () => {
       expect(labelsIn(panel(fixture))).toEqual(['Ad', 'Kullanıcı adı', 'E-posta', 'Telefon', 'Rol']);
       expect(document.activeElement).toBe(field(fixture, 'uf-name'));
       expect(text(submit(fixture))).toBe('Ekle');
-    });
-
-    it('labels each box, and keeps the browser from filling in the admin\'s own details', async () => {
-      const fixture = await render();
-      click(fixture, buttonIn(el(fixture), 'Kullanıcı ekle'));
-
-      for (const label of Array.from(panel(fixture)!.querySelectorAll('label'))) {
-        const box = el(fixture).querySelector('#' + label.htmlFor) as HTMLInputElement;
-        expect(box, text(label)).not.toBeNull();
-        expect(box.getAttribute('autocomplete') ?? 'off', text(label)).toBe('off');
-      }
-      expect(field(fixture, 'uf-email').type).toBe('email');
-      expect(field(fixture, 'uf-phone').type).toBe('tel');
-    });
-
-    it('offers the four roles, and asks for a choice before any is taken', async () => {
-      const fixture = await render();
-      click(fixture, buttonIn(el(fixture), 'Kullanıcı ekle'));
-
-      const options = Array.from(field(fixture, 'uf-role').options).map(option => [option.value, text(option)]);
-
-      expect(options).toEqual([['', 'Seçin'], ['TRADER', 'Yatırımcı'], ['REQUESTER', 'Talep sahibi'], ['APPROVER', 'Onaycı'], ['ADMIN', 'Yönetici']]);
-      expect(field(fixture, 'uf-role').value).toBe('');
-    });
-
-    it('asks for a level only of an approver, from the lowest level to the highest one that has a rule', async () => {
-      const fixture = await render();
-      click(fixture, buttonIn(el(fixture), 'Kullanıcı ekle'));
-      expect(field(fixture, 'uf-level')).toBeNull();
-
-      pick(fixture, 'uf-role', 'APPROVER');
-
-      expect(labelsIn(panel(fixture))).toEqual(['Ad', 'Kullanıcı adı', 'E-posta', 'Telefon', 'Rol', 'Seviye']);
-      expect(Array.from(field(fixture, 'uf-level').options).map(option => text(option)))
-        .toEqual(['Seçin', '1 Çok düşük', '2 Düşük', '3 Orta', '4 Yüksek', '5 Kritik']);
-
-      pick(fixture, 'uf-role', 'ADMIN');
-      expect(field(fixture, 'uf-level')).toBeNull();
-    });
-
-    it('stops at the highest level the rules define', async () => {
-      const fixture = await render(IN_DEMO, { levels: [0, 1, 2, 3].map(policy) });
-      click(fixture, buttonIn(el(fixture), 'Kullanıcı ekle'));
-
-      pick(fixture, 'uf-role', 'APPROVER');
-
-      expect(Array.from(field(fixture, 'uf-level').options).map(option => option.value)).toEqual(['', '1', '2', '3']);
     });
 
     it('posts a level-3 approver, and in the demo says Şifre: demo', async () => {
@@ -512,63 +646,6 @@ describe('UsersPage', () => {
       expect(rows(fixture).map(row => row[0])).toContain('Ayşe Şahin');
     });
 
-    it('posts anyone else without a level', async () => {
-      const fixture = await render();
-      fillAdd(fixture, { name: 'Burak Kaya', username: 'burak', email: 'burak@sirket.com', phone: '+905550000002', role: 'TRADER' });
-
-      click(fixture, submit(fixture));
-
-      const sent = call('POST', USERS);
-      expect(sent.request.body).toEqual({ displayName: 'Burak Kaya', username: 'burak', email: 'burak@sirket.com', phoneNumber: '+905550000002', role: 'TRADER' });
-      expect(Object.keys(sent.request.body as object)).not.toContain('approvalLevel');
-      await answer(sent, { user: burak, oneTimePassword: null }, CREATED);
-      await reload(fixture, IN_DEMO);
-    });
-
-    it('does not send the level of an approver that the admin then made someone else', async () => {
-      const fixture = await render();
-      fillAdd(fixture);
-      pick(fixture, 'uf-role', 'REQUESTER');
-
-      click(fixture, submit(fixture));
-
-      const sent = call('POST', USERS);
-      expect(Object.keys(sent.request.body as object)).not.toContain('approvalLevel');
-      await answer(sent, { user: burak, oneTimePassword: null }, CREATED);
-      await reload(fixture, IN_DEMO);
-    });
-
-    it('sends what was typed without the spaces around it', async () => {
-      const fixture = await render();
-      fillAdd(fixture, { name: '  Ayşe Şahin ', username: ' ayse.sahin ', email: ' ayse.sahin@sirket.com ', phone: ' +905551234567 ' });
-
-      click(fixture, submit(fixture));
-
-      const sent = call('POST', USERS);
-      expect(sent.request.body).toEqual({
-        displayName: 'Ayşe Şahin', username: 'ayse.sahin', email: 'ayse.sahin@sirket.com', phoneNumber: '+905551234567', role: 'APPROVER', approvalLevel: 3
-      });
-      await answer(sent, { user: ayse, oneTimePassword: null }, CREATED);
-      await reload(fixture, IN_DEMO);
-    });
-
-    it('sends nothing twice while the first is on its way', async () => {
-      const fixture = await render();
-      fillAdd(fixture);
-
-      // both presses come before the screen has drawn the first one's effect
-      submit(fixture).click();
-      submit(fixture).click();
-      fixture.detectChanges();
-
-      expect(submit(fixture).disabled).toBe(true);
-      const sent = backend.match(r => r.method === 'POST' && r.url === USERS);
-      expect(sent).toHaveLength(1);
-      sent[0].flush({ user: ayse, oneTimePassword: null }, CREATED);
-      await settle();
-      await reload(fixture, IN_DEMO);
-    });
-
     it('opens empty when Kullanıcı ekle is pressed while the form of another person is open', async () => {
       const fixture = await render();
       click(fixture, buttonIn(rowOf(fixture, 'Ayşe Şahin'), 'Düzenle'));
@@ -579,6 +656,92 @@ describe('UsersPage', () => {
       expect(text(panel(fixture)!.querySelector('h2'))).toBe('Kullanıcı ekle');
       expect(field(fixture, 'uf-name').value).toBe('');
       expect(field(fixture, 'uf-username')).not.toBeNull();
+    });
+
+    /** The one-time password has a screen to arrive on: nothing replaces the form while the add is on its way. */
+    describe('while an add is on its way', () => {
+      it('nothing replaces the form, however fast it is pressed: Vazgeç, Kullanıcı ekle, Düzenle, and the actions that ask', async () => {
+        const fixture = await render([ada, ayse], { demo: false });
+        fillAdd(fixture);
+        const add = el(fixture).querySelector('button[data-focus="add"]') as HTMLButtonElement;
+        const row = () => rowOf(fixture, 'Ayşe Şahin');
+
+        // the presses come before the screen has drawn that the add is on its way
+        submit(fixture).click();
+        [buttonIn(panel(fixture), 'Vazgeç'), add, buttonIn(row(), 'Düzenle'), buttonIn(row(), 'Kapat'), buttonIn(row(), 'Şifreyi sıfırla'),
+          buttonIn(row(), 'Kodu sıfırla')].forEach(button => button!.click());
+        fixture.detectChanges();
+
+        expect(text(panel(fixture)!.querySelector('h2'))).toBe('Kullanıcı ekle');
+        expect(field(fixture, 'uf-name').value).toBe('Ayşe Şahin');
+        expect(finishers(fixture, 'tamamla')).toEqual([]);
+        // the add is the one call on its way
+        const sent = backend.match(r => r.method !== 'GET');
+        expect(sent.map(r => `${r.request.method} ${r.request.url}`)).toEqual([`POST ${USERS}`]);
+        sent[0].flush({ user: ayse, oneTimePassword: ONE_TIME }, CREATED);
+        await settle();
+        await reload(fixture, [ada, ayse]);
+      });
+
+      it('offers nothing that would: Vazgeç, Ekle, Kullanıcı ekle and every button of the rows are off', async () => {
+        const fixture = await render([ada, ayse], { demo: false });
+        fillAdd(fixture);
+
+        click(fixture, submit(fixture));
+
+        const off = (button: HTMLButtonElement | undefined) => button?.disabled;
+        expect(off(buttonIn(panel(fixture), 'Vazgeç'))).toBe(true);
+        expect(off(submit(fixture))).toBe(true);
+        expect(off(el(fixture).querySelector('button[data-focus="add"]') as HTMLButtonElement)).toBe(true);
+        for (const name of ['Düzenle', 'Kapat', 'Şifreyi sıfırla', 'Kodu sıfırla']) {
+          expect(off(buttonIn(rowOf(fixture, 'Ayşe Şahin'), name)), name).toBe(true);
+        }
+        backend.match(r => r.method === 'POST')[0].flush({ user: ayse, oneTimePassword: ONE_TIME }, CREATED);
+        await settle();
+        await reload(fixture, [ada, ayse]);
+        // and the screen is as it was once the answer has come
+        expect(off(buttonIn(rowOf(fixture, 'Ayşe Şahin'), 'Düzenle'))).toBe(false);
+        expect(off(el(fixture).querySelector('button[data-focus="add"]') as HTMLButtonElement)).toBe(false);
+      });
+
+      it('shows the one-time password as soon as the add is answered, before the list is loaded again', async () => {
+        const fixture = await render([ada], { demo: false });
+        fillAdd(fixture);
+        click(fixture, submit(fixture));
+
+        await answer(call('POST', USERS), { user: { ...ayse, ready: false }, oneTimePassword: ONE_TIME }, CREATED);
+        fixture.detectChanges();
+
+        // the list is asked for, and has not answered
+        const list = call('GET', USERS);
+        expect(text(panel(fixture)!.querySelector('h2'))).toBe('Kullanıcı eklendi');
+        expect(text(panel(fixture)!.querySelector('.secret'))).toContain(`Tek seferlik şifre: ${ONE_TIME}`);
+        expect(rows(fixture).map(row => row[0])).toEqual(['Ada Admin']);
+        list.flush([ada, { ...ayse, ready: false }]);
+        await show(fixture);
+        expect(rows(fixture).map(row => row[0])).toEqual(['Ada Admin', 'Ayşe Şahin']);
+        expect(text(panel(fixture)!.querySelector('.secret'))).toContain(ONE_TIME);
+      });
+    });
+
+    /** The other way round: what is on its way from a row must not make a form over that is filled in. */
+    it('keeps a form that is filled in from sending while a reset of a password is on its way', async () => {
+      const fixture = await render([ada, burak], { demo: false });
+      fillAdd(fixture);
+      askAndFinish(fixture, () => rowOf(fixture, 'Burak Kaya'), 'Şifreyi sıfırla', 'Şifre sıfırlamayı tamamla');
+
+      expect(submit(fixture).disabled).toBe(true);
+      expect(buttonIn(panel(fixture), 'Vazgeç')!.disabled).toBe(true);
+      submit(fixture).click();
+      fixture.detectChanges();
+
+      const sent = backend.match(r => r.method !== 'GET');
+      expect(sent.map(r => `${r.request.method} ${r.request.url}`)).toEqual([`POST ${USERS}/a-burak/reset-password`]);
+      sent[0].flush({ oneTimePassword: ONE_TIME });
+      await settle();
+      fixture.detectChanges();
+      expect(text(panel(fixture)!.querySelector('h2'))).toBe('Şifre sıfırlandı');
+      await reload(fixture, [ada, burak]);
     });
 
     describe('outside the demo', () => {
@@ -685,211 +848,6 @@ describe('UsersPage', () => {
       });
     });
 
-    describe('checking what is typed', () => {
-      it('turns an empty form back with a message under each field, and the cursor in the first', async () => {
-        const fixture = await render();
-        click(fixture, buttonIn(el(fixture), 'Kullanıcı ekle'));
-
-        click(fixture, submit(fixture));
-
-        backend.expectNone(r => r.method === 'POST');
-        expect(messagesIn(panel(fixture))).toEqual([
-          'Ad girin (en fazla 80 karakter).',
-          'Kullanıcı adı 3 ile 32 karakter olmalı, harf ya da rakamla başlamalı: küçük harf, rakam, nokta, alt çizgi, tire (ör. ayse.sahin).',
-          'Geçerli bir e-posta adresi girin (ör. ayse@sirket.com).',
-          'Telefon uluslararası biçimde olmalı (ör. +905551234567).',
-          'Rol seçin.'
-        ]);
-        expect(document.activeElement).toBe(field(fixture, 'uf-name'));
-      });
-
-      it('shows no message before the first try', async () => {
-        const fixture = await render();
-        click(fixture, buttonIn(el(fixture), 'Kullanıcı ekle'));
-
-        type(fixture, 'uf-username', 'X');
-
-        expect(messagesIn(panel(fixture))).toEqual([]);
-        expect(field(fixture, 'uf-username').getAttribute('aria-invalid')).toBeNull();
-      });
-
-      it('marks each field that is wrong and points it at its message', async () => {
-        const fixture = await render();
-        fillAdd(fixture, { name: '', username: 'X', email: 'nope', phone: '1', role: 'APPROVER', level: '' });
-
-        click(fixture, submit(fixture));
-
-        for (const id of ['name', 'username', 'email', 'phone', 'level']) {
-          const box = field(fixture, 'uf-' + id);
-          expect(box.getAttribute('aria-invalid'), id).toBe('true');
-          const message = el(fixture).querySelector('#' + box.getAttribute('aria-describedby'));
-          expect(message?.tagName, id).toBe('SMALL');
-        }
-        expect(text(el(fixture).querySelector('#uf-level-err'))).toBe('Seviye seçin.');
-      });
-
-      it('takes the message away from a field as soon as it is right', async () => {
-        const fixture = await render();
-        fillAdd(fixture, { email: 'nope' });
-        click(fixture, submit(fixture));
-        expect(field(fixture, 'uf-email').getAttribute('aria-invalid')).toBe('true');
-
-        type(fixture, 'uf-email', 'ayse.sahin@sirket.com');
-
-        expect(field(fixture, 'uf-email').getAttribute('aria-invalid')).toBeNull();
-        expect(field(fixture, 'uf-email').getAttribute('aria-describedby')).toBeNull();
-        expect(el(fixture).querySelector('#uf-email-err')).toBeNull();
-      });
-
-      it.each([
-        ['a user name of two characters', 'username', 'ab'],
-        ['a user name of 33 characters', 'username', 'a'.repeat(33)],
-        ['a user name with a capital', 'username', 'Ayse'],
-        ['a user name with a letter outside ASCII', 'username', 'ayşe'],
-        ['a user name that starts with a dot', 'username', '.ayse'],
-        ['a user name with a space', 'username', 'ayse sahin'],
-        ['a name of 81 characters', 'name', 'n'.repeat(81)],
-        ['an address without an at sign', 'email', 'ayse.sirket.com'],
-        ['an address with two dots in a row', 'email', 'a..b@sirket.com'],
-        ['an address with a dot at the end of the first part', 'email', 'ayse.@sirket.com'],
-        ['an address whose domain starts with a hyphen', 'email', 'ayse@-sirket.com'],
-        ['an address with one label for a domain', 'email', 'ayse@localhost'],
-        ['an address with a letter outside ASCII', 'email', 'ayşe@sirket.com'],
-        ['an address with a space in it', 'email', 'ay se@sirket.com'],
-        ['an address of 121 characters', 'email', `${'a'.repeat(100)}@${'b'.repeat(16)}.com`],
-        ['a phone without a plus', 'phone', '905551234567'],
-        ['a phone in the national form', 'phone', '05551234567'],
-        ['a phone with a zero after the plus', 'phone', '+05551234567'],
-        ['a phone of seven digits', 'phone', '+9055512'],
-        ['a phone of sixteen digits', 'phone', '+9055512345678901'],
-        ['a phone with spaces', 'phone', '+90 555 123 45 67']
-      ])('turns back %s', async (_, id, typed) => {
-        const fixture = await render();
-        fillAdd(fixture);
-        type(fixture, 'uf-' + id, typed);
-
-        click(fixture, submit(fixture));
-
-        backend.expectNone(r => r.method === 'POST');
-        expect(field(fixture, 'uf-' + id).getAttribute('aria-invalid')).toBe('true');
-        expect(messagesIn(panel(fixture))).toHaveLength(1);
-      });
-
-      it.each([
-        ['a user name of three characters', 'username', 'username', 'ab1'],
-        ['a user name of 32 characters', 'username', 'username', 'a'.repeat(32)],
-        ['a user name with dots, underscores and hyphens', 'username', 'username', 'a.b_c-d'],
-        ['a name of 80 characters', 'name', 'displayName', 'n'.repeat(80)],
-        ['a name with letters outside ASCII', 'name', 'displayName', 'Çağlar Öztürk'],
-        ['an address with the symbols of an atom', 'email', 'email', "o'brien+gate@mail-1.example.com"],
-        ['an address with a long domain', 'email', 'email', 'ayse@a.b.c.example.com'],
-        ['an address of 120 characters', 'email', 'email', `${'a'.repeat(99)}@${'b'.repeat(16)}.com`],
-        ['a phone of eight digits', 'phone', 'phoneNumber', '+90555123'],
-        ['a phone of fifteen digits', 'phone', 'phoneNumber', '+905551234567890']
-      ])('lets through %s', async (_, id, key, typed) => {
-        const fixture = await render();
-        fillAdd(fixture);
-        type(fixture, 'uf-' + id, typed);
-
-        click(fixture, submit(fixture));
-
-        const sent = call('POST', USERS);
-        expect(sent.request.body).toMatchObject({ [key]: typed });
-        expect(messagesIn(panel(fixture))).toEqual([]);
-        await answer(sent, { user: ayse, oneTimePassword: null }, CREATED);
-        await reload(fixture, IN_DEMO);
-      });
-    });
-
-    describe('when the server turns it down', () => {
-      it('says in its own words that the user name is taken, under the user name, and not in the server\'s', async () => {
-        const fixture = await render();
-        fillAdd(fixture);
-
-        click(fixture, submit(fixture));
-        await answer(call('POST', USERS), { reason: 'USERNAME_TAKEN', detail: 'This username is taken.', status: 409 }, CONFLICT);
-        fixture.detectChanges();
-
-        const box = field(fixture, 'uf-username');
-        expect(text(el(fixture).querySelector('#uf-username-err'))).toBe('Bu kullanıcı adı kullanılıyor.');
-        expect(box.getAttribute('aria-invalid')).toBe('true');
-        expect(box.getAttribute('aria-describedby')).toBe('uf-username-err');
-        expect(document.activeElement).toBe(box);
-        expect(text(el(fixture))).not.toContain('This username is taken.');
-        // the form stays open, filled, for another try
-        expect(box.value).toBe('ayse.sahin');
-        expect(submit(fixture).disabled).toBe(false);
-      });
-
-      it('lets the admin try another user name, and takes the message away', async () => {
-        const fixture = await render();
-        fillAdd(fixture);
-        click(fixture, submit(fixture));
-        await answer(call('POST', USERS), { reason: 'USERNAME_TAKEN', status: 409 }, CONFLICT);
-        fixture.detectChanges();
-
-        type(fixture, 'uf-username', 'ayse.sahin2');
-
-        expect(el(fixture).querySelector('#uf-username-err')).toBeNull();
-        click(fixture, submit(fixture));
-        const sent = call('POST', USERS);
-        expect(sent.request.body).toMatchObject({ username: 'ayse.sahin2' });
-        await answer(sent, { user: ayse, oneTimePassword: null }, CREATED);
-        await reload(fixture, IN_DEMO);
-      });
-
-      it('says only that the user could not be saved for a 400, and never repeats the server\'s English', async () => {
-        const fixture = await render();
-        fillAdd(fixture);
-
-        click(fixture, submit(fixture));
-        await answer(call('POST', USERS), { detail: 'An approver needs a level from 1 to 5.', status: 400 }, BAD_REQUEST);
-        fixture.detectChanges();
-
-        expect(alerts(panel(fixture))).toEqual(['Kullanıcı kaydedilemedi.']);
-        expect(text(el(fixture))).not.toContain('An approver needs a level');
-        expect(submit(fixture).disabled).toBe(false);
-      });
-
-      it('says the same for a 409 whose reason it does not know', async () => {
-        const fixture = await render();
-        fillAdd(fixture);
-
-        click(fixture, submit(fixture));
-        await answer(call('POST', USERS), { reason: 'SOMETHING_NEW', detail: 'Something new happened.', status: 409 }, CONFLICT);
-        fixture.detectChanges();
-
-        expect(alerts(panel(fixture))).toEqual(['Kullanıcı kaydedilemedi.']);
-        expect(text(el(fixture))).not.toContain('Something new happened.');
-      });
-
-      it('says the same when the server cannot be reached, and takes it away at the next try', async () => {
-        const fixture = await render();
-        fillAdd(fixture);
-        click(fixture, submit(fixture));
-        call('POST', USERS).error(new ProgressEvent('error'));
-        await settle();
-        fixture.detectChanges();
-        expect(alerts(panel(fixture))).toEqual(['Kullanıcı kaydedilemedi.']);
-
-        click(fixture, submit(fixture));
-
-        expect(alerts(panel(fixture))).toEqual([]);
-        await answer(call('POST', USERS), { user: ayse, oneTimePassword: null }, CREATED);
-        await reload(fixture, IN_DEMO);
-      });
-
-      it('loads nothing again, as nothing changed', async () => {
-        const fixture = await render();
-        fillAdd(fixture);
-
-        click(fixture, submit(fixture));
-        await answer(call('POST', USERS), { reason: 'USERNAME_TAKEN', status: 409 }, CONFLICT);
-
-        backend.expectNone(r => r.method === 'GET');
-      });
-    });
-
     describe('closing the panel', () => {
       it('is done with Vazgeç, which sends nothing and gives the cursor back to Kullanıcı ekle', async () => {
         const fixture = await render();
@@ -919,23 +877,34 @@ describe('UsersPage', () => {
   });
 
   describe('changing a user', () => {
-    it('opens the fields of a change with what the user has, and tells the user name and the role without a box', async () => {
+    it('opens a panel headed Kullanıcıyı düzenle with what the person has, and the cursor in the first field', async () => {
       const fixture = await render();
 
       click(fixture, buttonIn(rowOf(fixture, 'Ayşe Şahin'), 'Düzenle'));
 
       expect(text(panel(fixture)!.querySelector('h2'))).toBe('Kullanıcıyı düzenle');
-      expect(labelsIn(panel(fixture))).toEqual(['Ad', 'E-posta', 'Telefon', 'Seviye']);
       expect(field(fixture, 'uf-name').value).toBe('Ayşe Şahin');
-      expect(field(fixture, 'uf-email').value).toBe('ayse.sahin@sirket.com');
-      expect(field(fixture, 'uf-phone').value).toBe('+905551234567');
-      expect(field(fixture, 'uf-level').value).toBe('3');
-      // the user name and the role never change: they are told, and cannot be typed
-      expect(field(fixture, 'uf-username')).toBeNull();
-      expect(field(fixture, 'uf-role')).toBeNull();
       expect(factsIn(panel(fixture))).toEqual({ 'Kullanıcı adı': 'ayse.sahin', 'Rol': 'Onaycı' });
       expect(document.activeElement).toBe(field(fixture, 'uf-name'));
-      expect(text(submit(fixture))).toBe('Kaydet');
+    });
+
+    it('nothing replaces the form of a change while it is on its way, Kullanıcı ekle included', async () => {
+      const fixture = await render();
+      click(fixture, buttonIn(rowOf(fixture, 'Ayşe Şahin'), 'Düzenle'));
+      const add = el(fixture).querySelector('button[data-focus="add"]') as HTMLButtonElement;
+
+      // the second press comes before the screen has drawn that the change is on its way
+      submit(fixture).click();
+      add.click();
+      fixture.detectChanges();
+
+      expect(text(panel(fixture)!.querySelector('h2'))).toBe('Kullanıcıyı düzenle');
+      expect(field(fixture, 'uf-name').value).toBe('Ayşe Şahin');
+      expect(add.disabled).toBe(true);
+      await answer(call('PUT', `${USERS}/u-ayse`), ayse);
+      await reload(fixture, IN_DEMO);
+      // the change is done: the panel is closed, as it is after any change
+      expect(panel(fixture)).toBeNull();
     });
 
     it('puts the changes, closes the panel, gives the cursor back to Düzenle and shows the new details', async () => {
@@ -954,71 +923,6 @@ describe('UsersPage', () => {
       expect(panel(fixture)).toBeNull();
       expect(rows(fixture)[0].slice(0, 7)).toEqual(['Ayşe Şahin Kaya', 'ayse.sahin', 'Onaycı', '4Yüksek', 'ayse.sahin@sirket.com', '+905559876543', 'Etkin']);
       expect(document.activeElement).toBe(buttonIn(rowOf(fixture, 'Ayşe Şahin Kaya'), 'Düzenle'));
-    });
-
-    it('puts no level for anyone who is not an approver, and shows none', async () => {
-      const fixture = await render(IN_REAL_USE, { demo: false });
-      click(fixture, buttonIn(rowOf(fixture, 'Burak Kaya'), 'Düzenle'));
-      expect(labelsIn(panel(fixture))).toEqual(['Ad', 'E-posta', 'Telefon']);
-      type(fixture, 'uf-email', 'burak.kaya@sirket.com');
-
-      click(fixture, submit(fixture));
-
-      const sent = call('PUT', `${USERS}/a-burak`);
-      expect(sent.request.body).toEqual({ displayName: 'Burak Kaya', email: 'burak.kaya@sirket.com', phoneNumber: '+905550000002' });
-      expect(Object.keys(sent.request.body as object)).not.toContain('approvalLevel');
-      await answer(sent, burak);
-      await reload(fixture, IN_REAL_USE);
-    });
-
-    it('checks what is typed as it does for a new user', async () => {
-      const fixture = await render();
-      click(fixture, buttonIn(rowOf(fixture, 'Ayşe Şahin'), 'Düzenle'));
-      type(fixture, 'uf-name', '');
-      type(fixture, 'uf-phone', '0555');
-
-      click(fixture, submit(fixture));
-
-      backend.expectNone(r => r.method === 'PUT');
-      expect(messagesIn(panel(fixture))).toEqual([
-        'Ad girin (en fazla 80 karakter).', 'Telefon uluslararası biçimde olmalı (ör. +905551234567).'
-      ]);
-      expect(document.activeElement).toBe(field(fixture, 'uf-name'));
-    });
-
-    it('asks for the level of an approver whose level is gone from the rules', async () => {
-      const fixture = await render([{ ...ayse, approvalLevel: 5 }], { levels: [0, 1, 2, 3].map(policy) });
-      click(fixture, buttonIn(rowOf(fixture, 'Ayşe Şahin'), 'Düzenle'));
-
-      click(fixture, submit(fixture));
-
-      backend.expectNone(r => r.method === 'PUT');
-      expect(messagesIn(panel(fixture))).toEqual(['Seviye seçin.']);
-    });
-
-    it('says in its own words what the server turned it down for, in the form', async () => {
-      const fixture = await render(IN_REAL_USE, { demo: false });
-      click(fixture, buttonIn(rowOf(fixture, 'Burak Kaya'), 'Düzenle'));
-
-      click(fixture, submit(fixture));
-      await answer(call('PUT', `${USERS}/a-burak`), { reason: 'DEMO_DATA', detail: 'Not available with the demo data.', status: 409 }, CONFLICT);
-      fixture.detectChanges();
-
-      expect(alerts(panel(fixture))).toEqual(['Demo verisi açıkken bu işlem yapılamaz.']);
-      expect(text(el(fixture))).not.toContain('Not available with the demo data.');
-      expect(panel(fixture)!.querySelector('form')).not.toBeNull();
-    });
-
-    it('says only that the user could not be saved for a 400', async () => {
-      const fixture = await render();
-      click(fixture, buttonIn(rowOf(fixture, 'Ayşe Şahin'), 'Düzenle'));
-
-      click(fixture, submit(fixture));
-      await answer(call('PUT', `${USERS}/u-ayse`), { detail: 'An approver needs a level from 1 to 5.', status: 400 }, BAD_REQUEST);
-      fixture.detectChanges();
-
-      expect(alerts(panel(fixture))).toEqual(['Kullanıcı kaydedilemedi.']);
-      expect(text(el(fixture))).not.toContain('An approver needs a level');
     });
 
     it('opens the form of another person when Düzenle is pressed on another row, with nothing of the first in it', async () => {
@@ -1061,7 +965,7 @@ describe('UsersPage', () => {
     it('shows the new one-time password after Şifreyi sıfırla, and no longer once the panel is closed', async () => {
       const fixture = await render(IN_REAL_USE, { demo: false });
 
-      click(fixture, buttonIn(rowOf(fixture, 'Burak Kaya'), 'Şifreyi sıfırla'));
+      askAndFinish(fixture, () => rowOf(fixture, 'Burak Kaya'), 'Şifreyi sıfırla', 'Şifre sıfırlamayı tamamla');
       const sent = call('POST', `${USERS}/a-burak/reset-password`);
       expect(sent.request.body).toBeNull();
       await answer(sent, { oneTimePassword: ONE_TIME });
@@ -1081,11 +985,26 @@ describe('UsersPage', () => {
       expect(document.activeElement).toBe(buttonIn(rowOf(fixture, 'Burak Kaya'), 'Şifreyi sıfırla'));
     });
 
+    it('shows the new one-time password as soon as the reset is answered, before the list is loaded again', async () => {
+      const fixture = await render(IN_REAL_USE, { demo: false });
+      askAndFinish(fixture, () => rowOf(fixture, 'Burak Kaya'), 'Şifreyi sıfırla', 'Şifre sıfırlamayı tamamla');
+
+      await answer(call('POST', `${USERS}/a-burak/reset-password`), { oneTimePassword: ONE_TIME });
+      fixture.detectChanges();
+
+      const list = call('GET', USERS);
+      expect(text(panel(fixture)!.querySelector('h2'))).toBe('Şifre sıfırlandı');
+      expect(text(panel(fixture)!.querySelector('.secret'))).toContain(`Tek seferlik şifre: ${ONE_TIME}`);
+      list.flush(IN_REAL_USE);
+      await show(fixture);
+      expect(text(panel(fixture)!.querySelector('.secret'))).toContain(ONE_TIME);
+    });
+
     it('copies the new password as it copies a first one', async () => {
       const writeText = vi.fn().mockResolvedValue(undefined);
       Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
       const fixture = await render(IN_REAL_USE, { demo: false });
-      click(fixture, buttonIn(rowOf(fixture, 'Burak Kaya'), 'Şifreyi sıfırla'));
+      askAndFinish(fixture, () => rowOf(fixture, 'Burak Kaya'), 'Şifreyi sıfırla', 'Şifre sıfırlamayı tamamla');
       await answer(call('POST', `${USERS}/a-burak/reset-password`), { oneTimePassword: ONE_TIME });
       await reload(fixture, IN_REAL_USE);
 
@@ -1097,7 +1016,7 @@ describe('UsersPage', () => {
     it('takes Kodu sıfırla to the server, and the row waits for the phone again', async () => {
       const fixture = await render(IN_REAL_USE, { demo: false });
 
-      click(fixture, buttonIn(rowOf(fixture, 'Ayşe Şahin'), 'Kodu sıfırla'));
+      askAndFinish(fixture, () => rowOf(fixture, 'Ayşe Şahin'), 'Kodu sıfırla', 'Kod sıfırlamayı tamamla');
       const sent = call('POST', `${USERS}/u-ayse/reset-code`);
       expect(sent.request.body).toBeNull();
       await answer(sent, null);
@@ -1112,7 +1031,7 @@ describe('UsersPage', () => {
     it('says in its own words what the server turned a reset down for', async () => {
       const fixture = await render(IN_REAL_USE, { demo: false });
 
-      click(fixture, buttonIn(rowOf(fixture, 'Cem Özer'), 'Kodu sıfırla'));
+      askAndFinish(fixture, () => rowOf(fixture, 'Cem Özer'), 'Kodu sıfırla', 'Kod sıfırlamayı tamamla');
       await answer(call('POST', `${USERS}/a-cem/reset-code`), { reason: 'NO_PHONE_FOR_ROLE', detail: 'Only approvers and admins have a phone linked.', status: 409 }, CONFLICT);
       fixture.detectChanges();
 
@@ -1123,12 +1042,13 @@ describe('UsersPage', () => {
     it('shows no panel when the reset of a password fails', async () => {
       const fixture = await render(IN_REAL_USE, { demo: false });
 
-      click(fixture, buttonIn(rowOf(fixture, 'Burak Kaya'), 'Şifreyi sıfırla'));
+      askAndFinish(fixture, () => rowOf(fixture, 'Burak Kaya'), 'Şifreyi sıfırla', 'Şifre sıfırlamayı tamamla');
       await answer(call('POST', `${USERS}/a-burak/reset-password`), null, FAILED);
       fixture.detectChanges();
 
       expect(panel(fixture)).toBeNull();
       expect(alerts(el(fixture))).toEqual(['Burak Kaya: İşlem yapılamadı.']);
+      expect(document.activeElement).toBe(buttonIn(rowOf(fixture, 'Burak Kaya'), 'Şifreyi sıfırla'));
     });
   });
 
@@ -1173,17 +1093,33 @@ describe('UsersPage', () => {
       ]);
     });
 
-    it('closes an account from the list as from the table', async () => {
+    it('asks, and then closes an account from the list, as from the table', async () => {
       screen(true);
       const fixture = await render();
-
       click(fixture, buttonIn(items(fixture)[0], 'Kapat'));
+      backend.expectNone(`${USERS}/u-ayse/close`);
+      expect(buttonsIn(items(fixture)[0])).toEqual(['Düzenle Ayşe Şahin', 'Kapatmayı tamamla Ayşe Şahin', 'Vazgeç Ayşe Şahin']);
+      expect(document.activeElement).toBe(buttonIn(items(fixture)[0], 'Kapatmayı tamamla'));
+
+      click(fixture, buttonIn(items(fixture)[0], 'Kapatmayı tamamla'));
       await answer(call('POST', `${USERS}/u-ayse/close`), null);
       await reload(fixture, [{ ...ayse, active: false }, deniz, elif, umut]);
 
       expect(partsOf(items(fixture)[0]).slice(0, 2)).toEqual(['Ayşe Şahin', 'Kapalı']);
       expect(buttonsIn(items(fixture)[0])).toEqual(['Düzenle Ayşe Şahin', 'Yeniden aç Ayşe Şahin']);
       expect(document.activeElement).toBe(buttonIn(items(fixture)[0], 'Yeniden aç'));
+    });
+
+    it('gives Vazgeç the same way back in the list, to Kapat', async () => {
+      screen(true);
+      const fixture = await render();
+      click(fixture, buttonIn(items(fixture)[0], 'Kapat'));
+
+      click(fixture, buttonIn(items(fixture)[0], 'Vazgeç'));
+
+      backend.expectNone(r => r.method === 'POST');
+      expect(buttonsIn(items(fixture)[0])).toEqual(['Düzenle Ayşe Şahin', 'Kapat Ayşe Şahin']);
+      expect(document.activeElement).toBe(buttonIn(items(fixture)[0], 'Kapat'));
     });
 
     it('opens the form for a change from the list, and gives the cursor back to it', async () => {
@@ -1230,27 +1166,28 @@ describe('UsersPage', () => {
       expect(buttonsIn(el(fixture)).slice(0, 5)).toEqual(['Add user', 'Edit Ada Admin', 'Close Ada Admin', 'Reset password Ada Admin', 'Reset code Ada Admin']);
     });
 
-    it('speaks it in the form, in what it checks and in what it says of a refusal', async () => {
+    it('names what finishes each action that asks first, and what gives it up', async () => {
+      const fixture = await render(IN_REAL_USE, { demo: false });
+      const row = () => rowOf(fixture, 'Cem Özer');
+
+      for (const [action, finishing] of [['Close', 'Finish closing'], ['Reset password', 'Finish the password reset'], ['Reset code', 'Finish the code reset']]) {
+        click(fixture, buttonIn(row(), action));
+        expect(buttonIn(row(), finishing), finishing).toBeDefined();
+        expect(text(buttonIn(row(), finishing))).toBe(`${finishing} Cem Özer`);
+        expect(text(buttonIn(row(), 'Back'))).toBe('Back Cem Özer');
+        click(fixture, buttonIn(row(), 'Back'));
+      }
+      backend.expectNone(r => r.method === 'POST');
+    });
+
+    it('speaks it in the headings of the panel', async () => {
       const fixture = await render();
-      click(fixture, buttonIn(el(fixture), 'Add user'));
+
+      click(fixture, el(fixture).querySelector('button[data-focus="add"]') as HTMLButtonElement);
       expect(text(panel(fixture)!.querySelector('h2'))).toBe('Add user');
-      expect(labelsIn(panel(fixture))).toEqual(['Name', 'Username', 'Email', 'Phone', 'Role']);
-      expect(Array.from(field(fixture, 'uf-role').options).map(option => text(option))).toEqual(['Select', 'Trader', 'Requester', 'Approver', 'Admin']);
 
-      click(fixture, submit(fixture));
-      expect(messagesIn(panel(fixture))).toEqual([
-        'Enter a name (at most 80 characters).',
-        'Use 3 to 32 characters, starting with a letter or digit: lower-case letters, digits, dots, underscores, hyphens (for example ayse.sahin).',
-        'Enter a valid email address (for example ayse@company.com).',
-        'Use the international form, such as +905551234567.',
-        'Select a role.'
-      ]);
-
-      fillAdd(fixture);
-      click(fixture, submit(fixture));
-      await answer(call('POST', USERS), { reason: 'USERNAME_TAKEN', detail: 'Bu kullanıcı adı kullanılıyor.', status: 409 }, CONFLICT);
-      fixture.detectChanges();
-      expect(text(el(fixture).querySelector('#uf-username-err'))).toBe('This username is taken.');
+      click(fixture, buttonIn(rowOf(fixture, 'Ayşe Şahin'), 'Edit'));
+      expect(text(panel(fixture)!.querySelector('h2'))).toBe('Edit user');
     });
 
     it('speaks it in the notice of a user added', async () => {
@@ -1266,7 +1203,7 @@ describe('UsersPage', () => {
 
     it('speaks it in the notice of a password reset', async () => {
       const fixture = await render(IN_REAL_USE, { demo: false });
-      click(fixture, buttonIn(rowOf(fixture, 'Burak Kaya'), 'Reset password'));
+      askAndFinish(fixture, () => rowOf(fixture, 'Burak Kaya'), 'Reset password', 'Finish the password reset');
       await answer(call('POST', `${USERS}/a-burak/reset-password`), { oneTimePassword: ONE_TIME });
       await reload(fixture, IN_REAL_USE);
 

@@ -11,6 +11,10 @@ import org.junit.jupiter.api.Test;
  * The names of the reasons that a refusal carries in its problem details are the vocabulary of the web app: it words
  * each one itself, in each language, and never shows the English of the detail. A reason that is added needs its text
  * there, and one that is renamed is another reason to it, so a change of these names is made on purpose.
+ * <p>
+ * The names are kept in step by hand: the other half is {@code frontend/src/app/core/refusal.spec.ts}, which pins the
+ * reasons that the web app has a text for. A new reason needs both of them, and its text in {@code tr.ts} and
+ * {@code en.ts} (the {@code refusal.*} keys); neither test fails for what only the other one pins.
  */
 class RefusalReasonsTest {
 

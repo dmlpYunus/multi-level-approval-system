@@ -51,6 +51,12 @@ describe('refusalText', () => {
   });
 });
 
+/**
+ * The names are kept in step with the server's by hand: the other half is `RefusalReasonsTest` in the backend, which pins
+ * every reason that the server can send. A new reason needs both of them, and its text here, in `tr.ts` and in `en.ts`
+ * (the `refusal.*` keys); neither test fails for what only the other one pins. The reasons of Tasks 11 and 13 that this
+ * app does not word yet are in the backend's list and not in this one.
+ */
 describe('REFUSAL_TEXT', () => {
   it('words every reason in the app\'s own voice, in both languages, and never as an apology', () => {
     expect(Object.keys(REFUSAL_TEXT).sort()).toEqual(['DEMO_DATA', 'LAST_ADMIN', 'NO_PHONE_FOR_ROLE', 'OWN_ACCOUNT', 'USERNAME_TAKEN']);
