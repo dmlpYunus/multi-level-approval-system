@@ -11,6 +11,13 @@ import { I18n } from '../../core/i18n/i18n.service';
 import { MessageKey } from '../../core/i18n/tr';
 import { LangSwitch } from '../../ui/lang-switch';
 
+/** The page that {@code next} names, if it is one of this app: it starts with a single slash, and is not the login page itself. */
+function pageOfApp(next: string | undefined): string | null {
+  if (!next || !next.startsWith('/') || next.startsWith('//') || next.startsWith('/\\')) return null;
+  const path = next.split(/[?#]/)[0].replace(/\/+$/, '');
+  return path === '/login' ? null : next;
+}
+
 type Demo = { username: string; role: MessageKey; name: string; detail?: string };
 
 /** With the demo data, one click per role for reviewers and a normal form beside it; without it, the form alone. */
@@ -29,6 +36,8 @@ export class LoginPage {
 
   /** ?reason=expired after a 401 */
   readonly reason = input<string>();
+  /** ?next=/approvals/… when a page was asked for while nobody was logged in: the login goes on to it. */
+  readonly next = input<string>();
 
   /** The demo people are there with the demo data only. Until the server has said, they are shown, so that a start that could not ask never hides them in the demo. */
   protected readonly demoShown = computed(() => this.config.demo() !== false);
@@ -59,7 +68,9 @@ export class LoginPage {
     this.failed.set(false);
     try {
       const user = await this.auth.login(username, password);
-      await this.router.navigateByUrl(homeOf(user.role as Role, this.auth.setup()));
+      const setup = this.auth.setup();
+      // the steps of the first login come first, whatever page was asked for; the role guard of the page decides the rest
+      await this.router.navigateByUrl((!setup && pageOfApp(this.next())) || homeOf(user.role as Role, setup));
     } catch {
       this.failed.set(true);
     } finally {

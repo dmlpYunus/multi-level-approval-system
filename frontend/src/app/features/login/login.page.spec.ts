@@ -45,8 +45,10 @@ describe('LoginPage', () => {
     await loaded;
   }
 
-  function render(): ComponentFixture<LoginPage> {
+  /** The page, as the router opens it: {@code next} is the page the person was sent from, in the address. */
+  function render(next?: string): ComponentFixture<LoginPage> {
     const fixture = TestBed.createComponent(LoginPage);
+    if (next !== undefined) fixture.componentRef.setInput('next', next);
     fixture.detectChanges();
     return fixture;
   }
@@ -61,9 +63,9 @@ describe('LoginPage', () => {
   }
 
   /** Logs in as the first of the demo people, the server answers {@code response}; says where the page goes next. */
-  async function whereToAfter(response: LoginResponse): Promise<string> {
+  async function whereToAfter(response: LoginResponse, next?: string): Promise<string> {
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
-    const fixture = render();
+    const fixture = render(next);
 
     el(fixture).querySelector<HTMLButtonElement>('button.demo')!.click();
     backend.expectOne('/api/auth/login').flush(response);
@@ -80,6 +82,22 @@ describe('LoginPage', () => {
 
   it('goes to the setup while a step of the first login is left, whatever the role', async () => {
     expect(await whereToAfter(answer({ setup: 'PASSWORD' }))).toBe('/setup');
+  });
+
+  describe('a link that was followed while logged out', () => {
+    it('goes on to the page it was sent from, and the role guard decides from there', async () => {
+      expect(await whereToAfter(answer({ user: { id: 'a1', username: 'approver5', displayName: 'Elif Demir', role: 'APPROVER', approvalLevel: 5 } }), '/approvals/3f2a?from=mail'))
+        .toBe('/approvals/3f2a?from=mail');
+    });
+
+    it.each(['//evil.example', 'https://evil.example', 'evil', '/\\evil.example', '', '/login', '/login?reason=expired', '/login/'])(
+      'ignores a next that leaves the app or leads back here: %j', async next => {
+        expect(await whereToAfter(answer(), next)).toBe('/orders');
+      });
+
+    it('takes the setup first, and drops the next', async () => {
+      expect(await whereToAfter(answer({ setup: 'PASSWORD' }), '/approvals/3f2a')).toBe('/setup');
+    });
   });
 
   describe('without the demo data', () => {
@@ -117,6 +135,20 @@ describe('LoginPage', () => {
       await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith('/admin'));
       // the app knows how the installation runs, so the login does not ask again
       backend.expectNone('/api/config');
+    });
+
+    it('goes on to the page it was sent from after the form as well', async () => {
+      await configure(false);
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+      const fixture = render('/admin/audit');
+      await fixture.whenStable();
+
+      type(fixture, 'username', 'ada.admin');
+      type(fixture, 'password', 'Ada-admin-2026!');
+      el(fixture).querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+      backend.expectOne('/api/auth/login').flush(answer({ user: { id: 'a1', username: 'ada.admin', displayName: 'Ada Admin', role: 'ADMIN', approvalLevel: null } }));
+
+      await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith('/admin/audit'));
     });
   });
 

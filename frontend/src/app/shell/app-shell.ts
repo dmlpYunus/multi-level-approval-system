@@ -1,12 +1,15 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 
+import { Alerts } from '../core/alerts';
 import { Auth } from '../core/auth/auth.service';
+import { BrowserNotices } from '../core/browser-notices';
 import { I18n } from '../core/i18n/i18n.service';
 import { MessageKey } from '../core/i18n/tr';
 import { Live } from '../core/live.service';
 import { QueueCount } from '../core/queue-count';
 import { LangSwitch } from '../ui/lang-switch';
+import { ToastStack } from '../ui/toasts';
 
 type NavItem = { label: MessageKey; link?: string; exact?: boolean };
 
@@ -14,10 +17,12 @@ type NavItem = { label: MessageKey; link?: string; exact?: boolean };
  * The cheque-book cover: product name, the role's navigation, who is logged in, TR/EN and log out. Someone who still has a
  * step of the first login to take has no navigation, as no other screen opens before it is taken; the rest of the cover
  * stays. While it is on screen, the live stream is open, and the live stream waits for the first login to be through.
+ * The alerts that the stream brings, and the toasts they show, live here too; an approver who has not yet been asked is
+ * offered the browser's notifications in the cover, where the permission is asked for and nowhere else.
  */
 @Component({
   selector: 'g-app-shell',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, LangSwitch],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, LangSwitch, ToastStack],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './app-shell.html',
   styleUrl: './app-shell.css'
@@ -26,6 +31,7 @@ export class AppShell {
   protected readonly auth = inject(Auth);
   protected readonly i18n = inject(I18n);
   protected readonly queue = inject(QueueCount);
+  protected readonly notices = inject(BrowserNotices);
 
   protected readonly nav = computed<NavItem[]>(() => {
     if (this.auth.setup()) return [];
@@ -42,10 +48,18 @@ export class AppShell {
     }
   });
 
+  /** Only an approver hears a new request in the browser; and not before the first login is through, which the stream waits for. */
+  protected readonly offerNotices = computed(() =>
+    this.auth.user()?.role === 'APPROVER' && !this.auth.setup() && this.notices.permission() === 'default');
+
   constructor() {
-    const live = inject(Live);
+    const live = inject(Live), alerts = inject(Alerts);
     live.start();
-    inject(DestroyRef).onDestroy(() => live.stop());
+    alerts.start();
+    inject(DestroyRef).onDestroy(() => {
+      alerts.stop();
+      live.stop();
+    });
   }
 
   protected readonly roleLine = computed(() => {

@@ -6,13 +6,14 @@ import { Auth, homeOf } from './auth.service';
 
 /**
  * Lets in only {@code role}; anyone else goes to their own home, a visitor to the login page, and a person who still
- * has a step of the first login to take to that step, so that no other screen opens before it is taken.
+ * has a step of the first login to take to that step, so that no other screen opens before it is taken. A visitor's
+ * login page carries the page they asked for (a link from an e-mail, say), which the login goes on to.
  */
 export function roleGuard(role: Role): CanActivateFn {
-  return () => {
+  return (_route, state) => {
     const auth = inject(Auth), router = inject(Router);
     const user = auth.user();
-    if (!user || !auth.token()) return router.parseUrl('/login');
+    if (!user || !auth.token()) return router.createUrlTree(['/login'], { queryParams: { next: state.url } });
     const setup = auth.setup();
     return user.role === role && !setup ? true : router.parseUrl(homeOf(user.role as Role, setup));
   };

@@ -8,6 +8,14 @@ export const en: Record<MessageKey, string> = {
   'shell.logout': 'Log out',
   'shell.requests': '{count} requests',
   'shell.requestsOne': '1 request',
+  'shell.notices': 'Turn on browser notifications',
+
+  'toasts.open': 'Open',
+  'alerts.newRequest': 'New request: {title}',
+  'alerts.deadline': 'Deadline {time}',
+  'alerts.bypass': 'Approved by bypass: {title}',
+  'alerts.quorumReduced': 'Approvals needed reduced: {title}',
+  'alerts.noApprover': 'No eligible approver: {title}',
 
   'role.TRADER': 'Trader',
   'role.REQUESTER': 'Requester',

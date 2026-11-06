@@ -60,6 +60,19 @@ describe('Live', () => {
     expect(await received).toEqual([{ kind: 'resync' }, { kind: 'mine' }]);
   });
 
+  it('tells an admin of an alert on a request, and a person that their test mailbox or phone changed', async () => {
+    const service = live(stream(':open\n\nevent:alert\ndata:{"requestId":"r1","alert":"BYPASS"}\n\nevent:inbox\ndata:{}\n\n'));
+    const received = firstValueFrom(service.changes.pipe(take(3), toArray()));
+
+    service.start();
+
+    expect(await received).toEqual([
+      { kind: 'resync' },
+      { kind: 'alert', requestId: 'r1', alert: 'BYPASS' },
+      { kind: 'inbox' }
+    ]);
+  });
+
   it('opens the stream again when it falls silent without closing', async () => {
     vi.useFakeTimers();
     const service = live(stream(':open\n\n'));

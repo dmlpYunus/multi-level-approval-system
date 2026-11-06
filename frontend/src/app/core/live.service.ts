@@ -11,6 +11,10 @@ export type LiveMessage =
   | { kind: 'mine' }
   /** For admins: an entry joined the audit trail. */
   | { kind: 'audit'; seq: number }
+  /** For admins: a request was settled by a bypass, had its approvals needed reduced, or has no eligible approver. */
+  | { kind: 'alert'; requestId: string; alert: 'BYPASS' | 'QUORUM_REDUCED' | 'NO_APPROVER' }
+  /** For approvers and admins, with the demo data: their test mailbox or phone has a new message. */
+  | { kind: 'inbox' }
   /** The stream (re)opened: anything may have changed while it was closed. */
   | { kind: 'resync' };
 
@@ -24,7 +28,8 @@ const SETUP_CHECK_MS = 1_000;
 const SILENCE_MS = 45_000;
 
 /**
- * The server's live stream: says what changed (a request, an order or a requester's own requests) while someone is logged in.
+ * The server's live stream: says what changed (a request, an order, a requester's own requests, an admin's alerts or a
+ * person's test mailbox) while someone is logged in.
  * The app shell opens it, though not before the person's first login is through; screens subscribe through
  * {@link refreshOnChange}.
  */
@@ -107,6 +112,8 @@ export class Live {
       else if (event === 'order') this.messages.next({ kind: 'order', orderId: body.orderId });
       else if (event === 'mine') this.messages.next({ kind: 'mine' });
       else if (event === 'audit') this.messages.next({ kind: 'audit', seq: body.seq });
+      else if (event === 'alert') this.messages.next({ kind: 'alert', requestId: body.requestId, alert: body.alert });
+      else if (event === 'inbox') this.messages.next({ kind: 'inbox' });
     } catch {
       // not a message this app knows
     }

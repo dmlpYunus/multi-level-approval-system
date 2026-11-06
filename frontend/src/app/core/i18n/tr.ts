@@ -6,6 +6,14 @@ export const tr = {
   'shell.logout': 'Çıkış',
   'shell.requests': '{count} talep',
   'shell.requestsOne': '1 talep',
+  'shell.notices': 'Tarayıcı bildirimlerini açın',
+
+  'toasts.open': 'Aç',
+  'alerts.newRequest': 'Yeni talep: {title}',
+  'alerts.deadline': 'Son tarih {time}',
+  'alerts.bypass': 'Bypass ile onaylandı: {title}',
+  'alerts.quorumReduced': 'Onay sayısı düşürüldü: {title}',
+  'alerts.noApprover': 'Yetkili onaycı yok: {title}',
 
   'role.TRADER': 'Yatırımcı',
   'role.REQUESTER': 'Talep sahibi',

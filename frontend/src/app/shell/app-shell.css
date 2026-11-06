@@ -30,5 +30,10 @@
   .who { flex-direction: row; gap: 0; align-items: baseline; text-align: left; }
   /* the comma is visual only; the screen reader already hears the hidden one */
   .who small::before { content: ", " / ""; }
+  /* the name stays whole; with the bell beside it, it is the role that goes onto a second line */
+  .who b { white-space: nowrap; }
+  /* the bell keeps its name for a screen reader, and shows only the icon */
+  .bell { padding: 7px 10px; }
+  .bell span { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .page { padding: 0; gap: 0; }
 }

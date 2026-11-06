@@ -27,14 +27,22 @@ describe('the guards', () => {
   }
 
   /** Where the guard sends the caller, or true when it lets them in. */
-  function ruling(guard: CanActivateFn): boolean | string {
-    const result = TestBed.runInInjectionContext(() => guard({} as ActivatedRouteSnapshot, {} as RouterStateSnapshot));
+  function ruling(guard: CanActivateFn, url = '/some/page'): boolean | string {
+    const result = TestBed.runInInjectionContext(() => guard({} as ActivatedRouteSnapshot, { url } as RouterStateSnapshot));
     return result instanceof UrlTree ? result.toString() : (result as boolean);
   }
 
   describe('roleGuard', () => {
-    it('sends a visitor to the login page', () => {
-      expect(ruling(roleGuard('ADMIN'))).toBe('/login');
+    it('sends someone logged out to the login with the page they asked for, so that a link from an e-mail opens its request after the login', () => {
+      expect(ruling(roleGuard('APPROVER'), '/approvals/3f2a?from=mail')).toBe('/login?next=%2Fapprovals%2F3f2a%3Ffrom%3Dmail');
+      expect(ruling(roleGuard('ADMIN'), '/admin/audit')).toBe('/login?next=%2Fadmin%2Faudit');
+    });
+
+    it('sends a session without its token to the login with the page asked for, whoever it was', () => {
+      logIn('ADMIN');
+      auth.token.set(null);
+
+      expect(ruling(roleGuard('ADMIN'), '/admin/users')).toBe('/login?next=%2Fadmin%2Fusers');
     });
 
     it('lets in the role it is for', () => {
