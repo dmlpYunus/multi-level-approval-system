@@ -2,14 +2,18 @@ package io.github.dmlpyunus.approvalsystem.identity;
 
 /**
  * Thrown when a step of a person's first login, or a change of their own password, is refused, and when an admin's
- * reset of a person's password or code is.
+ * reset of a person's password or code is, or an admin's change, closing or reopening of one of the demo's own
+ * accounts.
  */
 public class SetupRefused extends RuntimeException {
 
 	public enum Reason {
 		/** The token belongs to nobody who can log in: the user is gone, or closed, or their credentials changed. */
 		NO_ACCOUNT,
-		/** The step is not there while the demo data is on, where the demo people share their passwords and codes. */
+		/**
+		 * Not while the demo data is on, where the demo people share their passwords and codes: the step, the reset, or
+		 * a change, a closing or a reopening of one of the demo's own accounts.
+		 */
 		DEMO_DATA,
 		/** The current password given is not the person's. */
 		WRONG_PASSWORD,

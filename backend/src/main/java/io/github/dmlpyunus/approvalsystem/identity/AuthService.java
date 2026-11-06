@@ -27,10 +27,17 @@ import java.util.UUID;
 class AuthService {
 
 	/**
+	 * A token as it is issued. It leaves the token out of {@code toString}: a token may end up in a log line.
+	 *
 	 * @param setup the step the person has to take before they get their roles, or null when they have none: the token
 	 * has their roles then
 	 */
 	record IssuedToken(String accessToken, Instant expiresAt, UserProfile user, Setup setup) {
+
+		@Override
+		public String toString() {
+			return "IssuedToken[user=" + user + ", setup=" + setup + "]";
+		}
 	}
 
 	private final AppUserRepository users;

@@ -295,7 +295,8 @@ class UserAdministration {
 
 	/**
 	 * The accounts of the demo are shared by everyone who tries it, so they stay as shipped while the demo data is on.
-	 * This is looked at before the account is read, and whatever else is wrong with the request.
+	 * This is looked at before the account is read and before the change is checked, though a body that is not valid is
+	 * answered 400 before it comes here.
 	 */
 	private void requireNotADemoAccount(UUID id) {
 		if (isDemoAccount(id)) {

@@ -220,10 +220,10 @@ class OneTimeCodes implements CodeVerifier {
 	}
 
 	/**
-	 * The code the demo shows a person beside the field, which is one the server accepts, never one that was used: the
-	 * code of the current step, or the code of the next step when the current one was used, which the tolerance lets
-	 * in early. When both were used there is none until the step turns. Then the answer is empty, as it is without the
-	 * demo data and for a person without a linked code; {@link #linked} tells these apart.
+	 * The code the demo shows a person beside the field, which the server accepts while code entry is open, and never
+	 * one that was used: the code of the current step, or the code of the next step when the current one was used,
+	 * which the tolerance lets in early. When both were used there is none until the step turns. Then the answer is
+	 * empty, as it is without the demo data and for a person without a linked code; {@link #linked} tells these apart.
 	 */
 	Optional<String> demoCode(UserId user) {
 		if (!demo) {

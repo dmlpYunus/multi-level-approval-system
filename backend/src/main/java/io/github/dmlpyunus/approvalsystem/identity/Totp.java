@@ -63,7 +63,8 @@ final class Totp {
 			if (Character.isWhitespace(character) || Character.isSpaceChar(character)) {
 				continue;
 			}
-			// the first character that cannot belong to a code ends it, so that a long text costs no more than a short one
+			// the first character that cannot belong to a code ends the reading: only a run of whitespace is read to
+			// its end
 			if (character < '0' || character > '9' || digits.length() == DIGITS) {
 				return Optional.empty();
 			}

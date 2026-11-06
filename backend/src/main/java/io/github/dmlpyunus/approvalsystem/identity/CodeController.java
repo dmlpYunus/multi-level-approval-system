@@ -33,8 +33,9 @@ class CodeController {
 	@Operation(summary = "My one-time code to use now, for the demo",
 			description = "Only while the demo data is on, where nobody has a phone to read the code from: the "
 					+ "endpoint does not exist otherwise, and a caller who has no linked code finds nothing here. The "
-					+ "code is always the caller's own, never another person's, and always one the server accepts: "
-					+ "the code of the current 30-second step, or of the next step once the current one was used. "
+					+ "code is always the caller's own, never another person's, and one the server accepts while code "
+					+ "entry is open (after too many wrong codes, every code is answered 429 for a while): the code of "
+					+ "the current 30-second step, or of the next step once the current one was used. "
 					+ "When both were used, code is null until the step turns. validUntil is when the current step "
 					+ "ends: ask again then.")
 	@GetMapping("/demo")
@@ -49,9 +50,16 @@ class CodeController {
 	}
 
 	/**
+	 * The code to type, which is not in {@code toString}: Spring MVC logs the bodies it writes.
+	 *
 	 * @param code the code to type, or null while the server accepts none
 	 * @param validUntil when the current step ends
 	 */
 	record DemoCode(String code, Instant validUntil) {
+
+		@Override
+		public String toString() {
+			return "DemoCode[validUntil=" + validUntil + "]";
+		}
 	}
 }

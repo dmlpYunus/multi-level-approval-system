@@ -70,7 +70,8 @@ class AuthController {
 	}
 
 	/**
-	 * What a login, and each step of the first login, answers with.
+	 * What a login, and each step of the first login, answers with. Spring MVC logs the bodies it writes, the token among
+	 * them, so the token is not in {@code toString}.
 	 *
 	 * @param setup the step to take before the person gets their roles, see {@link Setup}; not there when none is left
 	 */
@@ -79,6 +80,11 @@ class AuthController {
 
 		static LoginResponse of(AuthService.IssuedToken token) {
 			return new LoginResponse(token.accessToken(), "Bearer", token.expiresAt(), token.user(), token.setup());
+		}
+
+		@Override
+		public String toString() {
+			return "LoginResponse[user=" + user + ", setup=" + setup + "]";
 		}
 	}
 }
