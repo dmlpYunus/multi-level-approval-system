@@ -214,6 +214,19 @@ describe('CodeStep', () => {
     expect(el(fixture).querySelector('g-secret-once [role="textbox"]')?.textContent?.trim()).toBe(KEY);
   });
 
+  it('says a code that was used in the words of the app, and empties the box for the next one', async () => {
+    const fixture = await startCodeStep();
+
+    await answer(linkWith(fixture, '482913'), { reason: 'CODE_USED', detail: 'The one-time code was used already: the next one is needed' }, FORBIDDEN);
+    await show(fixture);
+
+    expect(alerts(el(fixture))).toEqual(['Bu kod kullanıldı. Sıradaki kodu girin.']);
+    expect(el(fixture).textContent).not.toContain('the next one is needed');
+    expect(field(fixture, 'setup-code').value).toBe('');
+    expect(field(fixture, 'setup-code').getAttribute('aria-invalid')).toBe('true');
+    expect(document.activeElement).toBe(field(fixture, 'setup-code'));
+  });
+
   it('says a lock in the words of the app, and keeps what was typed', async () => {
     const fixture = await startCodeStep();
 

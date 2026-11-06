@@ -213,7 +213,7 @@ export interface paths {
         put?: never;
         /**
          * Finish linking my phone
-         * @description Links the phone with a code that the app shows for the key of /api/auth/code/setup. The code is checked as a decision's is, and may have spaces in it: a code that is wrong, or was used before, or a call without a setup to confirm, is a 403; after too many wrong codes in a row, code entry is closed for a while and the answer is 429, to the right code too. A caller whose role gives no codes gets 409. A caller whose credentials changed while the request was on its way, by a reset or a closing, gets 401. A linked phone gives the code that approving at some levels and every bypass ask for. The answer is the same as a login's: a token, with setup naming the step that is next (PASSWORD, if the caller still has a password to choose), or without it, with the caller's role.
+         * @description Links the phone with a code that the app shows for the key of /api/auth/code/setup. The code is checked as a decision's is, and may have spaces in it, up to 32 characters (400 otherwise): a code that is wrong, or a call without a setup to confirm, is a 403 with CODE_REFUSED, and a code that was used before a 403 with CODE_USED; after too many wrong codes in a row, code entry is closed for a while and the answer is 429, to the right code too. A caller whose role gives no codes gets 409. A caller whose credentials changed while the request was on its way, by a reset or a closing, gets 401. A linked phone gives the code that approving at some levels and every bypass ask for. The answer is the same as a login's: a token, with setup naming the step that is next (PASSWORD, if the caller still has a password to choose), or without it, with the caller's role.
          */
         post: operations["confirmCode"];
         delete?: never;
@@ -233,7 +233,7 @@ export interface paths {
         put?: never;
         /**
          * Reject
-         * @description A reason is optional, at most 500 characters. No code is asked. An approver's own request is not found.
+         * @description A reason is optional, at most 500 characters, with no NUL character (400 otherwise). No code is asked. An approver's own request is not found.
          */
         post: operations["reject"];
         delete?: never;
@@ -253,7 +253,7 @@ export interface paths {
         put?: never;
         /**
          * Admin: approve alone, skipping the quorum
-         * @description A reason is required. The admin's one-time code is needed on every bypass, whatever the request's level. A reason or a code that is missing or blank is a 400. A code that is wrong or was used before is a 403 with the violation CODE_REFUSED; after too many wrong codes in a row, code entry is closed for a while: the answer is 429 and CODE_LOCKED, to the right code too. A code that is accepted is used up even when the bypass then fails (a 409 because the request was decided meanwhile, for example): the next try needs the next code.
+         * @description A reason is required. The admin's one-time code is needed on every bypass, whatever the request's level. A reason or a code that is missing or blank is a 400, and so is a reason of more than 500 characters or with a NUL character, and a code of more than 32. A code that is wrong is a 403 with the violation CODE_REFUSED, and one that was used before a 403 with CODE_USED: the next code is needed. After too many wrong codes in a row, code entry is closed for a while: the answer is 429 and CODE_LOCKED, to the right code too. A bypass of a request that is not pending or past its deadline (409) is refused before the code is checked, so the code is neither used up nor counted. A code that is accepted is used up even when the bypass then fails (a 409 because the request was decided meanwhile, for example): the next try needs the next code.
          */
         post: operations["bypass"];
         delete?: never;
@@ -273,7 +273,7 @@ export interface paths {
         put?: never;
         /**
          * Approve
-         * @description A reason is optional, at most 500 characters. The approver's one-time code is needed when the request asks for one (otpRequired). Without it, or with a code that is wrong or was used before, the answer is 403 and the violation CODE_REFUSED. After too many wrong codes in a row, code entry is closed for a while: the answer is 429 and CODE_LOCKED, to the right code too. A code that is accepted is used up even when the approval then fails (a 409 because the request was decided meanwhile, for example): the next try needs the next code. A code sent where none is asked is ignored. An approver's own request is not found.
+         * @description A reason is optional, at most 500 characters, with no NUL character, and a code has at most 32 characters (400 otherwise). The approver's one-time code is needed when the request asks for one (otpRequired). Without it, or with a code that is wrong, the answer is 403 and the violation CODE_REFUSED; with a code that was used before, 403 and CODE_USED: the next code is needed. After too many wrong codes in a row, code entry is closed for a while: the answer is 429 and CODE_LOCKED, to the right code too. An approval that cannot be made is refused before the code is checked, so the code is neither used up nor counted: a request that is not pending or is past its deadline (409), or an approver who is not eligible (403) or has decided already (409). A code that is accepted is used up even when the approval then fails (a 409 because the request was decided meanwhile, for example): the next try needs the next code. A code sent where none is asked is ignored. An approver's own request is not found.
          */
         post: operations["approve"];
         delete?: never;
@@ -293,7 +293,7 @@ export interface paths {
         put?: never;
         /**
          * Admin: reject alone
-         * @description A reason is required. No code is asked.
+         * @description A reason is required, at most 500 characters, with no NUL character (400 otherwise). No code is asked.
          */
         post: operations["adminReject"];
         delete?: never;
@@ -421,7 +421,7 @@ export interface paths {
         put?: never;
         /**
          * Admin: connect a system
-         * @description The name and the request type (at most 60 characters each, not only spaces) and the code (2 to 40 characters: lower-case letters, digits and hyphens, the first a letter) are needed (400 otherwise), and the code trade-order is reserved (400). The webhook address is optional: an http or https address with a host, internal ones too (400 otherwise). A code that is taken, also by a closed system, is a 409, also when two admins add it at the same moment. The answer holds the system, its key (mlas_...) and its webhook secret (whsec_...): the only time either is shown. The gate keeps the hash of the key and the secret sealed, and the audit trail never holds either. The change goes into the audit trail with the values the system began with.
+         * @description The name and the request type (at most 60 characters each, not only spaces) and the code (2 to 40 characters: lower-case letters, digits and hyphens, the first a letter) are needed (400 otherwise), and the code trade-order is reserved (400). The webhook address is optional: an http or https address with a host, internal ones too, and without a user name or a password, which would never be sent (400 otherwise). A code that is taken, also by a closed system, is a 409, also when two admins add it at the same moment. The answer holds the system, its key (mlas_...) and its webhook secret (whsec_...): the only time either is shown. The gate keeps the hash of the key and the secret sealed, and the audit trail never holds either. The change goes into the audit trail with the values the system began with.
          */
         post: operations["connect"];
         delete?: never;
@@ -699,7 +699,7 @@ export interface paths {
         };
         /**
          * My one-time code to use now, for the demo
-         * @description Only while the demo data is on, where nobody has a phone to read the code from: the endpoint does not exist otherwise, and a caller who has no linked code finds nothing here. The code is always the caller's own, never another person's, and always one the server accepts: the code of the current 30-second step, or of the next step once the current one was used. When both were used, code is null until the step turns. validUntil is when the current step ends: ask again then.
+         * @description Only while the demo data is on, where nobody has a phone to read the code from: the endpoint does not exist otherwise, and a caller who has no linked code finds nothing here. The code is always the caller's own, never another person's, and one the server accepts while code entry is open (after too many wrong codes, every code is answered 429 for a while): the code of the current 30-second step, or of the next step once the current one was used. When both were used, code is null until the step turns. validUntil is when the current step ends: ask again then.
          */
         get: operations["demoCode"];
         put?: never;

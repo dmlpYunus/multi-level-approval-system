@@ -193,6 +193,16 @@ describe('AdminActions', () => {
       expect(backend.match(BYPASS)).toHaveLength(1);
     });
 
+    it('sends one bypass for two presses that come before the screen has drawn the first', async () => {
+      const fixture = await render();
+      await fill(fixture);
+
+      submit(fixture).click();
+      submit(fixture).click();
+
+      expect(backend.match(BYPASS)).toHaveLength(1);
+    });
+
     it('says the request was approved once the bypass went through, and loads the pending requests again', async () => {
       const fixture = await render();
       await fill(fixture);
@@ -282,6 +292,22 @@ describe('AdminActions', () => {
 
       expect(backend.expectOne(BYPASS).request.body).toEqual({ reason: 'Seviye 5 onaycısı izinde', code: '135790' });
       expect(alerts(fixture)).toEqual([]);
+    });
+
+    it('says a code that was used is so, empties the box and keeps the reason', async () => {
+      const fixture = await render();
+      await fill(fixture);
+
+      submit(fixture).click();
+      backend.expectOne(BYPASS).flush({ violation: 'CODE_USED' }, FORBIDDEN);
+      await settle();
+      fixture.detectChanges();
+
+      expect(alerts(fixture)).toEqual(['Bu kod kullanıldı. Sıradaki kodu girin.']);
+      expect(form(fixture)).not.toBeNull();
+      expect(codeBox(fixture).value).toBe('');
+      expect(codeBox(fixture).getAttribute('aria-invalid')).toBe('true');
+      expect(reasonBox(fixture).value).toBe('Seviye 5 onaycısı izinde');
     });
 
     it('says too many wrong codes were tried, on a 429, and keeps the form open', async () => {
@@ -528,6 +554,28 @@ describe('AdminActions', () => {
       fixture.detectChanges();
 
       expect(text(el(fixture).querySelector('[role="status"]'))).toBe('Talep reddedildi.');
+    });
+
+    it('sends one rejection for two presses that come before the screen has drawn the first', async () => {
+      const fixture = await render();
+      type(fixture, rejectReason(fixture), 'Limit aşıldı');
+
+      rejectButton(fixture).click();
+      rejectButton(fixture).click();
+
+      expect(backend.match('/api/approvals/r1/admin-reject')).toHaveLength(1);
+    });
+
+    it('sends nothing for a press that comes after the reason was emptied, before the screen has drawn it', async () => {
+      const fixture = await render();
+      type(fixture, rejectReason(fixture), 'Limit aşıldı');
+
+      // the button is still on when it is pressed
+      rejectReason(fixture).value = '  ';
+      rejectReason(fixture).dispatchEvent(new Event('input'));
+      rejectButton(fixture).click();
+
+      backend.expectNone('/api/approvals/r1/admin-reject');
     });
 
     it('keeps its reason apart from the bypass reason', async () => {

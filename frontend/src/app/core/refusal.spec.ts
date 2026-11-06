@@ -23,8 +23,9 @@ describe('reasonOf', () => {
   });
 
   it('reads none from the reasons that are worded elsewhere or never shown: a code the field words, a session that ends', () => {
-    // code-problem.ts words CODE_REFUSED and CODE_LOCKED beside the code field; a 401 (NO_ACCOUNT) ends the session, and the login page says so
+    // code-problem.ts words CODE_REFUSED, CODE_USED and CODE_LOCKED beside the code field; a 401 (NO_ACCOUNT) ends the session, and the login page says so
     expect(reasonOf(failed(403, { reason: 'CODE_REFUSED' }))).toBeNull();
+    expect(reasonOf(failed(403, { reason: 'CODE_USED' }))).toBeNull();
     expect(reasonOf(failed(429, { reason: 'CODE_LOCKED' }))).toBeNull();
     expect(reasonOf(failed(401, { reason: 'NO_ACCOUNT' }))).toBeNull();
   });
@@ -69,9 +70,10 @@ describe('refusalText', () => {
 /**
  * The names are kept in step with the server's by hand: the other half is `RefusalReasonsTest` in the backend, which pins
  * every reason that the server can send. A new reason needs both of them, and its text here, in `tr.ts` and in `en.ts`
- * (the `refusal.*` keys); neither test fails for what only the other one pins. Three reasons of the first login are in the
- * backend's list and not in this one, for what each is: CODE_REFUSED and CODE_LOCKED are worded by `code-problem.ts`, beside
- * the field that holds the code, and NO_ACCOUNT is a 401, which ends the session before any screen could word it.
+ * (the `refusal.*` keys); neither test fails for what only the other one pins. Four reasons of the first login are in the
+ * backend's list and not in this one, for what each is: CODE_REFUSED, CODE_USED and CODE_LOCKED are worded by
+ * `code-problem.ts`, beside the field that holds the code, and NO_ACCOUNT is a 401, which ends the session before any screen
+ * could word it.
  */
 describe('REFUSAL_TEXT', () => {
   it('words every reason in the app\'s own voice, in both languages, and never as an apology', () => {

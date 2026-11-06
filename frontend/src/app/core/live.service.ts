@@ -67,7 +67,9 @@ export class Live {
           signal
         });
         if (response.status === 401) {
-          this.auth.logout('expired');
+          // as the interceptor does: only a 401 to the token the person has now ends the session; one to a token that
+          // came before it, which a sign-out or the person's own code reset ended, says nothing of the session after
+          if (this.auth.token() === token) this.auth.logout('expired');
           return;
         }
         if (response.ok && response.body) {

@@ -156,9 +156,9 @@ export class CodeStep {
       this.busy.set(false);
       const problem = codeProblemOf(e);
       if (problem) {
-        // the step stays for the next code; a refused one is not kept
+        // the step stays for the next code; a refused or used one is not kept
         this.codeProblem.set(problem);
-        if (problem === 'refused') this.code.set('');
+        if (problem !== 'locked') this.code.set('');
         afterNextRender(() => this.codeField()?.focus(), { injector: this.injector });
       } else {
         this.failure.set(refusalText(e, 'setup.codeFailed'));

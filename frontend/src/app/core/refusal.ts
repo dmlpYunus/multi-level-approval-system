@@ -6,8 +6,8 @@ import { MessageKey } from './i18n/tr';
  * Why the server turned a change down, as the problem it answers names it in `reason` (the refusals of users, of the
  * steps of the first login and of systems carry one, as the approval engine's carry a `violation`). Only the reasons
  * a screen has a text for are here; a screen that adds one adds its text to {@link REFUSAL_TEXT}. Of the first login's,
- * CODE_REFUSED and CODE_LOCKED are not: `code-problem.ts` words them beside the field that holds the code. Nor is NO_ACCOUNT,
- * a 401, which ends the session (the interceptor) before a screen could word it.
+ * CODE_REFUSED, CODE_USED and CODE_LOCKED are not: `code-problem.ts` words them beside the field that holds the code. Nor is
+ * NO_ACCOUNT, a 401, which ends the session (the interceptor) before a screen could word it.
  */
 export type Reason =
   | 'USERNAME_TAKEN' | 'OWN_ACCOUNT' | 'LAST_ADMIN' | 'NO_PHONE_FOR_ROLE' | 'CODE_TAKEN' | 'DEMO_DATA'

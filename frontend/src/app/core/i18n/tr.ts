@@ -243,6 +243,7 @@ export const tr = {
   'code.demo': 'Demo kodu',
   'code.demoWaiting': 'Sıradaki demo kodu birkaç saniye içinde görünecek.',
   'code.refused': 'Kod kabul edilmedi.',
+  'code.used': 'Bu kod kullanıldı. Sıradaki kodu girin.',
   'code.locked': 'Çok sayıda hatalı kod girildi. 5 dakika sonra yeniden deneyin.',
 
   'decide.reason': 'Gerekçe',

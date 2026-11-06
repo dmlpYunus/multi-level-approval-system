@@ -461,6 +461,22 @@ describe('DecisionPanel', () => {
         expect(box(fixture).getAttribute('aria-invalid')).toBe('false');
       });
 
+      it('says a code that was used is so, asks for the next one, and empties the box', async () => {
+        const fixture = render();
+        choose(fixture);
+
+        approveWith(fixture, '482913');
+        backend.expectOne(APPROVE).flush({ violation: 'CODE_USED' }, FORBIDDEN);
+        await settle();
+        fixture.detectChanges();
+
+        expect(alert(fixture)?.textContent?.trim()).toBe('Bu kod kullanıldı. Sıradaki kodu girin.');
+        expect(fixture.nativeElement.querySelector('.conseq')).not.toBeNull();
+        expect(box(fixture).value).toBe('');
+        expect(box(fixture).getAttribute('aria-invalid')).toBe('true');
+        expect(document.activeElement).toBe(box(fixture));
+      });
+
       it('says too many wrong codes were tried, on a 429, and keeps the step open', async () => {
         const fixture = render();
         choose(fixture);

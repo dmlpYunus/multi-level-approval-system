@@ -128,9 +128,9 @@ export class DecisionPanel {
     } catch (e) {
       const problem = codeProblemOf(e);
       if (problem) {
-        // the step stays open for the next code; a refused one is not kept, and the button that was pressed is off again
+        // the step stays open for the next code; a refused or used one is not kept, and the button that was pressed is off again
         this.codeProblem.set(problem);
-        if (problem === 'refused') this.code.set('');
+        if (problem !== 'locked') this.code.set('');
         this.focusCode();
       } else {
         this.failed.set(e instanceof HttpErrorResponse && e.status === 409 ? 'conflict' : 'error');

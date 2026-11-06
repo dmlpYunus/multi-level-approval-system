@@ -125,4 +125,21 @@ describe('Live', () => {
     await vi.waitFor(() => expect(logout).toHaveBeenCalledWith('expired'));
     expect(service.connected()).toBe(false);
   });
+
+  it('ends no session on a 401 that answered a token the person no longer has, as when they signed out meanwhile', async () => {
+    let answer!: (response: Response) => void;
+    const service = live(new Response(null, { status: 401 }));
+    vi.mocked(fetch).mockImplementation(() => new Promise<Response>(resolve => (answer = resolve)));
+    service.start();
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+
+    // the person signed out while the stream was asked for, with the token that their own reset ended
+    token.set(null);
+    answer(new Response(null, { status: 401 }));
+    await new Promise(resolve => setTimeout(resolve, 10));
+
+    expect(logout).not.toHaveBeenCalled();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(service.connected()).toBe(false);
+  });
 });

@@ -102,6 +102,7 @@ export class AdminActions {
   }
 
   protected async reject(): Promise<void> {
+    if (!this.canReject() || this.busy()) return;
     this.busy.set(true);
     this.failed.set(false);
     try {
@@ -128,9 +129,9 @@ export class AdminActions {
     } catch (e) {
       const problem = codeProblemOf(e);
       if (problem) {
-        // the form stays open for the next code; a refused one is not kept, and the button that was pressed is off again
+        // the form stays open for the next code; a refused or used one is not kept, and the button that was pressed is off again
         this.codeProblem.set(problem);
-        if (problem === 'refused') this.code.set('');
+        if (problem !== 'locked') this.code.set('');
         afterNextRender(() => this.codeField()?.focus(), { injector: this.injector });
       } else {
         this.bypassFailed.set(true);

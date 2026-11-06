@@ -16,6 +16,11 @@ describe('codeProblemOf', () => {
     expect(codeProblemOf(failed(403, { reason: 'CODE_REFUSED', detail: 'The one-time code was not accepted' }))).toBe('refused');
   });
 
+  it('reads a 403 with CODE_USED, as a decision names it and as the confirmation of a phone does, as a code that was used', () => {
+    expect(codeProblemOf(failed(403, { violation: 'CODE_USED' }))).toBe('used');
+    expect(codeProblemOf(failed(403, { reason: 'CODE_USED', detail: 'The one-time code was used already: the next one is needed' }))).toBe('used');
+  });
+
   it('reads a 403 about anything else as no problem of the code', () => {
     expect(codeProblemOf(failed(403, { violation: 'NOT_ELIGIBLE' }))).toBeNull();
     expect(codeProblemOf(failed(403, { violation: 'OWN_REQUEST' }))).toBeNull();
@@ -35,6 +40,7 @@ describe('codeProblemOf', () => {
     for (const status of [0, 400, 401, 404, 409, 500, 503]) {
       expect(codeProblemOf(failed(status, { violation: 'CODE_REFUSED' })), String(status)).toBeNull();
       expect(codeProblemOf(failed(status, { reason: 'CODE_REFUSED' })), String(status)).toBeNull();
+      expect(codeProblemOf(failed(status, { violation: 'CODE_USED' })), String(status)).toBeNull();
     }
   });
 
@@ -47,10 +53,12 @@ describe('codeProblemOf', () => {
 
 describe('CODE_PROBLEM_TEXT', () => {
   it('gives each problem its own text, in both languages', () => {
-    expect(CODE_PROBLEM_TEXT.refused).not.toBe(CODE_PROBLEM_TEXT.locked);
+    expect(new Set(Object.values(CODE_PROBLEM_TEXT)).size).toBe(3);
     expect(tr[CODE_PROBLEM_TEXT.refused]).toBe('Kod kabul edilmedi.');
+    expect(tr[CODE_PROBLEM_TEXT.used]).toBe('Bu kod kullanıldı. Sıradaki kodu girin.');
     expect(tr[CODE_PROBLEM_TEXT.locked]).toBe('Çok sayıda hatalı kod girildi. 5 dakika sonra yeniden deneyin.');
     expect(en[CODE_PROBLEM_TEXT.refused]).toBe('The code was not accepted.');
+    expect(en[CODE_PROBLEM_TEXT.used]).toBe('This code was used. Enter the next one.');
     expect(en[CODE_PROBLEM_TEXT.locked]).toBe('Too many wrong codes. Try again in 5 minutes.');
   });
 });

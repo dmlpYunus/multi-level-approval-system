@@ -245,6 +245,7 @@ export const en: Record<MessageKey, string> = {
   'code.demo': 'Demo code',
   'code.demoWaiting': 'The next demo code appears in a few seconds.',
   'code.refused': 'The code was not accepted.',
+  'code.used': 'This code was used. Enter the next one.',
   'code.locked': 'Too many wrong codes. Try again in 5 minutes.',
 
   'decide.reason': 'Reason',
