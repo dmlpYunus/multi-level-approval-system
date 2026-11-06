@@ -6,6 +6,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import io.github.dmlpyunus.approvalsystem.TestcontainersConfiguration;
 import io.github.dmlpyunus.approvalsystem.approval.ApprovalEvents.ApprovalExpired;
 import io.github.dmlpyunus.approvalsystem.approval.ApprovalEvents.ApprovalGranted;
+import io.github.dmlpyunus.approvalsystem.approval.ApprovalEvents.ApprovalReminderDue;
+import io.github.dmlpyunus.approvalsystem.approval.ApprovalEvents.ApprovalReminderDue.Reminder;
 import io.github.dmlpyunus.approvalsystem.approval.ApprovalEvents.ApprovalRequested;
 import io.github.dmlpyunus.approvalsystem.approval.ApprovalRuleViolation.Violation;
 import io.github.dmlpyunus.approvalsystem.approval.QuorumRule.Count;
@@ -447,6 +449,51 @@ class ApprovalServiceTests {
 		assertThat(approvals.statusOf(early)).isEqualTo(ApprovalStatus.EXPIRED);
 		assertThat(approvals.statusOf(late)).isEqualTo(ApprovalStatus.PENDING_APPROVAL);
 		assertThat(events).contains(ApprovalExpired.class).matchingValue(ApprovalExpired::requestId, early);
+	}
+
+	@Test
+	void remindDueRemindsEachPendingRequestOnce(AssertablePublishedEvents events) {
+		policies.set(3, new ApprovalPolicy(new Count(2), Duration.ofMinutes(30), false, true));
+		RequestId id = approvals.submit(ORDER, 3, requester, TITLE);
+		approvals.approve(id, approvers.get(0));
+
+		clock.advance(Duration.ofMinutes(15).minusSeconds(1));
+		// Requests left over from other tests may be reminded too, so only this one is checked
+		assertThat(approvals.remindDue()).doesNotContain(id);
+
+		clock.advance(Duration.ofSeconds(1)); // half of its 30 minutes
+		assertThat(approvals.remindDue()).contains(id);
+		assertThat(approvals.remindDue()).doesNotContain(id);
+
+		clock.advance(Duration.ofMinutes(12)); // 27 minutes, 90%
+		assertThat(approvals.remindDue()).contains(id);
+		assertThat(approvals.remindDue()).doesNotContain(id);
+
+		clock.advance(Duration.ofMinutes(2));
+		assertThat(approvals.remindDue()).doesNotContain(id);
+
+		List<ApprovalReminderDue> reminders = new ArrayList<>();
+		events.ofType(ApprovalReminderDue.class).matching(reminder -> reminder.requestId().equals(id)).forEach(reminders::add);
+		assertThat(reminders).extracting(ApprovalReminderDue::reminder).containsExactly(Reminder.FIRST, Reminder.SECOND);
+		assertThat(reminders).allSatisfy(reminder -> {
+			assertThat(reminder.awaiting()).containsExactlyInAnyOrderElementsOf(approvers.subList(1, 4));
+			assertThat(reminder.smsEnabled()).isTrue();
+			assertThat(reminder.deadline()).isEqualTo(Instant.parse("2026-01-01T10:30:00Z"));
+		});
+	}
+
+	@Test
+	void remindDueNamesOnlyTheRequestsThatPublishedAReminder(AssertablePublishedEvents events) {
+		RequestId settled = approvals.submit(ORDER, 3, requester, TITLE);
+		approvals.cancel(settled, requester);
+		directory.set(3, Set.of());
+		RequestId nobody = approvals.submit(SubjectRef.of("trade-order", "44"), 3, requester, TITLE);
+
+		clock.advance(Duration.ofMinutes(15)); // half of their 30 minutes
+
+		assertThat(approvals.remindDue()).doesNotContain(settled, nobody);
+		assertThat(events.ofType(ApprovalReminderDue.class)
+			.matching(reminder -> reminder.requestId().equals(settled) || reminder.requestId().equals(nobody))).isEmpty();
 	}
 
 	/**

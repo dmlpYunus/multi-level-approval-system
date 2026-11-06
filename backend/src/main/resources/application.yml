@@ -33,6 +33,8 @@ app:
   approval:
     # How often pending requests are checked for a passed deadline
     expiry-check-interval: 15s
+    # How often pending requests are checked for a reminder that is due, at half and at 90% of their time
+    reminder-check-interval: 15s
   security:
     # HS256 signing key, at least 32 bytes. Set JWT_SECRET outside local development.
     jwt-secret: ${JWT_SECRET:local-development-secret-change-me-0123456789}

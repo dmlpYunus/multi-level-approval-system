@@ -8,6 +8,8 @@ import io.github.dmlpyunus.approvalsystem.approval.ApprovalEvents.ApprovalCancel
 import io.github.dmlpyunus.approvalsystem.approval.ApprovalEvents.ApprovalExpired;
 import io.github.dmlpyunus.approvalsystem.approval.ApprovalEvents.ApprovalGranted;
 import io.github.dmlpyunus.approvalsystem.approval.ApprovalEvents.ApprovalRejected;
+import io.github.dmlpyunus.approvalsystem.approval.ApprovalEvents.ApprovalReminderDue;
+import io.github.dmlpyunus.approvalsystem.approval.ApprovalEvents.ApprovalReminderDue.Reminder;
 import io.github.dmlpyunus.approvalsystem.approval.ApprovalEvents.ApprovalRequested;
 import io.github.dmlpyunus.approvalsystem.approval.ApprovalEvents.DecisionRecorded;
 import io.github.dmlpyunus.approvalsystem.approval.ApprovalRuleViolation.Violation;
@@ -17,6 +19,7 @@ import io.github.dmlpyunus.approvalsystem.approval.QuorumRule.Auto;
 import io.github.dmlpyunus.approvalsystem.approval.QuorumRule.Count;
 import io.github.dmlpyunus.approvalsystem.approval.QuorumRule.Majority;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
@@ -437,6 +440,162 @@ class ApprovalRequestTest {
 
 			assertThat(request.firstReminderAt()).isEqualTo(Instant.parse("2026-01-01T10:30:00Z"));
 			assertThat(request.secondReminderAt()).isEqualTo(Instant.parse("2026-01-01T10:54:00Z"));
+		}
+	}
+
+	/**
+	 * A level-1 request that needs two approvals of three eligible approvers, with ten minutes and SMS: one of the
+	 * three approved, so two are awaited. Its reminders are due at 5:00 and 9:00.
+	 */
+	@Nested
+	class RemindersDue {
+
+		static final Instant HALF = NOW.plus(Duration.ofMinutes(5));
+		static final Instant NINETY_PERCENT = NOW.plus(Duration.ofMinutes(9));
+
+		final List<UserId> approvers = approvers(3);
+		ApprovalRequest request;
+
+		@BeforeEach
+		void open() {
+			request = openWith(true, approvers);
+			request.approve(approvers.get(0), NOW);
+			request.pullEvents();
+		}
+
+		ApprovalRequest openWith(boolean smsEnabled, List<UserId> candidates) {
+			ApprovalRequest opened = ApprovalRequest.submit(ORDER, 1, requester, TITLE, List.of(),
+					new ApprovalPolicy(new Count(2), Duration.ofMinutes(10), false, smsEnabled), candidates, NOW);
+			opened.pullEvents();
+			return opened;
+		}
+
+		@Test
+		void theFirstReminderIsDueAtHalfTime() {
+			assertThat(request.remindIfDue(HALF.minusSeconds(1))).isFalse();
+			assertThat(request.pullEvents()).isEmpty();
+
+			assertThat(request.remindIfDue(HALF)).isTrue();
+
+			assertThat(request.pullEvents()).singleElement().isInstanceOfSatisfying(ApprovalReminderDue.class, e -> {
+				assertThat(e.requestId()).isEqualTo(request.id());
+				assertThat(e.subject()).isEqualTo(ORDER);
+				assertThat(e.reminder()).isEqualTo(Reminder.FIRST);
+				assertThat(e.awaiting()).containsExactlyInAnyOrder(approvers.get(1), approvers.get(2));
+				assertThat(e.smsEnabled()).isTrue();
+				assertThat(e.deadline()).isEqualTo(NOW.plus(Duration.ofMinutes(10)));
+				assertThat(e.occurredAt()).isEqualTo(HALF);
+			});
+		}
+
+		@Test
+		void theEventCarriesTheSmsSettingOfTheLevel() {
+			ApprovalRequest withoutSms = openWith(false, approvers);
+
+			withoutSms.remindIfDue(HALF);
+
+			assertThat(withoutSms.pullEvents()).singleElement()
+				.isInstanceOfSatisfying(ApprovalReminderDue.class, e -> assertThat(e.smsEnabled()).isFalse());
+		}
+
+		@Test
+		void anApproverWhoRejectedIsNotAwaitedEither() {
+			ApprovalRequest oneRejection = openWith(true, approvers);
+			oneRejection.reject(approvers.get(2), NOW);
+			oneRejection.pullEvents();
+
+			oneRejection.remindIfDue(HALF);
+
+			assertThat(oneRejection.pullEvents()).singleElement()
+				.isInstanceOfSatisfying(ApprovalReminderDue.class,
+						e -> assertThat(e.awaiting()).containsExactlyInAnyOrder(approvers.get(0), approvers.get(1)));
+		}
+
+		@Test
+		void theSecondReminderIsDueAtNinetyPercent() {
+			request.remindIfDue(HALF);
+			request.pullEvents();
+
+			assertThat(request.remindIfDue(NINETY_PERCENT.minusSeconds(1))).isFalse();
+			assertThat(request.pullEvents()).isEmpty();
+
+			assertThat(request.remindIfDue(NINETY_PERCENT)).isTrue();
+
+			assertThat(request.pullEvents()).singleElement().isInstanceOfSatisfying(ApprovalReminderDue.class, e -> {
+				assertThat(e.reminder()).isEqualTo(Reminder.SECOND);
+				assertThat(e.awaiting()).containsExactlyInAnyOrder(approvers.get(1), approvers.get(2));
+				assertThat(e.smsEnabled()).isTrue();
+				assertThat(e.occurredAt()).isEqualTo(NINETY_PERCENT);
+			});
+		}
+
+		@Test
+		void aLateCheckSendsOnlyTheSecondReminder() {
+			assertThat(request.remindIfDue(NOW.plus(Duration.ofMinutes(9)).plusSeconds(30))).isTrue();
+
+			assertThat(request.pullEvents()).singleElement()
+				.isInstanceOfSatisfying(ApprovalReminderDue.class, e -> assertThat(e.reminder()).isEqualTo(Reminder.SECOND));
+
+			// the first one is done with: it is not sent late, after the second
+			assertThat(request.remindIfDue(NOW.plus(Duration.ofMinutes(9)).plusSeconds(45))).isFalse();
+			assertThat(request.pullEvents()).isEmpty();
+		}
+
+		@Test
+		void eachReminderIsDueOnce() {
+			assertThat(request.remindIfDue(HALF)).isTrue();
+			assertThat(request.remindIfDue(HALF)).isFalse();
+			assertThat(request.remindIfDue(HALF.plusSeconds(60))).isFalse();
+			assertThat(request.pullEvents()).extracting(e -> ((ApprovalReminderDue) e).reminder())
+				.containsExactly(Reminder.FIRST);
+
+			assertThat(request.remindIfDue(NINETY_PERCENT)).isTrue();
+			assertThat(request.remindIfDue(NINETY_PERCENT)).isFalse();
+			assertThat(request.remindIfDue(NINETY_PERCENT.plusSeconds(59))).isFalse();
+			assertThat(request.pullEvents()).extracting(e -> ((ApprovalReminderDue) e).reminder())
+				.containsExactly(Reminder.SECOND);
+		}
+
+		@Test
+		void aSettledOrExpiredRequestIsNotReminded() {
+			ApprovalRequest approved = openWith(true, approvers);
+			approved.approve(approvers.get(0), NOW);
+			approved.approve(approvers.get(1), NOW);
+			ApprovalRequest rejected = openWith(true, approvers);
+			rejected.rejectAsAdmin(admin, "Not today", NOW);
+			ApprovalRequest cancelled = openWith(true, approvers);
+			cancelled.cancel(requester, NOW);
+			ApprovalRequest expired = openWith(true, approvers);
+			expired.expireIfDue(NOW.plus(Duration.ofMinutes(10)));
+			ApprovalRequest automatic = ApprovalRequest.submit(ORDER, 0, requester, TITLE, List.of(),
+					new ApprovalPolicy(new Auto(), Duration.ZERO, false, true), approvers, NOW);
+
+			for (ApprovalRequest settled : List.of(approved, rejected, cancelled, expired, automatic)) {
+				settled.pullEvents();
+				assertThat(settled.remindIfDue(HALF)).isFalse();
+				assertThat(settled.remindIfDue(NINETY_PERCENT)).isFalse();
+				assertThat(settled.pullEvents()).isEmpty();
+			}
+		}
+
+		@Test
+		void aRequestAtItsDeadlineIsNotReminded() {
+			assertThat(request.remindIfDue(NOW.plus(Duration.ofMinutes(10)))).isFalse();
+			assertThat(request.remindIfDue(NOW.plus(Duration.ofMinutes(11)))).isFalse();
+			assertThat(request.pullEvents()).isEmpty();
+		}
+
+		@Test
+		void aRequestWithNobodyAwaitingIsMarkedButNotReminded() {
+			ApprovalRequest nobody = openWith(true, List.of());
+
+			assertThat(nobody.remindIfDue(HALF)).isTrue();
+			assertThat(nobody.pullEvents()).isEmpty();
+			assertThat(nobody.remindIfDue(HALF)).isFalse();
+
+			assertThat(nobody.remindIfDue(NINETY_PERCENT)).isTrue();
+			assertThat(nobody.pullEvents()).isEmpty();
+			assertThat(nobody.remindIfDue(NINETY_PERCENT)).isFalse();
 		}
 	}
 

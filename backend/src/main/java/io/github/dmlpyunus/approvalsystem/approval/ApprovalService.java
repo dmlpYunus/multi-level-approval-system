@@ -144,6 +144,24 @@ public class ApprovalService {
 		return expired;
 	}
 
+	/**
+	 * Reminds the approvers who have not decided of every pending request whose first or second reminder is due, once
+	 * each. Returns the requests that published a reminder: one with nobody awaiting is marked, and not named.
+	 */
+	public List<RequestId> remindDue() {
+		Instant now = clock.instant();
+		List<RequestId> reminded = new ArrayList<>();
+		for (ApprovalRequest request : requests.findByStatusAndSecondRemindedAtIsNull(ApprovalStatus.PENDING_APPROVAL)) {
+			if (request.remindIfDue(now)) {
+				boolean published = save(request);
+				if (published) {
+					reminded.add(request.id());
+				}
+			}
+		}
+		return reminded;
+	}
+
 	/** Pending requests that {@code approver} may still decide on, the most urgent first. */
 	@Transactional(readOnly = true)
 	public List<ApprovalView> pendingFor(UserId approver) {
@@ -294,8 +312,11 @@ public class ApprovalService {
 		return requests.findById(id.value()).orElseThrow(() -> new UnknownApprovalRequest(id));
 	}
 
-	private void save(ApprovalRequest request) {
+	/** Saves the request and publishes what it recorded. Returns whether it published anything. */
+	private boolean save(ApprovalRequest request) {
 		requests.save(request);
-		request.pullEvents().forEach(publisher::publishEvent);
+		List<Object> events = request.pullEvents();
+		events.forEach(publisher::publishEvent);
+		return !events.isEmpty();
 	}
 }

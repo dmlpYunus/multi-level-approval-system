@@ -4,6 +4,8 @@ import io.github.dmlpyunus.approvalsystem.approval.ApprovalEvents.ApprovalCancel
 import io.github.dmlpyunus.approvalsystem.approval.ApprovalEvents.ApprovalExpired;
 import io.github.dmlpyunus.approvalsystem.approval.ApprovalEvents.ApprovalGranted;
 import io.github.dmlpyunus.approvalsystem.approval.ApprovalEvents.ApprovalRejected;
+import io.github.dmlpyunus.approvalsystem.approval.ApprovalEvents.ApprovalReminderDue;
+import io.github.dmlpyunus.approvalsystem.approval.ApprovalEvents.ApprovalReminderDue.Reminder;
 import io.github.dmlpyunus.approvalsystem.approval.ApprovalEvents.ApprovalRequested;
 import io.github.dmlpyunus.approvalsystem.approval.ApprovalEvents.DecisionRecorded;
 import io.github.dmlpyunus.approvalsystem.approval.ApprovalRuleViolation.Violation;
@@ -106,6 +108,11 @@ public class ApprovalRequest {
 	private Instant submittedAt;
 
 	private Instant deadline;
+
+	// When each reminder went out, or null: see remindIfDue
+	private Instant firstRemindedAt;
+
+	private Instant secondRemindedAt;
 
 	@Enumerated(EnumType.STRING)
 	private ApprovalStatus status;
@@ -260,6 +267,42 @@ public class ApprovalRequest {
 		}
 		status = ApprovalStatus.EXPIRED;
 		events.add(new ApprovalExpired(id(), subject, now));
+		return true;
+	}
+
+	/**
+	 * Reminds the approvers who have not decided when a reminder is due: at {@link #secondReminderAt()}, and before it
+	 * at {@link #firstReminderAt()}. Each is made once, and only on a request that is pending and before its deadline.
+	 * A check that comes late, after the second moment, makes the second reminder alone, and so marks the first as
+	 * done: it would tell the approvers nothing the second does not. Returns whether it marked a reminder.
+	 * <p>
+	 * It records an {@link ApprovalReminderDue} only when somebody is awaiting: a request with no eligible approver has
+	 * nobody to remind, and is marked all the same, so that it is not looked at again for that reminder.
+	 */
+	public boolean remindIfDue(Instant now) {
+		if (status != ApprovalStatus.PENDING_APPROVAL || quorum.automatic() || !now.isBefore(deadline)) {
+			return false;
+		}
+		Reminder reminder;
+		if (secondRemindedAt == null && !now.isBefore(secondReminderAt())) {
+			reminder = Reminder.SECOND;
+			firstRemindedAt = firstRemindedAt == null ? now : firstRemindedAt;
+			secondRemindedAt = now;
+		}
+		else if (firstRemindedAt == null && !now.isBefore(firstReminderAt())) {
+			reminder = Reminder.FIRST;
+			firstRemindedAt = now;
+		}
+		else {
+			return false;
+		}
+		Set<UserId> awaiting = eligibleApprovers.stream()
+			.filter(approver -> !decisions.containsKey(approver))
+			.map(UserId::new)
+			.collect(Collectors.toUnmodifiableSet());
+		if (!awaiting.isEmpty()) {
+			events.add(new ApprovalReminderDue(id(), subject, reminder, awaiting, smsEnabled, deadline, now));
+		}
 		return true;
 	}
 

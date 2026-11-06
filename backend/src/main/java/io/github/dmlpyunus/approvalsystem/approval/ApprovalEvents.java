@@ -49,6 +49,21 @@ public final class ApprovalEvents {
 			Instant occurredAt) {
 	}
 
+	/**
+	 * Time is running out for a request that is still pending: at half of its time ({@link Reminder#FIRST}) and at 90%
+	 * ({@link Reminder#SECOND}). Each is published once. Remind {@code awaiting}, the eligible approvers who have not
+	 * decided yet, and by SMS when {@code smsEnabled} says the level asks for it, or at the second reminder whatever the
+	 * level. {@code deadline} is when the request expires. No event is published when nobody is awaiting.
+	 */
+	@Externalized(BY_SUBJECT)
+	public record ApprovalReminderDue(RequestId requestId, SubjectRef subject, Reminder reminder, Set<UserId> awaiting,
+			boolean smsEnabled, Instant deadline, Instant occurredAt) {
+
+		public enum Reminder {
+			FIRST, SECOND
+		}
+	}
+
 	@Externalized(BY_SUBJECT)
 	public record ApprovalExpired(RequestId requestId, SubjectRef subject, Instant occurredAt) {
 	}

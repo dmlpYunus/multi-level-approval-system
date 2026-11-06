@@ -12,6 +12,9 @@ interface ApprovalRequestRepository extends JpaRepository<ApprovalRequest, UUID>
 
 	List<ApprovalRequest> findByStatusAndDeadlineLessThanEqual(ApprovalStatus status, Instant now);
 
+	/** The requests that may still be reminded: once the second reminder is marked, so is the first. */
+	List<ApprovalRequest> findByStatusAndSecondRemindedAtIsNull(ApprovalStatus status);
+
 	List<ApprovalRequest> findByStatusOrderByDeadline(ApprovalStatus status);
 
 	List<ApprovalRequest> findByRequesterIdAndStatusOrderByDeadline(UUID requesterId, ApprovalStatus status);
