@@ -117,15 +117,28 @@ class EmailConfigurationTest {
 
 			assertThat(sender.getUsername()).isEqualTo("onay");
 			assertThat(sender.getPassword()).isEqualTo("gizli-parola");
-			assertThat(sender.getJavaMailProperties()).containsEntry("mail.smtp.auth", "true");
+			// the password goes only over TLS: a server that offers no STARTTLS, or a reply it was stripped from, is
+			// refused before the login
+			assertThat(sender.getJavaMailProperties()).containsEntry("mail.smtp.auth", "true")
+				.containsEntry("mail.smtp.starttls.enable", "true")
+				.containsEntry("mail.smtp.starttls.required", "true");
 		});
-		// a relay that takes mail without a login
+		// on 465 the connection is TLS from the first byte, and there is no STARTTLS to require
+		withHost("app.notifications.mail.port=465", "app.notifications.mail.username=onay",
+				"app.notifications.mail.password=gizli-parola")
+			.run(started -> assertThat(started.getBean(JavaMailSenderImpl.class).getJavaMailProperties())
+				.containsEntry("mail.smtp.auth", "true")
+				.containsEntry("mail.smtp.ssl.enable", "true")
+				.doesNotContainKey("mail.smtp.starttls.required"));
+		// a relay that takes mail without a login: STARTTLS where the server offers it, and plain text where it does not
 		withHost("app.notifications.mail.username=", "app.notifications.mail.password=").run(started -> {
 			JavaMailSenderImpl sender = started.getBean(JavaMailSenderImpl.class);
 
 			assertThat(sender.getUsername()).isNull();
 			assertThat(sender.getPassword()).isNull();
-			assertThat(sender.getJavaMailProperties()).doesNotContainKey("mail.smtp.auth");
+			assertThat(sender.getJavaMailProperties()).doesNotContainKey("mail.smtp.auth")
+				.containsEntry("mail.smtp.starttls.enable", "true")
+				.doesNotContainKey("mail.smtp.starttls.required");
 		});
 	}
 

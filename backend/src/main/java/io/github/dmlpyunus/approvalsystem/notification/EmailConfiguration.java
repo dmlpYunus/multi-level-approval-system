@@ -25,8 +25,10 @@ import java.util.Properties;
  * that is down holds up the e-mails, which are tried again, and not the backend.
  * <p>
  * Port 465 speaks TLS from the start, and any other port asks the server to upgrade with STARTTLS. The user name and
- * the password log in when the user name is set; a relay that takes mail without a login needs neither. A value that
- * is not valid stops the start, and the message names the variable.
+ * the password log in when the user name is set, and the password goes over TLS only: on a port other than 465, a
+ * server that offers no STARTTLS, or a reply that STARTTLS was stripped from on the way, is refused before the login,
+ * and the e-mail is tried again. A relay that takes mail without a login needs neither, and is written to in plain
+ * text where it offers no STARTTLS. A value that is not valid stops the start, and the message names the variable.
  */
 @Configuration(proxyBeanMethods = false)
 @Conditional(EmailConfiguration.HostSet.class)
@@ -69,6 +71,10 @@ class EmailConfiguration {
 			sender.setUsername(username);
 			sender.setPassword(password);
 			properties.setProperty("mail.smtp.auth", "true");
+			if (number != TLS_PORT) {
+				// without it, a server that does not upgrade is sent the password in clear text
+				properties.setProperty("mail.smtp.starttls.required", "true");
+			}
 		}
 		return sender;
 	}
