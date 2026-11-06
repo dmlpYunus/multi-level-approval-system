@@ -5,26 +5,26 @@ import { expect, historyRow, pendingRow, placeOrder, quantity, test, typeNumber 
 test('a small order is approved automatically and executed by the exchange', async ({ trader }) => {
   const amount = await placeOrder(trader, { symbol: 'THYAO', quantity: quantity(2, 99), price: 9.75 });
 
-  await expect(historyRow(trader, amount)).toContainText('Executed');
+  await expect(historyRow(trader, 'THYAO', amount)).toContainText('Executed');
 });
 
 test('an order for a symbol the exchange does not list is not executed, and can be sent again', async ({ trader }) => {
   const amount = await placeOrder(trader, { symbol: 'ZZTOP', quantity: quantity(2, 99), price: 9.75 });
-  await expect(historyRow(trader, amount)).toContainText('Not executed');
+  await expect(historyRow(trader, 'ZZTOP', amount)).toContainText('Not executed');
 
-  await historyRow(trader, amount).getByRole('button', { name: 'Send again ZZTOP' }).click();
+  await historyRow(trader, 'ZZTOP', amount).getByRole('button', { name: 'Send again ZZTOP' }).click();
 
-  await expect(historyRow(trader, amount).filter({ hasText: 'Not executed' })).toHaveCount(2);
+  await expect(historyRow(trader, 'ZZTOP', amount).filter({ hasText: 'Not executed' })).toHaveCount(2);
 });
 
 test('an order awaiting approval can be cancelled', async ({ trader }) => {
   const amount = await placeOrder(trader, { symbol: 'GARAN', quantity: quantity(10, 98), price: 101.25 });
 
-  await pendingRow(trader, amount).getByRole('button', { name: 'Cancel GARAN' }).click();
+  await pendingRow(trader, 'GARAN', amount).getByRole('button', { name: 'Cancel GARAN' }).click();
   await trader.getByRole('button', { name: 'Confirm cancellation' }).click();
 
-  await expect(pendingRow(trader, amount)).toHaveCount(0);
-  await expect(historyRow(trader, amount)).toContainText('Cancelled');
+  await expect(pendingRow(trader, 'GARAN', amount)).toHaveCount(0);
+  await expect(historyRow(trader, 'GARAN', amount)).toContainText('Cancelled');
 });
 
 test('the form says what to fix and sends nothing', async ({ trader }) => {

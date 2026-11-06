@@ -10,7 +10,7 @@ test('an admin rejects a request with a reason, and the audit trail records it i
   await admin.getByRole('button', { name: 'Reject request' }).click();
 
   await expect(admin.getByRole('status').filter({ hasText: 'The request was rejected.' })).toBeVisible();
-  await expect(historyRow(trader, amount)).toContainText('Rejected');
+  await expect(historyRow(trader, 'KCHOL', amount)).toContainText('Rejected');
 
   await admin.getByRole('link', { name: 'Audit trail of this request' }).click();
   await expect(admin.getByText(/^Entries of request/)).toBeVisible();

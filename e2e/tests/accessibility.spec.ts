@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 
-import { DESKS, expect, logIn, openDesk, pendingOrder, quantity, systemRequest, test } from './support';
+import { DESKS, announcement, expect, logIn, openDesk, pendingOrder, quantity, systemRequest, test } from './support';
 
 /** WCAG 2.2 level A and AA rules that axe can check, one line per failing rule. */
 async function violations(page: Page): Promise<string[]> {
@@ -56,6 +56,24 @@ test('a request that is not an order, open at the approver, meets WCAG 2.2 AA', 
     await page.goto(`/approvals/${sent.requestId}`);
     await expect(page.locator('g-request-facts')).toBeVisible();
     await expect(page.locator('g-decision-panel')).toBeVisible();
+    expect(await violations(page)).toEqual([]);
+  } finally {
+    await sent.cancel();
+  }
+});
+
+test('a request open at the approver, with the one-time code field open, meets WCAG 2.2 AA', async ({ page, request }) => {
+  // level 4 asks for the approver's code with an approval, and the demo shows it beside the field
+  const sent = await announcement(request, 4);
+  try {
+    await logIn(page, 'approver');
+    await page.goto(`/approvals/${sent.requestId}`);
+    const panel = page.locator('g-decision-panel');
+    await panel.getByRole('button', { name: 'Approve', exact: true }).click();
+    await expect(panel.getByLabel('One-time code')).toBeVisible();
+    await expect(panel.locator('g-code-field .demo')).toBeVisible();
+    // the step fades in, and axe reads the contrast of what is half transparent while it does
+    await expect(panel.getByRole('group')).toHaveCSS('opacity', '1');
     expect(await violations(page)).toEqual([]);
   } finally {
     await sent.cancel();

@@ -13,6 +13,8 @@ export const DESKS: [Role, string][] = [
   ['approver', '/approvals'],
   ['approver', '/decisions'],
   ['admin', '/admin'],
+  ['admin', '/admin/users'],
+  ['admin', '/admin/systems'],
   ['admin', '/admin/policies'],
   ['admin', '/admin/audit']
 ];
@@ -36,6 +38,17 @@ export async function logIn(page: Page, role: Role): Promise<void> {
   await page.goto('/login');
   await page.getByRole('button', { name: DEMO[role].button }).click();
   await expect(page).toHaveURL(DEMO[role].home);
+}
+
+/**
+ * Logs in with a username and the demo password, the way a person with no demo button does: one of the other demo
+ * approvers, or a user an admin added. The caller says where that person lands.
+ */
+export async function logInAs(page: Page, username: string): Promise<void> {
+  await page.goto('/login');
+  await page.getByLabel('Username', { exact: true }).fill(username);
+  await page.getByLabel('Password', { exact: true }).fill('demo');
+  await page.getByRole('button', { name: 'Log in', exact: true }).click();
 }
 
 async function loggedIn(browser: Browser, baseURL: string | undefined, role: Role, use: (page: Page) => Promise<void>) {
@@ -79,7 +92,8 @@ export async function placeOrder(page: Page, order: { symbol: string; quantity: 
 
 /**
  * A level-1 order of the demo trader, sent through the API, for a test that needs a request waiting for a decision.
- * The test cancels it when done.
+ * The test cancels it when done. A test that decides the order itself cancels it only if it still waits: one that has
+ * been decided is in a final state already, and the cancellation leaves it so.
  */
 export async function pendingOrder(api: APIRequestContext) {
   const trader = await bearer(api, 'trader');
@@ -87,10 +101,12 @@ export async function pendingOrder(api: APIRequestContext) {
   expect(response.status()).toBe(201);
   const order: { id: string; amount: number } = await response.json();
   const pending: { id: string; subject: { id: string } }[] = await (await api.get('/api/approvals/pending', { headers: await bearer(api, 'approver5') })).json();
+  const cancelling = () => api.post(`/api/orders/${order.id}/cancel`, { headers: trader });
   return {
     approvalRequestId: pending.find(request => request.subject.id === order.id)!.id,
     amount: lira.format(order.amount),
-    cancel: async () => expect((await api.post(`/api/orders/${order.id}/cancel`, { headers: trader })).ok()).toBe(true)
+    cancel: async () => expect((await cancelling()).ok()).toBe(true),
+    cancelIfWaiting: async () => expect([204, 409]).toContain((await cancelling()).status())
   };
 }
 
@@ -124,15 +140,97 @@ export async function systemRequest(
   };
 }
 
-/** Approves a request as one of the demo approvers, through the API: the second approval of a request that needs two. */
+/**
+ * A request of the demo's announcement system at {@code level}, with a title of its own, which the test cancels when done
+ * as it does one from {@link systemRequest}. Levels 4 and 5 ask for the approver's one-time code with an approval.
+ */
+export async function announcement(api: APIRequestContext, level: number) {
+  const title = `Bakım duyurusu ${quantity(100_000, 999_999)}`;
+  return { ...(await systemRequest(api, { level, title, key: DEMO_KEYS.announcement })), title };
+}
+
+/**
+ * Approves a request as one of the demo approvers, through the API: the second approval of a request that needs two. A
+ * request at a level that asks for a one-time code is approved with the approver's current demo code, which the demo
+ * gives to its owner alone.
+ */
 export async function approveAs(api: APIRequestContext, username: string, requestId: string): Promise<void> {
-  const response = await api.post(`/api/approvals/${requestId}/approve`, { headers: await bearer(api, username) });
+  const headers = await bearer(api, username);
+  const found = await api.get(`/api/approvals/${requestId}`, { headers });
+  expect(found.status()).toBe(200);
+  const request: { otpRequired: boolean } = await found.json();
+  const data = request.otpRequired ? { code: await demoCode(api, headers) } : undefined;
+  const response = await api.post(`/api/approvals/${requestId}/approve`, { headers, data });
   expect(response.status()).toBe(204);
+}
+
+/**
+ * The demo code of the person the headers belong to, which the server accepts now. A person who has used the codes of
+ * this step and the next one is given none until the step turns, so this asks again until there is one.
+ */
+async function demoCode(api: APIRequestContext, headers: Record<string, string>): Promise<string> {
+  let code = '';
+  await expect.poll(async () => {
+    code = (await (await api.get('/api/auth/code/demo', { headers })).json()).code ?? '';
+    return code;
+  }, { timeout: 35_000 }).toMatch(/^\d{6}$/);
+  return code;
+}
+
+/**
+ * The code the demo shows beside a code field (`Demo code: 482 913`), as the six digits to type, once the screen has one
+ * to show. A person who has used the codes of this step and the next one is told the next is coming, and this waits.
+ */
+export async function shownCode(field: Locator): Promise<string> {
+  const hint = field.getByText(/Demo code: \d{3} \d{3}/);
+  await expect(hint).toBeVisible({ timeout: 35_000 });
+  return (await hint.innerText()).replace(/\D/g, '');
+}
+
+/** A code that is wrong for the same person: the digits of the one shown, each one on. */
+export function wrongCode(code: string): string {
+  return [...code].map(digit => (Number(digit) + 1) % 10).join('');
 }
 
 async function bearer(api: APIRequestContext, username: string): Promise<Record<string, string>> {
   const login = await api.post('/api/auth/login', { data: { username, password: 'demo' } });
   return { Authorization: `Bearer ${(await login.json()).accessToken}` };
+}
+
+/**
+ * Closes a user an admin added, through the API, so that a test leaves nobody behind who could be asked to approve the
+ * next request. A user who was never added, because the test stopped before it, is nothing to close.
+ */
+export async function closeUser(api: APIRequestContext, username: string): Promise<void> {
+  const headers = await bearer(api, 'admin');
+  const users: { id: string; username: string }[] = await (await api.get('/api/admin/users', { headers })).json();
+  const added = users.find(user => user.username === username);
+  if (added) expect((await api.post(`/api/admin/users/${added.id}/close`, { headers })).status()).toBe(204);
+}
+
+/** Closes a system an admin connected, by its code, through the API: it keeps the code, but its key is refused. A system that was never connected is nothing to close. */
+export async function closeSystem(api: APIRequestContext, code: string): Promise<void> {
+  const headers = await bearer(api, 'admin');
+  const systems: { id: string; code: string }[] = await (await api.get('/api/admin/systems', { headers })).json();
+  const connected = systems.find(system => system.code === code);
+  if (connected) expect((await api.post(`/api/admin/systems/${connected.id}/close`, { headers })).status()).toBe(204);
+}
+
+/**
+ * The rule of a level as the API gives it now, in whole minutes, and the way to put it back as it was: for a test that
+ * changes a rule on screen and must leave it as it found it, whatever its assertions say. Saving the rule a level has
+ * already records nothing, so putting back a rule that did not change adds nothing to the audit trail.
+ */
+export async function ruleOf(api: APIRequestContext, level: number) {
+  const headers = await bearer(api, 'admin');
+  const rules: { level: number; policy: { quorum: object; timeout: string; otpRequired: boolean; smsEnabled: boolean } }[] = await (await api.get('/api/policies', { headers })).json();
+  const { quorum, timeout, otpRequired, smsEnabled } = rules.find(rule => rule.level === level)!.policy;
+  const [hours, minutes, seconds] = /^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(timeout)!.slice(1).map(part => Number(part ?? 0));
+  const timeoutSeconds = hours * 3600 + minutes * 60 + seconds;
+  return {
+    minutes: timeoutSeconds / 60,
+    restore: async () => expect((await api.put(`/api/admin/policies/${level}`, { headers, data: { quorum, timeoutSeconds, otpRequired, smsEnabled } })).status()).toBe(200)
+  };
 }
 
 /** Types into a formatted number field the way a person does, replacing what is there. */
@@ -144,10 +242,12 @@ export async function typeNumber(input: Locator, value: number | string | null):
   await input.press('Tab');
 }
 
-export function pendingRow(page: Page, amount: string): Locator {
-  return page.getByRole('region', { name: 'Orders awaiting approval' }).locator('tbody tr').filter({ hasText: amount });
+/** The trader's row of an order that waits for approval. Two orders can have the same amount, so the row is told by its symbol too. */
+export function pendingRow(page: Page, symbol: string, amount: string): Locator {
+  return page.getByRole('region', { name: 'Orders awaiting approval' }).locator('tbody tr').filter({ hasText: symbol }).filter({ hasText: amount });
 }
 
-export function historyRow(page: Page, amount: string): Locator {
-  return page.getByRole('region', { name: 'Order history' }).locator('tbody tr').filter({ hasText: amount });
+/** The trader's row of an order in the history, told by its symbol and its amount, as {@link pendingRow} is. */
+export function historyRow(page: Page, symbol: string, amount: string): Locator {
+  return page.getByRole('region', { name: 'Order history' }).locator('tbody tr').filter({ hasText: symbol }).filter({ hasText: amount });
 }

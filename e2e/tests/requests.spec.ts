@@ -1,4 +1,4 @@
-import { approveAs, expect, pendingOrder, quantity, systemRequest, test } from './support';
+import { approveAs, expect, logInAs, pendingOrder, quantity, systemRequest, test } from './support';
 
 test('a request from a connected system is approved by two approvers and its requester sees the outcome', async ({ requester, approver, request }) => {
   const title = `Kulaklık indirimi %${quantity(100_000, 999_999)}`;
@@ -60,10 +60,7 @@ test('an approver cannot open their own request', async ({ page, request }) => {
   const sent = await systemRequest(request, { level: 1, title, requestedBy: 'approver4' });
   try {
     // approver4 has no button on the login page
-    await page.goto('/login');
-    await page.getByLabel('Username', { exact: true }).fill('approver4');
-    await page.getByLabel('Password', { exact: true }).fill('demo');
-    await page.getByRole('button', { name: 'Log in', exact: true }).click();
+    await logInAs(page, 'approver4');
     await expect(page).toHaveURL(/\/approvals$/);
 
     await page.goto(`/approvals/${sent.requestId}`);

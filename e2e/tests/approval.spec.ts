@@ -3,7 +3,7 @@ import { expect, historyRow, pendingRow, placeOrder, quantity, test } from './su
 test('a request reaches the open queue, is approved, and the trader sees the order executed', async ({ trader, approver }) => {
   // level 1: one approval of any approver
   const amount = await placeOrder(trader, { symbol: 'ASELS', quantity: quantity(10, 98), price: 101.25 });
-  await expect(pendingRow(trader, amount)).toBeVisible();
+  await expect(pendingRow(trader, 'ASELS', amount)).toBeVisible();
 
   // the approver's queue was open before the order was sent
   const request = approver.getByRole('region', { name: 'Requests awaiting approval' }).locator('tbody tr').filter({ hasText: amount });
@@ -17,6 +17,6 @@ test('a request reaches the open queue, is approved, and the trader sees the ord
   await expect(panel.getByText('The order was sent.')).toBeVisible();
 
   // the trader's screen follows without a reload
-  await expect(pendingRow(trader, amount)).toHaveCount(0);
-  await expect(historyRow(trader, amount)).toContainText('Executed');
+  await expect(pendingRow(trader, 'ASELS', amount)).toHaveCount(0);
+  await expect(historyRow(trader, 'ASELS', amount)).toContainText('Executed');
 });
