@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.util.List;
 import java.util.Locale;
 import java.util.function.Function;
 import java.util.regex.Pattern;
@@ -69,9 +70,23 @@ class MessageTexts {
 	 * Writes {@code message} in the language of {@code locale}, with its deadline in {@code zone}.
 	 */
 	Rendered render(Message message, Locale locale, ZoneId zone) {
+		return render(message, locale, zone, new TypeNames());
+	}
+
+	/**
+	 * Writes each of {@code messages}, in the order given, as {@link #render(Message, Locale, ZoneId)} writes one. The
+	 * names of the types are looked up once for the whole list, and not at all when none of its messages needs them, so
+	 * that a box of fifty does not ask for them fifty times.
+	 */
+	List<Rendered> render(List<Message> messages, Locale locale, ZoneId zone) {
+		TypeNames names = new TypeNames();
+		return messages.stream().map(message -> render(message, locale, zone, names)).toList();
+	}
+
+	private Rendered render(Message message, Locale locale, ZoneId zone, TypeNames names) {
 		Language language = locale.getLanguage().equals("tr") ? TURKISH : ENGLISH;
 		Wording wording = language.wording().apply(message.kind());
-		String type = typeName(message.requestType(), language);
+		String type = names.of(message.requestType(), language);
 		String deadline = deadline(message.deadline(), language, zone);
 		String path = path(message);
 		String url = settings.appUrl() + path;
@@ -123,16 +138,28 @@ class MessageTexts {
 		};
 	}
 
-	/** What a request of the type is called: an order, or what its system calls it, or the code when no system has it. */
-	private String typeName(String type, Language language) {
-		if (type.equals(OrderEvents.ORDER_SUBJECT_TYPE)) {
-			return language.order();
+	/**
+	 * What the requests of the types are called, for the messages of one call. The connected systems are read when the
+	 * first message of a system's type needs them, and no more than once.
+	 */
+	private final class TypeNames {
+
+		private List<RequestTypeView> known;
+
+		/** What a request of the type is called: an order, or what its system calls it, or the code when no system has it. */
+		String of(String type, Language language) {
+			if (type.equals(OrderEvents.ORDER_SUBJECT_TYPE)) {
+				return language.order();
+			}
+			if (known == null) {
+				known = systems.requestTypes();
+			}
+			return known.stream()
+				.filter(each -> each.type().equals(type))
+				.map(RequestTypeView::name)
+				.findFirst()
+				.orElse(type);
 		}
-		return systems.requestTypes().stream()
-			.filter(known -> known.type().equals(type))
-			.map(RequestTypeView::name)
-			.findFirst()
-			.orElse(type);
 	}
 
 	/** The deadline as it reads in the zone, with the zone's offset on that day: {@code (UTC)}, {@code (UTC+03:00)}. */

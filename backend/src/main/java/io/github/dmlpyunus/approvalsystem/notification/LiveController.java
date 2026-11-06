@@ -40,8 +40,14 @@ class LiveController {
 					+ "decision or closes: `{\"requestId\": \"…\", \"change\": \"SUBMITTED\" | \"DECIDED\" | \"CLOSED\"}`. "
 					+ "`order` when one of my orders is placed or settles: `{\"orderId\": \"…\"}`. "
 					+ "`mine` when a request I sent is submitted or closes (approved, rejected, expired or cancelled), "
-					+ "and not when someone decides on it: `{}`. Load what changed through the API. The stream ends "
-					+ "when the token expires.")
+					+ "and not when someone decides on it: `{}`. "
+					+ "`alert` for admins, of what they are also told of by e-mail or SMS: another admin approved a "
+					+ "request by bypass (the admin who did it does not hear it), the approvals a request needs were "
+					+ "reduced to its eligible approvers, or none of its approvers is eligible: `{\"requestId\": \"…\", "
+					+ "\"alert\": \"BYPASS\" | \"QUORUM_REDUCED\" | \"NO_APPROVER\"}`. "
+					+ "`inbox` when a message was written for me, only while the demo data is on, for the test mailbox "
+					+ "and phone to show it (`/api/inbox`): `{}`. "
+					+ "Load what changed through the API. The stream ends when the token expires.")
 	@ApiResponse(responseCode = "200", description = "Server-sent events",
 			content = @Content(mediaType = MediaType.TEXT_EVENT_STREAM_VALUE, schema = @Schema(type = "string")))
 	@PreAuthorize("isAuthenticated()")

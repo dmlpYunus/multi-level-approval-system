@@ -5,8 +5,12 @@ import static io.github.dmlpyunus.approvalsystem.integration.DemoSystems.ANNOUNC
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
+import static org.mockito.Mockito.when;
 
 import io.github.dmlpyunus.approvalsystem.DemoCodes;
 import io.github.dmlpyunus.approvalsystem.DemoLogin;
@@ -24,6 +28,7 @@ import io.github.dmlpyunus.approvalsystem.approval.SubjectRef;
 import io.github.dmlpyunus.approvalsystem.approval.UserId;
 import io.github.dmlpyunus.approvalsystem.identity.Contacts;
 import io.github.dmlpyunus.approvalsystem.identity.DemoUsers;
+import io.github.dmlpyunus.approvalsystem.notification.LiveMessages.InboxChanged;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -422,12 +427,101 @@ class MessagePlannerTests {
 		MessageRepository messages = mock(MessageRepository.class);
 		Channels none = new Channels(false, "", new StaticListableBeanFactory().getBeanProvider(SmsSender.class));
 		ApprovalService unused = mock(ApprovalService.class);
-		MessagePlanner unkept = new MessagePlanner(messages, contacts, none, unused, Clock.systemUTC());
+		LiveUpdates live = mock(LiveUpdates.class);
+		MessagePlanner unkept = new MessagePlanner(messages, contacts, none, unused, Clock.systemUTC(), live);
 
 		unkept.on(requested(RequestId.random(), Set.of(DemoUsers.APPROVER_LEVEL_4), new Quorum(1, 1, false, true), true,
 				"Bakım duyurusu"));
 
-		verifyNoInteractions(messages);
+		verifyNoInteractions(messages, live);
+	}
+
+	// The live message to the test boxes
+
+	@Test
+	void eachPersonWhoGotAMessageIsToldOnceAndOnlyWhenTheMessagesAreCommitted() {
+		LiveUpdates live = mock(LiveUpdates.class);
+		MessagePlanner planner = plannerThatWrites(true, true, live);
+		ApprovalRequested event = requested(RequestId.random(), Set.of(DemoUsers.APPROVER_LEVEL_4, DemoUsers.APPROVER_LEVEL_5),
+				new Quorum(2, 2, false, false), true, "Bakım duyurusu");
+
+		transactions.executeWithoutResult(status -> {
+			planner.on(event);
+
+			// written, not committed: a person who looked now would find nothing
+			verifyNoInteractions(live);
+		});
+
+		// each of the two had an e-mail and a text, and was told once; the admins had none for a plain request
+		verify(live).toUser(new UserId(DemoUsers.APPROVER_LEVEL_4), "inbox", new InboxChanged());
+		verify(live).toUser(new UserId(DemoUsers.APPROVER_LEVEL_5), "inbox", new InboxChanged());
+		verifyNoMoreInteractions(live);
+	}
+
+	@Test
+	void nobodyIsToldOfMessagesThatWereRolledBack() {
+		LiveUpdates live = mock(LiveUpdates.class);
+		MessagePlanner planner = plannerThatWrites(true, true, live);
+
+		transactions.executeWithoutResult(status -> {
+			planner.on(requested(RequestId.random(), Set.of(DemoUsers.APPROVER_LEVEL_4), new Quorum(1, 1, false, false), true,
+					"Bakım duyurusu"));
+			status.setRollbackOnly();
+		});
+
+		verifyNoInteractions(live);
+	}
+
+	@Test
+	void nobodyIsToldOfAMessageThatWasThereAlready() {
+		LiveUpdates live = mock(LiveUpdates.class);
+		// the repository says the message was there: the event is handed over again
+		MessagePlanner planner = plannerThatWrites(true, false, live);
+
+		transactions.executeWithoutResult(status -> planner.on(requested(RequestId.random(),
+				Set.of(DemoUsers.APPROVER_LEVEL_4), new Quorum(1, 1, false, false), true, "Bakım duyurusu")));
+
+		verifyNoInteractions(live);
+	}
+
+	@Test
+	void nobodyIsToldWithoutTheDemoDataSinceThereAreNoTestBoxes() {
+		LiveUpdates live = mock(LiveUpdates.class);
+		// the e-mail has a sender, so its message is written, and nobody has a box to find it in
+		MessagePlanner planner = plannerThatWrites(false, true, live);
+
+		transactions.executeWithoutResult(status -> planner.on(requested(RequestId.random(),
+				Set.of(DemoUsers.APPROVER_LEVEL_4), new Quorum(1, 1, false, false), true, "Bakım duyurusu")));
+
+		verifyNoInteractions(live);
+	}
+
+	@Test
+	void theAdminsWhoGotAnAlertAreToldToo() {
+		LiveUpdates live = mock(LiveUpdates.class);
+		MessagePlanner planner = plannerThatWrites(true, true, live);
+
+		transactions.executeWithoutResult(status -> planner.on(requested(RequestId.random(), Set.of(),
+				new Quorum(0, 1, false, false), false, "Toplu duyuru")));
+
+		// nobody was eligible, so only the admins have a message, and each is told once
+		Set<UUID> admins = activeAdmins();
+		assertThat(admins).contains(DemoUsers.ADMIN);
+		for (UUID admin : admins) {
+			verify(live).toUser(new UserId(admin), "inbox", new InboxChanged());
+		}
+		verifyNoMoreInteractions(live);
+	}
+
+	/**
+	 * A planner that writes nothing to the table: its repository takes every message as new, or as there already, and
+	 * the demo data is on or off. With the demo data off, the e-mail has a sender, so that a message is kept.
+	 */
+	private MessagePlanner plannerThatWrites(boolean demoData, boolean isNew, LiveUpdates live) {
+		MessageRepository written = mock(MessageRepository.class);
+		when(written.addIfNew(any())).thenReturn(isNew);
+		Channels channels = new Channels(demoData, "mail.test", new StaticListableBeanFactory().getBeanProvider(SmsSender.class));
+		return new MessagePlanner(written, contacts, channels, mock(ApprovalService.class), Clock.systemUTC(), live);
 	}
 
 	// What drives the flows

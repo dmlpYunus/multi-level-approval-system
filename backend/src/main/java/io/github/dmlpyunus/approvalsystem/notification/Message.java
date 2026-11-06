@@ -15,8 +15,9 @@ import java.util.UUID;
  * language of the screen. The recipient's name and address are what they were when the message was planned.
  * <p>
  * It is written once, by {@link MessagePlanner}, through {@link MessageRepository#addIfNew}. {@link MessageDelivery}
- * records how sending went ({@code attempts}, {@code next_attempt_at}, {@code sent_at}, {@code last_error}); whether
- * the recipient read it ({@code read_at}) is left to the code that shows messages.
+ * records how sending went ({@code attempts}, {@code next_attempt_at}, {@code sent_at}, {@code last_error}). Whether
+ * the recipient read it ({@code read_at}) is recorded by {@link MessageRepository} for the test boxes, which show the
+ * message.
  */
 @Entity
 @Table(name = "notification_message")
@@ -147,6 +148,11 @@ class Message {
 
 	Instant giveUpAt() {
 		return giveUpAt;
+	}
+
+	/** When the recipient read the message in a test box, or null while they have not. */
+	Instant readAt() {
+		return readAt;
 	}
 
 	/** How often the message was handed to a sender, the try under way included. */

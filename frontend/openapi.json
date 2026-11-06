@@ -62,6 +62,10 @@
       "description": "A person's first login: a password of their own, and a phone for one-time codes. A refusal names its reason in its problem detail: NO_ACCOUNT (401), WRONG_PASSWORD, CODE_REFUSED and CODE_USED (403), CODE_LOCKED (429), and DEMO_DATA, CODE_LINKED, CODE_NOT_FOR_ROLE and CODE_SETUP_RACE (409)."
     },
     {
+      "name": "Test mailbox and phone",
+      "description": "The e-mails and SMS messages of the demo, for the people they are for"
+    },
+    {
       "name": "Live updates",
       "description": "Tells the web app what changed, as server-sent events"
     },
@@ -450,6 +454,47 @@
         ],
         "summary": "Cancel an order that is waiting for approval",
         "operationId": "cancel_1",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/inbox/sms/read": {
+      "post": {
+        "tags": [
+          "Test mailbox and phone"
+        ],
+        "summary": "Mark all of my SMS messages as read",
+        "description": "Only while the demo data is on. The phone shows them all at once, so opening it reads them all.",
+        "operationId": "readTexts",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/inbox/email/{id}/read": {
+      "post": {
+        "tags": [
+          "Test mailbox and phone"
+        ],
+        "summary": "Mark one of my e-mails as read",
+        "description": "Only while the demo data is on. Marking an e-mail that is read already changes nothing. An e-mail that is another person's, one that does not exist and the id of an SMS are all not found (404).",
+        "operationId": "readEmail",
         "parameters": [
           {
             "name": "id",
@@ -1273,7 +1318,7 @@
           "Live updates"
         ],
         "summary": "A stream of what changed for me",
-        "description": "`request` when a request I may decide on (any request, for an admin) is submitted, gets a decision or closes: `{\"requestId\": \"…\", \"change\": \"SUBMITTED\" | \"DECIDED\" | \"CLOSED\"}`. `order` when one of my orders is placed or settles: `{\"orderId\": \"…\"}`. `mine` when a request I sent is submitted or closes (approved, rejected, expired or cancelled), and not when someone decides on it: `{}`. Load what changed through the API. The stream ends when the token expires.",
+        "description": "`request` when a request I may decide on (any request, for an admin) is submitted, gets a decision or closes: `{\"requestId\": \"…\", \"change\": \"SUBMITTED\" | \"DECIDED\" | \"CLOSED\"}`. `order` when one of my orders is placed or settles: `{\"orderId\": \"…\"}`. `mine` when a request I sent is submitted or closes (approved, rejected, expired or cancelled), and not when someone decides on it: `{}`. `alert` for admins, of what they are also told of by e-mail or SMS: another admin approved a request by bypass (the admin who did it does not hear it), the approvals a request needs were reduced to its eligible approvers, or none of its approvers is eligible: `{\"requestId\": \"…\", \"alert\": \"BYPASS\" | \"QUORUM_REDUCED\" | \"NO_APPROVER\"}`. `inbox` when a message was written for me, only while the demo data is on, for the test mailbox and phone to show it (`/api/inbox`): `{}`. Load what changed through the API. The stream ends when the token expires.",
         "operationId": "liveStream",
         "responses": {
           "200": {
@@ -1282,6 +1327,92 @@
               "text/event-stream": {
                 "schema": {
                   "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/inbox/{channel}": {
+      "get": {
+        "tags": [
+          "Test mailbox and phone"
+        ],
+        "summary": "My e-mails, or my SMS messages: the newest 50, the newest first",
+        "description": "Only while the demo data is on, where nobody has a real mailbox or phone: the endpoint does not exist otherwise. Approvers and admins read their own messages and no one else's. Each one is written as it would have been sent, in the language (lang, en or tr, en by default) and with the deadline in the time zone (zone, a zone id such as Europe/Istanbul, UTC by default) that the screen asks for. A message is listed whatever became of its delivery. An e-mail comes from the installation's MAIL_FROM and goes to the person's name and address; an SMS has no sender and no subject and goes to their phone number. A zone or a language that is not valid is a 400, and a box that is neither email nor sms is not found.",
+        "operationId": "list",
+        "parameters": [
+          {
+            "name": "channel",
+            "in": "path",
+            "description": "The box: email or sms",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "email",
+                "sms"
+              ]
+            }
+          },
+          {
+            "name": "lang",
+            "in": "query",
+            "description": "The language of the texts",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "en",
+              "enum": [
+                "en",
+                "tr"
+              ]
+            }
+          },
+          {
+            "name": "zone",
+            "in": "query",
+            "description": "The time zone the deadline is shown in, such as Europe/Istanbul",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "UTC"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/InboxMessage"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/inbox/unread": {
+      "get": {
+        "tags": [
+          "Test mailbox and phone"
+        ],
+        "summary": "How many e-mails and SMS messages I have not read",
+        "description": "Only while the demo data is on. Counts every message of mine that I have not read, not only the ones that the lists show.",
+        "operationId": "unread",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Unread"
                 }
               }
             }
@@ -2450,6 +2581,50 @@
           "decideBy": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "InboxMessage": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "read": {
+            "type": "boolean"
+          },
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "link": {
+            "type": "string"
+          }
+        }
+      },
+      "Unread": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "sms": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },

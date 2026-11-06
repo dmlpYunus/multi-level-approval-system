@@ -23,6 +23,11 @@ class Channels {
 		this.smsSenders = smsSenders;
 	}
 
+	/** Whether the test mailbox and phone are there, for the people to read the messages that nothing sends. */
+	boolean testBoxes() {
+		return demo;
+	}
+
 	/** Whether a message for the channel is of use: the test boxes show it, or a sender sends it. */
 	boolean keeps(Channel channel) {
 		return demo || sends(channel);

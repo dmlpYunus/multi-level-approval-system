@@ -2,6 +2,9 @@ package io.github.dmlpyunus.approvalsystem.notification;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import io.github.dmlpyunus.approvalsystem.integration.ConnectedSystems;
@@ -15,6 +18,7 @@ import java.time.ZoneId;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.stream.IntStream;
 
 /**
  * The texts of the messages: the subject and the opening line of each kind in both languages, the body, the SMS, how the
@@ -337,5 +341,61 @@ class MessageTextsTest {
 			.contains("Open the request: https://approvals.example.com/approvals/" + REQUEST + "\n");
 		assertThat(underAPath.render(message(MessageKind.BYPASS, Channel.SMS, "expense", TITLE), ENGLISH, UTC).text())
 			.endsWith(" http://localhost:4200/gate/admin/audit");
+	}
+
+	@Test
+	void aListIsWrittenWithOneLookupOfTheTypeNamesHoweverLongItIs() {
+		// a test box shows 50 at once: the names of the connected systems' types are looked up once for all of them
+		List<Message> list = IntStream.range(0, 50)
+			.mapToObj(i -> message(MessageKind.NEW_REQUEST, Channel.EMAIL, i % 2 == 0 ? "price-change" : "expense",
+					"Başlık " + i))
+			.toList();
+
+		List<Rendered> rendered = texts.render(list, ENGLISH, UTC);
+
+		verify(systems, times(1)).requestTypes();
+		assertThat(rendered).hasSize(50);
+		assertThat(rendered.get(0).text()).contains("Type: Fiyat değişikliği\n", "Request: Başlık 0\n");
+		assertThat(rendered.get(1).text()).contains("Type: Expense claim\n", "Request: Başlık 1\n");
+	}
+
+	@Test
+	void aListIsWrittenAsEachMessageOfItWouldBeOnItsOwnInTheOrderGiven() {
+		List<Message> list = List.of(email(MessageKind.BYPASS), message(MessageKind.NEW_REQUEST, Channel.SMS, "price-change", TITLE),
+				message(MessageKind.FIRST_REMINDER, Channel.EMAIL, "gone", "Başka bir talep"));
+
+		for (Locale locale : List.of(TURKISH, ENGLISH)) {
+			ZoneId zone = ZoneId.of("Europe/Istanbul");
+			List<Rendered> rendered = texts.render(list, locale, zone);
+
+			assertThat(rendered).hasSize(3);
+			for (int i = 0; i < list.size(); i++) {
+				assertThat(rendered.get(i)).as("%s, message %d", locale, i).isEqualTo(texts.render(list.get(i), locale, zone));
+			}
+		}
+	}
+
+	@Test
+	void anEmptyListLooksNothingUp() {
+		assertThat(texts.render(List.of(), ENGLISH, UTC)).isEmpty();
+
+		verifyNoInteractions(systems);
+	}
+
+	@Test
+	void aListOfOrdersLooksNothingUpAsAnOrderAlwaysDid() {
+		List<Message> orders = List.of(email(MessageKind.NEW_REQUEST), email(MessageKind.FIRST_REMINDER));
+
+		assertThat(texts.render(orders, TURKISH, UTC)).hasSize(2);
+		texts.render(orders.get(0), TURKISH, UTC);
+
+		verifyNoInteractions(systems);
+	}
+
+	@Test
+	void aSingleMessageLooksTheTypeNamesUpOnceAsItAlwaysDid() {
+		texts.render(message(MessageKind.NEW_REQUEST, Channel.EMAIL, "price-change", TITLE), TURKISH, UTC);
+
+		verify(systems, times(1)).requestTypes();
 	}
 }

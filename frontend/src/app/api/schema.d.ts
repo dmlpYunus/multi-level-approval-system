@@ -142,6 +142,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/inbox/sms/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark all of my SMS messages as read
+         * @description Only while the demo data is on. The phone shows them all at once, so opening it reads them all.
+         */
+        post: operations["readTexts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/inbox/email/{id}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark one of my e-mails as read
+         * @description Only while the demo data is on. Marking an e-mail that is read already changes nothing. An e-mail that is another person's, one that does not exist and the id of an SMS are all not found (404).
+         */
+        post: operations["readEmail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/password": {
         parameters: {
             query?: never;
@@ -639,9 +679,49 @@ export interface paths {
         };
         /**
          * A stream of what changed for me
-         * @description `request` when a request I may decide on (any request, for an admin) is submitted, gets a decision or closes: `{"requestId": "…", "change": "SUBMITTED" | "DECIDED" | "CLOSED"}`. `order` when one of my orders is placed or settles: `{"orderId": "…"}`. `mine` when a request I sent is submitted or closes (approved, rejected, expired or cancelled), and not when someone decides on it: `{}`. Load what changed through the API. The stream ends when the token expires.
+         * @description `request` when a request I may decide on (any request, for an admin) is submitted, gets a decision or closes: `{"requestId": "…", "change": "SUBMITTED" | "DECIDED" | "CLOSED"}`. `order` when one of my orders is placed or settles: `{"orderId": "…"}`. `mine` when a request I sent is submitted or closes (approved, rejected, expired or cancelled), and not when someone decides on it: `{}`. `alert` for admins, of what they are also told of by e-mail or SMS: another admin approved a request by bypass (the admin who did it does not hear it), the approvals a request needs were reduced to its eligible approvers, or none of its approvers is eligible: `{"requestId": "…", "alert": "BYPASS" | "QUORUM_REDUCED" | "NO_APPROVER"}`. `inbox` when a message was written for me, only while the demo data is on, for the test mailbox and phone to show it (`/api/inbox`): `{}`. Load what changed through the API. The stream ends when the token expires.
          */
         get: operations["liveStream"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/inbox/{channel}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My e-mails, or my SMS messages: the newest 50, the newest first
+         * @description Only while the demo data is on, where nobody has a real mailbox or phone: the endpoint does not exist otherwise. Approvers and admins read their own messages and no one else's. Each one is written as it would have been sent, in the language (lang, en or tr, en by default) and with the deadline in the time zone (zone, a zone id such as Europe/Istanbul, UTC by default) that the screen asks for. A message is listed whatever became of its delivery. An e-mail comes from the installation's MAIL_FROM and goes to the person's name and address; an SMS has no sender and no subject and goes to their phone number. A zone or a language that is not valid is a 400, and a box that is neither email nor sms is not found.
+         */
+        get: operations["list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/inbox/unread": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How many e-mails and SMS messages I have not read
+         * @description Only while the demo data is on. Counts every message of mine that I have not read, not only the ones that the lists show.
+         */
+        get: operations["unread"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1102,6 +1182,24 @@ export interface components {
             /** Format: date-time */
             decideBy?: string;
         };
+        InboxMessage: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: date-time */
+            at?: string;
+            read?: boolean;
+            from?: string;
+            to?: string;
+            subject?: string;
+            text?: string;
+            link?: string;
+        };
+        Unread: {
+            /** Format: int32 */
+            email?: number;
+            /** Format: int32 */
+            sms?: number;
+        };
         AppConfig: {
             demo?: boolean;
         };
@@ -1473,6 +1571,44 @@ export interface operations {
         };
     };
     cancel_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    readTexts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    readEmail: {
         parameters: {
             query?: never;
             header?: never;
@@ -2101,6 +2237,54 @@ export interface operations {
                 };
                 content: {
                     "text/event-stream": string;
+                };
+            };
+        };
+    };
+    list: {
+        parameters: {
+            query?: {
+                /** @description The language of the texts */
+                lang?: "en" | "tr";
+                /** @description The time zone the deadline is shown in, such as Europe/Istanbul */
+                zone?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The box: email or sms */
+                channel: "email" | "sms";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["InboxMessage"][];
+                };
+            };
+        };
+    };
+    unread: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Unread"];
                 };
             };
         };

@@ -100,4 +100,41 @@ interface MessageRepository extends Repository<Message, UUID> {
 			UPDATE notification_message SET delivery = 'DROPPED', next_attempt_at = NULL
 			WHERE id = :id AND delivery = 'WAITING' AND attempts = :attempt""", nativeQuery = true)
 	int dropped(UUID id, int attempt);
+
+	/**
+	 * The newest {@code limit} messages of {@code channel} that were written for {@code recipient}, the newest first,
+	 * whatever became of their delivery: a test box shows what would be sent.
+	 */
+	@Query(value = """
+			SELECT * FROM notification_message
+			WHERE recipient_id = :recipient AND channel = :channel
+			ORDER BY created_at DESC, id DESC
+			LIMIT :limit""", nativeQuery = true)
+	List<Message> inbox(UUID recipient, String channel, int limit);
+
+	/** How many messages of {@code channel} {@code recipient} has not read. */
+	@Query(value = """
+			SELECT count(*) FROM notification_message
+			WHERE recipient_id = :recipient AND channel = :channel AND read_at IS NULL""", nativeQuery = true)
+	int unread(UUID recipient, String channel);
+
+	/**
+	 * Marks the e-mail {@code id} of {@code recipient} read at {@code at}, unless it was read before, and tells whether
+	 * the person has such an e-mail: 1 for theirs, read now or earlier, and 0 for one that is another's, one that is a
+	 * text, and one that is not there.
+	 */
+	@Transactional
+	@Modifying
+	@Query(value = """
+			UPDATE notification_message SET read_at = COALESCE(read_at, :at)
+			WHERE id = :id AND recipient_id = :recipient AND channel = 'EMAIL'""", nativeQuery = true)
+	int markEmailRead(UUID id, UUID recipient, Instant at);
+
+	/** Marks every text of {@code recipient} that is unread as read at {@code at}. */
+	@Transactional
+	@Modifying
+	@Query(value = """
+			UPDATE notification_message SET read_at = :at
+			WHERE recipient_id = :recipient AND channel = 'SMS' AND read_at IS NULL""", nativeQuery = true)
+	int markTextsRead(UUID recipient, Instant at);
 }

@@ -136,3 +136,12 @@ export type SystemChange = Omit<S['SystemChange'], 'webhookUrl'> & { webhookUrl?
 export type AddedSystem = Omit<Sent<S['AddedSystem']>, 'system'> & { system: AdminSystem };
 /** The new key and the new webhook secret of a system: the only time either is shown. */
 export type RenewedKey = Sent<S['RenewedKey']>;
+
+/**
+ * A message in the test mailbox or phone of the demo, written as it would have been sent. from and subject are null for
+ * an SMS, which has neither; to is the name and address of an e-mail, or the phone number of an SMS; link is a path
+ * within the web app.
+ */
+export type InboxMessage = Omit<Sent<S['InboxMessage']>, 'from' | 'subject'> & { from: string | null; subject: string | null };
+/** How many e-mails and SMS messages the person has not read. */
+export type Unread = Sent<S['Unread']>;

@@ -49,6 +49,11 @@ class LiveUpdates {
 		send(Connection::admin, name, data);
 	}
 
+	/** Every admin but {@code except}, such as the one whose act the message is about. */
+	void toAdminsExcept(UserId except, String name, Object data) {
+		send(connection -> connection.admin() && !connection.user().equals(except), name, data);
+	}
+
 	void toApproversAndAdmins(Set<UserId> approvers, String name, Object data) {
 		send(connection -> connection.admin() || approvers.contains(connection.user()), name, data);
 	}

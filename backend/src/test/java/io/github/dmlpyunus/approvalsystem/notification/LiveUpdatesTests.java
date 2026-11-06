@@ -5,12 +5,23 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 import com.jayway.jsonpath.JsonPath;
+import io.github.dmlpyunus.approvalsystem.DemoCodes;
 import io.github.dmlpyunus.approvalsystem.TestcontainersConfiguration;
+import io.github.dmlpyunus.approvalsystem.approval.ApprovalEvents.ApprovalRequested;
+import io.github.dmlpyunus.approvalsystem.approval.ApprovalPolicy;
+import io.github.dmlpyunus.approvalsystem.approval.Quorum;
+import io.github.dmlpyunus.approvalsystem.approval.QuorumRule;
+import io.github.dmlpyunus.approvalsystem.approval.RequestId;
+import io.github.dmlpyunus.approvalsystem.approval.SubjectRef;
+import io.github.dmlpyunus.approvalsystem.approval.UserId;
+import io.github.dmlpyunus.approvalsystem.identity.DemoUsers;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
+import org.springframework.test.util.AopTestUtils;
 
 import java.io.UncheckedIOException;
 import java.net.URI;
@@ -20,15 +31,18 @@ import java.net.http.HttpRequest.BodyPublishers;
 import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandlers;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /** The live stream over real HTTP, read the way the web app reads it, logged in as the demo users. */
@@ -40,6 +54,8 @@ class LiveUpdatesTests {
 	static final String LEVEL_3_ORDER = "{\"symbol\":\"TUPRS\",\"side\":\"SELL\",\"quantity\":1000,\"price\":60.00}";
 
 	@LocalServerPort int port;
+
+	@Autowired LiveMessages liveMessages;
 
 	final HttpClient http = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build();
 	final Map<String, String> tokens = new ConcurrentHashMap<>();
@@ -115,10 +131,166 @@ class LiveUpdatesTests {
 	}
 
 	@Test
+	void anApproverHearsOfANewMessage() throws Exception {
+		try (Live approver4 = open("approver4"); Live approver3 = open("approver3"); Live approver2 = open("approver2");
+				Live requester = open("requester"); Live trader = open("trader")) {
+			// level 3: approver3 and above are eligible, approver2 is not
+			String requestId = announce("live-" + UUID.randomUUID());
+
+			// told that there is a message, and nothing of what it says: the app loads the boxes through the API
+			assertThat(approver4.next("inbox")).isEqualTo("inbox {}");
+			// and it is there to be read by then: the push waits for the planner's transaction to commit
+			assertThat(inboxHolds("approver4", requestId)).isTrue();
+			assertThat(approver3.next("inbox")).isEqualTo("inbox {}");
+			assertThat(inboxHolds("approver3", requestId)).isTrue();
+
+			// the boxes are the approvers' and the admins': nobody else hears, and no approver who is not asked
+			assertNone(approver2, "inbox");
+			assertNone(requester, "inbox");
+			assertNone(trader, "inbox");
+			// one message for each person however many channels it came by: level 3 has e-mail only here, and each
+			// person heard once
+			assertThat(approver4.received().stream().filter(message -> message.startsWith("inbox"))).hasSize(1);
+		}
+	}
+
+	@Test
+	void adminsHearOfABypassButNotTheOneWhoMadeIt() throws Exception {
+		Added second = addAdmin();
+		try (Live admin = open("admin"); Live other = open(second.username()); Live approver3 = open("approver3")) {
+			String requestId = announce("live-" + UUID.randomUUID());
+			approver3.next("request", requestId, "SUBMITTED");
+			other.next("request", requestId, "SUBMITTED");
+			admin.next("request", requestId, "SUBMITTED");
+
+			call("admin", "POST", "/api/approvals/" + requestId + "/bypass",
+					"{\"reason\":\"Bakım penceresi\",\"code\":\"" + demoCode("admin") + "\"}");
+
+			// the other admin hears of the bypass, by its name and the request, and that a message came for them
+			assertThat(other.next("alert", requestId))
+				.isEqualTo("alert {\"requestId\":\"" + requestId + "\",\"alert\":\"BYPASS\"}");
+			assertHeard(other, "inbox {}");
+			// the admin who made it hears the request close, and no alert of their own act
+			admin.next("request", requestId, "CLOSED");
+			assertNone(admin, "alert");
+			assertNone(admin, "inbox");
+			// an approver is no admin: the alert is not theirs
+			approver3.next("request", requestId, "CLOSED");
+			assertNone(approver3, "alert");
+		}
+		finally {
+			closeAdmin(second);
+		}
+	}
+
+	@Test
+	void adminsHearOfAReducedQuorum() throws Exception {
+		try (Live admin = open("admin"); Live approver3 = open("approver3"); Live requester = open("requester")) {
+			// no demo makes a quorum that asks for more approvals than there are approvers: the event is handed over
+			RequestId id = RequestId.random();
+			opened(requested(id, Set.of(DemoUsers.APPROVER_LEVEL_3), new Quorum(1, 1, false, true)));
+
+			assertThat(admin.next("alert", id.value().toString()))
+				.isEqualTo("alert {\"requestId\":\"" + id.value() + "\",\"alert\":\"QUORUM_REDUCED\"}");
+			// the approver hears of the request as ever, and the alert is the admins'
+			approver3.next("request", id.value().toString(), "SUBMITTED");
+			assertNone(approver3, "alert");
+			assertNone(requester, "alert");
+		}
+	}
+
+	@Test
+	void adminsHearOfARequestThatNobodyMayApprove() throws Exception {
+		try (Live admin = open("admin"); Live approver3 = open("approver3")) {
+			RequestId id = RequestId.random();
+			opened(requested(id, Set.of(), new Quorum(0, 1, false, false)));
+
+			assertThat(admin.next("alert", id.value().toString()))
+				.isEqualTo("alert {\"requestId\":\"" + id.value() + "\",\"alert\":\"NO_APPROVER\"}");
+			assertNone(approver3, "alert");
+			// no more than that one, and not a reduced quorum too
+			assertThat(admin.received().stream().filter(message -> message.startsWith("alert"))).hasSize(1);
+		}
+	}
+
+	@Test
+	void aRequestThatNeedsNoApprovalRaisesNoAlert() throws Exception {
+		try (Live admin = open("admin"); Live requester = open("requester")) {
+			opened(requested(RequestId.random(), Set.of(), new Quorum(0, 0, true, false)));
+
+			// the requester hears of it, as of every request they send: the engine had its say before the check
+			requester.next("mine");
+			assertNone(admin, "alert");
+		}
+	}
+
+	@Test
 	void theStreamNeedsALogin() throws Exception {
 		HttpResponse<Void> response = http.send(HttpRequest.newBuilder(uri("/api/live")).build(), BodyHandlers.discarding());
 
 		assertThat(response.statusCode()).isEqualTo(401);
+	}
+
+	/** Whether the person's e-mail box holds a message that opens the request. */
+	private boolean inboxHolds(String username, String requestId) throws Exception {
+		List<?> found = JsonPath.read(call(username, "GET", "/api/inbox/email", null),
+				"$[?(@.link == '/approvals/" + requestId + "')]");
+		return !found.isEmpty();
+	}
+
+	/** Hears an event the engine published, on this thread, as the live messages' listener would after the commit. */
+	private void opened(ApprovalRequested event) {
+		LiveMessages direct = AopTestUtils.getTargetObject(liveMessages);
+		direct.on(event);
+	}
+
+	/** A request opened as the engine publishes it, for what no demo can make. */
+	private static ApprovalRequested requested(RequestId id, Set<UUID> eligible, Quorum quorum) {
+		Instant now = Instant.now();
+		ApprovalPolicy policy = new ApprovalPolicy(new QuorumRule.Count(2), Duration.ofMinutes(30), false, false);
+		return new ApprovalRequested(id, SubjectRef.of("price-change", "live-" + id.value()), 3,
+				new UserId(DemoUsers.REQUESTER), eligible.stream().map(UserId::new).collect(Collectors.toSet()), quorum,
+				policy, now.plus(Duration.ofMinutes(30)), now, "Fiyat değişikliği", List.of());
+	}
+
+	/** An admin that another admin added, who logs in at once with the demo data. */
+	record Added(String id, String username) {
+	}
+
+	private Added addAdmin() throws Exception {
+		String username = "live-" + UUID.randomUUID().toString().substring(0, 8);
+		String added = call("admin", "POST", "/api/admin/users", "{\"displayName\":\"Ikinci Yönetici\",\"username\":\""
+				+ username + "\",\"email\":\"" + username + "@example.com\",\"phoneNumber\":\"+905550000123\","
+				+ "\"role\":\"ADMIN\",\"approvalLevel\":null}");
+		return new Added(read(added, "$.user.id"), username);
+	}
+
+	/** One admin more than a test needs is one too many for the database it shares. */
+	private void closeAdmin(Added admin) throws Exception {
+		call("admin", "POST", "/api/admin/users/" + admin.id() + "/close", null);
+	}
+
+	/** The code the demo shows beside the field, which the server accepts. */
+	private String demoCode(String username) throws Exception {
+		String code = JsonPath.read(call(username, "GET", "/api/auth/code/demo", null), "$.code");
+		if (code == null) {
+			// the codes of this step and of the next were used: what was used is forgotten, and the code asked for again
+			DemoCodes.forget(username);
+			code = JsonPath.read(call(username, "GET", "/api/auth/code/demo", null), "$.code");
+		}
+		assertThat(code).as("the demo code of %s", username).isNotNull();
+		return code;
+	}
+
+	/** The message has come, whatever came before or after it. */
+	private static void assertHeard(Live live, String message) {
+		await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertThat(live.received()).contains(message));
+	}
+
+	/** No event called {@code name} has come, and none comes in the next half second. */
+	private static void assertNone(Live live, String name) {
+		await().during(Duration.ofMillis(500)).atMost(Duration.ofSeconds(5))
+			.untilAsserted(() -> assertThat(live.received()).noneMatch(message -> message.startsWith(name + " ")));
 	}
 
 	private Live open(String username) throws Exception {

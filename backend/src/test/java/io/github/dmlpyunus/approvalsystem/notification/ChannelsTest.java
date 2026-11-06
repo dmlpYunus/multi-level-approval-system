@@ -106,4 +106,22 @@ class ChannelsTest {
 			assertThat(channels.sends(Channel.SMS)).isFalse();
 		});
 	}
+
+	@Test
+	void theTestBoxesAreThereWithTheDemoDataAndWhateverIsSetUp() {
+		context.withPropertyValues("app.demo.enabled=true").run(started -> assertThat(started.getBean(Channels.class).testBoxes()).isTrue());
+		context.withPropertyValues("app.demo.enabled=true", "app.notifications.mail.host=smtp.example.com")
+			.withBean(SmsSender.class, () -> (phoneNumber, text) -> {
+			})
+			.run(started -> assertThat(started.getBean(Channels.class).testBoxes()).isTrue());
+	}
+
+	@Test
+	void theTestBoxesAreNotThereWithoutTheDemoDataThoughSendersAre() {
+		context.withPropertyValues("app.demo.enabled=false").run(started -> assertThat(started.getBean(Channels.class).testBoxes()).isFalse());
+		context.withPropertyValues("app.demo.enabled=false", "app.notifications.mail.host=smtp.example.com")
+			.withBean(SmsSender.class, () -> (phoneNumber, text) -> {
+			})
+			.run(started -> assertThat(started.getBean(Channels.class).testBoxes()).isFalse());
+	}
 }

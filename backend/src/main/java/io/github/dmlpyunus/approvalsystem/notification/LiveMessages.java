@@ -21,7 +21,10 @@ import java.util.UUID;
 /**
  * Turns the modules' events into live messages for the people they concern: a request's eligible approvers
  * and every admin hear about the request, whoever sent it hears when it opens and when it closes, a trader hears
- * about their own orders, admins about the audit trail.
+ * about their own orders, admins about the audit trail. Admins also hear of what they are told of by e-mail or SMS: a
+ * bypass by another admin, a quorum that was reduced, a request that nobody may approve. The {@code inbox} message,
+ * which tells a person that a message was written for them, is sent by {@link MessagePlanner}, after it has committed
+ * the message.
  */
 @Component
 class LiveMessages {
@@ -42,6 +45,21 @@ class LiveMessages {
 	record AuditChanged(long seq) {
 	}
 
+	/** The {@code inbox} message: a message was written for the person, for their test box. It names nothing of it. */
+	record InboxChanged() {
+	}
+
+	/**
+	 * The {@code alert} message, for admins. The field is {@code alert} and not {@code kind}: the web app's live message
+	 * is named by its {@code kind}, which is the event's name.
+	 */
+	record AlertRaised(UUID requestId, Alert alert) {
+	}
+
+	enum Alert {
+		BYPASS, QUORUM_REDUCED, NO_APPROVER
+	}
+
 	enum Change {
 		SUBMITTED, DECIDED, CLOSED
 	}
@@ -60,6 +78,13 @@ class LiveMessages {
 		if (!event.quorum().automatic()) {
 			request(event.requestId(), event.eligibleApprovers(), Change.SUBMITTED);
 		}
+		// the admins are e-mailed of these two as well: an automatic request is neither
+		if (event.quorum().reduced()) {
+			live.toAdmins("alert", new AlertRaised(event.requestId().value(), Alert.QUORUM_REDUCED));
+		}
+		if (event.quorum().adminOnly()) {
+			live.toAdmins("alert", new AlertRaised(event.requestId().value(), Alert.NO_APPROVER));
+		}
 		// its requester hears of an automatic one too, and then that it was granted
 		mine(event.requester());
 	}
@@ -71,6 +96,10 @@ class LiveMessages {
 
 	@ApplicationModuleListener
 	void on(ApprovalGranted event) {
+		// every admin but the one who bypassed: they know, and see the request close
+		if (event.bypassedBy() != null) {
+			live.toAdminsExcept(event.bypassedBy(), "alert", new AlertRaised(event.requestId().value(), Alert.BYPASS));
+		}
 		closed(event.requestId());
 	}
 
