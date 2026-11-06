@@ -434,7 +434,7 @@ export const en: Record<MessageKey, string> = {
   'refusal.CODE_SETUP_RACE': 'The setup was started elsewhere.',
 
   'policies.note': 'SMS notification (planned).',
-  'policies.noTimeout': 'No limit',
+  'policies.noTimeout': 'No time limit',
   'policies.edit': 'Edit',
   'policies.rule': 'Rule',
   'policies.count': 'n approvals',

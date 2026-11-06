@@ -138,7 +138,7 @@ export class AdminActions {
       }
     } finally {
       this.busy.set(false);
-      // however the attempt ended, the code shown was spent or wrong: the next one is asked for
+      // however the attempt ended, the hint is asked again: the next code if this one was used, the current one otherwise
       this.demoCode.refresh();
     }
   }

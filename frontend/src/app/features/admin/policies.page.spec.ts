@@ -604,7 +604,7 @@ describe('PoliciesPage', () => {
       const fixture = await render();
 
       const parts = Array.from(el(fixture).querySelectorAll('ul.rows > li')).map(item => Array.from(item.children).map(part => text(part)));
-      expect(parts[0]).toEqual(['0Automatic', 'Approvals needed: No approval needed', 'No limit', 'Code: No', 'SMS: No']);
+      expect(parts[0]).toEqual(['0Automatic', 'Approvals needed: No approval needed', 'No time limit', 'Code: No', 'SMS: No']);
       expect(parts[3]).toEqual(['3Medium', 'Approvals needed: 2 approvals', 'Time limit: 30 min', 'Code: No', 'SMS: No', 'Edit Level 3 (Medium)']);
     });
 

@@ -115,8 +115,8 @@ const ASKING: Record<Action, { label: MessageKey; finish: MessageKey }> = {
               </ng-template>
               <ng-template #body let-u>
                 <tr>
-                  <td>{{ u.displayName }}</td>
-                  <td>{{ u.username }}</td>
+                  <td [attr.title]="u.displayName">{{ u.displayName }}</td>
+                  <td [attr.title]="u.username">{{ u.username }}</td>
                   <td>{{ roleName(u) }}</td>
                   <td>@if (u.approvalLevel != null) { <g-level-badge [level]="u.approvalLevel" /> }</td>
                   <td [attr.title]="u.email">{{ u.email }}</td>

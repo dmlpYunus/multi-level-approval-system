@@ -114,7 +114,7 @@ export class DecisionPanel {
     const v = this.choice();
     if (!v || this.busy() || !this.ready()) return;
     const code = this.asksForCode() ? this.code() : undefined;
-    // however the attempt ends, the code shown was spent or wrong: the next one is asked for
+    // however the attempt ends, the hint is asked again: the next code if this one was used, the current one otherwise
     const decision = this.api.decide(this.approval().id, v, this.reason(), code).pipe(finalize(() => {
       if (code) this.demoCode.refresh();
     }));

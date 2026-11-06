@@ -156,6 +156,13 @@ describe('UsersPage', () => {
       expect(rows(fixture).map(row => row[0])).toEqual(['Zeynep', 'Ayşe', 'Çağla']);
     });
 
+    it('gives the name, the username and the e-mail whole on hover, where their narrow columns cut them short', async () => {
+      const fixture = await render([ada], { demo: false });
+
+      const titles = Array.from(el(fixture).querySelectorAll('tbody tr:first-child td')).slice(0, 5).map(cell => cell.getAttribute('title'));
+      expect(titles).toEqual(['Ada Admin', 'ada.admin', null, null, 'ada@example.com']);
+    });
+
     it('has no Doğrulama column in the demo', async () => {
       const fixture = await render();
 
