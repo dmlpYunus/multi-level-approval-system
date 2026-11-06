@@ -341,7 +341,6 @@ export const en: Record<MessageKey, string> = {
   'audit.user': 'User: {name}',
   'audit.systemTarget': 'System: {name}',
   'audit.level': 'Level {level}',
-  'audit.minutes': '{n} min',
 
   'users.add': 'Add user',
   'users.addSubmit': 'Add',
@@ -399,6 +398,7 @@ export const en: Record<MessageKey, string> = {
   'systems.errCode': 'Use 2 to 40 characters, starting with a letter: lower-case letters, digits, hyphens (for example price-change).',
   'systems.errCodeReserved': 'This code is reserved.',
   'systems.errWebhook': 'Enter an address that starts with http or https (for example https://system.company.com/webhook).',
+  'systems.errWebhookUser': 'The webhook address cannot contain a user name or password.',
   'systems.saveFailed': 'The system could not be saved.',
   'systems.actionFailed': 'The action could not be completed.',
 

@@ -17,7 +17,8 @@ export class AppConfig {
 
   /**
    * Whether the demo data is on: the demo people exist, and their one-time codes can be shown on screen. Null until
-   * the server has said: the screens take that for "not the demo".
+   * the server has said: the screens take that for "not the demo", except the login, which keeps offering the demo
+   * people.
    */
   readonly demo = this.known.asReadonly();
 

@@ -99,15 +99,17 @@ const ASKING: Record<Action, { label: MessageKey; finish: MessageKey }> = {
           <div class="g-scroll" role="region" tabindex="0" [attr.aria-label]="i18n.t('nav.users')">
             <p-table [rowTrackBy]="trackById" [value]="store.users()" dataKey="id" styleClass="g-table" [tableStyle]="tableStyle()">
               <ng-template #header>
+                <!-- With the actions, which have what is left (216 pixels in real use), the table is 1210 pixels: a 1280-pixel window
+                     leaves it 1230, and 1213 beside a scrollbar, so the actions stay in view. They wrap, a question's buttons too. -->
                 <tr>
-                  <th style="width: 160px">{{ i18n.t('col.name') }}</th>
-                  <th style="width: 130px">{{ i18n.t('col.username') }}</th>
-                  <th style="width: 110px">{{ i18n.t('col.role') }}</th>
-                  <th style="width: 110px">{{ i18n.t('col.level') }}</th>
-                  <th style="width: 190px">{{ i18n.t('col.email') }}</th>
-                  <th style="width: 140px">{{ i18n.t('col.phone') }}</th>
-                  <th style="width: 80px">{{ i18n.t('col.status') }}</th>
-                  @if (!inDemo()) { <th style="width: 140px">{{ i18n.t('col.verification') }}</th> }
+                  <th style="width: 150px">{{ i18n.t('col.name') }}</th>
+                  <th style="width: 120px">{{ i18n.t('col.username') }}</th>
+                  <th style="width: 100px">{{ i18n.t('col.role') }}</th>
+                  <th style="width: 116px">{{ i18n.t('col.level') }}</th>
+                  <th style="width: 170px">{{ i18n.t('col.email') }}</th>
+                  <th style="width: 136px">{{ i18n.t('col.phone') }}</th>
+                  <th style="width: 72px">{{ i18n.t('col.status') }}</th>
+                  @if (!inDemo()) { <th style="width: 130px">{{ i18n.t('col.verification') }}</th> }
                   <th><span class="sr-only">{{ i18n.t('col.action') }}</span></th>
                 </tr>
               </ng-template>
@@ -157,7 +159,7 @@ export class UsersPage {
 
   /** Outside the demo, people finish a first login, and passwords and phones are reset; a server that could not say is taken for outside it. */
   protected readonly inDemo = computed(() => this.config.demo() === true);
-  protected readonly tableStyle = computed(() => ({ 'table-layout': 'fixed', 'min-width': this.inDemo() ? '1080px' : '1300px' }));
+  protected readonly tableStyle = computed(() => ({ 'table-layout': 'fixed', 'min-width': this.inDemo() ? '1080px' : '1210px' }));
   protected readonly asking = ASKING;
   /** The admin who is signed in, whose own row offers no Kapat and no Şifreyi sıfırla. */
   protected readonly me = computed(() => this.auth.user()?.id);

@@ -7,22 +7,24 @@
   @if (reason() === 'expired') {
     <p class="g-notice warn" role="alert"><i class="pi pi-info-circle" aria-hidden="true"></i>{{ i18n.t('login.expired') }}</p>
   }
-  <div class="cols">
-    <section aria-labelledby="demo-h">
-      <h2 id="demo-h">{{ i18n.t('login.demo') }}</h2>
-      <ul class="demos">
-        @for (d of demos; track d.username) {
-          <li>
-            <button type="button" class="demo" (click)="demo(d.username)" [disabled]="busy() !== null" [attr.aria-busy]="busy() === d.username">
-              <b>{{ i18n.t(d.role) }}</b>
-              <span>{{ d.name }}@if (d.detail) {, {{ i18n.t('login.level', { level: d.detail }) }}}</span>
-              <i class="pi pi-arrow-right" aria-hidden="true"></i>
-            </button>
-          </li>
-        }
-      </ul>
-      <p class="hint">{{ i18n.t('login.demoPassword') }}</p>
-    </section>
+  <div class="cols" [class.single]="!demoShown()">
+    @if (demoShown()) {
+      <section class="demo-side" aria-labelledby="demo-h">
+        <h2 id="demo-h">{{ i18n.t('login.demo') }}</h2>
+        <ul class="demos">
+          @for (d of demos; track d.username) {
+            <li>
+              <button type="button" class="demo" (click)="demo(d.username)" [disabled]="busy() !== null" [attr.aria-busy]="busy() === d.username">
+                <b>{{ i18n.t(d.role) }}</b>
+                <span>{{ d.name }}@if (d.detail) {, {{ i18n.t('login.level', { level: d.detail }) }}}</span>
+                <i class="pi pi-arrow-right" aria-hidden="true"></i>
+              </button>
+            </li>
+          }
+        </ul>
+        <p class="hint">{{ i18n.t('login.demoPassword') }}</p>
+      </section>
+    }
     <section aria-labelledby="form-h">
       <h2 id="form-h">{{ i18n.t('login.or') }}</h2>
       <form class="form" (ngSubmit)="submit()">

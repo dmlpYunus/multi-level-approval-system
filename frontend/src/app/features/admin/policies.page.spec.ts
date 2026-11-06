@@ -91,11 +91,11 @@ describe('PoliciesPage', () => {
 
       expect(rows(fixture).map(row => row.slice(0, 5))).toEqual([
         ['0Otomatik', 'Onay gerekmez', 'Süre yok', 'Hayır', 'Hayır'],
-        [L1, '1 onay', '60 dakika', 'Hayır', 'Hayır'],
-        ['2Düşük', '1 onay', '45 dakika', 'Hayır', 'Hayır'],
-        [L3, '2 onay', '30 dakika', 'Hayır', 'Hayır'],
-        [L4, 'Yetkili onaycıların çoğunluğu', '15 dakika', 'Evet', 'Evet'],
-        [L5, 'Tüm yetkili onaycılar', '10 dakika', 'Evet', 'Evet']
+        [L1, '1 onay', '60 dk', 'Hayır', 'Hayır'],
+        ['2Düşük', '1 onay', '45 dk', 'Hayır', 'Hayır'],
+        [L3, '2 onay', '30 dk', 'Hayır', 'Hayır'],
+        [L4, 'Yetkili onaycıların çoğunluğu', '15 dk', 'Evet', 'Evet'],
+        [L5, 'Tüm yetkili onaycılar', '10 dk', 'Evet', 'Evet']
       ]);
     });
 
@@ -273,7 +273,7 @@ describe('PoliciesPage', () => {
       await finishSave(fixture, 3, THREE_IN_TWENTY);
 
       expect(el(fixture).querySelector('form')).toBeNull();
-      expect(rows(fixture)[3]).toEqual([L3, '3 onay', '20 dakika', 'Hayır', 'Hayır', 'Düzenle Seviye 3 (Orta)']);
+      expect(rows(fixture)[3]).toEqual([L3, '3 onay', '20 dk', 'Hayır', 'Hayır', 'Düzenle Seviye 3 (Orta)']);
       expect(document.activeElement).toBe(buttonIn(rowOf(fixture, L3), 'Düzenle'));
       expect(announced(fixture)).toBe('Seviye 3 (Orta): Kural kaydedildi');
       // the list is not asked for again: the answer to the save is the level as it is now
@@ -305,7 +305,7 @@ describe('PoliciesPage', () => {
 
       backend.expectNone(r => r.method !== 'GET');
       expect(el(fixture).querySelector('form')).toBeNull();
-      expect(rows(fixture)[3]).toEqual([L3, '2 onay', '30 dakika', 'Hayır', 'Hayır', 'Düzenle Seviye 3 (Orta)']);
+      expect(rows(fixture)[3]).toEqual([L3, '2 onay', '30 dk', 'Hayır', 'Hayır', 'Düzenle Seviye 3 (Orta)']);
       expect(document.activeElement).toBe(buttonIn(rowOf(fixture, L3), 'Düzenle'));
       expect(announced(fixture)).toBe('');
     });
@@ -449,7 +449,7 @@ describe('PoliciesPage', () => {
 
       expect(el(fixture).querySelector('form')).toBeNull();
       expect(alerts(el(fixture))).toEqual([]);
-      expect(rows(fixture)[3]).toEqual([L3, '2 onay', '20 dakika', 'Hayır', 'Hayır', 'Düzenle Seviye 3 (Orta)']);
+      expect(rows(fixture)[3]).toEqual([L3, '2 onay', '20 dk', 'Hayır', 'Hayır', 'Düzenle Seviye 3 (Orta)']);
       expect(document.activeElement).toBe(buttonIn(rowOf(fixture, L3), 'Düzenle'));
     });
 
@@ -479,12 +479,12 @@ describe('PoliciesPage', () => {
 
       expect(el(fixture).querySelector('table')).toBeNull();
       expect(items(fixture).map(partsOf)).toEqual([
-        ['0Otomatik', 'Kural: Onay gerekmez', 'Süre: Yok', 'Kod: Hayır', 'SMS: Hayır'],
-        [L1, 'Kural: 1 onay', 'Süre: 60 dakika', 'Kod: Hayır', 'SMS: Hayır', 'Düzenle Seviye 1 (Çok düşük)'],
-        ['2Düşük', 'Kural: 1 onay', 'Süre: 45 dakika', 'Kod: Hayır', 'SMS: Hayır', 'Düzenle Seviye 2 (Düşük)'],
-        [L3, 'Kural: 2 onay', 'Süre: 30 dakika', 'Kod: Hayır', 'SMS: Hayır', 'Düzenle Seviye 3 (Orta)'],
-        [L4, 'Kural: Yetkili onaycıların çoğunluğu', 'Süre: 15 dakika', 'Kod: Evet', 'SMS: Evet', 'Düzenle Seviye 4 (Yüksek)'],
-        [L5, 'Kural: Tüm yetkili onaycılar', 'Süre: 10 dakika', 'Kod: Evet', 'SMS: Evet', 'Düzenle Seviye 5 (Kritik)']
+        ['0Otomatik', 'Gereken onay: Onay gerekmez', 'Süre yok', 'Kod: Hayır', 'SMS: Hayır'],
+        [L1, 'Gereken onay: 1 onay', 'Süre: 60 dk', 'Kod: Hayır', 'SMS: Hayır', 'Düzenle Seviye 1 (Çok düşük)'],
+        ['2Düşük', 'Gereken onay: 1 onay', 'Süre: 45 dk', 'Kod: Hayır', 'SMS: Hayır', 'Düzenle Seviye 2 (Düşük)'],
+        [L3, 'Gereken onay: 2 onay', 'Süre: 30 dk', 'Kod: Hayır', 'SMS: Hayır', 'Düzenle Seviye 3 (Orta)'],
+        [L4, 'Gereken onay: Yetkili onaycıların çoğunluğu', 'Süre: 15 dk', 'Kod: Evet', 'SMS: Evet', 'Düzenle Seviye 4 (Yüksek)'],
+        [L5, 'Gereken onay: Tüm yetkili onaycılar', 'Süre: 10 dk', 'Kod: Evet', 'SMS: Evet', 'Düzenle Seviye 5 (Kritik)']
       ]);
     });
 
@@ -516,13 +516,13 @@ describe('PoliciesPage', () => {
       expect(open.classList.contains('editing')).toBe(true);
       expect(partsOf(open)[0]).toBe(L3);
       expect(open.querySelector('form')).not.toBeNull();
-      expect(open.textContent).not.toContain('Kural: 2 onay');
+      expect(open.textContent).not.toContain('Gereken onay: 2 onay');
       expect(buttonsIn(open)).toEqual(['Kaydet', 'Vazgeç']);
-      // the form takes the whole width of the item, so that its fields stack in one column
+      // the form takes the whole width of the item
       expect(open.querySelector('g-policy-form')!.classList.contains('wide')).toBe(true);
       expect(el(fixture).querySelectorAll('form')).toHaveLength(1);
       expect(document.activeElement).toBe(field(fixture, 'pf-kind'));
-      expect(partsOf(items(fixture)[4])).toEqual([L4, 'Kural: Yetkili onaycıların çoğunluğu', 'Süre: 15 dakika', 'Kod: Evet', 'SMS: Evet', 'Düzenle Seviye 4 (Yüksek)']);
+      expect(partsOf(items(fixture)[4])).toEqual([L4, 'Gereken onay: Yetkili onaycıların çoğunluğu', 'Süre: 15 dk', 'Kod: Evet', 'SMS: Evet', 'Düzenle Seviye 4 (Yüksek)']);
     });
 
     it('saves from the item as from the row: the item shows the new rule, the cursor goes back to Düzenle, and it is said', async () => {
@@ -539,7 +539,7 @@ describe('PoliciesPage', () => {
       await show(fixture);
 
       expect(el(fixture).querySelector('form')).toBeNull();
-      expect(partsOf(items(fixture)[3])).toEqual([L3, 'Kural: 3 onay', 'Süre: 20 dakika', 'Kod: Hayır', 'SMS: Hayır', 'Düzenle Seviye 3 (Orta)']);
+      expect(partsOf(items(fixture)[3])).toEqual([L3, 'Gereken onay: 3 onay', 'Süre: 20 dk', 'Kod: Hayır', 'SMS: Hayır', 'Düzenle Seviye 3 (Orta)']);
       expect(document.activeElement).toBe(buttonIn(items(fixture)[3], 'Düzenle'));
       expect(announced(fixture)).toBe('Seviye 3 (Orta): Kural kaydedildi');
     });
@@ -604,8 +604,8 @@ describe('PoliciesPage', () => {
       const fixture = await render();
 
       const parts = Array.from(el(fixture).querySelectorAll('ul.rows > li')).map(item => Array.from(item.children).map(part => text(part)));
-      expect(parts[0]).toEqual(['0Automatic', 'Rule: No approval needed', 'Time limit: None', 'Code: No', 'SMS: No']);
-      expect(parts[3]).toEqual(['3Medium', 'Rule: 2 approvals', 'Time limit: 30 min', 'Code: No', 'SMS: No', 'Edit Level 3 (Medium)']);
+      expect(parts[0]).toEqual(['0Automatic', 'Approvals needed: No approval needed', 'No limit', 'Code: No', 'SMS: No']);
+      expect(parts[3]).toEqual(['3Medium', 'Approvals needed: 2 approvals', 'Time limit: 30 min', 'Code: No', 'SMS: No', 'Edit Level 3 (Medium)']);
     });
 
     it('says how a save ended', async () => {

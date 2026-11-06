@@ -19,8 +19,9 @@ import { RowActions } from './row-actions';
  * Level 0 always passes without approval and has no Düzenle.
  *
  * A table on a desk; below 720px, as for the users and the connected systems, each level is an item of a list with the same
- * facts and the same Düzenle, and the form takes the place of the item, its fields stacked in one column. A save is not asked
- * about first (Kaydet is the step); what the server turns down is told in the form, in the words of this app.
+ * facts, under the table's own names, and the same Düzenle, and the form takes the place of the item, its fields in as many
+ * columns of at least 220px as fit (one on a narrow phone). A save is not asked about first (Kaydet is the step); what the
+ * server turns down is told in the form, in the words of this app.
  */
 @Component({
   selector: 'g-policies-page',
@@ -79,8 +80,8 @@ import { RowActions } from './row-actions';
               } @else {
                 <li>
                   <span class="txt wide"><g-level-badge [level]="p.level" /></span>
-                  <span class="meta">{{ i18n.t('policies.rule') }}: {{ quorum(p) }}</span>
-                  <span class="meta">{{ i18n.t('col.timeout') }}: {{ minutes(p) ? i18n.t('common.minutes', { n: minutes(p) }) : i18n.t('common.none') }}</span>
+                  <span class="meta">{{ i18n.t('col.quorum') }}: {{ quorum(p) }}</span>
+                  <span class="meta">{{ minutes(p) ? i18n.t('col.timeout') + ': ' + i18n.t('common.minutes', { n: minutes(p) }) : i18n.t('policies.noTimeout') }}</span>
                   <span class="meta">{{ i18n.t('col.code') }}: {{ i18n.t(p.policy.otpRequired ? 'common.yes' : 'common.no') }}</span>
                   <span class="meta">{{ i18n.t('col.sms') }}: {{ i18n.t(p.policy.smsEnabled ? 'common.yes' : 'common.no') }}</span>
                   @if (editable(p)) { <div class="acts"><ng-container *ngTemplateOutlet="actions; context: { $implicit: p }" /></div> }

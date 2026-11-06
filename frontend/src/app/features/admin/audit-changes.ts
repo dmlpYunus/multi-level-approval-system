@@ -112,5 +112,5 @@ function quorumText(i18n: I18n, value: string): string {
 /** Seconds as minutes, which is what the screens give a time limit in; seconds that are no whole minutes, which only a call to the server can set, as recorded. */
 function minutesText(i18n: I18n, value: string): string {
   const seconds = /^\d+$/.test(value) ? Number(value) : NaN;
-  return seconds % 60 === 0 ? i18n.t('audit.minutes', { n: seconds / 60 }) : value;
+  return seconds % 60 === 0 ? i18n.t('common.minutes', { n: seconds / 60 }) : value;
 }

@@ -40,7 +40,7 @@ export const tr = {
   'common.no': 'Hayır',
   'common.amountsIn': 'Tutarlar {symbol}',
   'common.today': 'Bugün',
-  'common.minutes': '{n} dakika',
+  'common.minutes': '{n} dk',
 
   'side.BUY': 'Al',
   'side.SELL': 'Sat',
@@ -339,7 +339,6 @@ export const tr = {
   'audit.user': 'Kullanıcı: {name}',
   'audit.systemTarget': 'Sistem: {name}',
   'audit.level': 'Seviye {level}',
-  'audit.minutes': '{n} dk',
 
   'users.add': 'Kullanıcı ekle',
   'users.addSubmit': 'Ekle',
@@ -397,6 +396,7 @@ export const tr = {
   'systems.errCode': 'Kod 2 ile 40 karakter olmalı, harfle başlamalı: küçük harf, rakam, tire (ör. price-change).',
   'systems.errCodeReserved': 'Bu kod ayrılmış.',
   'systems.errWebhook': 'http ya da https ile başlayan geçerli bir adres girin (ör. https://sistem.sirket.com/webhook).',
+  'systems.errWebhookUser': 'Webhook adresi kullanıcı adı ya da şifre içeremez.',
   'systems.saveFailed': 'Sistem kaydedilemedi.',
   'systems.actionFailed': 'İşlem yapılamadı.',
 

@@ -4,6 +4,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { AddedSystem, AdminSystem } from '../../api/models';
+import { I18n } from '../../core/i18n/i18n.service';
 import { alerts, answer, buttonIn, click as press, el, factsIn, field, labelsIn, messagesIn, onBackend, settle, text, type } from '../../ui/page.testing';
 import { SystemForm } from './system-form';
 import { SystemsStore } from './systems.store';
@@ -349,13 +350,11 @@ describe('SystemForm', () => {
         ['a webhook on a service name with a hyphen', 'webhook', 'webhookUrl', 'http://shop-api:8080/hooks'],
         ['a webhook with capitals in the scheme and the host', 'webhook', 'webhookUrl', 'HTTPS://Shop.Example.com/Hook'],
         ['a webhook on an address in brackets', 'webhook', 'webhookUrl', 'https://[::1]:8443/hook'],
-        ['a webhook with a user and a password', 'webhook', 'webhookUrl', 'http://hook:s3cret@shop.example.com/hook'],
         ['a webhook with a query and a fragment', 'webhook', 'webhookUrl', 'https://shop.example.com/hook?team=a#top'],
         ['a webhook with a letter outside ASCII in the path', 'webhook', 'webhookUrl', 'https://shop.example.com/onay/ünlü'],
         ['a webhook with an escape in the path', 'webhook', 'webhookUrl', 'https://shop.example.com/a%20hook'],
         ['a webhook of a host alone', 'webhook', 'webhookUrl', 'https://shop.example.com'],
         ['a webhook with brackets in its query and its fragment, which the server takes', 'webhook', 'webhookUrl', 'https://shop.example.com/hook?ids[]=1&ids[]=2#part[1]'],
-        ['a webhook with a user with an escape and the signs a user may have', 'webhook', 'webhookUrl', 'http://hook%40team:s3cret!~*\'();&=+$,@shop.example.com/hook'],
         ['a webhook with a zero-width no-break space in its path, which the server takes as a character beyond ASCII that is no space', 'webhook', 'webhookUrl', `https://shop.example.com/a${String.fromCharCode(0xfeff)}b`],
         ['a webhook on an IPv6 address with a zone that is written as an escape of the percent sign', 'webhook', 'webhookUrl', 'http://[fe80::1%25eth0]/hook'],
         ['a webhook on an IPv6 address with a zone, and a port', 'webhook', 'webhookUrl', 'http://[fe80::1%eth0]:8080/x'],
@@ -370,6 +369,50 @@ describe('SystemForm', () => {
 
         const sent = call('POST', SYSTEMS);
         expect(sent.request.body).toMatchObject({ [key]: typed });
+        expect(messagesIn(el(fixture))).toEqual([]);
+        await answer(sent, added(), CREATED);
+        await reload();
+      });
+
+      /** The gate sends no user name or password from an address, and the list and the audit trail would show them: the server refuses them, and the form says so in its own words. */
+      it.each([
+        ['a user and a password', 'http://hook:s3cret@shop.example.com/hook'],
+        ['a user alone', 'http://hook@shop.example.com/hook'],
+        ['a password alone', 'http://:s3cret@shop.example.com/hook'],
+        ['an @ with nothing before it, which is an empty user', 'http://@shop.example.com/hook'],
+        ['a user with an escape and the signs a user may have', 'http://hook%40team:s3cret!~*\'();&=+$,@shop.example.com/hook'],
+        ['a user and a password on an address in brackets, with a port', 'https://user:pass@[::1]:8443/hook'],
+        ['a user and a password, with capitals in the scheme', 'HTTPS://svc:S3cret@hooks.example.com/x']
+      ])('turns back a webhook with %s, and says that an address holds no user name or password', async (_, typed) => {
+        const { fixture } = await render();
+        fillAdd(fixture, { webhook: typed });
+
+        press(fixture, submit(fixture));
+
+        backend.expectNone(r => r.method === 'POST');
+        expect(field(fixture, 'sf-webhook').getAttribute('aria-invalid')).toBe('true');
+        expect(messagesIn(el(fixture))).toEqual(['Webhook adresi kullanıcı adı ya da şifre içeremez.']);
+        expect(field(fixture, 'sf-webhook').getAttribute('aria-describedby')).toBe('sf-webhook-err');
+      });
+
+      it('says it in English', async () => {
+        const { fixture } = await render();
+        TestBed.inject(I18n).setLang('en');
+        fillAdd(fixture, { webhook: 'https://svc:S3cret@hooks.example.com/x' });
+
+        press(fixture, submit(fixture));
+
+        expect(messagesIn(el(fixture))).toEqual(['The webhook address cannot contain a user name or password.']);
+      });
+
+      it('lets through an @ in the path, the query or the fragment, which is no user', async () => {
+        const { fixture } = await render();
+        fillAdd(fixture, { webhook: 'https://shop.example.com/team@a/hook?to=ops@sirket.com#by@gate' });
+
+        press(fixture, submit(fixture));
+
+        const sent = call('POST', SYSTEMS);
+        expect(sent.request.body).toMatchObject({ webhookUrl: 'https://shop.example.com/team@a/hook?to=ops@sirket.com#by@gate' });
         expect(messagesIn(el(fixture))).toEqual([]);
         await answer(sent, added(), CREATED);
         await reload();

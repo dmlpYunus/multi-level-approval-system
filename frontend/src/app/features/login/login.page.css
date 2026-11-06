@@ -6,7 +6,8 @@
 .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0; background: var(--g-leaf); border: 1px solid var(--g-rule); border-radius: 6px; }
 .cols > section { padding: 20px 24px 24px; display: grid; gap: 14px; align-content: start; }
 .cols > section + section { border-left: 1px dashed var(--g-perf); }
-.cols > section:first-child { background: var(--g-stub); border-radius: 6px 0 0 6px; }
+.cols.single { grid-template-columns: minmax(0, 1fr); max-width: 440px; }
+.cols > .demo-side { background: var(--g-stub); border-radius: 6px 0 0 6px; }
 .demos { list-style: none; padding: 0; display: grid; gap: 8px; }
 .demo { width: 100%; display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto auto; align-items: center; gap: 0 12px; padding: 10px 14px; background: var(--g-white); border: 1px solid var(--g-rule); border-radius: 6px; text-align: left; cursor: pointer; }
 .demo b { font-size: 15px; }
@@ -23,5 +24,5 @@
   .login { margin: 24px auto; }
   .cols { grid-template-columns: 1fr; }
   .cols > section + section { border-left: 0; border-top: 1px dashed var(--g-perf); }
-  .cols > section:first-child { border-radius: 6px 6px 0 0; }
+  .cols > .demo-side { border-radius: 6px 6px 0 0; }
 }

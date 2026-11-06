@@ -939,6 +939,27 @@ describe('UsersPage', () => {
   });
 
   describe('outside the demo', () => {
+    /** The widths the columns are given, the last one, which holds the actions, has the rest of the table's. */
+    function columnsOf(fixture: ComponentFixture<UsersPage>): { fixed: number[]; table: number } {
+      const table = el(fixture).querySelector('p-table table') as HTMLTableElement;
+      const fixed = Array.from<HTMLElement>(table.querySelectorAll('thead th')).map(th => Number.parseInt(th.style.width, 10)).filter(Number.isFinite);
+      return { fixed, table: Number.parseInt(table.style.minWidth, 10) };
+    }
+
+    it('fits a 1280-pixel window, and leaves the actions room for the widest of their buttons', async () => {
+      const fixture = await render(IN_REAL_USE, { demo: false });
+
+      const { fixed, table } = columnsOf(fixture);
+      // every column but the actions has its width
+      expect(fixed).toHaveLength(8);
+      // The page has 1230 pixels there inside the panel's borders, 1213 beside a scrollbar of 17 pixels (Chrome on
+      // Windows): a table of 1210 is seen whole beside either.
+      expect(table).toBeLessThanOrEqual(1210);
+      // the actions wrap, and the widest of them on its own, Şifre sıfırlamayı tamamla or Finish the password reset,
+      // takes about 175 pixels, with 12 of padding on each side of the cell
+      expect(table - fixed.reduce((sum, width) => sum + width, 0)).toBeGreaterThanOrEqual(200);
+    });
+
     it('offers Şifreyi sıfırla to everyone, and Kodu sıfırla to the people who have a phone linked', async () => {
       const fixture = await render(IN_REAL_USE, { demo: false });
 
