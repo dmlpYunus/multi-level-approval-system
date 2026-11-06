@@ -28,7 +28,7 @@ import java.util.stream.Stream;
 public class TradingService {
 
 	/** How the approval engine refers to an order. */
-	static final String SUBJECT_TYPE = "trade-order";
+	static final String SUBJECT_TYPE = OrderEvents.ORDER_SUBJECT_TYPE;
 
 	/** How many of a trader's orders that no longer wait for approval {@link #ordersOf} returns, the newest. */
 	static final int SETTLED_SHOWN = 10;

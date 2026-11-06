@@ -1,6 +1,7 @@
 /**
  * Users, their roles and approval levels, and the one-time codes that approvers and admins give with a decision.
- * Tells the approval engine who may approve, and checks the codes it is given.
+ * Tells the approval engine who may approve, and checks the codes it is given, and tells the module that sends messages
+ * how to reach the people with an open account, admins included.
  * <p>
  * A code is an RFC 6238 code from a secret that the person's phone shares with the server. The secret is made here, kept
  * sealed by the {@code secrets} module, and never given back. The code of the current 30-second step is accepted, and so

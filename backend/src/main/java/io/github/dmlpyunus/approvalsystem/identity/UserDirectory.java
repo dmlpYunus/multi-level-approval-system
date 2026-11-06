@@ -10,7 +10,7 @@ import java.util.UUID;
 
 @Service
 @Transactional(readOnly = true)
-class UserDirectory implements UserLookup {
+class UserDirectory implements UserLookup, Contacts {
 
 	private final AppUserRepository users;
 
@@ -31,5 +31,15 @@ class UserDirectory implements UserLookup {
 	@Override
 	public List<UserSummary> all() {
 		return users.findAll().stream().map(UserSummary::of).sorted(Comparator.comparing(UserSummary::displayName)).toList();
+	}
+
+	@Override
+	public Optional<Contact> active(UUID id) {
+		return users.findById(id).filter(AppUser::active).map(Contact::of);
+	}
+
+	@Override
+	public List<Contact> activeAdmins() {
+		return users.findByRoleAndActiveTrueOrderById(Role.ADMIN).stream().map(Contact::of).toList();
 	}
 }

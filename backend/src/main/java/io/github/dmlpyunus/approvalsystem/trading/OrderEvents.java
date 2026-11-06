@@ -13,6 +13,9 @@ public final class OrderEvents {
 	/** The Kafka topic approved orders go to, keyed by the order's id. */
 	public static final String TOPIC = "order-events";
 
+	/** The subject type of the approval requests that orders open, as the approval engine keeps it. */
+	public static final String ORDER_SUBJECT_TYPE = "trade-order";
+
 	private OrderEvents() {
 	}
 

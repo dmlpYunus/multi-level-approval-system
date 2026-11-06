@@ -40,6 +40,12 @@ interface AppUserRepository extends Repository<AppUser, UUID> {
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	List<AppUser> findForUpdateByRoleAndActiveTrueOrderById(Role role);
 
+	/**
+	 * The active users with a role, in the order of their ids, read without a lock. Whoever only tells the admins of
+	 * something reads them this way: the lock above is for whoever counts them to keep the last one.
+	 */
+	List<AppUser> findByRoleAndActiveTrueOrderById(Role role);
+
 	List<AppUser> findAll();
 
 	Optional<AppUser> findByUsername(String username);
