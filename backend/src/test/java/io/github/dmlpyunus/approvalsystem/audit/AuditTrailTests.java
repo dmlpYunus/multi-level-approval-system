@@ -29,6 +29,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
+import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
@@ -174,6 +175,23 @@ class AuditTrailTests {
 
 		assertThat(adminEntries(undone)).isEmpty();
 		assertThat(trail.check().intact()).isTrue();
+	}
+
+	/**
+	 * The entry of an admin change is committed with the change or not at all, so it is made only inside the transaction
+	 * of the change: one published outside a transaction is refused, and records nothing. The three services that
+	 * publish them, of users, systems and level rules, publish inside theirs, as their own tests show.
+	 */
+	@Test
+	void anAdminChangePublishedOutsideATransactionIsRefused() {
+		String target = UUID.randomUUID().toString();
+		long entries = jdbc.queryForObject("SELECT count(*) FROM audit_entry", Long.class);
+
+		assertThatThrownBy(() -> events.publishEvent(ayseChanged(target)))
+			.isInstanceOf(IllegalTransactionStateException.class);
+
+		assertThat(adminEntries(target)).isEmpty();
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM audit_entry", Long.class)).isEqualTo(entries);
 	}
 
 	@Test
