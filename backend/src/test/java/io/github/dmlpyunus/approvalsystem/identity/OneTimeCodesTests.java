@@ -3,6 +3,7 @@ package io.github.dmlpyunus.approvalsystem.identity;
 import static io.github.dmlpyunus.approvalsystem.approval.CodeVerdict.ACCEPTED;
 import static io.github.dmlpyunus.approvalsystem.approval.CodeVerdict.LOCKED;
 import static io.github.dmlpyunus.approvalsystem.approval.CodeVerdict.REFUSED;
+import static io.github.dmlpyunus.approvalsystem.approval.CodeVerdict.USED;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assumptions.assumeThat;
@@ -81,7 +82,8 @@ class OneTimeCodesTests {
 		String code = codeOf(person, step());
 
 		assertThat(codes.verify(person, code)).isEqualTo(ACCEPTED);
-		assertThat(codes.verify(person, code)).isEqualTo(REFUSED);
+		// the same code again is told as used, and not as wrong: the person waits for the next one
+		assertThat(codes.verify(person, code)).isEqualTo(USED);
 	}
 
 	@Test
@@ -91,10 +93,10 @@ class OneTimeCodesTests {
 
 		assertThat(codes.verify(person, codeOf(person, step))).isEqualTo(ACCEPTED);
 		// a second decision in the same 30 seconds needs the next code, which the tolerance lets in early
-		assertThat(codes.verify(person, codeOf(person, step - 1))).isEqualTo(REFUSED);
+		assertThat(codes.verify(person, codeOf(person, step - 1))).isEqualTo(USED);
 		assertThat(codes.verify(person, codeOf(person, step + 1))).isEqualTo(ACCEPTED);
-		assertThat(codes.verify(person, codeOf(person, step))).isEqualTo(REFUSED);
-		assertThat(codes.verify(person, codeOf(person, step + 1))).isEqualTo(REFUSED);
+		assertThat(codes.verify(person, codeOf(person, step))).isEqualTo(USED);
+		assertThat(codes.verify(person, codeOf(person, step + 1))).isEqualTo(USED);
 		// the codes that were refused were right, only used: not wrong ones
 		assertThat(failuresOf(person)).isZero();
 	}
@@ -107,7 +109,7 @@ class OneTimeCodesTests {
 
 		// tried again and again, it is refused every time and code entry stays open
 		for (int retry = 1; retry <= 6; retry++) {
-			assertThat(codes.verify(person, code)).as("retry %d", retry).isEqualTo(REFUSED);
+			assertThat(codes.verify(person, code)).as("retry %d", retry).isEqualTo(USED);
 		}
 		assertThat(failuresOf(person)).isZero();
 
@@ -128,7 +130,7 @@ class OneTimeCodesTests {
 
 		// the used code is refused, and it neither counts as a wrong one nor forgives the four before it: someone who
 		// has seen a code used could otherwise begin the count again whenever they wished, and guess without end
-		assertThat(codes.verify(person, used)).isEqualTo(REFUSED);
+		assertThat(codes.verify(person, used)).isEqualTo(USED);
 		assertThat(failuresOf(person)).isEqualTo(4);
 
 		// so the next wrong code is the fifth in a row
@@ -149,7 +151,7 @@ class OneTimeCodesTests {
 		clock.set(Totp.endOf(step - 1).plusSeconds(10));
 
 		assertThat(codes.verify(person, "911617")).isEqualTo(ACCEPTED);
-		assertThat(codes.verify(person, "911617")).isEqualTo(REFUSED);
+		assertThat(codes.verify(person, "911617")).isEqualTo(USED);
 		assertThat(failuresOf(person)).isZero();
 	}
 
@@ -276,9 +278,9 @@ class OneTimeCodesTests {
 
 		assertThat(codes.verify(person, grouped(right))).isEqualTo(ACCEPTED);
 		// and the code that was used is the used code however it is typed: refused, and not counted as a wrong one
-		assertThat(codes.verify(person, right)).isEqualTo(REFUSED);
-		assertThat(codes.verify(person, " " + right + " ")).isEqualTo(REFUSED);
-		assertThat(codes.verify(person, grouped(right))).isEqualTo(REFUSED);
+		assertThat(codes.verify(person, right)).isEqualTo(USED);
+		assertThat(codes.verify(person, " " + right + " ")).isEqualTo(USED);
+		assertThat(codes.verify(person, grouped(right))).isEqualTo(USED);
 		assertThat(failuresOf(person)).isZero();
 	}
 
@@ -331,7 +333,7 @@ class OneTimeCodesTests {
 			assertThat(codes.verify(person, code)).isEqualTo(ACCEPTED);
 			status.setRollbackOnly();
 		});
-		assertThat(codes.verify(person, code)).isEqualTo(REFUSED);
+		assertThat(codes.verify(person, code)).isEqualTo(USED);
 	}
 
 	@Test
@@ -361,7 +363,7 @@ class OneTimeCodesTests {
 		}
 
 		assertThat(verdicts).containsOnlyOnce(ACCEPTED);
-		assertThat(verdicts).filteredOn(verdict -> verdict != ACCEPTED).containsOnly(REFUSED);
+		assertThat(verdicts).filteredOn(verdict -> verdict != ACCEPTED).containsOnly(USED);
 		// the others found the code used: they were not guessing
 		assertThat(failuresOf(person)).isZero();
 	}

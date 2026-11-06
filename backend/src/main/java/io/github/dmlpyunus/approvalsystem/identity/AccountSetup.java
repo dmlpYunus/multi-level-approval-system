@@ -127,9 +127,9 @@ class AccountSetup {
 	 * ended the session, and is not undone by a token that is signed for what it left.
 	 *
 	 * @param stamp the stamp of the credentials that the caller's token carries, null when it carries none
-	 * @throws SetupRefused when the person's role gives no codes; when the code is refused, or code entry is closed; or
-	 * when the user can no longer log in, or their credentials are no longer the ones the caller's token was issued
-	 * against
+	 * @throws SetupRefused when the person's role gives no codes; when the code is refused or was used, or code entry is
+	 * closed; or when the user can no longer log in, or their credentials are no longer the ones the caller's token was
+	 * issued against
 	 */
 	@Transactional(propagation = Propagation.NOT_SUPPORTED)
 	AuthService.IssuedToken confirmCode(UUID userId, String stamp, String code) {
@@ -139,6 +139,9 @@ class AccountSetup {
 		if (verdict == CodeVerdict.LOCKED) {
 			throw new SetupRefused(Reason.CODE_LOCKED,
 					"Too many wrong one-time codes in a row: code entry is closed for a while");
+		}
+		if (verdict == CodeVerdict.USED) {
+			throw new SetupRefused(Reason.CODE_USED, "The one-time code was used already: the next one is needed");
 		}
 		if (verdict != CodeVerdict.ACCEPTED) {
 			throw new SetupRefused(Reason.CODE_REFUSED, "The one-time code was not accepted");

@@ -298,6 +298,21 @@ class ApprovalServiceTests {
 	}
 
 	@Test
+	void aCodeThatWasUsedIsToldApartFromAWrongOne() {
+		UserId approver = approvers.get(0);
+		RequestId id = atACodeLevel(1, approver, "482913");
+		codes.used(approver, "135790");
+		UserId admin = UserId.random();
+		codes.used(admin, "246810");
+
+		assertViolation(() -> approvals.approve(id, approver, null, "135790"), Violation.CODE_USED);
+		assertViolation(() -> approvals.bypass(id, admin, "Client called the desk", "246810"), Violation.CODE_USED);
+		assertViolation(() -> approvals.approve(id, approver, null, "000000"), Violation.CODE_REFUSED);
+
+		assertThat(approvals.statusOf(id)).isEqualTo(ApprovalStatus.PENDING_APPROVAL);
+	}
+
+	@Test
 	void aPersonWhoseCodeEntryIsClosedIsToldSo() {
 		UserId approver = approvers.get(0);
 		RequestId id = atACodeLevel(1, approver, "482913");
@@ -348,13 +363,58 @@ class ApprovalServiceTests {
 				Violation.OWN_REQUEST);
 	}
 
+	/**
+	 * The checks that no code can change run before the code is asked for (R40): an approver who may not decide, or has,
+	 * and a request that is not pending, or is past its deadline, or a bypass without a reason, answer as they would
+	 * after the code, and no code is checked, so none is used up or counted.
+	 */
+	@Test
+	void aDecisionThatCannotBeMadeAsksForNoCode() {
+		UserId approver = approvers.get(0);
+		UserId another = approvers.get(1);
+		UserId outsider = UserId.random();
+		UserId admin = UserId.random();
+		RequestId id = atACodeLevel(2, approver, "482913");
+		codes.give(another, "112233");
+		codes.give(outsider, "135790");
+		codes.give(admin, "246810");
+		approvals.approve(id, approver, null, "482913");
+
+		assertViolation(() -> approvals.approve(id, approver, null, "482913"), Violation.ALREADY_DECIDED);
+		// their own right code, and a wrong one
+		assertViolation(() -> approvals.approve(id, outsider, null, "135790"), Violation.NOT_ELIGIBLE);
+		assertViolation(() -> approvals.approve(id, outsider, null, "000000"), Violation.NOT_ELIGIBLE);
+		assertViolation(() -> approvals.bypass(id, admin, "  ", "246810"), Violation.REASON_REQUIRED);
+
+		RequestId rejected = approvals.submit(SubjectRef.of("trade-order", "43"), 3, requester, TITLE);
+		approvals.rejectAsAdmin(rejected, UserId.random(), "No longer needed");
+		assertViolation(() -> approvals.approve(rejected, another, null, "112233"), Violation.NOT_PENDING);
+		assertViolation(() -> approvals.bypass(rejected, admin, "Client called the desk", "246810"),
+				Violation.NOT_PENDING);
+
+		clock.advance(Duration.ofMinutes(30));
+		assertViolation(() -> approvals.approve(id, another, null, "112233"), Violation.DEADLINE_PASSED);
+		assertViolation(() -> approvals.bypass(id, admin, "Client called the desk", "246810"),
+				Violation.DEADLINE_PASSED);
+
+		// only the approval that was made had its code checked
+		assertThat(codes.asked()).containsExactly(approver);
+	}
+
+	/**
+	 * A decision made by someone else while the code is checked: the code was right and is used up, and the approval
+	 * fails by the rule it then meets. The decision loads the request again, so this is caught.
+	 */
 	@Test
 	void aRuleViolationAfterAnAcceptedCodeReachesTheCaller() {
 		UserId approver = approvers.get(0);
 		RequestId id = atACodeLevel(2, approver, "482913");
-		approvals.approve(id, approver, null, "482913");
+		codes.whileChecking(() -> approvals.rejectAsAdmin(id, UserId.random(), "No longer needed"));
 
-		assertViolation(() -> approvals.approve(id, approver, null, "482913"), Violation.ALREADY_DECIDED);
+		assertViolation(() -> approvals.approve(id, approver, null, "482913"), Violation.NOT_PENDING);
+
+		assertThat(codes.asked()).containsExactly(approver);
+		assertThat(approvals.statusOf(id)).isEqualTo(ApprovalStatus.REJECTED);
 	}
 
 	/**
@@ -492,24 +552,41 @@ class ApprovalServiceTests {
 		}
 	}
 
-	/** Accepts the one code each person was given, and notes who was asked and whether a transaction was open. */
+	/**
+	 * Accepts the one code each person was given, tells the one they used as used, and notes who was asked and whether a
+	 * transaction was open.
+	 */
 	static class StubCodes implements CodeVerifier {
 
 		private final Map<UserId, String> known = new HashMap<>();
+		private final Map<UserId, String> spent = new HashMap<>();
 		private final Set<UserId> closed = new HashSet<>();
 		private final List<UserId> asked = new ArrayList<>();
 		private final List<Boolean> transactionOpen = new ArrayList<>();
+		private Runnable meanwhile;
 
 		void reset() {
 			known.clear();
+			spent.clear();
 			closed.clear();
 			asked.clear();
 			transactionOpen.clear();
+			meanwhile = null;
 		}
 
 		/** {@code user} reads {@code code} from their phone. */
 		void give(UserId user, String code) {
 			known.put(user, code);
+		}
+
+		/** {@code user} used {@code code} already. */
+		void used(UserId user, String code) {
+			spent.put(user, code);
+		}
+
+		/** {@code action} happens while the next code is checked, as someone else's decision may. */
+		void whileChecking(Runnable action) {
+			meanwhile = action;
 		}
 
 		/** Code entry is closed for {@code user}. */
@@ -531,8 +608,16 @@ class ApprovalServiceTests {
 		public CodeVerdict verify(UserId user, String code) {
 			asked.add(user);
 			transactionOpen.add(TransactionSynchronizationManager.isActualTransactionActive());
+			if (meanwhile != null) {
+				Runnable action = meanwhile;
+				meanwhile = null;
+				action.run();
+			}
 			if (closed.contains(user)) {
 				return CodeVerdict.LOCKED;
+			}
+			if (code.equals(spent.get(user))) {
+				return CodeVerdict.USED;
 			}
 			return code.equals(known.get(user)) ? CodeVerdict.ACCEPTED : CodeVerdict.REFUSED;
 		}

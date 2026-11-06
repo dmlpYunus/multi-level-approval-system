@@ -1,5 +1,6 @@
 package io.github.dmlpyunus.approvalsystem.identity;
 
+import io.github.dmlpyunus.approvalsystem.approval.CodeVerifier;
 import io.github.dmlpyunus.approvalsystem.identity.AccountSetup.CodeSetup;
 import io.github.dmlpyunus.approvalsystem.identity.AuthController.LoginResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -18,8 +19,8 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.UUID;
 
 @Tag(name = "Account setup", description = "A person's first login: a password of their own, and a phone for one-time "
-		+ "codes. A refusal names its reason in its problem detail: NO_ACCOUNT (401), WRONG_PASSWORD and CODE_REFUSED "
-		+ "(403), CODE_LOCKED (429), and DEMO_DATA, CODE_LINKED, CODE_NOT_FOR_ROLE and CODE_SETUP_RACE (409).")
+		+ "codes. A refusal names its reason in its problem detail: NO_ACCOUNT (401), WRONG_PASSWORD, CODE_REFUSED and "
+		+ "CODE_USED (403), CODE_LOCKED (429), and DEMO_DATA, CODE_LINKED, CODE_NOT_FOR_ROLE and CODE_SETUP_RACE (409).")
 @RestController
 @RequestMapping("/api/auth")
 class SetupController {
@@ -60,9 +61,10 @@ class SetupController {
 
 	@Operation(summary = "Finish linking my phone",
 			description = "Links the phone with a code that the app shows for the key of /api/auth/code/setup. The "
-					+ "code is checked as a decision's is, and may have spaces in it: a code that is wrong, or was "
-					+ "used before, or a call without a setup to confirm, is a 403; after too many wrong codes in a "
-					+ "row, code entry is closed for a while and the answer is 429, to the right code too. A "
+					+ "code is checked as a decision's is, and may have spaces in it, up to 32 characters (400 "
+					+ "otherwise): a code that is wrong, or a call without a setup to confirm, is a 403 with "
+					+ "CODE_REFUSED, and a code that was used before a 403 with CODE_USED; after too many wrong codes "
+					+ "in a row, code entry is closed for a while and the answer is 429, to the right code too. A "
 					+ "caller whose role gives no codes gets 409. A caller whose credentials changed while the "
 					+ "request was on its way, by a reset or a closing, gets 401. A linked phone gives the code that "
 					+ "approving at some levels and every bypass ask for. The "
@@ -102,7 +104,7 @@ class SetupController {
 	 * The code the caller's phone shows. Spring MVC logs the bodies it reads at DEBUG level, so it is not in
 	 * {@code toString}.
 	 */
-	record CodeConfirmation(@NotBlank String code) {
+	record CodeConfirmation(@NotBlank @Size(max = CodeVerifier.MAX_CODE_LENGTH) String code) {
 
 		@Override
 		public String toString() {

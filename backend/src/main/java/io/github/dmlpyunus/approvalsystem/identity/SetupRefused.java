@@ -23,8 +23,10 @@ public class SetupRefused extends RuntimeException {
 		CODE_NOT_FOR_ROLE,
 		/** A setup for the person was started at the same moment and got there first, and its key stands. */
 		CODE_SETUP_RACE,
-		/** The code is wrong, or was used before, or no setup waits for one. */
+		/** The code is wrong, or no setup waits for one. */
 		CODE_REFUSED,
+		/** The code is right but was used before, it or a later one: the next code is needed. */
+		CODE_USED,
 		/** Too many wrong codes in a row: code entry is closed for the person for a while. */
 		CODE_LOCKED
 	}

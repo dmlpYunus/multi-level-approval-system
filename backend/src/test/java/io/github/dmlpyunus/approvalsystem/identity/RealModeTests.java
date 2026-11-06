@@ -736,6 +736,24 @@ class RealModeTests {
 	}
 
 	@Test
+	void aCodeOfMoreThanThirtyTwoCharactersIsNoAttempt() {
+		AppUser approver = saved(AppUser.approver(unique("approver"), "Approver", "approver@example.com",
+				"+905550000002", 2), OWN_PASSWORD, false);
+		String token = tokenOf(login(approver.username(), OWN_PASSWORD));
+		String key = read(post(token, "/api/auth/code/setup", null), "$.key");
+
+		// the right code behind more whitespace than a code is given in: refused before it is read, and not counted
+		assertThat(post(token, "/api/auth/code/confirm", codeBody(" ".repeat(27) + codeFor(key))))
+			.hasStatus(HttpStatus.BAD_REQUEST);
+		assertThat(codes.linked(approver.id())).isFalse();
+		assertThat(jdbc.queryForObject("SELECT failures FROM user_code WHERE user_id = ?", Integer.class,
+				approver.id().value())).isZero();
+
+		assertThat(post(token, "/api/auth/code/confirm", codeBody(" ".repeat(26) + codeFor(key)))).hasStatusOk();
+		assertThat(codes.linked(approver.id())).isTrue();
+	}
+
+	@Test
 	void aNewSetupReplacesOneThatWasNotConfirmed() {
 		AppUser approver = saved(AppUser.approver(unique("approver"), "Approver", "approver@example.com",
 				"+905550000002", 2), OWN_PASSWORD, false);
@@ -773,7 +791,61 @@ class RealModeTests {
 		assertThat(jdbc.queryForObject("SELECT linked_at IS NOT NULL FROM user_code WHERE user_id = ?", Boolean.class,
 				approver.id().value())).isTrue();
 		// the code that linked it is used: the next decision needs the next one
-		assertThat(codes.verify(approver.id(), codeFor(key))).isEqualTo(CodeVerdict.REFUSED);
+		assertThat(codes.verify(approver.id(), codeFor(key))).isEqualTo(CodeVerdict.USED);
+	}
+
+	/**
+	 * An approver links the phone and approves at once, at a level that asks for a code: the app still shows the code
+	 * that linked the phone, which is used. The answer says so, as nobody was guessing, and the next code decides.
+	 */
+	@Test
+	void theCodeThatLinkedThePhoneIsToldAsUsedAndTheNextOneDecides() {
+		AppUser approver = saved(AppUser.approver(unique("approver"), "Approver", "approver@example.com",
+				"+905550000002", 5), OWN_PASSWORD, false);
+		String setupToken = tokenOf(login(approver.username(), OWN_PASSWORD));
+		String key = read(post(setupToken, "/api/auth/code/setup", null), "$.key");
+		long linkedAt = Totp.stepAt(Instant.now());
+		String linking = Totp.code(Base32.decode(key), linkedAt);
+		String token = tokenOf(post(setupToken, "/api/auth/code/confirm", codeBody(linking)));
+		// level 4 asks its approvers for a code
+		RequestId request = approvals.submit(SubjectRef.of("real-mode", unique("request")), 4, UserId.random(),
+				"A request");
+		String approve = "/api/approvals/" + request.value() + "/approve";
+
+		MvcTestResult used = post(token, approve, codeBody(linking));
+
+		assertThat(used).hasStatus(HttpStatus.FORBIDDEN);
+		assertThat(used).bodyJson().extractingPath("$.violation").isEqualTo("CODE_USED");
+		assertThat(jdbc.queryForObject("SELECT failures FROM user_code WHERE user_id = ?", Integer.class,
+				approver.id().value())).isZero();
+		// the code of the next step, which the tolerance lets in early
+		assertThat(post(token, approve, codeBody(Totp.code(Base32.decode(key), linkedAt + 1))))
+			.hasStatus(HttpStatus.NO_CONTENT);
+	}
+
+	/**
+	 * A setup tells a code of a step that was used as a decision does. No step of the app leaves a setup that waits with
+	 * a step used, as the code that is accepted links the phone at once: the test writes one, so that the answer to it is
+	 * pinned all the same.
+	 */
+	@Test
+	void aSetupTellsAUsedCodeAsUsed() {
+		AppUser approver = saved(AppUser.approver(unique("approver"), "Approver", "approver@example.com",
+				"+905550000002", 2), OWN_PASSWORD, false);
+		String token = tokenOf(login(approver.username(), OWN_PASSWORD));
+		String key = read(post(token, "/api/auth/code/setup", null), "$.key");
+		jdbc.update("UPDATE user_code SET last_step = ? WHERE user_id = ?", Totp.stepAt(Instant.now()) + 1,
+				approver.id().value());
+
+		MvcTestResult used = post(token, "/api/auth/code/confirm", codeBody(codeFor(key)));
+
+		assertThat(used).hasStatus(HttpStatus.FORBIDDEN);
+		assertThat(used).bodyJson().extractingPath("$.reason").isEqualTo("CODE_USED");
+		assertThat(used).bodyJson().extractingPath("$.detail")
+			.isEqualTo("The one-time code was used already: the next one is needed");
+		assertThat(codes.linked(approver.id())).isFalse();
+		assertThat(jdbc.queryForObject("SELECT failures FROM user_code WHERE user_id = ?", Integer.class,
+				approver.id().value())).isZero();
 	}
 
 	@Test

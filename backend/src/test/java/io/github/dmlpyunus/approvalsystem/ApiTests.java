@@ -16,11 +16,15 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /** The REST API from the outside, logged in as the demo users. */
@@ -35,6 +39,7 @@ class ApiTests {
 
 	@Autowired MockMvcTester mvc;
 	@Autowired ApprovalService approvals;
+	@Autowired JdbcTemplate jdbc;
 	DemoLogin demo;
 
 	@BeforeEach
@@ -86,6 +91,47 @@ class ApiTests {
 		assertThat(demo.as("approver4", mvc.post().uri("/api/approvals/{id}/approve", requestId)
 				.contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"" + "x".repeat(501) + "\"}")))
 			.hasStatus(HttpStatus.BAD_REQUEST);
+	}
+
+	/**
+	 * Every reason is at most 500 characters and has no NUL, which PostgreSQL takes in no text, and every code at most 32
+	 * characters: what is out of bounds is a 400, before a code is looked at, and so before one is used up or counted.
+	 */
+	@Test
+	void aReasonOrACodeOutOfBoundsIsABadRequest() {
+		String atACodeLevel = requestAt(4);
+		String code = DemoCodes.current(demo, "approver5");
+		Map<String, Object> approverBefore = DemoCodes.stateOf("approver5");
+		String adminCode = DemoCodes.current(demo, "admin");
+		Map<String, Object> adminBefore = DemoCodes.stateOf("admin");
+		String tooLong = "x".repeat(501);
+		String withNul = "Position\\u0000check";
+		String longCode = " ".repeat(27) + code;
+
+		for (String body : List.of(decision(tooLong, code), decision(withNul, code), decision(null, longCode))) {
+			assertThat(demo.as("approver5", mvc.post().uri("/api/approvals/{id}/approve", atACodeLevel)
+					.contentType(MediaType.APPLICATION_JSON).content(body))).as(body).hasStatus(HttpStatus.BAD_REQUEST);
+		}
+		for (String body : List.of(decision(tooLong, adminCode), decision(withNul, adminCode),
+				decision("Client called the desk", longCode))) {
+			assertThat(demo.as("admin", mvc.post().uri("/api/approvals/{id}/bypass", atACodeLevel)
+					.contentType(MediaType.APPLICATION_JSON).content(body))).as(body).hasStatus(HttpStatus.BAD_REQUEST);
+		}
+		for (String body : List.of(decision(tooLong, null), decision(withNul, null))) {
+			assertThat(demo.as("approver4", mvc.post().uri("/api/approvals/{id}/reject", atACodeLevel)
+					.contentType(MediaType.APPLICATION_JSON).content(body))).as(body).hasStatus(HttpStatus.BAD_REQUEST);
+			assertThat(demo.as("admin", mvc.post().uri("/api/approvals/{id}/admin-reject", atACodeLevel)
+					.contentType(MediaType.APPLICATION_JSON).content(body))).as(body).hasStatus(HttpStatus.BAD_REQUEST);
+		}
+
+		// no code was used up or counted, and nothing was decided
+		assertThat(DemoCodes.stateOf("approver5")).isEqualTo(approverBefore);
+		assertThat(DemoCodes.stateOf("admin")).isEqualTo(adminBefore);
+		MvcTestResult seen = demo.as("admin", mvc.get().uri("/api/approvals/{id}", atACodeLevel));
+		assertThat(seen).bodyJson().extractingPath("$.status").isEqualTo("PENDING_APPROVAL");
+		assertThat(seen).bodyJson().extractingPath("$.votes").asArray().isEmpty();
+		// a code with as much whitespace as the bound allows is still a code
+		assertThat(approveWithCode("approver5", atACodeLevel, " ".repeat(26) + code)).hasStatus(HttpStatus.NO_CONTENT);
 	}
 
 	@Test
@@ -312,10 +358,12 @@ class ApiTests {
 		String code = DemoCodes.current(demo, "approver5");
 
 		assertThat(approveWithCode("approver5", first, code)).hasStatus(HttpStatus.NO_CONTENT);
-		// a code that was used is refused each time it is tried, and none of those tries counts as a wrong code: five
-		// wrong ones would close code entry, and the fifth would answer 429
+		// a code that was used is refused each time it is tried, as used and not as wrong, and none of those tries counts
+		// as a wrong code: five wrong ones would close code entry, and the fifth would answer 429
 		for (int retry = 1; retry <= 5; retry++) {
-			assertCodeRefused(approveWithCode("approver5", second, code));
+			MvcTestResult used = approveWithCode("approver5", second, code);
+			assertThat(used).as("retry %d", retry).hasStatus(HttpStatus.FORBIDDEN);
+			assertThat(used).bodyJson().extractingPath("$.violation").isEqualTo("CODE_USED");
 		}
 
 		// code entry is open, and the next code is accepted: the screen is shown it at once
@@ -348,6 +396,77 @@ class ApiTests {
 		finally {
 			DemoCodes.forget("approver4");
 		}
+	}
+
+	/**
+	 * A decision that cannot be made is refused before the code is checked (R40), as it was refused after it: the right
+	 * code is not used up, and a wrong one is not counted. What the server remembers of the person's codes stays as it
+	 * was.
+	 */
+	@Test
+	void anApproverWhoIsNotEligibleKeepsTheirCode() {
+		// approver3's level is 3, below the request's
+		String requestId = requestAt(4);
+		String code = DemoCodes.current(demo, "approver3");
+		Map<String, Object> before = DemoCodes.stateOf("approver3");
+
+		assertRefused(approveWithCode("approver3", requestId, code), HttpStatus.FORBIDDEN, "NOT_ELIGIBLE");
+		assertRefused(approveWithCode("approver3", requestId, wrongCodeLike(code)), HttpStatus.FORBIDDEN,
+				"NOT_ELIGIBLE");
+
+		assertThat(DemoCodes.stateOf("approver3")).isEqualTo(before);
+	}
+
+	@Test
+	void aRequestPastItsDeadlineTakesNoCode() {
+		String requestId = requestAt(4);
+		jdbc.update("UPDATE approval_request SET deadline = now() - interval '1 minute' WHERE id = ?::uuid", requestId);
+		String approverCode = DemoCodes.current(demo, "approver5");
+		String adminCode = DemoCodes.current(demo, "admin");
+		Map<String, Object> approverBefore = DemoCodes.stateOf("approver5");
+		Map<String, Object> adminBefore = DemoCodes.stateOf("admin");
+
+		assertRefused(approveWithCode("approver5", requestId, approverCode), HttpStatus.CONFLICT, "DEADLINE_PASSED");
+		assertRefused(approveWithCode("approver5", requestId, wrongCodeLike(approverCode)), HttpStatus.CONFLICT,
+				"DEADLINE_PASSED");
+		assertRefused(bypass("admin", requestId, "Client called the desk", adminCode), HttpStatus.CONFLICT,
+				"DEADLINE_PASSED");
+		assertRefused(bypass("admin", requestId, "Client called the desk", wrongCodeLike(adminCode)),
+				HttpStatus.CONFLICT, "DEADLINE_PASSED");
+
+		assertThat(DemoCodes.stateOf("approver5")).isEqualTo(approverBefore);
+		assertThat(DemoCodes.stateOf("admin")).isEqualTo(adminBefore);
+	}
+
+	@Test
+	void aDecidedRequestTakesNoCode() {
+		String requestId = requestAt(4);
+		// a majority of the approvers at level 4 or above: one approval leaves it pending
+		assertThat(approveWithCode("approver4", requestId, DemoCodes.current(demo, "approver4")))
+			.hasStatus(HttpStatus.NO_CONTENT);
+		String again = DemoCodes.current(demo, "approver4");
+		Map<String, Object> approver4Before = DemoCodes.stateOf("approver4");
+
+		assertRefused(approveWithCode("approver4", requestId, again), HttpStatus.CONFLICT, "ALREADY_DECIDED");
+		assertThat(DemoCodes.stateOf("approver4")).isEqualTo(approver4Before);
+
+		// the admin rejects it for everyone
+		assertThat(demo.as("admin", mvc.post().uri("/api/approvals/{id}/admin-reject", requestId)
+				.contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"No longer needed\"}")))
+			.hasStatus(HttpStatus.NO_CONTENT);
+		String approverCode = DemoCodes.current(demo, "approver5");
+		String adminCode = DemoCodes.current(demo, "admin");
+		Map<String, Object> approverBefore = DemoCodes.stateOf("approver5");
+		Map<String, Object> adminBefore = DemoCodes.stateOf("admin");
+
+		assertRefused(approveWithCode("approver5", requestId, approverCode), HttpStatus.CONFLICT, "NOT_PENDING");
+		assertRefused(approveWithCode("approver5", requestId, wrongCodeLike(approverCode)), HttpStatus.CONFLICT,
+				"NOT_PENDING");
+		assertRefused(bypass("admin", requestId, "Client called the desk", adminCode), HttpStatus.CONFLICT,
+				"NOT_PENDING");
+
+		assertThat(DemoCodes.stateOf("approver5")).isEqualTo(approverBefore);
+		assertThat(DemoCodes.stateOf("admin")).isEqualTo(adminBefore);
 	}
 
 	@Test
@@ -468,6 +587,30 @@ class ApiTests {
 	private MvcTestResult bypass(String admin, String requestId, String reason, String code) {
 		return demo.as(admin, mvc.post().uri("/api/approvals/{id}/bypass", requestId)
 			.contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"" + reason + "\",\"code\":\"" + code + "\"}"));
+	}
+
+	/** A decision's body: a reason and a code, each left out when null. */
+	private static String decision(String reason, String code) {
+		List<String> fields = new ArrayList<>();
+		if (reason != null) {
+			fields.add("\"reason\":\"" + reason + "\"");
+		}
+		if (code != null) {
+			fields.add("\"code\":\"" + code + "\"");
+		}
+		return "{" + String.join(",", fields) + "}";
+	}
+
+	/** A request at {@code level} that nobody here made, as a system files one. */
+	private String requestAt(int level) {
+		return approvals.submit(SubjectRef.of("expense-claim", UUID.randomUUID().toString()), level, UserId.random(),
+				"A request at level " + level).value().toString();
+	}
+
+	/** Refused with {@code status} and the rule {@code violation}. */
+	private static void assertRefused(MvcTestResult answer, HttpStatus status, String violation) {
+		assertThat(answer).hasStatus(status);
+		assertThat(answer).bodyJson().extractingPath("$.violation").isEqualTo(violation);
 	}
 
 	/** 403 and the violation CODE_REFUSED: the decision was not made because the code was missing or not accepted. */

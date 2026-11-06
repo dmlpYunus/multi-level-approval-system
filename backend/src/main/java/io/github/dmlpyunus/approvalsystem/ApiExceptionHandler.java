@@ -31,7 +31,7 @@ class ApiExceptionHandler {
 	@ExceptionHandler
 	ProblemDetail ruleViolation(ApprovalRuleViolation e) {
 		HttpStatus status = switch (e.violation()) {
-			case NOT_ELIGIBLE, OWN_REQUEST, NOT_REQUESTER, CODE_REFUSED -> HttpStatus.FORBIDDEN;
+			case NOT_ELIGIBLE, OWN_REQUEST, NOT_REQUESTER, CODE_REFUSED, CODE_USED -> HttpStatus.FORBIDDEN;
 			case NOT_PENDING, DEADLINE_PASSED, ALREADY_DECIDED -> HttpStatus.CONFLICT;
 			case REASON_REQUIRED -> HttpStatus.BAD_REQUEST;
 			case CODE_LOCKED -> HttpStatus.TOO_MANY_REQUESTS;
@@ -45,7 +45,7 @@ class ApiExceptionHandler {
 	ProblemDetail setupRefused(SetupRefused e) {
 		HttpStatus status = switch (e.reason()) {
 			case NO_ACCOUNT -> HttpStatus.UNAUTHORIZED;
-			case WRONG_PASSWORD, CODE_REFUSED -> HttpStatus.FORBIDDEN;
+			case WRONG_PASSWORD, CODE_REFUSED, CODE_USED -> HttpStatus.FORBIDDEN;
 			case DEMO_DATA, CODE_LINKED, CODE_NOT_FOR_ROLE, CODE_SETUP_RACE -> HttpStatus.CONFLICT;
 			case CODE_LOCKED -> HttpStatus.TOO_MANY_REQUESTS;
 		};

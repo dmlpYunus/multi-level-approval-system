@@ -56,9 +56,9 @@ class OneTimeCodes implements CodeVerifier {
 	 * {@code 482 913} (see {@link Totp#typedCode}). A person without a linked code is refused, and a person whose code
 	 * entry is closed is told so, whatever they give. Otherwise the code is right when it is the code of the current
 	 * step, or of one step before or after, and later than the last one the person used; a right code is used up. A
-	 * right code that was used already, or is older than the last one used, is refused but is not a wrong one: nobody
-	 * was guessing, so trying it again does not count. Anything else, also something that is not six ASCII digits once
-	 * the whitespace is left out, is a wrong one, and the fifth in a row closes code entry for five minutes.
+	 * right code that was used already, or is older than the last one used, is told as used: nobody was guessing, so
+	 * trying it again does not count. Anything else, also something that is not six ASCII digits once the whitespace is
+	 * left out, is a wrong one, and the fifth in a row closes code entry for five minutes.
 	 * <p>
 	 * The check runs in a transaction of its own, so what it records stays when the caller's transaction rolls back: a
 	 * wrong code is not forgiven because the decision it came with failed, and a right one cannot be tried again. The
@@ -104,8 +104,8 @@ class OneTimeCodes implements CodeVerifier {
 
 	/**
 	 * The verdict on a code given for a person's {@code code}, which {@link #verify} and {@link #confirm} share: closed
-	 * code entry first, then the right code that is not yet used, the right code that is, and the wrong one. What it
-	 * learns, a step used or a wrong code, it notes on {@code code}.
+	 * code entry first, then the right code that is not yet used, the right code that is ({@code USED}), and the wrong
+	 * one. What it learns, a step used or a wrong code, it notes on {@code code}.
 	 */
 	private CodeVerdict check(UserCode code, String given, Instant now) {
 		if (code.lockedAt(now)) {
@@ -119,8 +119,8 @@ class OneTimeCodes implements CodeVerifier {
 			return CodeVerdict.ACCEPTED;
 		}
 		if (!shown.isEmpty()) {
-			// A right code that was used: refused, but nobody was guessing, so it does not count against the person
-			return CodeVerdict.REFUSED;
+			// A right code that was used: nobody was guessing, so it does not count against the person
+			return CodeVerdict.USED;
 		}
 		return code.refused(now) ? CodeVerdict.LOCKED : CodeVerdict.REFUSED;
 	}

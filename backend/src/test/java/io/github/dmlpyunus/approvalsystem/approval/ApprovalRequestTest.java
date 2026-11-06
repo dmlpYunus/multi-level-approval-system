@@ -495,6 +495,58 @@ class ApprovalRequestTest {
 		}
 	}
 
+	/**
+	 * The checks of a decision that no code can change, which the engine runs before it checks a code (R40) and the
+	 * decision runs again: they fail as the decision would, and change nothing when they pass.
+	 */
+	@Nested
+	class ChecksBeforeTheCode {
+
+		@Test
+		void anApprovalIsCheckedAsItWouldBeMade() {
+			List<UserId> a = approvers(3);
+			ApprovalRequest request = submit(new Count(2), a);
+			request.reject(a.get(0), NOW);
+			request.pullEvents();
+
+			assertViolation(() -> request.requireDecidableBy(requester, NOW), Violation.OWN_REQUEST);
+			assertViolation(() -> request.requireDecidableBy(UserId.random(), NOW), Violation.NOT_ELIGIBLE);
+			assertViolation(() -> request.requireDecidableBy(a.get(0), NOW), Violation.ALREADY_DECIDED);
+			assertViolation(() -> request.requireDecidableBy(a.get(1), NOW.plus(ONE_HOUR)), Violation.DEADLINE_PASSED);
+
+			request.requireDecidableBy(a.get(1), NOW);
+
+			assertThat(request.status()).isEqualTo(ApprovalStatus.PENDING_APPROVAL);
+			assertThat(request.votes()).hasSize(1);
+			assertThat(request.pullEvents()).isEmpty();
+		}
+
+		@Test
+		void aBypassIsCheckedAsItWouldBeMade() {
+			ApprovalRequest request = submit(new All(), approvers(2));
+
+			assertViolation(() -> request.requireBypassableBy(admin, " ", NOW), Violation.REASON_REQUIRED);
+			assertViolation(() -> request.requireBypassableBy(requester, "Own", NOW), Violation.OWN_REQUEST);
+			assertViolation(() -> request.requireBypassableBy(admin, "Late", NOW.plus(ONE_HOUR)),
+					Violation.DEADLINE_PASSED);
+
+			request.requireBypassableBy(admin, "Market closes in 5 minutes", NOW);
+
+			assertThat(request.status()).isEqualTo(ApprovalStatus.PENDING_APPROVAL);
+			assertThat(request.pullEvents()).isEmpty();
+		}
+
+		@Test
+		void aSettledRequestIsNotPendingForEither() {
+			List<UserId> a = approvers(2);
+			ApprovalRequest request = submit(new Count(1), a);
+			request.approve(a.get(0), NOW);
+
+			assertViolation(() -> request.requireDecidableBy(a.get(1), NOW), Violation.NOT_PENDING);
+			assertViolation(() -> request.requireBypassableBy(admin, "Late", NOW), Violation.NOT_PENDING);
+		}
+	}
+
 	@Nested
 	class Cancellation {
 

@@ -83,11 +83,13 @@ public class ApprovalService {
 
 	/**
 	 * Approves, with an optional reason. Where the request's policy asks for a one-time code ({@code otpRequired}), the
-	 * code is checked first and the approval is made only when it is accepted. A code that is missing or not accepted
-	 * fails with {@link Violation#CODE_REFUSED}; one given while code entry is closed fails with
-	 * {@link Violation#CODE_LOCKED}. Where the policy asks for none, {@code code} is not looked at, and so is not used
-	 * up or counted.
+	 * code is checked first and the approval is made only when it is accepted. A code that is missing or wrong fails
+	 * with {@link Violation#CODE_REFUSED}, a right one that was used before with {@link Violation#CODE_USED}, and one
+	 * given while code entry is closed with {@link Violation#CODE_LOCKED}. Where the policy asks for none, {@code code}
+	 * is not looked at, and so is not used up or counted.
 	 * <p>
+	 * A decision that cannot be made, for a request that is not pending or past its deadline, or by an approver who is
+	 * not eligible or has decided already, fails before the code is checked, so the code is neither used up nor counted.
 	 * An accepted code is used up even when the approval then fails a rule, for example because the request was
 	 * decided meanwhile.
 	 * <p>
@@ -96,6 +98,7 @@ public class ApprovalService {
 	@Transactional(propagation = Propagation.NOT_SUPPORTED)
 	public void approve(RequestId id, UserId approver, String reason, String code) {
 		decideAfterCode(id, approver, code, ApprovalRequest::otpRequired, ApprovalRequest.OWN_DECISION,
+				request -> request.requireDecidableBy(approver, clock.instant()),
 				request -> request.approve(approver, reason, clock.instant()));
 	}
 
@@ -116,6 +119,7 @@ public class ApprovalService {
 	@Transactional(propagation = Propagation.NOT_SUPPORTED)
 	public void bypass(RequestId id, UserId admin, String reason, String code) {
 		decideAfterCode(id, admin, code, request -> true, ApprovalRequest.OWN_BYPASS,
+				request -> request.requireBypassableBy(admin, reason, clock.instant()),
 				request -> request.bypass(admin, reason, clock.instant()));
 	}
 
@@ -238,13 +242,22 @@ public class ApprovalService {
 	 * The person who made the request is refused in the first step, with {@code ownRequest} as the reason: nobody
 	 * decides on their own request, with a code or without one, so no code is asked for, counted or used up, and the
 	 * request never comes to a decision unchecked. The request refuses them as well, and that stays.
+	 * <p>
+	 * The first step runs {@code decidable} too, the checks of the decision that no code can change: a decision that is
+	 * bound to fail, for a request that is not pending or is past its deadline, or for a person who may not make it,
+	 * fails there as it would in the last step, and no code is used up or counted for it. The last step runs them again:
+	 * what was true when the request was read may not be by then, and a code that was accepted in between stays used.
 	 */
 	private void decideAfterCode(RequestId id, UserId person, String code, Predicate<ApprovalRequest> asksForCode,
-			String ownRequest, Consumer<ApprovalRequest> decision) {
-		ApprovalRequest request = transactions.execute(status -> load(id));
-		if (request.requesterId().equals(person.value())) {
-			throw new ApprovalRuleViolation(Violation.OWN_REQUEST, ownRequest);
-		}
+			String ownRequest, Consumer<ApprovalRequest> decidable, Consumer<ApprovalRequest> decision) {
+		ApprovalRequest request = transactions.execute(status -> {
+			ApprovalRequest read = load(id);
+			if (read.requesterId().equals(person.value())) {
+				throw new ApprovalRuleViolation(Violation.OWN_REQUEST, ownRequest);
+			}
+			decidable.accept(read);
+			return read;
+		});
 		if (asksForCode.test(request)) {
 			requireAccepted(person, code);
 		}
@@ -261,6 +274,10 @@ public class ApprovalService {
 		if (verdict == CodeVerdict.LOCKED) {
 			throw new ApprovalRuleViolation(Violation.CODE_LOCKED,
 					"Too many wrong one-time codes in a row: code entry is closed for a while");
+		}
+		if (verdict == CodeVerdict.USED) {
+			throw new ApprovalRuleViolation(Violation.CODE_USED,
+					"The one-time code was used already: the next one is needed");
 		}
 		if (verdict != CodeVerdict.ACCEPTED) {
 			throw new ApprovalRuleViolation(Violation.CODE_REFUSED, "The one-time code was not accepted");

@@ -202,12 +202,38 @@ public class ApprovalRequest {
 
 	/** An admin approves alone, skipping the quorum. */
 	public void bypass(UserId admin, String reason, Instant now) {
+		requireBypassableBy(admin, reason, now);
+		grant(admin, reason, now);
+	}
+
+	/**
+	 * Fails as {@link #approve} or {@link #reject} would at {@code now}, before it records anything: the request is not
+	 * pending, or its deadline has passed; {@code approver} made it, is not eligible, or has decided already. Changes
+	 * nothing.
+	 */
+	void requireDecidableBy(UserId approver, Instant now) {
+		requirePendingBeforeDeadline(now);
+		if (approver.value().equals(requesterId)) {
+			throw new ApprovalRuleViolation(Violation.OWN_REQUEST, OWN_DECISION);
+		}
+		if (!eligibleApprovers.contains(approver.value())) {
+			throw new ApprovalRuleViolation(Violation.NOT_ELIGIBLE, "Not an eligible approver of this request");
+		}
+		if (decisions.containsKey(approver.value())) {
+			throw new ApprovalRuleViolation(Violation.ALREADY_DECIDED, "Decisions are final");
+		}
+	}
+
+	/**
+	 * Fails as {@link #bypass} would at {@code now}, before it grants anything: the request is not pending, or its
+	 * deadline has passed; no reason is given; or {@code admin} made it. Changes nothing.
+	 */
+	void requireBypassableBy(UserId admin, String reason, Instant now) {
 		requirePendingBeforeDeadline(now);
 		requireReason(reason);
 		if (admin.value().equals(requesterId)) {
 			throw new ApprovalRuleViolation(Violation.OWN_REQUEST, OWN_BYPASS);
 		}
-		grant(admin, reason, now);
 	}
 
 	/** An admin rejects alone. */
@@ -338,16 +364,7 @@ public class ApprovalRequest {
 	}
 
 	private void decide(UserId approver, Decision decision, Instant now) {
-		requirePendingBeforeDeadline(now);
-		if (approver.value().equals(requesterId)) {
-			throw new ApprovalRuleViolation(Violation.OWN_REQUEST, OWN_DECISION);
-		}
-		if (!eligibleApprovers.contains(approver.value())) {
-			throw new ApprovalRuleViolation(Violation.NOT_ELIGIBLE, "Not an eligible approver of this request");
-		}
-		if (decisions.containsKey(approver.value())) {
-			throw new ApprovalRuleViolation(Violation.ALREADY_DECIDED, "Decisions are final");
-		}
+		requireDecidableBy(approver, now);
 		decisions.put(approver.value(), decision);
 		events.add(new DecisionRecorded(id(), subject, approver, decision.verdict(), decision.reason(), now));
 

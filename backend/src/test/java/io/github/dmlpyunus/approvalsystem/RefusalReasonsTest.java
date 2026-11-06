@@ -28,7 +28,7 @@ class RefusalReasonsTest {
 	void theReasonsOfASetupRefusedAreTheOnesTheWebAppWords() {
 		assertThat(SetupRefused.Reason.values()).extracting(Enum::name)
 			.containsExactly("NO_ACCOUNT", "DEMO_DATA", "WRONG_PASSWORD", "CODE_LINKED", "CODE_NOT_FOR_ROLE",
-					"CODE_SETUP_RACE", "CODE_REFUSED", "CODE_LOCKED");
+					"CODE_SETUP_RACE", "CODE_REFUSED", "CODE_USED", "CODE_LOCKED");
 	}
 
 	@Test

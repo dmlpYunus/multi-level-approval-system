@@ -18,8 +18,10 @@ public class ApprovalRuleViolation extends RuntimeException {
 		REASON_REQUIRED,
 		/** Only the requester may do this. */
 		NOT_REQUESTER,
-		/** The one-time code the decision needs is missing, wrong, or one that was used before. */
+		/** The one-time code the decision needs is missing or wrong. */
 		CODE_REFUSED,
+		/** The one-time code is right but was used before, it or a later one: the next code is needed. */
+		CODE_USED,
 		/** Too many wrong one-time codes in a row: code entry is closed for the person for a while. */
 		CODE_LOCKED
 	}

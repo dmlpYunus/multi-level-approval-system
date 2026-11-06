@@ -9,6 +9,7 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 import java.io.UnsupportedEncodingException;
+import java.util.Map;
 
 /**
  * The one-time code a demo person gives with a decision, read the way the web app reads it. Public, for the tests of
@@ -43,6 +44,15 @@ public final class DemoCodes {
 	/** Makes the code of {@code username} one that no one has used and no wrong code was tried on, and opens it. */
 	public static void forget(String username) {
 		JDBC.update("UPDATE user_code SET last_step = NULL, failures = 0, locked_until = NULL "
+				+ "WHERE user_id = (SELECT id FROM app_user WHERE username = ?)", username);
+	}
+
+	/**
+	 * What the server remembers of the codes of {@code username}: the last step used ({@code last_step}), the wrong codes
+	 * in a row ({@code failures}) and until when code entry is closed ({@code locked_until}).
+	 */
+	public static Map<String, Object> stateOf(String username) {
+		return JDBC.queryForMap("SELECT last_step, failures, locked_until FROM user_code "
 				+ "WHERE user_id = (SELECT id FROM app_user WHERE username = ?)", username);
 	}
 

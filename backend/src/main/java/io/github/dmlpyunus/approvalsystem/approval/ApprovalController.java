@@ -5,6 +5,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -27,6 +28,9 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/approvals")
 class ApprovalController {
+
+	/** Text without a NUL character: JSON allows it, and PostgreSQL's TEXT takes none. */
+	private static final String NO_NUL = "[^\\x00]*";
 
 	private final ApprovalService approvals;
 
@@ -65,13 +69,17 @@ class ApprovalController {
 		return approvals.view(new RequestId(id), userOf(caller), admin);
 	}
 
-	@Operation(summary = "Approve", description = "A reason is optional, at most 500 characters. "
+	@Operation(summary = "Approve", description = "A reason is optional, at most 500 characters, with no NUL "
+			+ "character, and a code has at most 32 characters (400 otherwise). "
 			+ "The approver's one-time code is needed when the request asks for one (otpRequired). Without it, or "
-			+ "with a code that is wrong or was used before, the answer is 403 and the violation CODE_REFUSED. After too "
-			+ "many wrong codes in a row, code entry is closed for a while: the answer is 429 and CODE_LOCKED, to "
-			+ "the right code too. A code that is accepted is used up even when the approval then fails (a 409 because "
-			+ "the request was decided meanwhile, for example): the next try needs the next code. A code sent where "
-			+ "none is asked is ignored. An approver's own request is not found.")
+			+ "with a code that is wrong, the answer is 403 and the violation CODE_REFUSED; with a code that was used "
+			+ "before, 403 and CODE_USED: the next code is needed. After too many wrong codes in a row, code entry is "
+			+ "closed for a while: the answer is 429 and CODE_LOCKED, to the right code too. An approval that cannot "
+			+ "be made is refused before the code is checked, so the code is neither used up nor counted: a request "
+			+ "that is not pending or is past its deadline (409), or an approver who is not eligible (403) or has "
+			+ "decided already (409). A code that is accepted is used up even when the approval then fails (a 409 "
+			+ "because the request was decided meanwhile, for example): the next try needs the next code. A code sent "
+			+ "where none is asked is ignored. An approver's own request is not found.")
 	@PreAuthorize("hasRole('APPROVER')")
 	@PostMapping("/{id}/approve")
 	ResponseEntity<Void> approve(@PathVariable UUID id, @AuthenticationPrincipal Jwt caller,
@@ -83,8 +91,8 @@ class ApprovalController {
 		return ResponseEntity.noContent().build();
 	}
 
-	@Operation(summary = "Reject", description = "A reason is optional, at most 500 characters. No code is asked. "
-			+ "An approver's own request is not found.")
+	@Operation(summary = "Reject", description = "A reason is optional, at most 500 characters, with no NUL "
+			+ "character (400 otherwise). No code is asked. An approver's own request is not found.")
 	@PreAuthorize("hasRole('APPROVER')")
 	@PostMapping("/{id}/reject")
 	ResponseEntity<Void> reject(@PathVariable UUID id, @AuthenticationPrincipal Jwt caller,
@@ -97,10 +105,14 @@ class ApprovalController {
 
 	@Operation(summary = "Admin: approve alone, skipping the quorum", description = "A reason is required. "
 			+ "The admin's one-time code is needed on every bypass, whatever the request's level. A reason or a code "
-			+ "that is missing or blank is a 400. A code that is wrong or was used before is a 403 with the violation "
-			+ "CODE_REFUSED; after too many wrong codes in a row, code entry is closed for a while: the answer is 429 "
-			+ "and CODE_LOCKED, to the right code too. A code that is accepted is used up even when the bypass then "
-			+ "fails (a 409 because the request was decided meanwhile, for example): the next try needs the next code.")
+			+ "that is missing or blank is a 400, and so is a reason of more than 500 characters or with a NUL "
+			+ "character, and a code of more than 32. A code that is wrong is a 403 with the violation CODE_REFUSED, "
+			+ "and one that was used before a 403 with CODE_USED: the next code is needed. After too many wrong codes "
+			+ "in a row, code entry is closed for a while: the answer is 429 and CODE_LOCKED, to the right code too. "
+			+ "A bypass of a request that is not pending or past its deadline (409) is refused before the code is "
+			+ "checked, so the code is neither used up nor counted. A code that is accepted is used up even when the "
+			+ "bypass then fails (a 409 because the request was decided meanwhile, for example): the next try needs "
+			+ "the next code.")
 	@PreAuthorize("hasRole('ADMIN')")
 	@PostMapping("/{id}/bypass")
 	ResponseEntity<Void> bypass(@PathVariable UUID id, @AuthenticationPrincipal Jwt caller,
@@ -109,7 +121,8 @@ class ApprovalController {
 		return ResponseEntity.noContent().build();
 	}
 
-	@Operation(summary = "Admin: reject alone", description = "A reason is required. No code is asked.")
+	@Operation(summary = "Admin: reject alone", description = "A reason is required, at most 500 characters, with no "
+			+ "NUL character (400 otherwise). No code is asked.")
 	@PreAuthorize("hasRole('ADMIN')")
 	@PostMapping("/{id}/admin-reject")
 	ResponseEntity<Void> adminReject(@PathVariable UUID id, @AuthenticationPrincipal Jwt caller,
@@ -135,16 +148,32 @@ class ApprovalController {
 		return new UserId(UUID.fromString(caller.getSubject()));
 	}
 
-	record Reason(@NotBlank String reason) {
+	record Reason(@NotBlank @Size(max = Decision.MAX_REASON_LENGTH) @Pattern(regexp = NO_NUL) String reason) {
 	}
 
-	record OptionalReason(@Size(max = Decision.MAX_REASON_LENGTH) String reason) {
+	record OptionalReason(@Size(max = Decision.MAX_REASON_LENGTH) @Pattern(regexp = NO_NUL) String reason) {
 	}
 
-	/** The reason and the approver's one-time code, which only a request that asks for one needs. */
-	record Approval(@Size(max = Decision.MAX_REASON_LENGTH) String reason, String code) {
+	/**
+	 * The reason and the approver's one-time code, which only a request that asks for one needs. Spring MVC logs the
+	 * bodies it reads at DEBUG level, so the code is not in {@code toString}.
+	 */
+	record Approval(@Size(max = Decision.MAX_REASON_LENGTH) @Pattern(regexp = NO_NUL) String reason,
+			@Size(max = CodeVerifier.MAX_CODE_LENGTH) String code) {
+
+		@Override
+		public String toString() {
+			return "Approval[]";
+		}
 	}
 
-	record Bypass(@NotBlank String reason, @NotBlank String code) {
+	/** The admin's reason and one-time code. The code is not in {@code toString}, as {@link Approval}'s is not. */
+	record Bypass(@NotBlank @Size(max = Decision.MAX_REASON_LENGTH) @Pattern(regexp = NO_NUL) String reason,
+			@NotBlank @Size(max = CodeVerifier.MAX_CODE_LENGTH) String code) {
+
+		@Override
+		public String toString() {
+			return "Bypass[]";
+		}
 	}
 }
