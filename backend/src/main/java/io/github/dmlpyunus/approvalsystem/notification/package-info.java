@@ -1,6 +1,6 @@
 /**
  * Keeps people informed about what concerns them: live updates in the web app, over server-sent events, and e-mail and
- * SMS messages, which are planned here and not yet sent.
+ * SMS messages.
  * <p>
  * A live message names what changed, a request or an order, and nothing more. The web app then loads it
  * through the API, so the visibility rules of {@code docs/business-rules.md} apply unchanged.
@@ -18,6 +18,12 @@
  * {@link MessageTexts} writes the text from the facts, in Turkish or English, with a link that opens the request in
  * the web app. The installation sets the web app's address, the language and the time zone ({@code APP_URL},
  * {@code NOTIFICATION_LANGUAGE}, {@code NOTIFICATION_TIME_ZONE}), and a value that is not valid stops the start.
+ * <p>
+ * {@link MessageDelivery} sends the messages that wait, e-mail and SMS each on its own, so that a provider that fails
+ * or hangs holds up neither the other channel nor a decision. E-mail goes out over the SMTP server of
+ * {@code MAIL_HOST} ({@link EmailConfiguration}), and SMS through {@link SmsSender}: the webhook of
+ * {@code SMS_WEBHOOK_URL}, or a sender of one's own. A message that fails is tried again until it is of no use, a sent
+ * one never; one that asks for a decision that has been made is dropped.
  */
 @org.springframework.modulith.ApplicationModule(displayName = "Notifications")
 package io.github.dmlpyunus.approvalsystem.notification;

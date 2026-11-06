@@ -16,8 +16,9 @@ spring:
       enabled: true
   threads:
     virtual:
-      # Requests, event listeners and scheduled jobs each on a virtual thread of their own: a live-stream reader that
-      # stops reading holds up its own thread, not a pool the expiry job and the listeners share
+      # Requests, event listeners and fixed-rate jobs each on a virtual thread of their own: a live-stream reader that
+      # stops reading holds up its own thread, not a pool the expiry job and the listeners share. Fixed-delay jobs take
+      # turns on one thread of the scheduler, so the message delivery hands its work to threads of its own.
       enabled: true
 
 springdoc:
@@ -80,3 +81,30 @@ app:
     language: ${NOTIFICATION_LANGUAGE:en}
     # The time zone their deadlines are shown in: any zone id, such as Europe/Istanbul
     time-zone: ${NOTIFICATION_TIME_ZONE:UTC}
+    mail:
+      # The SMTP server e-mails go out through; while it is unset, no e-mail is sent. Port 465 speaks TLS from the
+      # start, any other port upgrades with STARTTLS. The user name and password log in when the user name is set.
+      # These are the notification's own: spring.mail is never set, so Spring Boot makes no mail sender of its own.
+      host: ${MAIL_HOST:}
+      port: ${MAIL_PORT:587}
+      username: ${MAIL_USERNAME:}
+      password: ${MAIL_PASSWORD:}
+      # The address e-mails are sent from, which MAIL_HOST needs, such as Approvals <approvals@example.com>
+      from: ${MAIL_FROM:}
+    sms:
+      # Where every SMS is POSTed as {"to": "+90...", "text": "..."}, while it is set; an SmsSender bean of one's own,
+      # marked @Primary, takes its place. The token, when it is set, goes as Authorization: Bearer <token>.
+      webhook-url: ${SMS_WEBHOOK_URL:}
+      webhook-token: ${SMS_WEBHOOK_TOKEN:}
+      # How long the webhook has to answer, connecting included
+      timeout: 10s
+    delivery:
+      # How long e-mail and SMS each wait after a delivery run before they look for messages that are due again
+      interval: 5s
+
+management:
+  health:
+    mail:
+      # The SMTP server is not the backend's health: one that is down must not turn the health check, and with it
+      # docker compose up --wait, red. Its e-mails wait and are tried again.
+      enabled: false

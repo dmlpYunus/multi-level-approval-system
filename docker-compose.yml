@@ -87,6 +87,14 @@ services:
       APP_URL: ${APP_URL:-http://localhost:${WEB_PORT:-4200}}
       NOTIFICATION_LANGUAGE: ${NOTIFICATION_LANGUAGE:-en}
       NOTIFICATION_TIME_ZONE: ${NOTIFICATION_TIME_ZONE:-UTC}
+      # E-mail over SMTP and SMS to a webhook, each off while its host or address is empty
+      MAIL_HOST: ${MAIL_HOST:-}
+      MAIL_PORT: ${MAIL_PORT:-587}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      SMS_WEBHOOK_URL: ${SMS_WEBHOOK_URL:-}
+      SMS_WEBHOOK_TOKEN: ${SMS_WEBHOOK_TOKEN:-}
     ports:
       - "127.0.0.1:${BACKEND_PORT:-8080}:8080"
     depends_on:

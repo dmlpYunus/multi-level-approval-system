@@ -70,7 +70,7 @@ import java.util.stream.Collectors;
  * make, a reduced quorum or a request that nobody may approve, is handed to the planner as an event, in a transaction
  * and on the test's own thread, so that a failure is the test's and not an async method's that nobody sees.
  */
-@SpringBootTest(properties = "app.notifications.mail.host=mail.test")
+@SpringBootTest(properties = { "app.notifications.mail.host=mail.test", "app.notifications.mail.from=onay@mail.test" })
 @AutoConfigureMockMvc
 @Import({ TestcontainersConfiguration.class, MessagePlannerTests.Heard.class })
 class MessagePlannerTests {
