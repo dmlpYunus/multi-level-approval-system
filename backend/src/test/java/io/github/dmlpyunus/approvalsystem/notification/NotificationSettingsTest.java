@@ -98,6 +98,28 @@ class NotificationSettingsTest {
 	}
 
 	@Test
+	void anAddressWithAUserNameOrAPasswordStopsTheStart() {
+		// a link in a mail must not carry credentials, also where the host is a name that java.net.URI takes as a registry
+		for (String url : List.of("http://user@x.example", "https://user:secret@x.example", "http://@x.example",
+				"http://user:secret@approval_web:8080")) {
+			context.withPropertyValues("APP_URL=" + url).run(started -> {
+				assertThat(startFailure(started)).as(url).contains("APP_URL")
+					.doesNotContain("NOTIFICATION_LANGUAGE", "NOTIFICATION_TIME_ZONE", "secret");
+			});
+		}
+	}
+
+	@Test
+	void anAddressWithNoHostStopsTheStart() {
+		for (String url : List.of("http://:80", "https://:8443/gate", "http://:", "http://x:abc")) {
+			context.withPropertyValues("APP_URL=" + url).run(started -> {
+				assertThat(startFailure(started)).as(url).contains("APP_URL").doesNotContain("NOTIFICATION_LANGUAGE",
+						"NOTIFICATION_TIME_ZONE");
+			});
+		}
+	}
+
+	@Test
 	void everyWrongValueIsNamed() {
 		context.withPropertyValues("APP_URL=ftp://x", "NOTIFICATION_LANGUAGE=de", "NOTIFICATION_TIME_ZONE=Mars/Base")
 			.run(started -> assertThat(startFailure(started)).contains("APP_URL", "NOTIFICATION_LANGUAGE",

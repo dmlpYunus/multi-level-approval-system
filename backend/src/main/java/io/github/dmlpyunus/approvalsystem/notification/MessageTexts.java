@@ -81,9 +81,9 @@ class MessageTexts {
 			return new Rendered(null, subject + ". " + type + ", " + language.smsDeadline() + " " + deadline + ". " + url,
 					path);
 		}
-		// the body keeps the title as it was typed: only a subject is one line
+		// a connected system writes the title: on one line, it cannot start a line of the body, such as the link's
 		String text = String.join("\n", language.greeting() + message.recipientName() + ",", "", wording.opening(), "",
-				language.typeLabel() + " " + type, language.requestLabel() + " " + message.requestTitle(),
+				language.typeLabel() + " " + type, language.requestLabel() + " " + title,
 				language.deadlineLabel() + " " + deadline, "", language.openLabel() + " " + url, "", language.noReply());
 		return new Rendered(wording.subjectLead() + title, text, path);
 	}
@@ -105,9 +105,8 @@ class MessageTexts {
 					"Kararınızı bekleyen talebin son tarihi yaklaşıyor.");
 			case BYPASS -> new Wording("Bypass ile onaylandı: ", "Bir talep bypass ile onaylandı.");
 			case QUORUM_REDUCED -> new Wording("Onay sayısı düşürüldü: ",
-					"Talebin gereken onay sayısı, uygun onaycı sayısına göre düşürüldü.");
-			case NO_APPROVER -> new Wording("Uygun onaycı yok: ",
-					"Talebin uygun onaycısı yok; talebe bir yönetici karar verebilir.");
+					"Talebin gereken onay sayısı, yetkili onaycı sayısına göre düşürüldü.");
+			case NO_APPROVER -> new Wording("Yetkili onaycı yok: ", "Talebin yetkili onaycısı yok.");
 		};
 	}
 
@@ -120,8 +119,7 @@ class MessageTexts {
 			case BYPASS -> new Wording("Approved by bypass: ", "A request was approved by bypass.");
 			case QUORUM_REDUCED -> new Wording("Approvals needed reduced: ",
 					"The approvals the request needs were reduced to its eligible approvers.");
-			case NO_APPROVER -> new Wording("No eligible approver: ",
-					"The request has no eligible approver; an admin can decide it.");
+			case NO_APPROVER -> new Wording("No eligible approver: ", "The request has no eligible approver.");
 		};
 	}
 
@@ -144,7 +142,10 @@ class MessageTexts {
 		return language.deadlineFormat().format(deadline.atZone(zone)) + " (" + shown + ")";
 	}
 
-	/** The title on one line, as a subject needs it: a line break, with the blanks around it, is one space. */
+	/**
+	 * The title on one line, as a subject, an SMS and a line of the body need it: a line break, with the blanks around
+	 * it, is one space.
+	 */
 	private static String oneLine(String title) {
 		return LINE_BREAK.matcher(title.strip()).replaceAll(" ");
 	}

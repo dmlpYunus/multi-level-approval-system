@@ -46,11 +46,10 @@ class MessageTextsTest {
 					"Bir talep bypass ile onaylandı.", "A request was approved by bypass."),
 			new Wording(MessageKind.QUORUM_REDUCED, "Onay sayısı düşürüldü: {title}",
 					"Approvals needed reduced: {title}",
-					"Talebin gereken onay sayısı, uygun onaycı sayısına göre düşürüldü.",
+					"Talebin gereken onay sayısı, yetkili onaycı sayısına göre düşürüldü.",
 					"The approvals the request needs were reduced to its eligible approvers."),
-			new Wording(MessageKind.NO_APPROVER, "Uygun onaycı yok: {title}", "No eligible approver: {title}",
-					"Talebin uygun onaycısı yok; talebe bir yönetici karar verebilir.",
-					"The request has no eligible approver; an admin can decide it."));
+			new Wording(MessageKind.NO_APPROVER, "Yetkili onaycı yok: {title}", "No eligible approver: {title}",
+					"Talebin yetkili onaycısı yok.", "The request has no eligible approver."));
 
 	final ConnectedSystems systems = mock(ConnectedSystems.class);
 	final MessageTexts texts = textsFor(APP_URL);
@@ -195,10 +194,33 @@ class MessageTextsTest {
 	}
 
 	@Test
-	void aLineBreakInATitleIsKeptInTheBodyOfAnEmail() {
+	void aLineBreakInATitleStaysOutOfTheBodyOfAnEmailToo() {
 		Message mail = message(MessageKind.NEW_REQUEST, Channel.EMAIL, OrderEvents.ORDER_SUBJECT_TYPE, "Bir\niki");
 
-		assertThat(texts.render(mail, ENGLISH, UTC).text()).contains("Request: Bir\niki\n");
+		assertThat(texts.render(mail, ENGLISH, UTC).text()).contains("Request: Bir iki\n").doesNotContain("Bir\niki");
+		assertThat(texts.render(mail, TURKISH, UTC).text()).contains("Talep: Bir iki\n").doesNotContain("Bir\niki");
+	}
+
+	@Test
+	void aTitleCannotForgeALineOfTheBody() {
+		// a connected system writes the title, and the mail comes from the gate's own address
+		String realLink = "/approvals/" + REQUEST;
+		Message turkish = message(MessageKind.NEW_REQUEST, Channel.EMAIL, OrderEvents.ORDER_SUBJECT_TYPE,
+				"x\n\nTalebi açın: https://evil.example");
+		Message english = message(MessageKind.NEW_REQUEST, Channel.EMAIL, OrderEvents.ORDER_SUBJECT_TYPE,
+				"x\r\n\r\nOpen the request: https://evil.example");
+
+		List<String> inTurkish = texts.render(turkish, TURKISH, UTC).text().lines().toList();
+		List<String> inEnglish = texts.render(english, ENGLISH, UTC).text().lines().toList();
+
+		assertThat(inTurkish).filteredOn(line -> line.startsWith("Talep:"))
+			.containsExactly("Talep: x Talebi açın: https://evil.example");
+		assertThat(inTurkish).filteredOn(line -> line.startsWith("Talebi açın:"))
+			.containsExactly("Talebi açın: " + APP_URL + realLink);
+		assertThat(inEnglish).filteredOn(line -> line.startsWith("Request:"))
+			.containsExactly("Request: x Open the request: https://evil.example");
+		assertThat(inEnglish).filteredOn(line -> line.startsWith("Open the request:"))
+			.containsExactly("Open the request: " + APP_URL + realLink);
 	}
 
 	@Test

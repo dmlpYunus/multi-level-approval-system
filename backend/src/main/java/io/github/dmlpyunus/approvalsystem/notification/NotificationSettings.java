@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * What the installation sets for its messages, from {@code APP_URL}, {@code NOTIFICATION_LANGUAGE} and
@@ -31,14 +32,17 @@ record NotificationSettings(String appUrl, String language, String timeZone) {
 
 	private static final Set<String> LANGUAGES = Set.of("en", "tr");
 
+	/** A host name with an optional port, for a host that {@link URI} does not take as one, such as {@code my_host}. */
+	private static final Pattern HOST_AND_PORT = Pattern.compile("[A-Za-z0-9._-]+(:\\d+)?");
+
 	/**
 	 * @throws IllegalArgumentException when a value is not valid, with a phrase for each that names its variable
 	 */
 	NotificationSettings {
 		List<String> problems = new ArrayList<>();
 		if (!isWebAddress(appUrl)) {
-			problems.add("APP_URL must be an absolute http or https URL, without a query or fragment, such as "
-					+ "http://localhost:4200");
+			problems.add("APP_URL must be an absolute http or https URL with a host, without a user name, a query or a "
+					+ "fragment, such as http://localhost:4200");
 		}
 		else {
 			appUrl = withoutTrailingSlashes(appUrl);
@@ -65,8 +69,9 @@ record NotificationSettings(String appUrl, String language, String timeZone) {
 	}
 
 	/**
-	 * Whether {@code value} is an address that a path can follow: absolute, {@code http} or {@code https}, with a host
-	 * part, and with no query or fragment, which the path would end up inside.
+	 * Whether {@code value} is an address that a path can follow: absolute, {@code http} or {@code https}, with a host,
+	 * and with no user name or password, which a link in a message must not carry, and no query or fragment, which the
+	 * path would end up inside.
 	 */
 	private static boolean isWebAddress(String value) {
 		if (value == null) {
@@ -75,8 +80,12 @@ record NotificationSettings(String appUrl, String language, String timeZone) {
 		try {
 			URI uri = new URI(value);
 			String scheme = uri.getScheme();
+			String authority = uri.getRawAuthority();
+			// URI parses no user info out of a registry-based authority, so the @ is what is looked for
 			return scheme != null && (scheme.equalsIgnoreCase("http") || scheme.equalsIgnoreCase("https"))
-					&& uri.getRawAuthority() != null && uri.getRawQuery() == null && uri.getRawFragment() == null;
+					&& authority != null && authority.indexOf('@') < 0
+					&& (uri.getHost() != null || HOST_AND_PORT.matcher(authority).matches())
+					&& uri.getRawQuery() == null && uri.getRawFragment() == null;
 		}
 		catch (URISyntaxException e) {
 			return false;
