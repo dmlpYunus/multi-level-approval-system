@@ -9,7 +9,8 @@ import java.net.URI;
 /**
  * A system for an admin to connect, with the limits of {@link ConnectedSystem}. The code is what the system's requests
  * are filed under, and never changes. The webhook address is optional; that it is an http or https address with a host
- * is checked when the system is registered, as for a change, so that there is one rule for both.
+ * and without a user name or a password is checked when the system is registered, as for a change, so that there is
+ * one rule for both.
  */
 record NewSystem(
 		@NotBlank @Size(max = ConnectedSystem.MAX_TEXT_LENGTH) @Pattern(regexp = ConnectedSystem.NO_NUL) String name,

@@ -525,6 +525,51 @@ class SystemAdministrationTests {
 			.containsEntry("webhook_url", WEBHOOK);
 	}
 
+	/**
+	 * The gate's HTTP client sends no user name or password from an address, and the address is shown on every admin's
+	 * list and kept for good in the audit trail: one with them is refused, and nothing of it is kept.
+	 */
+	@Test
+	void aSystemIsNotConnectedWithAUserNameOrAPasswordInItsWebhook() {
+		String code = unique("userinfo");
+		long count = jdbc.queryForObject("SELECT count(*) FROM connected_system", Long.class);
+		long end = endOfTrail();
+
+		for (String address : List.of("https://svc:S3cret@hooks.example.com/x", "http://hook@shop.example.com/hook",
+				"http://@shop.example.com/hook")) {
+			MvcTestResult refused = add("admin", system("Name", "Talep", code, address));
+
+			assertThat(refused).as(address).hasStatus(HttpStatus.BAD_REQUEST);
+			assertThat(refused).bodyJson().extractingPath("$.detail")
+				.isEqualTo("The webhook address must have no user name or password");
+			assertThat(refused).bodyText().doesNotContain("S3cret");
+		}
+
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM connected_system", Long.class)).isEqualTo(count);
+		assertThat(endOfTrail()).isEqualTo(end);
+	}
+
+	@Test
+	void aSystemDoesNotTakeAUserNameOrAPasswordIntoItsWebhook() {
+		String code = unique("userinfo");
+		String id = read(add("admin", system("Userinfo " + code, "Talep", code, WEBHOOK)), "$.system.id");
+		long end = endOfTrail();
+
+		for (String address : List.of("https://svc:S3cret@hooks.example.com/x", "http://hook@shop.example.com/hook",
+				"http://@shop.example.com/hook")) {
+			MvcTestResult refused = change("admin", id, systemChange("Userinfo " + code, "Talep", address));
+
+			assertThat(refused).as(address).hasStatus(HttpStatus.BAD_REQUEST);
+			assertThat(refused).bodyJson().extractingPath("$.detail")
+				.isEqualTo("The webhook address must have no user name or password");
+		}
+
+		// the system keeps the address it had, and nothing was recorded
+		assertThat(jdbc.queryForObject("SELECT webhook_url FROM connected_system WHERE id = ?::uuid", String.class, id))
+			.isEqualTo(WEBHOOK);
+		assertThat(endOfTrail()).isEqualTo(end);
+	}
+
 	@Test
 	void aWebhookMayGoToAnInternalAddress() {
 		// a host is all that is asked of the address: the systems an approval gate serves are usually internal

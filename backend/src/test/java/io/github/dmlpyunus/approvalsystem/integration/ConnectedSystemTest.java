@@ -129,6 +129,28 @@ class ConnectedSystemTest {
 		assertThat(system.webhookUrl()).isEqualTo(webhook);
 	}
 
+	/**
+	 * A user name or a password in the address is refused: the HTTP client sends none of it, so a receiver that asks
+	 * for them would never get them, and the address is shown to every admin and kept in the audit trail for good. An
+	 * empty user, before an {@code @} with nothing in front of it, is a user too.
+	 */
+	@ParameterizedTest
+	@ValueSource(strings = { "https://svc:S3cret@hooks.example.com/x", "http://hook@shop.example.com/hook",
+			"http://hook:@shop.example.com/hook", "http://:s3cret@shop.example.com/hook", "http://@shop.example.com/hook",
+			"https://hook%40team:s3cret@shop.example.com:8443/hook", "http://user:pass@10.1.2.3:9000/approval",
+			"https://user:pass@[::1]:8443/hook" })
+	void aWebhookAddressHasNoUserNameOrPassword(String address) {
+		assertThatIllegalArgumentException()
+			.isThrownBy(() -> register("Sistem", "Talep", "announcement", URI.create(address)))
+			.withMessage("The webhook address must have no user name or password");
+
+		URI webhook = URI.create("https://shop.example.com/hooks/approval");
+		ConnectedSystem system = register("Sistem", "Talep", "announcement", webhook);
+		assertThatIllegalArgumentException().isThrownBy(() -> system.change("Sistem", "Talep", URI.create(address)))
+			.withMessage("The webhook address must have no user name or password");
+		assertThat(system.webhookUrl()).isEqualTo(webhook);
+	}
+
 	// Changing
 
 	@Test

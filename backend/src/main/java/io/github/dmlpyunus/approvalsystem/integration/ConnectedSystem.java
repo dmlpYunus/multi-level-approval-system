@@ -114,13 +114,22 @@ class ConnectedSystem {
 
 	/**
 	 * The one rule for where the outcomes go, in a registration and in a change: an http or https address with a host,
-	 * and nothing more. Where the host is, inside the network or outside, is for the admin to say: the systems an
-	 * approval gate serves are usually internal services.
+	 * without a user name or a password, and nothing more. Where the host is, inside the network or outside, is for the
+	 * admin to say: the systems an approval gate serves are usually internal services. A user name or a password in the
+	 * address would never be sent, as the HTTP client takes none from an address, and would be shown on the list of
+	 * systems and kept in the audit trail for good; a receiver knows the gate by the signature of its webhooks.
 	 */
 	private static void requireWebhookAddress(URI webhookUrl) {
-		if (webhookUrl != null && !isWebAddress(webhookUrl)) {
+		if (webhookUrl == null) {
+			return;
+		}
+		if (!isWebAddress(webhookUrl)) {
 			throw new IllegalArgumentException(
 					"The webhook address must be an absolute http or https address with a host");
+		}
+		// an @ with nothing before it is a user too: the address has an empty one
+		if (webhookUrl.getRawUserInfo() != null) {
+			throw new IllegalArgumentException("The webhook address must have no user name or password");
 		}
 	}
 
@@ -156,7 +165,7 @@ class ConnectedSystem {
 	 *
 	 * @param webhookUrl where the outcomes go, or null when the system asks for them instead
 	 * @throws IllegalArgumentException when the name or the request type is blank or too long, or the address is no
-	 * http or https address with a host
+	 * http or https address with a host, or has a user name or a password
 	 */
 	List<Change> change(String name, String requestType, URI webhookUrl) {
 		requireNameAndRequestType(name, requestType);
