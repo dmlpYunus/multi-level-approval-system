@@ -73,3 +73,10 @@ app:
     # answered with anything but 2xx is sent again with the events that did not reach a listener, see
     # events.resubmission.
     timeout: 10s
+  notifications:
+    # The web app's address, which the links in e-mails and SMS messages open; a trailing / is dropped
+    app-url: ${APP_URL:http://localhost:4200}
+    # The language e-mails and SMS messages are written in: en or tr
+    language: ${NOTIFICATION_LANGUAGE:en}
+    # The time zone their deadlines are shown in: any zone id, such as Europe/Istanbul
+    time-zone: ${NOTIFICATION_TIME_ZONE:UTC}

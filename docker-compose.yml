@@ -82,6 +82,11 @@ services:
       ADMIN_NAME: ${ADMIN_NAME:-}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
       ADMIN_PHONE: ${ADMIN_PHONE:-}
+      # The address the links in e-mails and SMS messages open (the web app's own port, unless set), and the language
+      # and time zone those messages are written in
+      APP_URL: ${APP_URL:-http://localhost:${WEB_PORT:-4200}}
+      NOTIFICATION_LANGUAGE: ${NOTIFICATION_LANGUAGE:-en}
+      NOTIFICATION_TIME_ZONE: ${NOTIFICATION_TIME_ZONE:-UTC}
     ports:
       - "127.0.0.1:${BACKEND_PORT:-8080}:8080"
     depends_on:

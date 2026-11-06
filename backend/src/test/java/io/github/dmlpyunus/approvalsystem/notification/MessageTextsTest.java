@@ -1,0 +1,319 @@
+package io.github.dmlpyunus.approvalsystem.notification;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import io.github.dmlpyunus.approvalsystem.integration.ConnectedSystems;
+import io.github.dmlpyunus.approvalsystem.integration.RequestTypeView;
+import io.github.dmlpyunus.approvalsystem.notification.MessageTexts.Rendered;
+import io.github.dmlpyunus.approvalsystem.trading.OrderEvents;
+import org.junit.jupiter.api.Test;
+
+import java.time.Instant;
+import java.time.ZoneId;
+import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
+
+/**
+ * The texts of the messages: the subject and the opening line of each kind in both languages, the body, the SMS, how the
+ * type and the deadline read, and where the link goes.
+ */
+class MessageTextsTest {
+
+	static final Locale TURKISH = Locale.forLanguageTag("tr");
+	static final Locale ENGLISH = Locale.ENGLISH;
+	static final ZoneId UTC = ZoneId.of("UTC");
+	static final UUID REQUEST = UUID.fromString("7c1d2f0e-3b5a-4c8d-9e1f-2a3b4c5d6e7f");
+	static final Instant DEADLINE = Instant.parse("2026-11-06T14:11:00Z");
+	static final String TITLE = "AKBNK 100 adet alış";
+	static final String APP_URL = "https://approvals.example.com";
+
+	/** What the design says each kind has, with {title} where the title goes. */
+	record Wording(MessageKind kind, String subjectTr, String subjectEn, String openingTr, String openingEn) {
+	}
+
+	static final List<Wording> WORDINGS = List.of(
+			new Wording(MessageKind.NEW_REQUEST, "Onayınızı bekleyen talep: {title}", "Awaiting your approval: {title}",
+					"Onayınızı bekleyen yeni bir talep var.", "A new request awaits your approval."),
+			new Wording(MessageKind.FIRST_REMINDER, "Hatırlatma: {title}", "Reminder: {title}",
+					"Kararınızı bekleyen bir talep var.", "A request awaits your decision."),
+			new Wording(MessageKind.SECOND_REMINDER, "Son tarih yaklaşıyor: {title}", "Deadline approaching: {title}",
+					"Kararınızı bekleyen talebin son tarihi yaklaşıyor.",
+					"The deadline of a request that awaits your decision is near."),
+			new Wording(MessageKind.BYPASS, "Bypass ile onaylandı: {title}", "Approved by bypass: {title}",
+					"Bir talep bypass ile onaylandı.", "A request was approved by bypass."),
+			new Wording(MessageKind.QUORUM_REDUCED, "Onay sayısı düşürüldü: {title}",
+					"Approvals needed reduced: {title}",
+					"Talebin gereken onay sayısı, uygun onaycı sayısına göre düşürüldü.",
+					"The approvals the request needs were reduced to its eligible approvers."),
+			new Wording(MessageKind.NO_APPROVER, "Uygun onaycı yok: {title}", "No eligible approver: {title}",
+					"Talebin uygun onaycısı yok; talebe bir yönetici karar verebilir.",
+					"The request has no eligible approver; an admin can decide it."));
+
+	final ConnectedSystems systems = mock(ConnectedSystems.class);
+	final MessageTexts texts = textsFor(APP_URL);
+
+	MessageTextsTest() {
+		when(systems.requestTypes()).thenReturn(List.of(new RequestTypeView("price-change", "Fiyat değişikliği", "Online mağaza"),
+				new RequestTypeView("expense", "Expense claim", "Finance")));
+	}
+
+	private MessageTexts textsFor(String appUrl) {
+		return new MessageTexts(systems, new NotificationSettings(appUrl, "en", "UTC"));
+	}
+
+	private static Message message(MessageKind kind, Channel channel, String type, String title) {
+		String address = channel == Channel.EMAIL ? "ayse@example.com" : "+905551234567";
+		return new Message(REQUEST + "/" + kind, kind, channel, UUID.randomUUID(), "Ayşe Yılmaz", address, REQUEST, type,
+				title, DEADLINE, DEADLINE.minusSeconds(3600), Delivery.NO_SENDER, DEADLINE);
+	}
+
+	private static Message email(MessageKind kind) {
+		return message(kind, Channel.EMAIL, OrderEvents.ORDER_SUBJECT_TYPE, TITLE);
+	}
+
+	@Test
+	void everyKindHasItsWordingInTheTable() {
+		assertThat(WORDINGS).extracting(Wording::kind).containsExactlyInAnyOrder(MessageKind.values());
+	}
+
+	@Test
+	void eachKindHasItsSubjectAndOpeningLineInTurkish() {
+		for (Wording wording : WORDINGS) {
+			Rendered rendered = texts.render(email(wording.kind()), TURKISH, UTC);
+
+			assertThat(rendered.subject()).as(wording.kind().name()).isEqualTo(wording.subjectTr().replace("{title}", TITLE));
+			assertThat(rendered.text()).as(wording.kind().name())
+				.startsWith("Sayın Ayşe Yılmaz,\n\n" + wording.openingTr() + "\n\n");
+		}
+	}
+
+	@Test
+	void eachKindHasItsSubjectAndOpeningLineInEnglish() {
+		for (Wording wording : WORDINGS) {
+			Rendered rendered = texts.render(email(wording.kind()), ENGLISH, UTC);
+
+			assertThat(rendered.subject()).as(wording.kind().name()).isEqualTo(wording.subjectEn().replace("{title}", TITLE));
+			assertThat(rendered.text()).as(wording.kind().name())
+				.startsWith("Dear Ayşe Yılmaz,\n\n" + wording.openingEn() + "\n\n");
+		}
+	}
+
+	@Test
+	void theTurkishEmailBodyHoldsTheNameTheTypeTheTitleTheDeadlineAndTheUrl() {
+		Rendered rendered = texts.render(email(MessageKind.NEW_REQUEST), TURKISH, UTC);
+
+		assertThat(rendered.text()).isEqualTo("""
+				Sayın Ayşe Yılmaz,
+
+				Onayınızı bekleyen yeni bir talep var.
+
+				Tür: Emir
+				Talep: AKBNK 100 adet alış
+				Son tarih: 6 Kasım 2026 14:11 (UTC)
+
+				Talebi açın: https://approvals.example.com/approvals/7c1d2f0e-3b5a-4c8d-9e1f-2a3b4c5d6e7f
+
+				Bu iletiyi yanıtlamayın.""");
+	}
+
+	@Test
+	void theEnglishEmailBodyHoldsTheNameTheTypeTheTitleTheDeadlineAndTheUrl() {
+		Rendered rendered = texts.render(email(MessageKind.NEW_REQUEST), ENGLISH, UTC);
+
+		assertThat(rendered.text()).isEqualTo("""
+				Dear Ayşe Yılmaz,
+
+				A new request awaits your approval.
+
+				Type: Order
+				Request: AKBNK 100 adet alış
+				Deadline: 6 November 2026, 14:11 (UTC)
+
+				Open the request: https://approvals.example.com/approvals/7c1d2f0e-3b5a-4c8d-9e1f-2a3b4c5d6e7f
+
+				Do not reply to this message.""");
+	}
+
+	@Test
+	void anSmsIsTheSubjectTheTypeTheDeadlineAndTheUrlOnOneLine() {
+		Message sms = message(MessageKind.SECOND_REMINDER, Channel.SMS, OrderEvents.ORDER_SUBJECT_TYPE, TITLE);
+
+		Rendered turkish = texts.render(sms, TURKISH, UTC);
+		Rendered english = texts.render(sms, ENGLISH, UTC);
+
+		assertThat(turkish.subject()).isNull();
+		assertThat(turkish.text()).isEqualTo("Son tarih yaklaşıyor: AKBNK 100 adet alış. Emir, son tarih 6 Kasım 2026 14:11 (UTC). "
+				+ "https://approvals.example.com/approvals/7c1d2f0e-3b5a-4c8d-9e1f-2a3b4c5d6e7f");
+		assertThat(english.subject()).isNull();
+		assertThat(english.text()).isEqualTo("Deadline approaching: AKBNK 100 adet alış. Order, deadline 6 November 2026, 14:11 (UTC). "
+				+ "https://approvals.example.com/approvals/7c1d2f0e-3b5a-4c8d-9e1f-2a3b4c5d6e7f");
+	}
+
+	@Test
+	void anOrderIsAnEmirInTurkish() {
+		Message order = message(MessageKind.NEW_REQUEST, Channel.EMAIL, OrderEvents.ORDER_SUBJECT_TYPE, TITLE);
+
+		assertThat(texts.render(order, TURKISH, UTC).text()).contains("Tür: Emir\n");
+		assertThat(texts.render(order, ENGLISH, UTC).text()).contains("Type: Order\n");
+	}
+
+	@Test
+	void aSystemsTypeIsShownAsTheSystemNamesIt() {
+		Message turkishName = message(MessageKind.NEW_REQUEST, Channel.EMAIL, "price-change", TITLE);
+		Message englishName = message(MessageKind.NEW_REQUEST, Channel.EMAIL, "expense", TITLE);
+
+		// never translated: a Turkish name stays Turkish in an English message, and an English one in a Turkish message
+		assertThat(texts.render(turkishName, ENGLISH, UTC).text()).contains("Type: Fiyat değişikliği\n");
+		assertThat(texts.render(turkishName, TURKISH, UTC).text()).contains("Tür: Fiyat değişikliği\n");
+		assertThat(texts.render(englishName, TURKISH, UTC).text()).contains("Tür: Expense claim\n");
+		assertThat(texts.render(englishName, ENGLISH, UTC).text()).contains("Type: Expense claim\n");
+		Message sms = message(MessageKind.NEW_REQUEST, Channel.SMS, "price-change", TITLE);
+		assertThat(texts.render(sms, ENGLISH, UTC).text()).contains(". Fiyat değişikliği, deadline ");
+	}
+
+	@Test
+	void anUnknownTypeShowsItsCode() {
+		Message unknown = message(MessageKind.NEW_REQUEST, Channel.EMAIL, "gone-system", TITLE);
+
+		assertThat(texts.render(unknown, TURKISH, UTC).text()).contains("Tür: gone-system\n");
+		assertThat(texts.render(unknown, ENGLISH, UTC).text()).contains("Type: gone-system\n");
+	}
+
+	@Test
+	void aLineBreakInATitleStaysOutOfTheSubject() {
+		for (String title : List.of("Bir\niki", "Bir\r\niki", "Bir\riki", "Bir \n iki", "Bir\n\niki")) {
+			Message mail = message(MessageKind.NEW_REQUEST, Channel.EMAIL, OrderEvents.ORDER_SUBJECT_TYPE, title);
+			Message sms = message(MessageKind.NEW_REQUEST, Channel.SMS, OrderEvents.ORDER_SUBJECT_TYPE, title);
+
+			assertThat(texts.render(mail, ENGLISH, UTC).subject()).as(title).isEqualTo("Awaiting your approval: Bir iki");
+			assertThat(texts.render(sms, ENGLISH, UTC).text()).as(title).startsWith("Awaiting your approval: Bir iki. ")
+				.doesNotContain("\n", "\r");
+		}
+	}
+
+	@Test
+	void aLineBreakInATitleIsKeptInTheBodyOfAnEmail() {
+		Message mail = message(MessageKind.NEW_REQUEST, Channel.EMAIL, OrderEvents.ORDER_SUBJECT_TYPE, "Bir\niki");
+
+		assertThat(texts.render(mail, ENGLISH, UTC).text()).contains("Request: Bir\niki\n");
+	}
+
+	@Test
+	void anSmsShortensALongTitle() {
+		String title = "ab".repeat(100);
+		Message mail = message(MessageKind.NEW_REQUEST, Channel.EMAIL, OrderEvents.ORDER_SUBJECT_TYPE, title);
+		Message sms = message(MessageKind.NEW_REQUEST, Channel.SMS, OrderEvents.ORDER_SUBJECT_TYPE, title);
+
+		String shortened = "ab".repeat(39) + "a…";
+		assertThat(shortened).hasSize(80);
+		assertThat(texts.render(sms, ENGLISH, UTC).text()).startsWith("Awaiting your approval: " + shortened + ". Order, ");
+		// only an SMS is short: an e-mail has room for the whole title
+		assertThat(texts.render(mail, ENGLISH, UTC).subject()).isEqualTo("Awaiting your approval: " + title);
+		assertThat(texts.render(mail, ENGLISH, UTC).text()).contains("Request: " + title + "\n");
+	}
+
+	@Test
+	void aTitleOfEightyCharactersIsNotShortened() {
+		String title = "x".repeat(80);
+		Message sms = message(MessageKind.NEW_REQUEST, Channel.SMS, OrderEvents.ORDER_SUBJECT_TYPE, title);
+
+		assertThat(texts.render(sms, ENGLISH, UTC).text()).startsWith("Awaiting your approval: " + title + ". Order, ");
+	}
+
+	@Test
+	void aTitleIsShortenedBetweenCharactersAndNotInTheMiddleOfOne() {
+		// a character outside the basic plane is two chars of a String
+		String title = "📈".repeat(100);
+		Message sms = message(MessageKind.NEW_REQUEST, Channel.SMS, OrderEvents.ORDER_SUBJECT_TYPE, title);
+
+		String text = texts.render(sms, ENGLISH, UTC).text();
+
+		assertThat(text).startsWith("Awaiting your approval: " + "📈".repeat(79) + "…. Order, ");
+	}
+
+	@Test
+	void theDeadlineIsShownInTheZoneGiven() {
+		Message mail = email(MessageKind.NEW_REQUEST);
+
+		assertThat(texts.render(mail, TURKISH, ZoneId.of("Europe/Istanbul")).text())
+			.contains("Son tarih: 6 Kasım 2026 17:11 (UTC+03:00)\n");
+		assertThat(texts.render(mail, ENGLISH, ZoneId.of("Europe/Istanbul")).text())
+			.contains("Deadline: 6 November 2026, 17:11 (UTC+03:00)\n");
+	}
+
+	@Test
+	void theDeadlineCarriesItsOffset() {
+		Message mail = email(MessageKind.NEW_REQUEST);
+
+		assertThat(texts.render(mail, ENGLISH, ZoneId.of("Europe/Istanbul")).text()).contains("(UTC+03:00)");
+		assertThat(texts.render(mail, ENGLISH, ZoneId.of("America/New_York")).text())
+			.contains("Deadline: 6 November 2026, 09:11 (UTC-05:00)");
+		assertThat(texts.render(mail, ENGLISH, ZoneId.of("Asia/Kolkata")).text())
+			.contains("Deadline: 6 November 2026, 19:41 (UTC+05:30)");
+	}
+
+	@Test
+	void theOffsetIsTheOneOfTheDayOfTheDeadline() {
+		// Berlin is at +02:00 in summer and +01:00 in winter
+		Message summer = new Message("k", MessageKind.NEW_REQUEST, Channel.EMAIL, UUID.randomUUID(), "Ayşe", "a@example.com",
+				REQUEST, "expense", TITLE, Instant.parse("2026-07-01T10:00:00Z"), DEADLINE, Delivery.NO_SENDER, DEADLINE);
+
+		assertThat(texts.render(summer, ENGLISH, ZoneId.of("Europe/Berlin")).text())
+			.contains("Deadline: 1 July 2026, 12:00 (UTC+02:00)");
+		assertThat(texts.render(email(MessageKind.NEW_REQUEST), ENGLISH, ZoneId.of("Europe/Berlin")).text())
+			.contains("Deadline: 6 November 2026, 15:11 (UTC+01:00)");
+	}
+
+	@Test
+	void aZoneAtTheOffsetOfUtcIsShownAsUtc() {
+		Message mail = email(MessageKind.NEW_REQUEST);
+
+		for (String zone : List.of("UTC", "Z", "Etc/UTC", "GMT", "Europe/London")) {
+			assertThat(texts.render(mail, ENGLISH, ZoneId.of(zone)).text()).as(zone)
+				.contains("Deadline: 6 November 2026, 14:11 (UTC)\n");
+		}
+	}
+
+	@Test
+	void eachKindLinksWhereItsReaderActs() {
+		String request = "/approvals/" + REQUEST;
+		assertThat(MessageTexts.path(email(MessageKind.NEW_REQUEST))).isEqualTo(request);
+		assertThat(MessageTexts.path(email(MessageKind.FIRST_REMINDER))).isEqualTo(request);
+		assertThat(MessageTexts.path(email(MessageKind.SECOND_REMINDER))).isEqualTo(request);
+		assertThat(MessageTexts.path(email(MessageKind.QUORUM_REDUCED))).isEqualTo("/admin");
+		assertThat(MessageTexts.path(email(MessageKind.NO_APPROVER))).isEqualTo("/admin");
+		assertThat(MessageTexts.path(email(MessageKind.BYPASS))).isEqualTo("/admin/audit");
+
+		for (Wording wording : WORDINGS) {
+			Message mail = email(wording.kind());
+			Rendered rendered = texts.render(mail, ENGLISH, UTC);
+			assertThat(rendered.link()).as(wording.kind().name()).isEqualTo(MessageTexts.path(mail));
+			assertThat(rendered.text()).as(wording.kind().name())
+				.contains("Open the request: " + APP_URL + MessageTexts.path(mail) + "\n");
+		}
+	}
+
+	@Test
+	void theLinkOfAnSmsIsTheLastThingInIt() {
+		Message sms = message(MessageKind.BYPASS, Channel.SMS, OrderEvents.ORDER_SUBJECT_TYPE, TITLE);
+
+		Rendered rendered = texts.render(sms, ENGLISH, UTC);
+
+		assertThat(rendered.link()).isEqualTo("/admin/audit");
+		assertThat(rendered.text()).endsWith(" " + APP_URL + "/admin/audit");
+	}
+
+	@Test
+	void aTrailingSlashOfTheAppUrlIsDropped() {
+		MessageTexts slashed = textsFor("https://approvals.example.com/");
+		MessageTexts underAPath = textsFor("http://localhost:4200/gate/");
+
+		assertThat(slashed.render(email(MessageKind.NEW_REQUEST), ENGLISH, UTC).text())
+			.contains("Open the request: https://approvals.example.com/approvals/" + REQUEST + "\n");
+		assertThat(underAPath.render(message(MessageKind.BYPASS, Channel.SMS, "expense", TITLE), ENGLISH, UTC).text())
+			.endsWith(" http://localhost:4200/gate/admin/audit");
+	}
+}

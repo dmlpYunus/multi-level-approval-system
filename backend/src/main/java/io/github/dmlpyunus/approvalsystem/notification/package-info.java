@@ -14,6 +14,10 @@
  * keeps the facts, the request's type, title and deadline and the recipient's name and address as they were then, and
  * not the text. Only users with an open account are told, and only through a channel that has a sender or, with the
  * demo data, a test box. A message waits for its sender, or, where the channel has none, is kept for the test boxes.
+ * <p>
+ * {@link MessageTexts} writes the text from the facts, in Turkish or English, with a link that opens the request in
+ * the web app. The installation sets the web app's address, the language and the time zone ({@code APP_URL},
+ * {@code NOTIFICATION_LANGUAGE}, {@code NOTIFICATION_TIME_ZONE}), and a value that is not valid stops the start.
  */
 @org.springframework.modulith.ApplicationModule(displayName = "Notifications")
 package io.github.dmlpyunus.approvalsystem.notification;

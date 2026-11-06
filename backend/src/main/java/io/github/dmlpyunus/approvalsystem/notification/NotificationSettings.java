@@ -1,0 +1,106 @@
+package io.github.dmlpyunus.approvalsystem.notification;
+
+import org.springframework.boot.context.properties.ConfigurationProperties;
+
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.time.DateTimeException;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+
+/**
+ * What the installation sets for its messages, from {@code APP_URL}, {@code NOTIFICATION_LANGUAGE} and
+ * {@code NOTIFICATION_TIME_ZONE}: the address of the web app that a message links to, the language the real senders
+ * write in and the time zone they show a deadline in. A value that is not valid stops the application from starting,
+ * and the message names the variable, so that nobody learns from a link that does not open that the address was wrong.
+ * <p>
+ * The three are kept as the text they were set to, so that a refusal can be worded here: a time zone that is bound to a
+ * {@link ZoneId} by the framework fails with a message that does not say which variable it came from. {@link #locale()}
+ * and {@link #zone()} are the values to use.
+ *
+ * @param appUrl the address of the web app, an absolute {@code http} or {@code https} URL without a trailing
+ * {@code /}, so that a path can follow it
+ * @param language {@code en} or {@code tr}
+ * @param timeZone the id of a time zone, such as {@code UTC} or {@code Europe/Istanbul}
+ */
+@ConfigurationProperties("app.notifications")
+record NotificationSettings(String appUrl, String language, String timeZone) {
+
+	private static final Set<String> LANGUAGES = Set.of("en", "tr");
+
+	/**
+	 * @throws IllegalArgumentException when a value is not valid, with a phrase for each that names its variable
+	 */
+	NotificationSettings {
+		List<String> problems = new ArrayList<>();
+		if (!isWebAddress(appUrl)) {
+			problems.add("APP_URL must be an absolute http or https URL, without a query or fragment, such as "
+					+ "http://localhost:4200");
+		}
+		else {
+			appUrl = withoutTrailingSlashes(appUrl);
+		}
+		if (language == null || !LANGUAGES.contains(language)) {
+			problems.add("NOTIFICATION_LANGUAGE must be en or tr");
+		}
+		if (!isZone(timeZone)) {
+			problems.add("NOTIFICATION_TIME_ZONE must be a time zone, such as UTC or Europe/Istanbul");
+		}
+		if (!problems.isEmpty()) {
+			throw new IllegalArgumentException("The notification settings are not valid: " + String.join("; ", problems));
+		}
+	}
+
+	/** The language the real senders write in. */
+	Locale locale() {
+		return Locale.forLanguageTag(language);
+	}
+
+	/** The time zone the real senders show a deadline in. */
+	ZoneId zone() {
+		return ZoneId.of(timeZone);
+	}
+
+	/**
+	 * Whether {@code value} is an address that a path can follow: absolute, {@code http} or {@code https}, with a host
+	 * part, and with no query or fragment, which the path would end up inside.
+	 */
+	private static boolean isWebAddress(String value) {
+		if (value == null) {
+			return false;
+		}
+		try {
+			URI uri = new URI(value);
+			String scheme = uri.getScheme();
+			return scheme != null && (scheme.equalsIgnoreCase("http") || scheme.equalsIgnoreCase("https"))
+					&& uri.getRawAuthority() != null && uri.getRawQuery() == null && uri.getRawFragment() == null;
+		}
+		catch (URISyntaxException e) {
+			return false;
+		}
+	}
+
+	private static String withoutTrailingSlashes(String value) {
+		int end = value.length();
+		while (end > 0 && value.charAt(end - 1) == '/') {
+			end--;
+		}
+		return value.substring(0, end);
+	}
+
+	private static boolean isZone(String value) {
+		if (value == null) {
+			return false;
+		}
+		try {
+			ZoneId.of(value);
+			return true;
+		}
+		catch (DateTimeException e) {
+			return false;
+		}
+	}
+}
