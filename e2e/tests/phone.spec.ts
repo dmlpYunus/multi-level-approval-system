@@ -1,4 +1,4 @@
-import { DESKS, announcement, expect, logIn, openDesk, quantity, systemRequest, test } from './support';
+import { DESKS, announcement, expect, logIn, openCodeField, openDesk, quantity, systemRequest, test } from './support';
 
 test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
@@ -56,12 +56,7 @@ test('a request open at the approver, with the one-time code field open, fits a 
   // the code field, with the demo's code beside it, must wrap where the screen is narrow
   const sent = await announcement(request, 4);
   try {
-    await logIn(page, 'approver');
-    await page.goto(`/approvals/${sent.requestId}`);
-    const panel = page.locator('g-decision-panel');
-    await panel.getByRole('button', { name: 'Approve', exact: true }).click();
-    await expect(panel.getByLabel('One-time code')).toBeVisible();
-    await expect(panel.locator('g-code-field .demo')).toBeVisible();
+    await openCodeField(page, sent.requestId);
     expect(await page.evaluate(overflow)).toBe(0);
   } finally {
     await sent.cancel();

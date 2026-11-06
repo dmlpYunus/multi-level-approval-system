@@ -9,14 +9,13 @@ test.describe.configure({ timeout: 90_000 });
 test('a level-4 announcement is approved by two approvers, each with a code of their own, and its requester sees the outcome', async ({ requester, approver, request }) => {
   // level 4: a majority of its eligible approvers, who are approver4 and approver5
   const sent = await announcement(request, 4);
-  const title = sent.title;
   try {
     // the requester's page was open before the system sent it
-    const waiting = requester.getByRole('region', { name: 'Requests awaiting approval' }).locator('tbody tr').filter({ hasText: title });
+    const waiting = requester.getByRole('region', { name: 'Requests awaiting approval' }).locator('tbody tr').filter({ hasText: sent.title });
     await expect(waiting).toContainText('Toplu duyuru');
 
-    const row = approver.getByRole('region', { name: 'Requests awaiting approval' }).locator('tbody tr').filter({ hasText: title });
-    await row.getByRole('button', { name: title }).click();
+    const row = approver.getByRole('region', { name: 'Requests awaiting approval' }).locator('tbody tr').filter({ hasText: sent.title });
+    await row.getByRole('button', { name: sent.title }).click();
 
     // the first approval, on screen: the code stands beside the field, and the approval waits for it
     const panel = approver.locator('g-decision-panel');
@@ -30,7 +29,7 @@ test('a level-4 announcement is approved by two approvers, each with a code of t
     // the second, through the API with the code of the other approver, closes it
     await approveAs(request, 'approver4', sent.requestId);
     await expect(waiting).toHaveCount(0);
-    await expect(requester.getByRole('region', { name: 'Request history' }).locator('tbody tr').filter({ hasText: title })).toContainText('Approved');
+    await expect(requester.getByRole('region', { name: 'Request history' }).locator('tbody tr').filter({ hasText: sent.title })).toContainText('Approved');
   } finally {
     await sent.cancel();
   }
@@ -39,10 +38,9 @@ test('a level-4 announcement is approved by two approvers, each with a code of t
 test('a code the server does not accept is told on screen, and the approval goes through with the next one', async ({ approver, request }) => {
   // level 5: every eligible approver, who is approver5 alone
   const sent = await announcement(request, 5);
-  const title = sent.title;
   try {
-    await approver.getByRole('region', { name: 'Requests awaiting approval' }).locator('tbody tr').filter({ hasText: title })
-      .getByRole('button', { name: title }).click();
+    await approver.getByRole('region', { name: 'Requests awaiting approval' }).locator('tbody tr').filter({ hasText: sent.title })
+      .getByRole('button', { name: sent.title }).click();
 
     const panel = approver.locator('g-decision-panel');
     await panel.getByRole('button', { name: 'Approve', exact: true }).click();
@@ -64,17 +62,30 @@ test('a code the server does not accept is told on screen, and the approval goes
 
 test('an admin bypasses an order with a one-time code and a reason, and the audit trail flags the bypass', async ({ admin, request }) => {
   // level 1: one approval of any approver would do; the bypass is what is shown
+  const why = 'The client is waiting on the line';
   const order = await pendingOrder(request);
   try {
     await admin.getByRole('region', { name: 'Pending requests' }).locator('tbody tr').filter({ hasText: order.amount })
       .getByRole('button', { name: 'SISE Buy' }).click();
     await admin.getByRole('button', { name: 'Approve with bypass…' }).click();
 
-    // the bypass needs both, and the code stands beside its field
+    // the bypass needs both, and the code stands beside its field: with neither, and with either one cleared, the button is
+    // off. Each "off" follows an "on", so that it is read after the screen has drawn what was typed.
+    const code = admin.getByLabel('One-time code');
+    const reason = admin.getByLabel(/^Bypass reason/);
     const bypass = admin.getByRole('button', { name: 'Approve with bypass', exact: true });
     await expect(bypass).toBeDisabled();
-    await admin.getByLabel('One-time code').fill(await shownCode(admin.locator('g-code-field')));
-    await admin.getByLabel(/^Bypass reason/).fill('The client is waiting on the line');
+    const digits = await shownCode(admin.locator('g-code-field'));
+    await code.fill(digits);
+    await reason.fill(why);
+    await expect(bypass).toBeEnabled();
+    await reason.fill('');
+    await expect(bypass).toBeDisabled();
+    await reason.fill(why);
+    await expect(bypass).toBeEnabled();
+    await code.fill('');
+    await expect(bypass).toBeDisabled();
+    await code.fill(digits);
     await bypass.click();
     await expect(admin.getByRole('status').filter({ hasText: 'The request was approved.' })).toBeVisible();
 
@@ -84,7 +95,7 @@ test('an admin bypasses an order with a one-time code and a reason, and the audi
     const latest = admin.locator('tbody tr').first();
     await expect(latest).toContainText('Approved');
     await expect(latest).toContainText('Bypass');
-    await expect(latest).toContainText('The client is waiting on the line');
+    await expect(latest).toContainText(why);
     await expect(admin.getByRole('status')).toContainText('Verified');
   } finally {
     await order.cancelIfWaiting();

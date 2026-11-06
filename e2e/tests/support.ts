@@ -150,41 +150,71 @@ export async function announcement(api: APIRequestContext, level: number) {
 }
 
 /**
+ * The longest a test waits for a code: a code step lasts 30 s, and a person who has used the codes of this step and of
+ * the next one is given none until the step turns, so a step and some slack. That is longer than the 30 s Playwright
+ * gives a test by default: a test that may wait needs a test timeout above it, as codes.spec.ts sets.
+ */
+const NEXT_CODE_WAIT_MS = 35_000;
+
+/**
  * Approves a request as one of the demo approvers, through the API: the second approval of a request that needs two. A
  * request at a level that asks for a one-time code is approved with the approver's current demo code, which the demo
- * gives to its owner alone.
+ * gives to its owner alone. An approver who has used the codes of this step and of the next is waited for until the step
+ * turns (up to {@link NEXT_CODE_WAIT_MS}), so a test that may call this needs a test timeout above that, as codes.spec.ts
+ * sets.
  */
 export async function approveAs(api: APIRequestContext, username: string, requestId: string): Promise<void> {
   const headers = await bearer(api, username);
   const found = await api.get(`/api/approvals/${requestId}`, { headers });
   expect(found.status()).toBe(200);
   const request: { otpRequired: boolean } = await found.json();
-  const data = request.otpRequired ? { code: await demoCode(api, headers) } : undefined;
+  const data = request.otpRequired ? { code: await demoCode(api, username, headers) } : undefined;
   const response = await api.post(`/api/approvals/${requestId}/approve`, { headers, data });
   expect(response.status()).toBe(204);
 }
 
 /**
- * The demo code of the person the headers belong to, which the server accepts now. A person who has used the codes of
- * this step and the next one is given none until the step turns, so this asks again until there is one.
+ * The demo code of the approver the headers belong to, which the server accepts now. An approver who has used the codes
+ * of this step and of the next one is given none until the step turns, so this asks again until there is one, for up to
+ * {@link NEXT_CODE_WAIT_MS}. Only that is waited for: an answer that is not a 200 (a 404 for a person with no linked code,
+ * a 401) throws, which ends {@code expect.poll} at once, with the approver and the status in its message.
  */
-async function demoCode(api: APIRequestContext, headers: Record<string, string>): Promise<string> {
+async function demoCode(api: APIRequestContext, username: string, headers: Record<string, string>): Promise<string> {
   let code = '';
   await expect.poll(async () => {
-    code = (await (await api.get('/api/auth/code/demo', { headers })).json()).code ?? '';
+    const answer = await api.get('/api/auth/code/demo', { headers });
+    expect(answer.status(), `the demo code of ${username} was answered with ${answer.status()}`).toBe(200);
+    code = (await answer.json()).code ?? '';
     return code;
-  }, { timeout: 35_000 }).toMatch(/^\d{6}$/);
+  }, { timeout: NEXT_CODE_WAIT_MS }).toMatch(/^\d{6}$/);
   return code;
 }
 
 /**
  * The code the demo shows beside a code field (`Demo code: 482 913`), as the six digits to type, once the screen has one
- * to show. A person who has used the codes of this step and the next one is told the next is coming, and this waits.
+ * to show. A person who has used the codes of this step and of the next one is told the next is coming, and this waits for
+ * it, up to {@link NEXT_CODE_WAIT_MS}: a test that may call this needs a test timeout above that, as codes.spec.ts sets.
  */
 export async function shownCode(field: Locator): Promise<string> {
   const hint = field.getByText(/Demo code: \d{3} \d{3}/);
-  await expect(hint).toBeVisible({ timeout: 35_000 });
+  await expect(hint).toBeVisible({ timeout: NEXT_CODE_WAIT_MS });
   return (await hint.innerText()).replace(/\D/g, '');
+}
+
+/**
+ * Opens a request at the demo approver and presses Approve, so that the one-time code field stands on screen with the
+ * demo's code beside it, for the accessibility and the phone check of that step. The request is one at level 4 or 5, see
+ * {@link announcement}, and the test cancels it. This returns once the step has finished fading in: it comes in half
+ * transparent, and axe reads the contrast of what is half transparent while it does.
+ */
+export async function openCodeField(page: Page, requestId: string): Promise<void> {
+  await logIn(page, 'approver');
+  await page.goto(`/approvals/${requestId}`);
+  const panel = page.locator('g-decision-panel');
+  await panel.getByRole('button', { name: 'Approve', exact: true }).click();
+  await expect(panel.getByLabel('One-time code')).toBeVisible();
+  await expect(panel.locator('g-code-field .demo')).toBeVisible();
+  await expect(panel.getByRole('group')).toHaveCSS('opacity', '1');
 }
 
 /** A code that is wrong for the same person: the digits of the one shown, each one on. */
@@ -220,6 +250,11 @@ export async function closeSystem(api: APIRequestContext, code: string): Promise
  * The rule of a level as the API gives it now, in whole minutes, and the way to put it back as it was: for a test that
  * changes a rule on screen and must leave it as it found it, whatever its assertions say. Saving the rule a level has
  * already records nothing, so putting back a rule that did not change adds nothing to the audit trail.
+ *
+ * "As it was" is as it is when this is called. A run that a test timeout killed, when `finally` cannot run, leaves the
+ * rule changed, and the next run takes the changed rule for the original and puts that back. If a run was killed so, put
+ * the level back to the demo's seed (level 3 is 2 approvals, 30 minutes, no code, no SMS) on the Level rules screen as an
+ * admin, or start a fresh stack.
  */
 export async function ruleOf(api: APIRequestContext, level: number) {
   const headers = await bearer(api, 'admin');

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { closeSystem, closeUser, expect, logInAs, quantity, ruleOf, test } from './support';
+import { closeSystem, closeUser, expect, logInAs, ruleOf, test } from './support';
 
 // A user or a system that an admin adds stays in the database for good, and a rule applies to every request that comes
 // after it, so each test closes what it added and puts back what it changed, whatever its assertions say.
@@ -15,7 +15,7 @@ test('an admin adds a level-3 approver, who logs in with the demo password and l
     await admin.getByLabel('Name', { exact: true }).fill(name);
     await admin.getByLabel('Username', { exact: true }).fill(username);
     await admin.getByLabel('Email').fill(`${username}@example.com`);
-    await admin.getByLabel('Phone').fill(`+90555${quantity(1_000_000, 9_999_999)}`);
+    await admin.getByLabel('Phone').fill('+905551234567');
     await admin.getByLabel('Role').selectOption({ label: 'Approver' });
     await admin.getByLabel('Level').selectOption({ label: '3 Medium' });
     await admin.getByRole('button', { name: 'Add', exact: true }).click();
@@ -59,16 +59,20 @@ test('an admin connects a system and is shown its key once, and closes it', asyn
     // the key and the secret of its webhooks are on the screen this once
     const handover = admin.getByRole('region', { name: 'System connected' });
     const key = handover.getByRole('textbox', { name: 'System key' });
+    const secret = handover.getByRole('textbox', { name: 'Webhook signing secret' });
     await expect(key).toHaveText(/^mlas_\S+$/);
-    await expect(handover.getByRole('textbox', { name: 'Webhook signing secret' })).toHaveText(/^whsec_\S+$/);
-    const shown = await key.innerText();
+    await expect(secret).toHaveText(/^whsec_\S+$/);
+    const shownKey = await key.innerText();
+    const shownSecret = await secret.innerText();
 
-    // after a reload the system is in the list and its key is nowhere
+    // after a reload the system is in the list, and neither its key nor its secret is anywhere
     await admin.reload();
     const row = admin.locator('tbody tr').filter({ hasText: code });
     await expect(row).toContainText('Active');
     await expect(admin.getByRole('textbox', { name: 'System key' })).toHaveCount(0);
-    await expect(admin.locator('body')).not.toContainText(shown);
+    await expect(admin.getByRole('textbox', { name: 'Webhook signing secret' })).toHaveCount(0);
+    await expect(admin.locator('body')).not.toContainText(shownKey);
+    await expect(admin.locator('body')).not.toContainText(shownSecret);
 
     // closing asks once, in the row
     await row.getByRole('button', { name: `Close ${name}` }).click();
@@ -85,10 +89,11 @@ test('an admin changes the time limit of level 3, and the audit trail shows the 
   const minutes = rule.minutes + 5;
   try {
     await admin.getByRole('link', { name: 'Level rules', exact: true }).click();
-    await admin.getByRole('button', { name: 'Edit Level 3 (Medium)' }).click();
+    const edit = admin.getByRole('button', { name: 'Edit Level 3 (Medium)' });
+    await edit.click();
     await admin.getByLabel('Time limit').fill(String(minutes));
     await admin.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(admin.locator('tbody tr').filter({ hasText: 'Medium' })).toContainText(`${minutes} min`);
+    await expect(admin.locator('tbody tr').filter({ has: edit })).toContainText(`${minutes} min`);
 
     // the change is the latest entry of the trail
     await admin.getByRole('link', { name: 'Audit trail', exact: true }).click();
