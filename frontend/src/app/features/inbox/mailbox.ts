@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRend
 import { RouterLink } from '@angular/router';
 
 import { InboxMessage } from '../../api/models';
+import { MessageKey } from '../../core/i18n/tr';
 import { Drawer } from './drawer';
 import { Box } from './inbox.store';
 
@@ -39,7 +40,7 @@ import { Box } from './inbox.store';
               <div class="mail-brand">{{ i18n.t('app.name') }}</div>
               <div class="mail-body">
                 <p class="text">{{ current.text }}</p>
-                <a class="g-btn primary request" [routerLink]="current.link" (click)="openRequest()">{{ i18n.t('inbox.openRequest') }}</a>
+                <a class="g-btn primary request" [routerLink]="current.link" (click)="openRequest()">{{ i18n.t(openLabel(current.link)) }}</a>
               </div>
             </article>
           } @else if (messages(); as list) {
@@ -97,6 +98,16 @@ export class Mailbox extends Drawer {
     const id = this.openId();
     this.openId.set(null);
     this.focusOnceDrawn(`.mitem[data-id="${id}"]`);
+  }
+
+  /**
+   * What the link of an e-mail opens, by where it goes: the request, for an approver, and for an admin the page that deals
+   * with an alert, the pending requests or the audit trail.
+   */
+  protected openLabel(link: string): MessageKey {
+    if (link === '/admin/audit') return 'inbox.openAudit';
+    if (link === '/admin') return 'inbox.openPending';
+    return 'inbox.openRequest';
   }
 
   /** The name of whoever sent it, without the address that the open e-mail shows: {@code Name <address>} is {@code Name}. */

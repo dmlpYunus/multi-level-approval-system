@@ -15,16 +15,19 @@ import { Live, LiveMessage } from './live.service';
 
 describe('Alerts', () => {
   const changes = new Subject<LiveMessage>();
-  const user = signal<{ role: Role } | null>(null);
+  const user = signal<{ id: string; role: Role } | null>(null);
   const approval = vi.fn();
   const toast = vi.fn();
   const notice = vi.fn();
 
-  /** A request whose deadline is 14:08 on the clock of whoever reads it. */
-  const view = (title = 'Alış emri, GARAN') =>
-    ({ id: 'r1', title, deadline: new Date(2026, 10, 7, 14, 8).toISOString() }) as ApprovalView;
+  /** A request whose deadline is 14:08 today, 7 November 2026, on the clock of whoever reads it, unless {@code deadline} says otherwise. */
+  const view = (title = 'Alış emri, GARAN', deadline = new Date(2026, 10, 7, 14, 8)) =>
+    ({ id: 'r1', title, deadline: deadline.toISOString() }) as ApprovalView;
 
   beforeEach(() => {
+    // the morning of 7 November 2026, on the same clock: only the date is faked, the timers run as they do
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 10, 7, 9, 30));
     localStorage.setItem('mlas.lang', 'tr');
     approval.mockReturnValue(of(view()));
     TestBed.configureTestingModule({
@@ -45,11 +48,12 @@ describe('Alerts', () => {
     approval.mockReset();
     toast.mockReset();
     notice.mockReset();
+    vi.useRealTimers();
   });
 
   /** Starts the alerts of someone with {@code role}, and lets the live stream say {@code message}. */
   async function hear(role: Role, message: LiveMessage): Promise<void> {
-    user.set({ role });
+    user.set({ id: 'u1', role });
     TestBed.inject(Alerts).start();
     changes.next(message);
     await settle();
@@ -74,6 +78,32 @@ describe('Alerts', () => {
     expect(toast).toHaveBeenCalledWith({ title: 'New request: Alış emri, GARAN', detail: 'Deadline 14:08', open: '/approvals/r1' });
   });
 
+  it('gives the day of a deadline that is not today, as a time limit can reach into tomorrow', async () => {
+    approval.mockReturnValue(of(view('Alış emri, GARAN', new Date(2026, 10, 8, 14, 11))));
+
+    await hear('APPROVER', submitted);
+
+    expect(toast).toHaveBeenCalledWith({ title: 'Yeni talep: Alış emri, GARAN', detail: 'Son tarih 8 Kas 14:11', open: '/approvals/r1' });
+    expect(notice).toHaveBeenCalledWith('Yeni talep: Alış emri, GARAN', 'Son tarih 8 Kas 14:11', '/approvals/r1');
+  });
+
+  it('gives the day in English too', async () => {
+    localStorage.setItem('mlas.lang', 'en');
+    approval.mockReturnValue(of(view('Alış emri, GARAN', new Date(2026, 10, 8, 14, 11))));
+
+    await hear('APPROVER', submitted);
+
+    expect(toast).toHaveBeenCalledWith(expect.objectContaining({ detail: 'Deadline 8 Nov 14:11' }));
+  });
+
+  it('gives only the time of a deadline later today, however late', async () => {
+    approval.mockReturnValue(of(view('Alış emri, GARAN', new Date(2026, 10, 7, 23, 59))));
+
+    await hear('APPROVER', submitted);
+
+    expect(toast).toHaveBeenCalledWith(expect.objectContaining({ detail: 'Son tarih 23:59' }));
+  });
+
   it('asks the browser to say the same, which it does only to a tab that is hidden', async () => {
     await hear('APPROVER', submitted);
 
@@ -89,7 +119,7 @@ describe('Alerts', () => {
   });
 
   it('shows an approver nothing for the settling of a request, or for an alert', async () => {
-    user.set({ role: 'APPROVER' });
+    user.set({ id: 'u1', role: 'APPROVER' });
     TestBed.inject(Alerts).start();
 
     changes.next({ kind: 'request', requestId: 'r1', change: 'DECIDED' });
@@ -143,7 +173,7 @@ describe('Alerts', () => {
   });
 
   it.each(['TRADER', 'REQUESTER'] as const)('shows a %s nothing, for a new request or an alert', async role => {
-    user.set({ role });
+    user.set({ id: 'u1', role });
     TestBed.inject(Alerts).start();
 
     changes.next(submitted);
@@ -157,10 +187,10 @@ describe('Alerts', () => {
 
   it('shows nothing for a request that cannot be loaded, to an approver or an admin', async () => {
     approval.mockReturnValue(throwError(() => new Error('403')));
-    user.set({ role: 'APPROVER' });
+    user.set({ id: 'u1', role: 'APPROVER' });
     TestBed.inject(Alerts).start();
     changes.next(submitted);
-    user.set({ role: 'ADMIN' });
+    user.set({ id: 'u1', role: 'ADMIN' });
     changes.next(alert('NO_APPROVER'));
     await settle();
 
@@ -172,7 +202,7 @@ describe('Alerts', () => {
   it('shows nothing once the person has gone, for a request that was still being loaded', async () => {
     const loading = new Subject<ApprovalView>();
     approval.mockReturnValue(loading);
-    user.set({ role: 'APPROVER' });
+    user.set({ id: 'u1', role: 'APPROVER' });
     const alerts = TestBed.inject(Alerts);
     alerts.start();
     changes.next(submitted);
@@ -185,8 +215,32 @@ describe('Alerts', () => {
     expect(toast).not.toHaveBeenCalled();
   });
 
+  it.each<[Role, LiveMessage]>([
+    ['APPROVER', submitted],
+    ['ADMIN', alert('NO_APPROVER')]
+  ])('shows nothing to the next person, when the %s who heard of it logged out and another logged in while the request was being loaded', async (role, message) => {
+    const loading = new Subject<ApprovalView>();
+    approval.mockReturnValue(loading);
+    user.set({ id: 'u1', role });
+    const alerts = TestBed.inject(Alerts);
+    alerts.start();
+    changes.next(message);
+
+    // the logout stops the alerts, and the next login, of someone with the same role, starts them again
+    alerts.stop();
+    user.set(null);
+    user.set({ id: 'u2', role });
+    alerts.start();
+    loading.next(view());
+    loading.complete();
+    await settle();
+
+    expect(toast).not.toHaveBeenCalled();
+    expect(notice).not.toHaveBeenCalled();
+  });
+
   it('listens once, however often it is started, and no more once it has stopped', async () => {
-    user.set({ role: 'APPROVER' });
+    user.set({ id: 'u1', role: 'APPROVER' });
     const alerts = TestBed.inject(Alerts);
     alerts.start();
     alerts.start();
@@ -206,7 +260,7 @@ describe('Alerts', () => {
   });
 
   it('writes in the language the interface has now, not the one it had when it started', async () => {
-    user.set({ role: 'ADMIN' });
+    user.set({ id: 'u1', role: 'ADMIN' });
     TestBed.inject(Alerts).start();
     TestBed.inject(I18n).setLang('en');
 

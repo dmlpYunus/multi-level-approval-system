@@ -162,6 +162,27 @@ describe('Mailbox', () => {
     expect(TestBed.inject(InboxStore).isOpen('email')).toBe(false);
   });
 
+  it.each([
+    ['/approvals/r9', 'Talebi açın', 'Open the request'],
+    ['/admin', 'Bekleyen talepleri açın', 'Open the pending requests'],
+    ['/admin/audit', 'Denetim kaydını açın', 'Open the audit trail']
+  ])('says what the link of the mail opens, by where it goes: %s is "%s"', async (link, turkish, english) => {
+    const fixture = await openedWith([email('m1', { read: true, link })]);
+    click(fixture, rowsOf(fixture)[0] as HTMLButtonElement);
+
+    const mail = () => el(fixture).querySelector('article.mail')!;
+    expect(Array.from(mail().querySelectorAll('a')).map(a => ({ text: text(a), href: a.getAttribute('href') })))
+      .toEqual([{ text: turkish, href: link }]);
+
+    TestBed.inject(I18n).setLang('en');
+    TestBed.tick();
+    await settle();
+    await answer(call('GET', '/api/inbox/email'), [email('m1', { read: true, link })]);
+    await show(fixture);
+
+    expect(Array.from(mail().querySelectorAll('a')).map(a => text(a))).toEqual([english]);
+  });
+
   it('hands focus to the main when it opens a request, as a toast does: the page that opens decides from there, and the icon is not it', async () => {
     vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
     const main = document.body.appendChild(document.createElement('main'));

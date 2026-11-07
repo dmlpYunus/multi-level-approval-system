@@ -44,29 +44,40 @@ export class Alerts {
   }
 
   private async hear(message: LiveMessage): Promise<void> {
-    const role = this.auth.user()?.role;
-    if (role === 'APPROVER' && message.kind === 'request' && message.change === 'SUBMITTED') {
-      const request = await this.load(message.requestId);
+    const user = this.auth.user();
+    if (!user) return;
+    if (user.role === 'APPROVER' && message.kind === 'request' && message.change === 'SUBMITTED') {
+      const request = await this.load(message.requestId, user.id);
       if (request) this.newRequest(message.requestId, request);
-    } else if (role === 'ADMIN' && message.kind === 'alert' && Object.hasOwn(ALERTS, message.alert)) {
-      const request = await this.load(message.requestId);
+    } else if (user.role === 'ADMIN' && message.kind === 'alert' && Object.hasOwn(ALERTS, message.alert)) {
+      const request = await this.load(message.requestId, user.id);
       if (request) this.toasts.show({ title: this.i18n.t(ALERTS[message.alert].title, { title: request.title }), open: ALERTS[message.alert].open });
     }
   }
 
   private newRequest(id: string, request: ApprovalView): void {
     const title = this.i18n.t('alerts.newRequest', { title: request.title });
-    const detail = this.i18n.t('alerts.deadline', { time: this.i18n.time(request.deadline) });
+    const detail = this.i18n.t('alerts.deadline', { time: this.deadline(request.deadline) });
     const open = `/approvals/${id}`;
     this.toasts.show({ title, detail, open });
     this.notices.show(title, detail, open);
   }
 
-  /** The request, or nothing when it cannot be loaded or the person has gone while it was. */
-  private async load(id: string): Promise<ApprovalView | null> {
+  /** The time of a deadline later today, and the day with it otherwise, as a time limit can reach into tomorrow. */
+  private deadline(iso: string): string {
+    const at = new Date(iso), now = new Date();
+    const today = at.getFullYear() === now.getFullYear() && at.getMonth() === now.getMonth() && at.getDate() === now.getDate();
+    return today ? this.i18n.time(at) : `${this.i18n.day(at)} ${this.i18n.time(at)}`;
+  }
+
+  /**
+   * The request, or nothing when it cannot be loaded or the person who heard of it, {@code by}, has gone while it was:
+   * a logout and the next login can both come while it loads, and what was heard for one is not for the next.
+   */
+  private async load(id: string, by: string): Promise<ApprovalView | null> {
     try {
       const request = await firstValueFrom(this.api.approval(id));
-      return this.listening ? request : null;
+      return this.listening && this.auth.user()?.id === by ? request : null;
     } catch {
       return null;
     }

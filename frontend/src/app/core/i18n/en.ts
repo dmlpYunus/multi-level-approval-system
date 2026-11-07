@@ -25,6 +25,8 @@ export const en: Record<MessageKey, string> = {
   'inbox.from': 'From',
   'inbox.to': 'To',
   'inbox.openRequest': 'Open the request',
+  'inbox.openPending': 'Open the pending requests',
+  'inbox.openAudit': 'Open the audit trail',
   'inbox.emptyMailbox': 'The inbox is empty.',
   'inbox.emptyPhone': 'No messages.',
   'inbox.messages': 'Messages',

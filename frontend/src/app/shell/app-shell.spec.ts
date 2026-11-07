@@ -218,6 +218,24 @@ describe('AppShell', () => {
       expect(offer(shellOf('APPROVER'))).toBeNull();
     });
 
+    it('are not offered where a page cannot make a notification, as on Android, where the bell would turn on notices that never come', () => {
+      vi.stubGlobal('Notification', class {
+        static permission = 'default';
+        static requestPermission = vi.fn();
+        constructor() { throw new TypeError('Illegal constructor'); }
+      });
+
+      expect(offer(shellOf('APPROVER'))).toBeNull();
+    });
+
+    it('keep the name of the bell for a screen reader, and give it as a title, for the bar that shows it as an icon alone', () => {
+      browser('default');
+
+      const bell = offer(shellOf('APPROVER'))!;
+      expect(bell.getAttribute('title')).toBe('Tarayıcı bildirimlerini açın');
+      expect(bell.querySelector('span')?.textContent).toBe('Tarayıcı bildirimlerini açın');
+    });
+
     it('are not offered while a step of the first login is left: no notice reaches the person before it is taken', () => {
       browser('default');
 
@@ -374,13 +392,42 @@ describe('AppShell', () => {
         .map(rule => (rule as CSSStyleRule).selectorText);
     }
 
-    it.each([520, 1240])('gives the layout it makes room with, below %s pixels, to the bar that has the icons and to no other', width => {
+    it.each([520, 1279, 1440])('gives the layout it makes room with, below %s pixels, to the bar that has the icons and to no other', width => {
       shellOf('TRADER');
 
       const selectors = selectorsBelow(width);
 
       expect(selectors.length).toBeGreaterThan(0);
       expect(selectors.filter(selector => !selector.includes('.boxed'))).toEqual([]);
+    });
+
+    /**
+     * The declarations of the rule for {@code selector} in the media rule whose condition holds {@code condition}, read
+     * without the attributes that scope the component's styles to it.
+     */
+    function ruleIn(condition: string, selector: string): CSSStyleDeclaration | undefined {
+      const unscoped = (text: string) => text.replace(/\[_ngcontent-[^\]]*\]/g, '').split(',').map(part => part.trim().replace(/\s+/g, ' '));
+      return Array.from(document.styleSheets)
+        .flatMap(sheet => Array.from(sheet.cssRules))
+        .filter(rule => rule.constructor.name === 'CSSMediaRule' && (rule as CSSMediaRule).media.mediaText.includes(condition))
+        .flatMap(media => Array.from((media as CSSMediaRule).cssRules) as CSSStyleRule[])
+        .find(rule => unscoped(rule.selectorText).includes(selector))?.style;
+    }
+
+    it('shows the bell of that bar as an icon alone up to 1440 pixels, where its name would not fit beside the icons', () => {
+      shellOf('TRADER');
+
+      const label = ruleIn('max-width: 1440px', '.boxed .bell span');
+      expect(label?.getPropertyValue('position')).toBe('absolute');
+      expect(label?.getPropertyValue('width')).toBe('1px');
+    });
+
+    it('keeps each label of that bar on one line, above the width of a phone', () => {
+      shellOf('TRADER');
+
+      for (const selector of ['.boxed .out', '.boxed .who small']) {
+        expect(ruleIn('min-width: 721px', selector)?.getPropertyValue('white-space'), selector).toBe('nowrap');
+      }
     });
 
     it('shows the count only while it is above 0, and says no more than the name then', async () => {

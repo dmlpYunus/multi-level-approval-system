@@ -14,7 +14,7 @@
   <div class="user">
     <span class="who"><b>{{ auth.user()?.displayName }}</b><span class="sr-only">, </span><small>{{ roleLine() }}</small></span>
     @if (offerNotices()) {
-      <button type="button" class="out bell" (click)="askForNotices()"><i class="pi pi-bell" aria-hidden="true"></i><span>{{ i18n.t('shell.notices') }}</span></button>
+      <button type="button" class="out bell" [attr.title]="i18n.t('shell.notices')" (click)="askForNotices()"><i class="pi pi-bell" aria-hidden="true"></i><span>{{ i18n.t('shell.notices') }}</span></button>
     }
     @if (inbox.available()) {
       <button type="button" class="out box" [attr.aria-label]="boxName('email')" [attr.title]="i18n.t('inbox.mailbox')" (click)="openMailbox($event)">

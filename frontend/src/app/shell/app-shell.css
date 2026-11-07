@@ -28,11 +28,21 @@
   .nav { order: 3; width: 100%; overflow-x: auto; }
   .nav a, .nav .planned { padding: 8px 12px 8px 0; }
 }
-/* With the mailbox and the phone beside them, an approver's or an admin's bar is out of room sooner: the navigation moves down at the same point, a screen wider */
-@media (max-width: 1240px) {
+/* With the mailbox and the phone beside them, an approver's or an admin's bar is out of room sooner: the navigation moves down at the same point, a screen wider, below 1280 px, where an admin's five links would leave their name no room on one line */
+@media (max-width: 1279px) {
   .boxed { flex-wrap: wrap; gap: 6px 16px; padding: 10px 16px 0; }
   .boxed .nav { order: 3; width: 100%; overflow-x: auto; }
   .boxed .nav a, .boxed .nav .planned { padding: 8px 12px 8px 0; }
+}
+/* In the bar with the mailbox and the phone, every label keeps to one line above the width of a phone */
+@media (min-width: 721px) {
+  .boxed .out, .boxed .who small { white-space: nowrap; }
+}
+/* Up to 1440 px, the bell's name does not fit beside the mailbox and the phone: it shows its icon alone, as they do, and keeps its name for a screen reader and as its title */
+@media (min-width: 721px) and (max-width: 1440px) {
+  .boxed .bell { padding: 6px 9px; }
+  .boxed .bell .pi { font-size: 15px; }
+  .boxed .bell span { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 /* Phone: approvers arrive from a link; name and role share one line */
 @media (max-width: 720px) {

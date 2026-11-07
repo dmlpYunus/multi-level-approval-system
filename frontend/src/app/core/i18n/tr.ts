@@ -23,6 +23,8 @@ export const tr = {
   'inbox.from': 'Kimden',
   'inbox.to': 'Kime',
   'inbox.openRequest': 'Talebi açın',
+  'inbox.openPending': 'Bekleyen talepleri açın',
+  'inbox.openAudit': 'Denetim kaydını açın',
   'inbox.emptyMailbox': 'Gelen kutusu boş.',
   'inbox.emptyPhone': 'Mesaj yok.',
   'inbox.messages': 'Mesajlar',
