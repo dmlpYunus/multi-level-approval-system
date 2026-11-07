@@ -1,6 +1,7 @@
-import { ChangeDetectionStrategy, Component, Injectable, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injectable, afterRenderEffect, effect, inject, signal, untracked } from '@angular/core';
 import { Router } from '@angular/router';
 
+import { Auth } from '../core/auth/auth.service';
 import { I18n } from '../core/i18n/i18n.service';
 import { media } from '../core/media';
 
@@ -15,48 +16,120 @@ const MOST = 3;
 const WITH_BUTTON_MS = 9_000;
 const WITHOUT_BUTTON_MS = 4_000;
 
-/** The toasts on screen, which {@link ToastStack} draws. Anything may {@code show} one. */
+/**
+ * The toasts on screen, which {@link ToastStack} draws. Anything may {@code show} one.
+ *
+ * Each toast counts down its own time, but not while someone is reading: the pointer is over the toasts or focus is
+ * inside them, nor while the tab is out of sight (a toast that arrives then is there when the tab is back). They go
+ * with the person: a logout clears them, as does the shell's end, so that the next person is never shown a request
+ * title and link that were meant for the one before.
+ */
 @Injectable({ providedIn: 'root' })
 export class Toasts {
+  private readonly auth = inject(Auth);
   private readonly shown = signal<Shown[]>([]);
-  private readonly timers = new Map<number, ReturnType<typeof setTimeout>>();
+  /** How long each toast has still to go. */
+  private readonly left = new Map<number, number>();
+  /** The toasts that are counting down now: the timer of each, and when it started. */
+  private readonly counting = new Map<number, { timer: ReturnType<typeof setTimeout>; since: number }>();
+  private pointerOver = false;
+  private focusInside = false;
   private last = 0;
 
   /** The toasts on screen, the oldest first. */
   readonly list = this.shown.asReadonly();
 
+  constructor() {
+    const visibility = () => this.sync();
+    document.addEventListener('visibilitychange', visibility);
+    inject(DestroyRef).onDestroy(() => {
+      document.removeEventListener('visibilitychange', visibility);
+      this.clear();
+    });
+    // nobody logged in, nobody to show a toast to
+    effect(() => { if (!this.auth.loggedIn()) untracked(() => this.clear()); });
+  }
+
   show(toast: Toast): void {
     const id = ++this.last;
     const kept = [...this.shown(), { ...toast, id }].slice(-MOST);
-    this.shown().filter(old => !kept.some(toastKept => toastKept.id === old.id)).forEach(old => this.stopTimer(old.id));
+    this.shown().filter(old => !kept.some(toastKept => toastKept.id === old.id)).forEach(old => this.forget(old.id));
     this.shown.set(kept);
-    this.timers.set(id, setTimeout(() => this.close(id), toast.open ? WITH_BUTTON_MS : WITHOUT_BUTTON_MS));
+    this.left.set(id, toast.open ? WITH_BUTTON_MS : WITHOUT_BUTTON_MS);
+    if (!this.reading()) this.count(id);
   }
 
   close(id: number): void {
-    this.stopTimer(id);
+    this.forget(id);
     this.shown.update(list => list.filter(toast => toast.id !== id));
+    if (this.shown().length === 0) this.pointerOver = this.focusInside = false;
   }
 
-  private stopTimer(id: number): void {
-    clearTimeout(this.timers.get(id));
-    this.timers.delete(id);
+  /** Takes every toast off the screen, and with them their timers and whatever held them. */
+  clear(): void {
+    this.counting.forEach(({ timer }) => clearTimeout(timer));
+    this.counting.clear();
+    this.left.clear();
+    this.pointerOver = this.focusInside = false;
+    if (this.shown().length) this.shown.set([]);
+  }
+
+  /** The pointer is over the toasts, or focus is inside them (or not any more): their time stands still while it is. */
+  hold(by: 'pointer' | 'focus', on: boolean): void {
+    if (by === 'pointer') this.pointerOver = on;
+    else this.focusInside = on;
+    this.sync();
+  }
+
+  private reading(): boolean {
+    return this.pointerOver || this.focusInside || document.visibilityState === 'hidden';
+  }
+
+  private sync(): void {
+    if (this.reading()) this.pause();
+    else this.left.forEach((_, id) => { if (!this.counting.has(id)) this.count(id); });
+  }
+
+  private count(id: number): void {
+    this.counting.set(id, { timer: setTimeout(() => this.close(id), this.left.get(id)), since: Date.now() });
+  }
+
+  private pause(): void {
+    this.counting.forEach(({ timer, since }, id) => {
+      clearTimeout(timer);
+      this.left.set(id, Math.max(0, this.left.get(id)! - (Date.now() - since)));
+    });
+    this.counting.clear();
+  }
+
+  private forget(id: number): void {
+    clearTimeout(this.counting.get(id)?.timer);
+    this.counting.delete(id);
+    this.left.delete(id);
   }
 }
 
 /**
  * Draws the toasts: at the bottom left, newest last, in a polite live region that is there before the first toast, so
- * that a screen reader speaks each as it arrives. Below 720 pixels they sit at the top, under the bar, because the
- * decision dock of the approver is stuck to the bottom of a phone's screen and no toast may cover its buttons.
+ * that a screen reader speaks each as it arrives. Below 1180 pixels, where a request is one column and its decision
+ * buttons come last (and on a phone are stuck to the bottom of the screen), they sit at the top, under the bar, and
+ * no toast covers those buttons.
+ *
+ * Their time stands still while the pointer is over them or focus is inside them. A toast that goes while focus is on
+ * it (it was closed from the keyboard, or a new one pushed it out) hands focus on to the next toast's first button, or
+ * else to the page's main, so that focus never lands on a node that is gone. Aç leaves that to the navigation: the page it opens
+ * may put focus where it wants it, and only if it leaves it nowhere does the main take it.
  */
 @Component({
   selector: 'g-toasts',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { '[class.top]': 'phone()' },
+  host: { '[class.top]': 'narrow()' },
   template: `
-    <div class="toasts" aria-live="polite">
+    <div class="toasts" aria-live="polite"
+         (pointerenter)="toasts.hold('pointer', true)" (pointerleave)="toasts.hold('pointer', false)"
+         (focusin)="focusedIn($event)" (focusout)="focusedOut()">
       @for (toast of toasts.list(); track toast.id) {
-        <div class="toast">
+        <div class="toast" [attr.data-id]="toast.id">
           <div class="text">
             <b [id]="'toast-' + toast.id">{{ toast.title }}</b>
             @if (toast.detail) { <span class="detail">{{ toast.detail }}</span> }
@@ -64,7 +137,7 @@ export class Toasts {
           @if (toast.open) {
             <button type="button" class="g-btn-sm" [attr.aria-describedby]="'toast-' + toast.id" (click)="open(toast)">{{ i18n.t('toasts.open') }}</button>
           }
-          <button type="button" class="close" (click)="toasts.close(toast.id)"><i class="pi pi-times" aria-hidden="true"></i><span class="sr-only">{{ i18n.t('common.close') }}</span></button>
+          <button type="button" class="close" (click)="close(toast, $event)"><i class="pi pi-times" aria-hidden="true"></i><span class="sr-only">{{ i18n.t('common.close') }}</span></button>
         </div>
       }
     </div>`,
@@ -80,7 +153,7 @@ export class Toasts {
     @keyframes toast-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
     @keyframes toast-in-top { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
 
-    /* a phone: just under the bar, where the page starts, and stuck to the top of the screen once the bar has gone by */
+    /* a phone or a tablet: just under the bar, where the page starts, and stuck to the top of the screen once the bar has gone by */
     :host(.top) { position: sticky; top: 0; height: 0; z-index: 50; }
     :host(.top) .toasts { position: absolute; top: 8px; bottom: auto; }
     :host(.top) .toast { animation-name: toast-in-top; }
@@ -94,10 +167,66 @@ export class ToastStack {
   protected readonly toasts = inject(Toasts);
   protected readonly i18n = inject(I18n);
   private readonly router = inject(Router);
-  protected readonly phone = media('(max-width: 720px)');
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  protected readonly narrow = media('(max-width: 1180px)');
+  /** The toast that has focus, while one does. */
+  private focused: number | null = null;
 
-  protected open(toast: Toast & { id: number }): void {
+  constructor() {
+    afterRenderEffect(() => this.keepFocus(this.toasts.list()));
+  }
+
+  protected focusedIn(event: FocusEvent): void {
+    this.focused = this.idOf(event.target);
+    this.toasts.hold('focus', true);
+  }
+
+  /** Moving from one button to another leaves and enters in one go, with no time between that could be counted. */
+  protected focusedOut(): void {
+    this.focused = null;
+    this.toasts.hold('focus', false);
+  }
+
+  /**
+   * Closes a toast. From the keyboard (a click with no pointer: {@code detail} is 0), focus goes on to the next toast. A
+   * click of the mouse has no use for a place to land, and keeping focus among the toasts would hold the others still
+   * long after the pointer has left, so focus goes to the main and they go on counting.
+   */
+  protected close(toast: Shown, event: MouseEvent): void {
+    if (event.detail > 0 && this.focused === toast.id) this.focusMain();
     this.toasts.close(toast.id);
-    void this.router.navigateByUrl(toast.open!);
+  }
+
+  protected async open(toast: Shown): Promise<void> {
+    const hadFocus = this.focused === toast.id;
+    // the page that opens decides where focus goes; this only keeps it from being left on the toast that is gone
+    this.focused = null;
+    this.toasts.hold('focus', false);
+    this.toasts.close(toast.id);
+    await this.router.navigateByUrl(toast.open!);
+    if (hadFocus && (!document.activeElement || document.activeElement === document.body)) this.focusMain();
+  }
+
+  /** After the toasts are drawn: if the toast that had focus is gone, focus goes on to the next one, or to the main. */
+  private keepFocus(list: readonly Shown[]): void {
+    if (this.focused === null || list.some(toast => toast.id === this.focused)) return;
+    const next = list.find(toast => toast.id > this.focused!);
+    const button = next && this.host.querySelector<HTMLElement>(`.toast[data-id="${next.id}"] button`);
+    if (button) {
+      button.focus();
+    } else {
+      this.focused = null;
+      this.toasts.hold('focus', false);
+      this.focusMain();
+    }
+  }
+
+  private focusMain(): void {
+    document.querySelector<HTMLElement>('main')?.focus();
+  }
+
+  private idOf(target: EventTarget | null): number | null {
+    const id = (target as Element | null)?.closest?.('.toast')?.getAttribute('data-id');
+    return id ? Number(id) : null;
   }
 }

@@ -11,9 +11,12 @@ import { I18n } from '../../core/i18n/i18n.service';
 import { MessageKey } from '../../core/i18n/tr';
 import { LangSwitch } from '../../ui/lang-switch';
 
-/** The page that {@code next} names, if it is one of this app: it starts with a single slash, and is not the login page itself. */
-function pageOfApp(next: string | undefined): string | null {
-  if (!next || !next.startsWith('/') || next.startsWith('//') || next.startsWith('/\\')) return null;
+/**
+ * The page that {@code next} names, if it is one of this app: it starts with a single slash, and is not the login page
+ * itself. A {@code next} that is not a string is none: an address that repeats it (?next=a&next=b) arrives as an array.
+ */
+function pageOfApp(next: unknown): string | null {
+  if (typeof next !== 'string' || !next.startsWith('/') || next.startsWith('//') || next.startsWith('/\\')) return null;
   const path = next.split(/[?#]/)[0].replace(/\/+$/, '');
   return path === '/login' ? null : next;
 }
@@ -37,7 +40,7 @@ export class LoginPage {
   /** ?reason=expired after a 401 */
   readonly reason = input<string>();
   /** ?next=/approvals/… when a page was asked for while nobody was logged in: the login goes on to it. */
-  readonly next = input<string>();
+  readonly next = input<string | string[]>();
 
   /** The demo people are there with the demo data only. Until the server has said, they are shown, so that a start that could not ask never hides them in the demo. */
   protected readonly demoShown = computed(() => this.config.demo() !== false);

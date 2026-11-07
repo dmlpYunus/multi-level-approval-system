@@ -2,14 +2,16 @@ import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { EMPTY } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Role } from '../api/models';
 import { Alerts } from '../core/alerts';
+import { Auth } from '../core/auth/auth.service';
 import { Live } from '../core/live.service';
 import { settle } from '../ui/page.testing';
+import { Toasts } from '../ui/toasts';
 import { AppShell } from './app-shell';
 
 /** What a browser's {@code Notification} does, as far as the shell asks for it. jsdom has none. */
@@ -39,6 +41,7 @@ describe('AppShell', () => {
     TestBed.resetTestingModule();
     sessionStorage.clear();
     vi.unstubAllGlobals();
+    vi.useRealTimers();
   });
 
   /** The shell of a person with {@code role}, who has the step {@code setup} of the first login to take, if any. */
@@ -115,6 +118,57 @@ describe('AppShell', () => {
     expect(shell.querySelector('header.bar')!.nextElementSibling).toBe(toasts);
   });
 
+  describe('the toasts', () => {
+    it('go with the shell: it clears them, and the timers that count them, when it is destroyed', () => {
+      vi.useFakeTimers();
+      const fixture = shellOf('APPROVER');
+      const toasts = TestBed.inject(Toasts);
+      toasts.show({ title: 'Yeni talep: Alış emri', open: '/approvals/r1' });
+
+      fixture.destroy();
+
+      expect(toasts.list()).toEqual([]);
+    });
+
+    it('are gone for the next person to log in: what one was shown, with the title and the link of a request, is not shown to the next', () => {
+      vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      const auth = TestBed.inject(Auth);
+      const first = shellOf('APPROVER');
+      TestBed.inject(Toasts).show({ title: 'Yeni talep: Alış emri', detail: 'Son tarih 14:08', open: '/approvals/r1' });
+      first.detectChanges();
+      expect((first.nativeElement as HTMLElement).querySelectorAll('.toast')).toHaveLength(1);
+
+      // the logout takes the person to the login page, which is outside the shell
+      auth.logout();
+      TestBed.tick();
+      first.destroy();
+      auth.applyLogin({
+        accessToken: 'next-token', tokenType: 'Bearer', expiresAt: '2026-11-08T10:00:00Z',
+        user: { id: 'u2', username: 'other', displayName: 'Ayşe Şahin', role: 'ADMIN', approvalLevel: null }
+      });
+      const second = TestBed.createComponent(AppShell);
+      second.detectChanges();
+
+      expect((second.nativeElement as HTMLElement).querySelectorAll('.toast')).toHaveLength(0);
+      expect((second.nativeElement as HTMLElement).textContent).not.toContain('Alış emri');
+    });
+
+    it('move focus to the main, which takes it, when the last one is closed from the keyboard', () => {
+      const fixture = shellOf('ADMIN');
+      const shell = fixture.nativeElement as HTMLElement;
+      TestBed.inject(Toasts).show({ title: 'Kopyalandı' });
+      fixture.detectChanges();
+      const close = shell.querySelector<HTMLButtonElement>('.toast button.close')!;
+      close.focus();
+
+      close.click();
+      fixture.detectChanges();
+
+      expect(shell.querySelector('main')!.getAttribute('tabindex')).toBe('-1');
+      expect(document.activeElement).toBe(shell.querySelector('main'));
+    });
+  });
+
   describe('the browser notifications', () => {
     /** A browser with {@code Notification}, in which the person has answered {@code permission}, and answers the question with {@code answers}. */
     function browser(permission: NotificationPermission, answers: NotificationPermission = 'granted'): void {
@@ -186,6 +240,48 @@ describe('AppShell', () => {
       fixture.detectChanges();
 
       expect(offer(fixture)).toBeNull();
+    });
+
+    it('hand focus on to the language switch when the bell had it and goes', async () => {
+      browser('default', 'granted');
+      const fixture = shellOf('APPROVER');
+      const bell = offer(fixture)!;
+      bell.focus();
+
+      bell.click();
+      await settle();
+      fixture.detectChanges();
+
+      expect(offer(fixture)).toBeNull();
+      expect(document.activeElement).toBe((fixture.nativeElement as HTMLElement).querySelector('g-lang-switch button'));
+    });
+
+    it('leave focus where it is when the bell did not have it', async () => {
+      browser('default', 'granted');
+      const fixture = shellOf('APPROVER');
+      const elsewhere = document.createElement('input');
+      document.body.appendChild(elsewhere);
+      elsewhere.focus();
+
+      offer(fixture)!.click();
+      await settle();
+      fixture.detectChanges();
+
+      expect(document.activeElement).toBe(elsewhere);
+      elsewhere.remove();
+    });
+
+    it('keep focus on the bell when the person closes the question of the browser without an answer', async () => {
+      browser('default', 'default');
+      const fixture = shellOf('APPROVER');
+      const bell = offer(fixture)!;
+      bell.focus();
+
+      bell.click();
+      await settle();
+      fixture.detectChanges();
+
+      expect(document.activeElement).toBe(offer(fixture));
     });
 
     it('stay on offer when the person closes the question of the browser without an answer', async () => {

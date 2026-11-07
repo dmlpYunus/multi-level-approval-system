@@ -14,6 +14,7 @@
 .out { display: flex; align-items: center; gap: 6px; background: none; border: 1px solid var(--g-cover-line); color: var(--g-cover-ink); border-radius: 6px; padding: 5px 10px; font-size: 13px; cursor: pointer; }
 .out:hover { background: var(--g-cover-hover); }
 .bar :focus-visible { outline-color: var(--g-white); }
+.page:focus { outline: none; }
 .page { padding: 20px 24px 28px; display: grid; gap: 20px; max-width: 1440px; margin-inline: auto; }
 .page > * { min-width: 0; }
 

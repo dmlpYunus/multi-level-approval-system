@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, inject } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 
 import { Alerts } from '../core/alerts';
@@ -9,7 +9,7 @@ import { MessageKey } from '../core/i18n/tr';
 import { Live } from '../core/live.service';
 import { QueueCount } from '../core/queue-count';
 import { LangSwitch } from '../ui/lang-switch';
-import { ToastStack } from '../ui/toasts';
+import { ToastStack, Toasts } from '../ui/toasts';
 
 type NavItem = { label: MessageKey; link?: string; exact?: boolean };
 
@@ -32,6 +32,7 @@ export class AppShell {
   protected readonly i18n = inject(I18n);
   protected readonly queue = inject(QueueCount);
   protected readonly notices = inject(BrowserNotices);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 
   protected readonly nav = computed<NavItem[]>(() => {
     if (this.auth.setup()) return [];
@@ -53,13 +54,28 @@ export class AppShell {
     this.auth.user()?.role === 'APPROVER' && !this.auth.setup() && this.notices.permission() === 'default');
 
   constructor() {
-    const live = inject(Live), alerts = inject(Alerts);
+    const live = inject(Live), alerts = inject(Alerts), toasts = inject(Toasts);
     live.start();
     alerts.start();
     inject(DestroyRef).onDestroy(() => {
       alerts.stop();
       live.stop();
+      // what one person was shown is not for the next
+      toasts.clear();
     });
+  }
+
+  /**
+   * Asks the browser for the permission. The button goes once the browser has answered, and if it had focus, focus goes
+   * on to the next control of the bar, the language switch, instead of being left on a button that is gone.
+   */
+  protected async askForNotices(): Promise<void> {
+    const hadFocus = document.activeElement?.classList.contains('bell') ?? false;
+    await this.notices.ask();
+    const focus = document.activeElement;
+    if (hadFocus && this.notices.permission() !== 'default' && (!focus || focus === document.body || focus.classList.contains('bell'))) {
+      this.host.querySelector<HTMLElement>('g-lang-switch button')?.focus();
+    }
   }
 
   protected readonly roleLine = computed(() => {

@@ -45,8 +45,8 @@ describe('LoginPage', () => {
     await loaded;
   }
 
-  /** The page, as the router opens it: {@code next} is the page the person was sent from, in the address. */
-  function render(next?: string): ComponentFixture<LoginPage> {
+  /** The page, as the router opens it: {@code next} is the page the person was sent from, in the address (an array when the address repeats it). */
+  function render(next?: unknown): ComponentFixture<LoginPage> {
     const fixture = TestBed.createComponent(LoginPage);
     if (next !== undefined) fixture.componentRef.setInput('next', next);
     fixture.detectChanges();
@@ -63,7 +63,7 @@ describe('LoginPage', () => {
   }
 
   /** Logs in as the first of the demo people, the server answers {@code response}; says where the page goes next. */
-  async function whereToAfter(response: LoginResponse, next?: string): Promise<string> {
+  async function whereToAfter(response: LoginResponse, next?: unknown): Promise<string> {
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
     const fixture = render(next);
 
@@ -94,6 +94,25 @@ describe('LoginPage', () => {
       'ignores a next that leaves the app or leads back here: %j', async next => {
         expect(await whereToAfter(answer(), next)).toBe('/orders');
       });
+
+    it.each([[['/approvals/a', '/approvals/b']], [[]], [['//evil.example']]])(
+      'takes a next that is not a string, as when the address repeats it, for none: %j', async next => {
+        expect(await whereToAfter(answer(), next)).toBe('/orders');
+      });
+
+    it('does not read a login that worked as failed when the address repeats the next', async () => {
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+      const fixture = render(['/approvals/a', '/approvals/b']);
+
+      el(fixture).querySelector<HTMLButtonElement>('button.demo')!.click();
+      backend.expectOne('/api/auth/login').flush(answer());
+      await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith('/orders'));
+      backend.expectOne('/api/config').flush({ demo: true });
+      fixture.detectChanges();
+
+      expect(el(fixture).querySelector('[role="alert"]')).toBeNull();
+      expect(el(fixture).textContent).not.toContain('Kullanıcı adı ya da şifre hatalı.');
+    });
 
     it('takes the setup first, and drops the next', async () => {
       expect(await whereToAfter(answer({ setup: 'PASSWORD' }), '/approvals/3f2a')).toBe('/setup');
