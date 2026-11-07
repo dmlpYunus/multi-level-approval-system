@@ -1,6 +1,6 @@
 import type { Locator } from '@playwright/test';
 
-import { DEMO_KEYS, DESKS, announcement, expect, logIn, openCodeField, openDesk, openMailbox, openPhone, quantity, systemRequest, test } from './support';
+import { DEMO_KEYS, DESKS, announcement, cleanUp, expect, liveStreamOpen, logIn, openCodeField, openDesk, openMailbox, openPhone, quantity, systemRequest, test, type Announcement } from './support';
 
 test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
@@ -101,15 +101,21 @@ test('the mailbox, an e-mail open in it and the phone fit a phone screen', async
 
 test('a toast leaves the decision dock free', async ({ page, request }) => {
   // the approver has a request open, with its decision stuck to the bottom of the screen, when another one arrives
-  const open = await announcement(request, 4);
-  let arrived: Awaited<ReturnType<typeof announcement>> | undefined;
+  await logIn(page, 'approver');
+  // the stream is proved open on the queue, with a probe: a toast comes from a live event alone. A page opened afresh would
+  // open a stream of its own, so the probe is the request that is opened, from the queue, in the app: with the keyboard,
+  // as its own toast may be over its row
+  const open = await liveStreamOpen(request, page.getByRole('region', { name: 'Requests awaiting approval' }));
+  let arrived: Announcement | undefined;
   try {
-    await logIn(page, 'approver');
-    await page.goto(`/approvals/${open.requestId}`);
+    await page.getByRole('region', { name: 'Requests awaiting approval' }).locator('tbody tr').filter({ hasText: open.title })
+      .getByRole('button', { name: open.title }).press('Enter');
+    await expect(page).toHaveURL(new RegExp(`/approvals/${open.requestId}$`));
     const approve = page.locator('g-decision-panel').getByRole('button', { name: 'Approve', exact: true });
     await expect(approve).toBeVisible();
 
     arrived = await announcement(request, 4);
+    // the probe's toast is another one: the toast is found by the title of the request that arrived
     const toast = page.locator('g-toasts .toast').filter({ hasText: `New request: ${arrived.title}` });
     await expect(toast).toBeVisible();
 
@@ -121,7 +127,6 @@ test('a toast leaves the decision dock free', async ({ page, request }) => {
     expect(toastBox.y + toastBox.height).toBeLessThan(buttonBox.y);
     await expect(approve).toBeInViewport({ ratio: 1 });
   } finally {
-    await open.cancel();
-    await arrived?.cancel();
+    await cleanUp(() => open.cancel(), () => arrived?.cancel());
   }
 });

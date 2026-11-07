@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { addAdmin, announcement, bypassAs, closeUser, expect, logInAs, openMailbox, openPhone, submitLogin, test } from './support';
+import { addAdmin, announcement, bypassAs, cleanUp, closeUser, expect, liveStreamOpen, logInAs, openMailbox, openPhone, submitLogin, test, type Announcement } from './support';
 
 // A new request is told to its eligible approvers, and a bypass to every other admin, in the web app, by e-mail and by SMS.
 // In the demo the e-mails and SMS messages are read in a test mailbox and phone in the bar. They are listed whatever became
@@ -61,9 +61,12 @@ test("a level-4 announcement reaches its approvers' mailbox and phone, and the m
 });
 
 test('an approver who is logged in sees a toast for a new request and opens it from there', async ({ approver, request }) => {
-  // the approver's page was open before the system sent the request
-  const sent = await announcement(request, 4);
+  // the approver's page was open before the system sent the request, and its live stream is proved open: a toast comes
+  // from a live event alone. The probe's own toast is another one, so the toast is found by the title of the request
+  const probe = await liveStreamOpen(request, approver.getByRole('region', { name: 'Requests awaiting approval' }));
+  let sent: Announcement | undefined;
   try {
+    sent = await announcement(request, 4);
     const toast = approver.locator('g-toasts .toast').filter({ hasText: `New request: ${sent.title}` });
     await expect(toast).toBeVisible();
     await expect(toast).toContainText('Deadline');
@@ -78,7 +81,7 @@ test('an approver who is logged in sees a toast for a new request and opens it f
     await expect(approver.locator('g-decision-panel')).toBeVisible();
     await expect(toast).toHaveCount(0);
   } finally {
-    await sent.cancel();
+    await cleanUp(() => sent?.cancel(), () => probe.cancel());
   }
 });
 
@@ -87,51 +90,49 @@ test('an approver who is logged in sees a toast for a new request and opens it f
 test('the other admin hears of a bypass in the web app, the mailbox and the phone', async ({ admin, page, request }) => {
   test.setTimeout(90_000);
   const username = `e2e.${randomUUID().slice(0, 8)}`;
+  let probe: Announcement | undefined;
+  let sent: Announcement | undefined;
   try {
     await addAdmin(request, username);
     await logInAs(page, username);
     await expect(page).toHaveURL(/\/admin$/);
 
-    // the request shows in the second admin's list as it is sent: their live stream is open before the bypass
-    const sent = await announcement(request, 4);
-    try {
-      await expect(page.getByRole('region', { name: 'Pending requests' }).locator('tbody tr').filter({ hasText: sent.title })).toBeVisible();
-      await bypassAs(request, 'admin', sent.requestId, 'The announcement goes out today');
+    // the second admin's live stream is proved open before the bypass: their toast comes from a live event alone
+    probe = await liveStreamOpen(request, page.getByRole('region', { name: 'Pending requests' }));
+    sent = await announcement(request, 4);
+    await bypassAs(request, 'admin', sent.requestId, 'The announcement goes out today');
 
-      // in the web app: a toast that opens the audit trail
-      const subject = `Approved by bypass: ${sent.title}`;
-      const toast = page.locator('g-toasts .toast').filter({ hasText: subject });
-      await expect(toast).toBeVisible();
-      await toast.getByRole('button', { name: 'Open', exact: true }).click();
-      await expect(page).toHaveURL(/\/admin\/audit$/);
+    // in the web app: a toast that opens the audit trail
+    const subject = `Approved by bypass: ${sent.title}`;
+    const toast = page.locator('g-toasts .toast').filter({ hasText: subject });
+    await expect(toast).toBeVisible();
+    await toast.getByRole('button', { name: 'Open', exact: true }).click();
+    await expect(page).toHaveURL(/\/admin\/audit$/);
 
-      // in the mailbox, and on the phone
-      const mailbox = await openMailbox(page);
-      const item = mailbox.locator('.mitem').filter({ hasText: subject });
-      await expect(item).toContainText('Unread');
-      await item.click();
-      await expect(mailbox.getByRole('heading', { level: 3 })).toHaveText(subject);
-      await expect(mailbox.locator('.mail-meta dl')).toContainText(`Test Admin ${username} <${username}@example.com>`);
-      await mailbox.getByRole('button', { name: 'Close', exact: true }).click();
-      const phone = await openPhone(page);
-      await expect(phone.locator('.ph-n').filter({ hasText: subject })).toBeVisible();
+    // in the mailbox, and on the phone
+    const mailbox = await openMailbox(page);
+    const item = mailbox.locator('.mitem').filter({ hasText: subject });
+    await expect(item).toContainText('Unread');
+    await item.click();
+    await expect(mailbox.getByRole('heading', { level: 3 })).toHaveText(subject);
+    await expect(mailbox.locator('.mail-meta dl')).toContainText(`Test Admin ${username} <${username}@example.com>`);
+    await mailbox.getByRole('button', { name: 'Close', exact: true }).click();
+    const phone = await openPhone(page);
+    await expect(phone.locator('.ph-n').filter({ hasText: subject })).toBeVisible();
 
-      // the admin who bypassed is told nothing: the messages of both admins were written together, so what the second has,
-      // the first would have, and has not
-      const ownMailbox = await openMailbox(admin);
-      await expect(ownMailbox.locator('.mlist, .empty')).toBeVisible();
-      await expect(ownMailbox.locator('.mitem').filter({ hasText: subject })).toHaveCount(0);
-      await ownMailbox.getByRole('button', { name: 'Close', exact: true }).click();
-      const ownPhone = await openPhone(admin);
-      await expect(ownPhone.locator('.ph-list')).toBeVisible();
-      await expect(ownPhone.locator('.ph-n').filter({ hasText: subject })).toHaveCount(0);
-      await ownPhone.getByRole('button', { name: 'Close', exact: true }).click();
-      await expect(admin.locator('g-toasts .toast').filter({ hasText: subject })).toHaveCount(0);
-    } finally {
-      await sent.cancel();
-    }
+    // the admin who bypassed is told nothing: the messages of both admins were written together, so what the second has,
+    // the first would have, and has not
+    const ownMailbox = await openMailbox(admin);
+    await expect(ownMailbox.locator('.mlist, .empty')).toBeVisible();
+    await expect(ownMailbox.locator('.mitem').filter({ hasText: subject })).toHaveCount(0);
+    await ownMailbox.getByRole('button', { name: 'Close', exact: true }).click();
+    const ownPhone = await openPhone(admin);
+    await expect(ownPhone.locator('.ph-list')).toBeVisible();
+    await expect(ownPhone.locator('.ph-n').filter({ hasText: subject })).toHaveCount(0);
+    await ownPhone.getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(admin.locator('g-toasts .toast').filter({ hasText: subject })).toHaveCount(0);
   } finally {
-    await closeUser(request, username);
+    await cleanUp(() => sent?.cancel(), () => probe?.cancel(), () => closeUser(request, username));
   }
 });
 

@@ -158,6 +158,53 @@ export async function announcement(api: APIRequestContext, level: number) {
   return { ...(await systemRequest(api, { level, title, key: DEMO_KEYS.announcement })), title };
 }
 
+/** What {@link announcement} gives back. */
+export type Announcement = Awaited<ReturnType<typeof announcement>>;
+
+/**
+ * Proves that the live stream of the page is open, for a test that waits for a toast. A toast comes only from a live event:
+ * a list that loads again shows none, and a stream that connects late only resyncs the lists, so an event that was sent
+ * before the stream was open is lost. A request posted before that moment never shows its toast, and the test would fail
+ * for nothing the product did wrong.
+ *
+ * The proof is a probe, a level-4 announcement posted once the list is on screen and loaded. Its row can show in {@code list}
+ * (the region of the page that lists requests) only through the stream, as the event or as the resync when the stream
+ * connects, and the server has the stream by then. (The page loads its lists every ten seconds while the stream is down,
+ * which could show the row too, but only in the instant before a stream that is about to connect.) The probe is returned,
+ * and the test cancels it with its other requests (see {@link cleanUp}). It is a request like any other: eligible approvers
+ * are shown a toast for it too, so a test finds its own toast by its title. A probe whose row never shows is cancelled here,
+ * and the test fails with that.
+ */
+export async function liveStreamOpen(api: APIRequestContext, list: Locator): Promise<Announcement> {
+  // a row that came with the page's own load would prove nothing, so the list is loaded first
+  await expect(list.locator('tbody tr, .empty').first()).toBeVisible();
+  const probe = await announcement(api, 4);
+  try {
+    await expect(list.locator('tbody tr').filter({ hasText: probe.title })).toBeVisible();
+  } catch (failure) {
+    await probe.cancel().catch(() => undefined);
+    throw failure;
+  }
+  return probe;
+}
+
+/**
+ * Runs every clean-up step of a test's `finally`, one after the other, and throws the first failure once all have run: a step
+ * that throws neither skips the rest nor goes unseen. A step may return nothing, for a request that the test never got to
+ * post (`() => sent?.cancel()`).
+ */
+export async function cleanUp(...steps: (() => unknown)[]): Promise<void> {
+  const failures: unknown[] = [];
+  for (const step of steps) {
+    try {
+      await step();
+    } catch (failure) {
+      failures.push(failure);
+    }
+  }
+  if (failures.length) throw failures[0];
+}
+
 /**
  * The longest a test waits for a code: a code step lasts 30 s, and a person who has used the codes of this step and of
  * the next one is given none until the step turns, so a step and some slack. That is longer than the 30 s Playwright
