@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 
-import { DESKS, announcement, expect, logIn, openCodeField, openDesk, pendingOrder, quantity, systemRequest, test } from './support';
+import { DESKS, announcement, expect, logIn, openCodeField, openDesk, openMailbox, openPhone, pendingOrder, quantity, systemRequest, test } from './support';
 
 /** WCAG 2.2 level A and AA rules that axe can check, one line per failing rule. */
 async function violations(page: Page): Promise<string[]> {
@@ -83,5 +83,45 @@ test('a request open at the admin meets WCAG 2.2 AA', async ({ page, request }) 
     expect(await violations(page)).toEqual([]);
   } finally {
     await order.cancel();
+  }
+});
+
+// the test mailbox and phone of the demo, opened on an approver's page with a message in each: a request at level 4 reaches
+// the approver by e-mail and by SMS
+
+test('the open mailbox meets WCAG 2.2 AA', async ({ page, request }) => {
+  const sent = await announcement(request, 4);
+  try {
+    await logIn(page, 'approver');
+    const mailbox = await openMailbox(page);
+    await expect(mailbox.locator('.mitem').filter({ hasText: sent.title })).toBeVisible();
+    expect(await violations(page)).toEqual([]);
+  } finally {
+    await sent.cancel();
+  }
+});
+
+test('an e-mail open in the mailbox meets WCAG 2.2 AA', async ({ page, request }) => {
+  const sent = await announcement(request, 4);
+  try {
+    await logIn(page, 'approver');
+    const mailbox = await openMailbox(page);
+    await mailbox.locator('.mitem').filter({ hasText: sent.title }).click();
+    await expect(mailbox.getByRole('link', { name: 'Open the request' })).toBeVisible();
+    expect(await violations(page)).toEqual([]);
+  } finally {
+    await sent.cancel();
+  }
+});
+
+test('the open phone meets WCAG 2.2 AA', async ({ page, request }) => {
+  const sent = await announcement(request, 4);
+  try {
+    await logIn(page, 'approver');
+    const phone = await openPhone(page);
+    await expect(phone.locator('.ph-n').filter({ hasText: sent.title })).toBeVisible();
+    expect(await violations(page)).toEqual([]);
+  } finally {
+    await sent.cancel();
   }
 });

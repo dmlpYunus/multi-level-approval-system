@@ -1,0 +1,152 @@
+import { randomUUID } from 'node:crypto';
+
+import { addAdmin, announcement, bypassAs, closeUser, expect, logInAs, openMailbox, openPhone, submitLogin, test } from './support';
+
+// A new request is told to its eligible approvers, and a bypass to every other admin, in the web app, by e-mail and by SMS.
+// In the demo the e-mails and SMS messages are read in a test mailbox and phone in the bar. They are listed whatever became
+// of their delivery, so these tests need no mail server and no SMS provider.
+
+test("a level-4 announcement reaches its approvers' mailbox and phone, and the mail opens the request", async ({ page, request }) => {
+  // level 4: approver4 and approver5 are its eligible approvers, and the level has SMS
+  const sent = await announcement(request, 4);
+  try {
+    await logInAs(page, 'approver4');
+    await expect(page).toHaveURL(/\/approvals$/);
+
+    // the envelope and the phone each carry the number of messages that are unread, in their names
+    await expect(page.getByRole('button', { name: /^Mailbox, \d+ unread$/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Phone, \d+ unread$/ })).toBeVisible();
+
+    // the e-mail is in the inbox, unread, and opening it shows who wrote it, to whom, what it says and where it leads
+    const mailbox = await openMailbox(page);
+    const subject = `Awaiting your approval: ${sent.title}`;
+    const item = mailbox.locator('.mitem').filter({ hasText: subject });
+    await expect(item).toContainText('Unread');
+    await item.click();
+    await expect(mailbox.getByRole('heading', { level: 3 })).toHaveText(subject);
+    await expect(mailbox.locator('.mail-meta dl')).toContainText('Multi-Level Approval System');
+    await expect(mailbox.locator('.mail-meta dl')).toContainText('Mert Kaya <approver4@example.com>');
+    await expect(mailbox.locator('.mail-body .text')).toContainText(`Request: ${sent.title}`);
+    await expect(mailbox.locator('.mail-body .text')).toContainText(`/approvals/${sent.requestId}`);
+
+    // it is read now: back in the inbox it no longer says unread
+    await mailbox.getByRole('button', { name: 'Inbox' }).click();
+    await expect(item).toBeVisible();
+    await expect(item).not.toContainText('Unread');
+    await item.click();
+
+    // the link opens the request and the drawer is out of the way
+    await mailbox.getByRole('link', { name: 'Open the request' }).click();
+    await expect(page).toHaveURL(new RegExp(`/approvals/${sent.requestId}$`));
+    await expect(mailbox).toBeHidden();
+    await expect(page.locator('g-decision-panel')).toBeVisible();
+
+    // the SMS is on the phone, and opening the phone reads it
+    await page.goto('/approvals');
+    const phone = await openPhone(page);
+    const card = phone.locator('.ph-n').filter({ hasText: subject });
+    await expect(card).toBeVisible();
+    await expect(card).toHaveAttribute('href', `/approvals/${sent.requestId}`);
+    await phone.getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(phone).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Phone', exact: true })).toBeVisible();
+
+    // a card opens its request, too
+    await (await openPhone(page)).locator('.ph-n').filter({ hasText: subject }).click();
+    await expect(page).toHaveURL(new RegExp(`/approvals/${sent.requestId}$`));
+    await expect(phone).toBeHidden();
+  } finally {
+    await sent.cancel();
+  }
+});
+
+test('an approver who is logged in sees a toast for a new request and opens it from there', async ({ approver, request }) => {
+  // the approver's page was open before the system sent the request
+  const sent = await announcement(request, 4);
+  try {
+    const toast = approver.locator('g-toasts .toast').filter({ hasText: `New request: ${sent.title}` });
+    await expect(toast).toBeVisible();
+    await expect(toast).toContainText('Deadline');
+
+    // on a wide screen it sits at the bottom left
+    const box = (await toast.boundingBox())!;
+    expect(box.x).toBeCloseTo(16, 0);
+    expect(box.y).toBeGreaterThan(approver.viewportSize()!.height / 2);
+
+    await toast.getByRole('button', { name: 'Open', exact: true }).click();
+    await expect(approver).toHaveURL(new RegExp(`/approvals/${sent.requestId}$`));
+    await expect(approver.locator('g-decision-panel')).toBeVisible();
+    await expect(toast).toHaveCount(0);
+  } finally {
+    await sent.cancel();
+  }
+});
+
+// A bypass asks for the admin's one-time code. A person who has used the codes of this step and of the next one is given none
+// until the step turns, so a step and some slack: the same time that codes.spec.ts allows.
+test('the other admin hears of a bypass in the web app, the mailbox and the phone', async ({ admin, page, request }) => {
+  test.setTimeout(90_000);
+  const username = `e2e.${randomUUID().slice(0, 8)}`;
+  try {
+    await addAdmin(request, username);
+    await logInAs(page, username);
+    await expect(page).toHaveURL(/\/admin$/);
+
+    // the request shows in the second admin's list as it is sent: their live stream is open before the bypass
+    const sent = await announcement(request, 4);
+    try {
+      await expect(page.getByRole('region', { name: 'Pending requests' }).locator('tbody tr').filter({ hasText: sent.title })).toBeVisible();
+      await bypassAs(request, 'admin', sent.requestId, 'The announcement goes out today');
+
+      // in the web app: a toast that opens the audit trail
+      const subject = `Approved by bypass: ${sent.title}`;
+      const toast = page.locator('g-toasts .toast').filter({ hasText: subject });
+      await expect(toast).toBeVisible();
+      await toast.getByRole('button', { name: 'Open', exact: true }).click();
+      await expect(page).toHaveURL(/\/admin\/audit$/);
+
+      // in the mailbox, and on the phone
+      const mailbox = await openMailbox(page);
+      const item = mailbox.locator('.mitem').filter({ hasText: subject });
+      await expect(item).toContainText('Unread');
+      await item.click();
+      await expect(mailbox.getByRole('heading', { level: 3 })).toHaveText(subject);
+      await expect(mailbox.locator('.mail-meta dl')).toContainText(`Test Admin ${username} <${username}@example.com>`);
+      await mailbox.getByRole('button', { name: 'Close', exact: true }).click();
+      const phone = await openPhone(page);
+      await expect(phone.locator('.ph-n').filter({ hasText: subject })).toBeVisible();
+
+      // the admin who bypassed is told nothing: the messages of both admins were written together, so what the second has,
+      // the first would have, and has not
+      const ownMailbox = await openMailbox(admin);
+      await expect(ownMailbox.locator('.mlist, .empty')).toBeVisible();
+      await expect(ownMailbox.locator('.mitem').filter({ hasText: subject })).toHaveCount(0);
+      await ownMailbox.getByRole('button', { name: 'Close', exact: true }).click();
+      const ownPhone = await openPhone(admin);
+      await expect(ownPhone.locator('.ph-list')).toBeVisible();
+      await expect(ownPhone.locator('.ph-n').filter({ hasText: subject })).toHaveCount(0);
+      await ownPhone.getByRole('button', { name: 'Close', exact: true }).click();
+      await expect(admin.locator('g-toasts .toast').filter({ hasText: subject })).toHaveCount(0);
+    } finally {
+      await sent.cancel();
+    }
+  } finally {
+    await closeUser(request, username);
+  }
+});
+
+test('a link from a message opens its request after the login', async ({ page, request }) => {
+  const sent = await announcement(request, 4);
+  try {
+    // nobody is logged in: the request is asked for, and the login remembers where it was going
+    await page.goto(`/approvals/${sent.requestId}`);
+    await expect(page).toHaveURL(url => url.pathname === '/login' && url.searchParams.get('next') === `/approvals/${sent.requestId}`);
+
+    await submitLogin(page, 'approver4');
+    await expect(page).toHaveURL(new RegExp(`/approvals/${sent.requestId}$`));
+    await expect(page.locator('g-decision-panel')).toBeVisible();
+    await expect(page.locator('g-request-facts').getByRole('heading', { name: sent.title })).toBeVisible();
+  } finally {
+    await sent.cancel();
+  }
+});

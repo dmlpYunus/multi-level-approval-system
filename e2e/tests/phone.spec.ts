@@ -1,9 +1,14 @@
-import { DESKS, announcement, expect, logIn, openCodeField, openDesk, quantity, systemRequest, test } from './support';
+import type { Locator } from '@playwright/test';
+
+import { DEMO_KEYS, DESKS, announcement, expect, logIn, openCodeField, openDesk, openMailbox, openPhone, quantity, systemRequest, test } from './support';
 
 test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
 /** How far the page reaches past the screen's width; anything above zero scrolls sideways. */
 const overflow = () => document.documentElement.scrollWidth - document.documentElement.clientWidth;
+
+/** How far what a drawer holds reaches past its own width; anything above zero scrolls sideways inside it. */
+const drawerOverflow = (drawer: Locator) => drawer.locator('.body').evaluate(body => body.scrollWidth - body.clientWidth);
 
 test('the login page fits a phone screen', async ({ page }) => {
   await page.goto('/login');
@@ -60,5 +65,63 @@ test('a request open at the approver, with the one-time code field open, fits a 
     expect(await page.evaluate(overflow)).toBe(0);
   } finally {
     await sent.cancel();
+  }
+});
+
+test('the mailbox, an e-mail open in it and the phone fit a phone screen', async ({ page, request }) => {
+  // a title with a long word that has no place to break, which shows in the inbox, in the e-mail and on the phone
+  const title = `Bakım duyurusu ${quantity(100_000, 999_999)} yilbasi_kampanyasi_kulaklik_ses_urunleri_toplu_fiyat_degisikligi_2026`;
+  const sent = await systemRequest(request, { level: 4, title, key: DEMO_KEYS.announcement });
+  try {
+    await logIn(page, 'approver');
+    // the bar, with the envelope and the phone beside the name, the language and the way out
+    expect(await page.evaluate(overflow)).toBe(0);
+
+    const mailbox = await openMailbox(page);
+    const item = mailbox.locator('.mitem').filter({ hasText: title });
+    await expect(item).toBeVisible();
+    expect(await page.evaluate(overflow)).toBe(0);
+    expect(await drawerOverflow(mailbox)).toBe(0);
+
+    await item.click();
+    await expect(mailbox.getByRole('link', { name: 'Open the request' })).toBeVisible();
+    expect(await page.evaluate(overflow)).toBe(0);
+    expect(await drawerOverflow(mailbox)).toBe(0);
+    await mailbox.getByRole('button', { name: 'Close', exact: true }).click();
+
+    const phone = await openPhone(page);
+    // an SMS holds a shortened title, so its card is found by the request it opens
+    await expect(phone.locator(`.ph-n[href="/approvals/${sent.requestId}"]`)).toBeVisible();
+    expect(await page.evaluate(overflow)).toBe(0);
+    expect(await drawerOverflow(phone)).toBe(0);
+  } finally {
+    await sent.cancel();
+  }
+});
+
+test('a toast leaves the decision dock free', async ({ page, request }) => {
+  // the approver has a request open, with its decision stuck to the bottom of the screen, when another one arrives
+  const open = await announcement(request, 4);
+  let arrived: Awaited<ReturnType<typeof announcement>> | undefined;
+  try {
+    await logIn(page, 'approver');
+    await page.goto(`/approvals/${open.requestId}`);
+    const approve = page.locator('g-decision-panel').getByRole('button', { name: 'Approve', exact: true });
+    await expect(approve).toBeVisible();
+
+    arrived = await announcement(request, 4);
+    const toast = page.locator('g-toasts .toast').filter({ hasText: `New request: ${arrived.title}` });
+    await expect(toast).toBeVisible();
+
+    // on a phone it is at the top, under the bar, and the dock keeps the bottom
+    const bar = (await page.locator('header.bar').boundingBox())!;
+    const toastBox = (await toast.boundingBox())!;
+    const buttonBox = (await approve.boundingBox())!;
+    expect(toastBox.y).toBeGreaterThanOrEqual(bar.y + bar.height);
+    expect(toastBox.y + toastBox.height).toBeLessThan(buttonBox.y);
+    await expect(approve).toBeInViewport({ ratio: 1 });
+  } finally {
+    await open.cancel();
+    await arrived?.cancel();
   }
 });

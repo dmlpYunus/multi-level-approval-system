@@ -46,6 +46,15 @@ export async function logIn(page: Page, role: Role): Promise<void> {
  */
 export async function logInAs(page: Page, username: string): Promise<void> {
   await page.goto('/login');
+  await submitLogin(page, username);
+}
+
+/**
+ * Fills in the login form that is on screen, with the username and the demo password, and sends it. For a page that was
+ * sent to the login with a `next` in its address (a link followed while nobody was logged in), which {@link logInAs} would
+ * lose by opening the login page afresh.
+ */
+export async function submitLogin(page: Page, username: string): Promise<void> {
   await page.getByLabel('Username', { exact: true }).fill(username);
   await page.getByLabel('Password', { exact: true }).fill('demo');
   await page.getByRole('button', { name: 'Log in', exact: true }).click();
@@ -220,6 +229,53 @@ export async function openCodeField(page: Page, requestId: string): Promise<void
 /** A code that is wrong for the same person: the digits of the one shown, each one on. */
 export function wrongCode(code: string): string {
   return [...code].map(digit => (Number(digit) + 1) % 10).join('');
+}
+
+/**
+ * An admin bypasses a request, through the API, with their own demo code and a reason: the admin's alert goes to every other
+ * admin. As {@link approveAs} does, this waits up to {@link NEXT_CODE_WAIT_MS} for a code when the admin has used the codes of
+ * this step and of the next one, so a test that may call it needs a test timeout above that, as codes.spec.ts sets.
+ */
+export async function bypassAs(api: APIRequestContext, username: string, requestId: string, reason: string): Promise<void> {
+  const headers = await bearer(api, username);
+  const response = await api.post(`/api/approvals/${requestId}/bypass`, { headers, data: { reason, code: await demoCode(api, username, headers) } });
+  expect(response.status()).toBe(204);
+}
+
+/**
+ * Adds an admin through the API, as the demo admin: a second one, for a test that needs somebody who is told what the first
+ * one does. In the demo the new admin logs in at once with the password demo ({@link logInAs}) and their code is ready. The
+ * test closes them in a `finally`, with {@link closeUser}.
+ */
+export async function addAdmin(api: APIRequestContext, username: string): Promise<void> {
+  const headers = await bearer(api, 'admin');
+  const response = await api.post('/api/admin/users', {
+    headers,
+    data: { displayName: `Test Admin ${username}`, username, email: `${username}@example.com`, phoneNumber: '+905551234567', role: 'ADMIN' }
+  });
+  expect(response.status()).toBe(201);
+}
+
+/**
+ * Opens the test mailbox from the bar and returns its drawer, once the drawer has finished sliding in: it comes in half
+ * transparent, and axe reads the contrast of what is half transparent while it does. The bar's envelope has the number of
+ * unread e-mails in its name, so it is found by the start of that name.
+ */
+export async function openMailbox(page: Page): Promise<Locator> {
+  await page.getByRole('button', { name: /^Mailbox/ }).click();
+  return settled(page.getByRole('dialog', { name: 'Mailbox' }));
+}
+
+/** Opens the test phone from the bar and returns its drawer, once it has finished sliding in, as {@link openMailbox} does. */
+export async function openPhone(page: Page): Promise<Locator> {
+  await page.getByRole('button', { name: /^Phone/ }).click();
+  return settled(page.getByRole('dialog', { name: 'Phone' }));
+}
+
+async function settled(drawer: Locator): Promise<Locator> {
+  await expect(drawer).toBeVisible();
+  await expect(drawer).toHaveCSS('opacity', '1');
+  return drawer;
 }
 
 async function bearer(api: APIRequestContext, username: string): Promise<Record<string, string>> {

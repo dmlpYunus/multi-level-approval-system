@@ -15,7 +15,8 @@ test('an admin adds a level-3 approver, who logs in with the demo password and l
     await admin.getByLabel('Name', { exact: true }).fill(name);
     await admin.getByLabel('Username', { exact: true }).fill(username);
     await admin.getByLabel('Email').fill(`${username}@example.com`);
-    await admin.getByLabel('Phone').fill('+905551234567');
+    // the bar's phone is a button and its drawer a dialog of that name, so the field is asked for as a text box
+    await admin.getByRole('textbox', { name: 'Phone' }).fill('+905551234567');
     await admin.getByLabel('Role').selectOption({ label: 'Approver' });
     await admin.getByLabel('Level').selectOption({ label: '3 Medium' });
     await admin.getByRole('button', { name: 'Add', exact: true }).click();
