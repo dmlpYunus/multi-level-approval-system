@@ -83,8 +83,9 @@ app:
     time-zone: ${NOTIFICATION_TIME_ZONE:UTC}
     mail:
       # The SMTP server e-mails go out through; while it is unset, no e-mail is sent. Port 465 speaks TLS from the
-      # start, any other port upgrades with STARTTLS. The user name and password log in when the user name is set, and
-      # then only over TLS: a server on another port than 465 that offers no STARTTLS is refused.
+      # start, and any other port upgrades with STARTTLS when the server offers it; without a user name, a server that
+      # offers none gets the e-mail in clear text. The user name and password log in when the user name is set, and
+      # then only over TLS: STARTTLS is required, and a server on another port than 465 that offers none is refused.
       # These are the notification's own: spring.mail is never set, so Spring Boot makes no mail sender of its own.
       host: ${MAIL_HOST:}
       port: ${MAIL_PORT:587}

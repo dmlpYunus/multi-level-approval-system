@@ -256,7 +256,7 @@ sequenceDiagram
 
 ## Mimari
 
-Backend, Spring Modulith ile kurulmuş bir **modüler monolith**: sınırları zorunlu kılınmış modüllere ayrılmış, tek parça deploy edilen bir uygulama. Modüller birbirleriyle sadece olaylar (events) üzerinden konuşur. Olaylar önce veritabanına yazılır (transactional outbox), ardından Kafka'ya yayınlanır; iletilemeyen olay iletilene kadar yeniden gönderilir. Denetim kaydı, motorun her olayını onu üreten işlemin (transaction) içinde yazar; web uygulaması değişiklikleri server-sent events ile öğrenir. Onay motorunun her olayı, konunun kimliğiyle anahtarlanarak `approval-events` topic'ine yayınlanır; böylece bir emirle ilgili tüm olaylar sırasını korur. Süresi dolan bekleyen istekler zamanlanmış bir görevle kapatılır.
+Backend, Spring Modulith ile kurulmuş bir **modüler monolith**: sınırları zorunlu kılınmış modüllere ayrılmış, tek parça deploy edilen bir uygulama. Modüller birbirleriyle sadece olaylar (events) üzerinden konuşur. Olaylar önce veritabanına yazılır (transactional outbox), ardından Kafka'ya yayınlanır; iletilemeyen olay iletilene kadar yeniden gönderilir. Denetim kaydı, bir talebin her adımını, gönderilmesinden her karara ve nasıl sonuçlandığına kadar, o adımı üreten işlemin (transaction) içinde yazar; hatırlatma bir adım değildir ve kaydedilmez. Web uygulaması değişiklikleri server-sent events ile öğrenir. Onay motorunun her olayı, konunun kimliğiyle anahtarlanarak `approval-events` topic'ine yayınlanır; böylece bir emirle ilgili tüm olaylar sırasını korur. Süresi dolan bekleyen istekler zamanlanmış bir görevle kapatılır; bir başka görev de karar vermemiş onaycılara sürenin yarısı ve %90'ı dolduğunda hatırlatır.
 
 ```mermaid
 flowchart TB
@@ -307,22 +307,22 @@ Onaycılar ve yöneticiler kendilerini ilgilendiren değişikliği web uygulamas
 
 | Olay | Kime | Uygulamada | Tarayıcı | E-posta | SMS |
 |---|---|---|---|---|---|
-| Yeni talep | Yetkili onaycılar | Canlı liste ve bir toast | İzin verdilerse | ✓ | SMS'i açık seviyelerde |
+| Yeni talep | Yetkili onaycılar | Canlı liste ve kısa bildirim | İzin verdilerse | ✓ | SMS'i açık seviyelerde |
 | Sürenin %50'si geçti | Henüz karar vermemiş onaycılar | – | – | ✓ | SMS'i açık seviyelerde |
 | Sürenin %90'ı geçti | Henüz karar vermemiş onaycılar | – | – | ✓ | ✓ (her seviyede) |
-| Bypass | Diğer her yönetici | Bir toast | – | ✓ | ✓ |
-| Onay sayısı düşürüldü ya da yetkili onaycı yok | Her yönetici | Bir toast | – | ✓ | – |
+| Bypass | Diğer her yönetici | Kısa bildirim | – | ✓ | ✓ |
+| Onay sayısı düşürüldü ya da yetkili onaycı yok | Her yönetici | Kısa bildirim | – | ✓ | – |
 | Talep sonuçlandı | Yetkili onaycılar ve yöneticiler | Canlı güncelleme | – | – | – |
 
-Toast, ekranda beliren, talebi açan bir düğmesi olan kısa bir bildirimdir. Tarayıcı bildirimleri yalnızca sekme açıkken çalışır ve yalnızca sekme görünür değilken gösterilir; onaycı bunları üst çubuğun kullanıcı alanından açar, tarayıcı o zaman izin ister.
+Kısa bildirim, ekranda kısa bir süre kalan ve talebi açan bir düğmesi olan bir bildirimdir; yöneticilere giden bir uyarıda bu düğme bekleyen talepleri, bypass'tan sonra ise denetim kaydını açar. Tarayıcı bildirimleri yalnızca sekme açıkken çalışır ve yalnızca sekme görünür değilken gösterilir; onaycı bunları üst çubuğun kullanıcı alanından açar, tarayıcı o zaman izin ister.
 
 **İletinin içeriği.** Yalnızca talebin türü, başlığı, son tarihi ve talebi web uygulamasında açan bir bağlantı (`APP_URL`): onay düğmesi, ayrıntı, talep sahibi, seviye ve onay sayısı yoktur. Bağlantı imzalı değildir ve açmak için yine giriş gerekir; yöneticilere giden uyarılarda bağlantı, uyarıyı ilgilendiren sayfayı açar. E-postalar düz metindir. İletiler `NOTIFICATION_LANGUAGE` dilinde (`en` ya da `tr`) yazılır, son tarih `NOTIFICATION_TIME_ZONE` saat diliminde gösterilir.
 
-**Test e-posta kutusu ve telefonu.** Demo verisiyle, onaycının ve yöneticinin üst çubuğunda bir e-posta kutusu ve bir telefon bulunur; ikisinde de okunmamışların sayısı görünür. Her biri yalnızca o kişinin kendi iletilerini (en yeni 50), gönderilecekleri biçimde ve ekranın dilinde gösterir. Kurulum gerektirmez; gerçek bir gönderici varsa onunla birlikte çalışır.
+**Test e-posta kutusu ve telefonu.** Demo verisiyle, onaycının ve yöneticinin üst çubuğunda bir e-posta kutusu ve bir telefon bulunur; ikisinde de gösterdikleri iletilerden okunmamış olanların sayısı görünür. Her biri yalnızca o kişinin kendi iletilerini (en yeni 50), gönderilecekleri biçimde ve ekranın dilinde gösterir. Kurulum gerektirmez; gerçek bir gönderici varsa onunla birlikte çalışır.
 
-**E-posta.** `MAIL_HOST` ve `MAIL_FROM` verildiğinde e-postalar o SMTP sunucusu üzerinden gider; `MAIL_PORT` verilmezse 587'dir. 465 numaralı port baştan TLS ile konuşur, diğer portlar STARTTLS ile TLS'e geçer. `MAIL_USERNAME` verilirse sistem oturum açar ve bunu yalnızca TLS üzerinden yapar: STARTTLS sunmayan bir sunucu reddedilir; böylece şifre hiçbir zaman açık metin olarak gitmez. `MAIL_HOST` yoksa e-posta gönderilmez.
+**E-posta.** `MAIL_HOST` ve `MAIL_FROM` verildiğinde e-postalar o SMTP sunucusu üzerinden gider; `MAIL_PORT` verilmezse 587'dir. 465 numaralı port baştan TLS ile konuşur. Diğer portlar, sunucu sunuyorsa STARTTLS ile TLS'e geçer; `MAIL_USERNAME` verilmişse STARTTLS zorunludur. Kullanıcı adı verilmemişse STARTTLS sunmayan bir sunucuya e-posta açık metin olarak gider. `MAIL_USERNAME` verilirse sistem oturum açar ve bunu yalnızca TLS üzerinden yapar: STARTTLS sunmayan bir sunucu reddedilir; böylece şifre hiçbir zaman açık metin olarak gitmez. `MAIL_HOST` yoksa e-posta gönderilmez.
 
-**SMS.** `SMS_WEBHOOK_URL` verildiğinde her SMS oraya JSON olarak `POST` edilir: `{"to": "+905551234567", "text": "…"}`. `SMS_WEBHOOK_TOKEN` verilirse istek `Authorization: Bearer <token>` başlığını taşır ve alıcı kapıyı bu token ile tanır. 2xx yanıt gönderildi sayılır; başka bir yanıt, 10 saniye içinde gelmeyen yanıt ya da yönlendirme başarısızlıktır, yanıtın gövdesi de hiç okunmaz. Başarısızlığın log satırı da kaydı da sağlayıcının anahtarını taşıyabilen adresi, token'ı, numarayı ve metni anmaz.
+**SMS.** `SMS_WEBHOOK_URL` verildiğinde her SMS oraya JSON olarak `POST` edilir: `{"to": "+905551234567", "text": "…"}`. `SMS_WEBHOOK_TOKEN` verilirse istek `Authorization: Bearer <token>` başlığını taşır ve alıcı kapıyı bu token ile tanır. `http` üzerinden token açık metin olarak gider: webhook aynı makinede ya da ağda değilse `https` kullanın. Token `http` üzerinden başka bir sunucuya gidecekse backend açılışta log'a bir uyarı yazar. 2xx yanıt gönderildi sayılır; başka bir yanıt, 10 saniye içinde gelmeyen yanıt ya da yönlendirme başarısızlıktır, yanıtın gövdesi de hiç okunmaz. Başarısızlığın log satırı da kaydı da sağlayıcının anahtarını taşıyabilen adresi, token'ı, numarayı ve metni anmaz.
 
 **Kendi sağlayıcınız.** Webhook uymuyorsa, `SmsSender`'ı uygulayan kendi bean'iniz SMS'i gönderir. `@Primary` ile işaretlenirse webhook'un yerini alır; webhook tanımlı değilse tek gönderici olur. Fırlatılan bir `RuntimeException`, iletinin teslim edilmediğini söyler ve SMS yeniden denenir.
 
@@ -338,13 +338,13 @@ class ProviderSmsSender implements SmsSender {
 }
 ```
 
-**Teslimat.** Her alıcıya ve her kanala bir ileti gider. Başarısız olan ileti 30 saniye sonra yeniden denenir; ardından bir, iki, dört dakika sonra ve böyle sürerek en çok on dakikalık aralıkla. Bu, bir sonraki deneme iletinin işe yaradığı zamandan sonraya düşene kadar sürer: talebin son tarihi ya da yöneticilere giden bir uyarının yazılmasından 24 saat sonrası. O zaman vazgeçilir. Gönderilmiş ileti yeniden gönderilmez; yalnızca denemenin sonucu kaybolduysa, örneğin backend gönderimin ortasında durduysa, deneme on dakika sonra yeniden yapılır ve ileti iki kez ulaşabilir. Bu arada karara bağlanan bir talebin yeni talep iletisi ya da hatırlatması gönderilmez, atılır. Hata veren ya da yanıt vermeyen bir sağlayıcı ne bir kararı ne de öteki kanalı bekletir.
+**Teslimat.** Her alıcıya ve her kanala bir ileti gider. Başarısız olan ileti 30 saniye sonra yeniden denenir; ardından bir, iki, dört dakika sonra ve böyle sürerek en çok on dakikalık aralıkla. Bu, bir sonraki deneme iletinin işe yaradığı zamandan sonraya düşene kadar sürer: talebin son tarihi ya da yöneticilere giden bir uyarının yazılmasından 24 saat sonrası. O zaman vazgeçilir. Gönderilmiş ileti yeniden gönderilmez; yalnızca denemenin sonucu kaybolduysa, örneğin backend gönderimin ortasında durduysa, deneme on dakika sonra yeniden yapılır ve ileti iki kez ulaşabilir. Hesabı bu arada kapatılan birine giden ileti gönderilmez, atılır; bu arada karara bağlanan ya da alıcısının karar verdiği bir talebin yeni talep iletisi veya hatırlatması da atılır. Hata veren ya da yanıt vermeyen bir sağlayıcı ne bir kararı ne de öteki kanalı bekletir.
 
-**Webhook'lar ve gizli bilgiler.** Bağlı bir sistemin (kapıya kendi anahtarıyla talep gönderen sistem) taleplerinin nasıl sonuçlandığını o sisteme bildiren webhook'lar imzalanır; başlıklar Standard Webhooks şemasındaki gibidir: `webhook-id`, `webhook-timestamp` ve `webhook-signature`, sistemin imza sırrıyla üretilmiş bir HMAC-SHA256. Alıcı kapıyı bu imzayla tanır. Adres gizli bilgi taşımaz: sistemler listesinde gösterilir ve denetim kaydında kalıcı olarak saklanır; bu yüzden kullanıcı adı ya da şifre içeren bir adres reddedilir, sorgu dizesindeki (query string) bir gizli bilgi ise sıradan bir parametreden ayırt edilemez ve aynı şekilde gösterilip saklanır.
+**Webhook'lar ve gizli bilgiler.** Bağlı bir sistemin (kapıya kendi anahtarıyla talep gönderen sistem) taleplerinin nasıl sonuçlandığını o sisteme bildiren webhook'lar imzalanır; başlıklar Standard Webhooks şemasındaki gibidir: `webhook-id`, `webhook-timestamp` ve `webhook-signature`, sistemin imza sırrıyla üretilmiş bir HMAC-SHA256. Alıcı kapıyı bu imzayla tanır. Sağlayıcının anahtarını taşıyabilen SMS webhook adresinin aksine, bağlı bir sistemin webhook adresi gizli bilgi taşımaz: sistemler listesinde gösterilir ve denetim kaydında kalıcı olarak saklanır; bu yüzden kullanıcı adı ya da şifre içeren bir adres reddedilir, sorgu dizesindeki (query string) bir gizli bilgi ise sıradan bir parametreden ayırt edilemez ve aynı şekilde gösterilip saklanır.
 
 Başka bir kanal, örneğin bir mesajlaşma uygulaması, iki yerden bağlanır:
 
-- **Dışarıdan, Kafka ile.** Onay motorunun her olayı `approval-events` topic'ine yayınlanır. `ApprovalRequested` yetkili onaycıların kullanıcı kimliklerini ve son tarihi taşır; ondan sonraki olaylar her kararı ve isteğin nasıl sonuçlandığını bildirir. Topic'e ne ulaştığını bir test denetler ([`KafkaExternalizationTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/approval/KafkaExternalizationTests.java)). Bir bildirim servisi bu topic'e abone olup e-posta, SMS ya da mesajlaşma uygulaması üzerinden bildirim gönderebilir; bunun için bu uygulamada hiçbir değişiklik gerekmez.
+- **Dışarıdan, Kafka ile.** Onay motorunun her olayı `approval-events` topic'ine yayınlanır. `ApprovalRequested` yetkili onaycıların kullanıcı kimliklerini ve son tarihi taşır; ondan sonraki olaylar her kararı ve isteğin nasıl sonuçlandığını bildirir, `ApprovalReminderDue` ise sürenin yarısı ve %90'ı dolduğunda karar vermemiş onaycıların kullanıcı kimliklerini taşır. Topic'e ne ulaştığını bir test denetler ([`KafkaExternalizationTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/approval/KafkaExternalizationTests.java)). Bir bildirim servisi bu topic'e abone olup e-posta, SMS ya da mesajlaşma uygulaması üzerinden bildirim gönderebilir; bunun için bu uygulamada hiçbir değişiklik gerekmez.
 - **İçeriden, bir dinleyiciyle.** Yeni bir kanal, `notification` modülünde olayları canlı güncellemelere (`LiveMessages`) ve e-posta ile SMS iletilerine (`MessagePlanner`) çeviren dinleyicilerin yanına eklenen bir dinleyici daha demektir.
 
 ---
@@ -511,7 +511,7 @@ Bildirim ayarları, hepsi isteğe bağlı. Geçersiz bir değer backend'in başl
 | `NOTIFICATION_LANGUAGE` | `en` | `en` ya da `tr`: e-posta ve SMS'lerin dili |
 | `NOTIFICATION_TIME_ZONE` | `UTC` | `Europe/Istanbul` gibi bir saat dilimi kimliği: son tarihlerin gösterildiği dilim |
 | `MAIL_HOST` | boş | SMTP sunucusu; boşken e-posta gönderilmez |
-| `MAIL_PORT` | `587` | `465` baştan TLS ile konuşur, diğer portlar STARTTLS ile TLS'e geçer |
+| `MAIL_PORT` | `587` | `465` baştan TLS ile konuşur; diğer portlar, sunucu sunuyorsa STARTTLS ile TLS'e geçer, `MAIL_USERNAME` verilmişse STARTTLS zorunludur |
 | `MAIL_USERNAME`, `MAIL_PASSWORD` | boş | Oturum bilgisi; yalnızca TLS üzerinden kullanılır |
 | `MAIL_FROM` | boş | E-postaların gönderildiği adres, örneğin `Approvals <approvals@example.com>`; `MAIL_HOST` ile birlikte gerekir |
 | `SMS_WEBHOOK_URL` | boş | Her SMS'in `POST` edildiği adres; yerine kendi göndericiniz geçebilir |
