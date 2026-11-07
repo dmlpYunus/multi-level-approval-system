@@ -4,9 +4,10 @@ import { Observable } from 'rxjs';
 
 import {
   AddedSystem, AddedUser, AdminSystem, AdminUser, ApprovalView, AuditEntryView, ChainCheck, CodeSetup, ConfigResponse, DemoCodeResponse,
-  LoginResponse, MyRequest, NewSystem, NewUser, OrderView, PlaceOrder, PolicyChange, PolicyView, RenewedKey, RequestType,
-  RequesterContext, ResetPassword, SystemChange, UserChange, UserSummary
+  InboxMessage, LoginResponse, MyRequest, NewSystem, NewUser, OrderView, PlaceOrder, PolicyChange, PolicyView, RenewedKey,
+  RequestType, RequesterContext, ResetPassword, SystemChange, Unread, UserChange, UserSummary
 } from '../api/models';
+import { Lang } from './format/money';
 
 /** Every backend call the screens make, typed by the models generated from the OpenAPI document. */
 @Injectable({ providedIn: 'root' })
@@ -118,6 +119,19 @@ export class Api {
   requestTypes(): Observable<RequestType[]> { return this.http.get<RequestType[]>('/api/request-types'); }
   /** The requester's requests: those awaiting approval, then the latest settled ones. */
   myRequests(): Observable<MyRequest[]> { return this.http.get<MyRequest[]>('/api/my-requests'); }
+
+  /**
+   * The caller's own e-mails or SMS messages, the newest 50 first, written in the language of the screen with the deadline in
+   * its time zone (an IANA id, such as Europe/Istanbul). Exists only with the demo data, for approvers and admins.
+   */
+  inbox(channel: 'email' | 'sms', lang: Lang, zone: string): Observable<InboxMessage[]> {
+    return this.http.get<InboxMessage[]>(`/api/inbox/${channel}`, { params: { lang, zone } });
+  }
+  /** How many e-mails and SMS messages the caller has not read. */
+  unread(): Observable<Unread> { return this.http.get<Unread>('/api/inbox/unread'); }
+  readEmail(id: string): Observable<void> { return this.http.post<void>(`/api/inbox/email/${id}/read`, null); }
+  /** The phone shows every SMS at once, so opening it reads them all. */
+  readSms(): Observable<void> { return this.http.post<void>('/api/inbox/sms/read', null); }
 
   /** A webhook address as the server takes it: the address, or null for none. */
   private static address(url?: string | null): string | null {

@@ -1,16 +1,18 @@
 import { provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
-import { EMPTY } from 'rxjs';
+import { Subject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Role } from '../api/models';
 import { Alerts } from '../core/alerts';
+import { AppConfig } from '../core/app-config';
 import { Auth } from '../core/auth/auth.service';
-import { Live } from '../core/live.service';
-import { settle } from '../ui/page.testing';
+import { Live, LiveMessage } from '../core/live.service';
+import { email, sms } from '../features/inbox/inbox.testing';
+import { settle, stubDialog } from '../ui/page.testing';
 import { Toasts } from '../ui/toasts';
 import { AppShell } from './app-shell';
 
@@ -21,8 +23,11 @@ class FakeNotification {
 }
 
 describe('AppShell', () => {
-  const live = { start: vi.fn(), stop: vi.fn(), changes: EMPTY, connected: signal(false) };
+  const changes = new Subject<LiveMessage>();
+  const live = { start: vi.fn(), stop: vi.fn(), changes, connected: signal(false) };
   const alerts = { start: vi.fn(), stop: vi.fn() };
+  /** Whether the installation has the demo data on: not known, until a spec says so. */
+  const demo = signal<boolean | null>(null);
 
   beforeEach(() => {
     localStorage.setItem('mlas.lang', 'tr');
@@ -31,9 +36,10 @@ describe('AppShell', () => {
     live.stop.mockReset();
     alerts.start.mockReset();
     alerts.stop.mockReset();
+    demo.set(null);
     TestBed.configureTestingModule({
       providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(),
-        { provide: Live, useValue: live }, { provide: Alerts, useValue: alerts }]
+        { provide: Live, useValue: live }, { provide: Alerts, useValue: alerts }, { provide: AppConfig, useValue: { demo } }]
     });
   });
 
@@ -293,6 +299,195 @@ describe('AppShell', () => {
       fixture.detectChanges();
 
       expect(offer(fixture)).not.toBeNull();
+    });
+  });
+
+  describe('the test mailbox and phone', () => {
+    const boxes = (fixture: ComponentFixture<AppShell>) =>
+      Array.from((fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('.user button.box'));
+    const box = (fixture: ComponentFixture<AppShell>, icon: 'envelope' | 'mobile') =>
+      boxes(fixture).find(b => b.querySelector(`i.pi-${icon}`) !== null);
+    const call = (method: string, url: string): TestRequest =>
+      TestBed.inject(HttpTestingController).expectOne(r => r.method === method && r.url === url);
+    const nothingAsked = () => expect(TestBed.inject(HttpTestingController).match(r => r.url.startsWith('/api/inbox'))).toHaveLength(0);
+
+    /** The shell of a person with {@code role} in the demo, whose box has {@code unread} messages the server counted. */
+    async function shellWith(role: Role, unread = { email: 3, sms: 1 }): Promise<ComponentFixture<AppShell>> {
+      demo.set(true);
+      const fixture = shellOf(role);
+      TestBed.tick();
+      await settle();
+      call('GET', '/api/inbox/unread').flush(unread);
+      await settle();
+      fixture.detectChanges();
+      return fixture;
+    }
+
+    beforeEach(() => stubDialog());
+
+    it.each(['APPROVER', 'ADMIN'] as const)('shows the mailbox and phone with their unread counts to an %s in the demo', async role => {
+      const fixture = await shellWith(role);
+
+      expect(boxes(fixture).map(b => ({
+        name: b.getAttribute('aria-label'), icon: b.querySelector('i')!.className, count: b.querySelector('.n')?.textContent?.trim()
+      }))).toEqual([
+        { name: 'E-posta kutusu, 3 okunmamış', icon: 'pi pi-envelope', count: '3' },
+        { name: 'Telefon, 1 okunmamış', icon: 'pi pi-mobile', count: '1' }
+      ]);
+    });
+
+    it('puts them after the browser notifications and before the language switch', async () => {
+      FakeNotification.permission = 'default';
+      vi.stubGlobal('Notification', FakeNotification);
+      const fixture = await shellWith('APPROVER');
+      const shell = fixture.nativeElement as HTMLElement;
+
+      const order = Array.from(shell.querySelectorAll('.user > button, .user > g-lang-switch'))
+        .map(node => node.matches('g-lang-switch') ? 'lang' : node.matches('.bell') ? 'bell' : node.matches('.box') ? 'box' : 'other');
+
+      expect(order).toEqual(['bell', 'box', 'box', 'lang', 'other']);
+    });
+
+    const bar = (fixture: ComponentFixture<AppShell>) => (fixture.nativeElement as HTMLElement).querySelector('header.bar')!;
+
+    it('lets the bar of those who have them wrap its navigation sooner, as it has less room', async () => {
+      expect(bar(await shellWith('APPROVER')).classList).toContain('boxed');
+    });
+
+    it('leaves the bar of everyone else as it was', () => {
+      demo.set(true);
+
+      expect(bar(shellOf('TRADER')).classList).not.toContain('boxed');
+    });
+
+    it('shows the count only while it is above 0, and says no more than the name then', async () => {
+      const fixture = await shellWith('APPROVER', { email: 0, sms: 2 });
+
+      expect(box(fixture, 'envelope')!.querySelector('.n')).toBeNull();
+      expect(box(fixture, 'envelope')!.getAttribute('aria-label')).toBe('E-posta kutusu');
+      expect(box(fixture, 'mobile')!.getAttribute('aria-label')).toBe('Telefon, 2 okunmamış');
+    });
+
+    it('names them in English when the interface speaks it', async () => {
+      localStorage.setItem('mlas.lang', 'en');
+      const fixture = await shellWith('ADMIN');
+
+      expect(boxes(fixture).map(b => b.getAttribute('aria-label'))).toEqual(['Mailbox, 3 unread', 'Phone, 1 unread']);
+    });
+
+    it.each(['TRADER', 'REQUESTER'] as const)('shows them to no %s, and asks for nothing', async role => {
+      demo.set(true);
+      const fixture = shellOf(role);
+      TestBed.tick();
+      await settle();
+
+      expect(boxes(fixture)).toHaveLength(0);
+      expect((fixture.nativeElement as HTMLElement).querySelector('g-mailbox, g-test-phone')).toBeNull();
+      nothingAsked();
+    });
+
+    it.each([false, null])('shows them to nobody outside the demo (the installation says %s), and asks for nothing', async says => {
+      demo.set(says);
+      const fixture = shellOf('APPROVER');
+      TestBed.tick();
+      await settle();
+
+      expect(boxes(fixture)).toHaveLength(0);
+      nothingAsked();
+    });
+
+    it.each(['PASSWORD', 'CODE'] as const)('shows them to nobody who has the step %s of the first login left, and asks for nothing', async step => {
+      demo.set(true);
+      const fixture = shellOf('APPROVER', step);
+      TestBed.tick();
+      await settle();
+
+      expect(boxes(fixture)).toHaveLength(0);
+      nothingAsked();
+    });
+
+    it('shows them once the demo is known to be on', async () => {
+      const fixture = shellOf('ADMIN');
+      TestBed.tick();
+      expect(boxes(fixture)).toHaveLength(0);
+
+      demo.set(true);
+      TestBed.tick();
+      await settle();
+      call('GET', '/api/inbox/unread').flush({ email: 1, sms: 0 });
+      await settle();
+      fixture.detectChanges();
+
+      expect(boxes(fixture)).toHaveLength(2);
+    });
+
+    it('a new message raises the count', async () => {
+      vi.useFakeTimers();
+      demo.set(true);
+      const fixture = shellOf('APPROVER');
+      TestBed.tick();
+      await vi.advanceTimersByTimeAsync(0);
+      call('GET', '/api/inbox/unread').flush({ email: 3, sms: 1 });
+      await vi.advanceTimersByTimeAsync(0);
+      fixture.detectChanges();
+      expect(box(fixture, 'envelope')!.querySelector('.n')!.textContent?.trim()).toBe('3');
+
+      changes.next({ kind: 'inbox' });
+      await vi.advanceTimersByTimeAsync(150);
+      call('GET', '/api/inbox/unread').flush({ email: 4, sms: 2 });
+      await vi.advanceTimersByTimeAsync(0);
+      fixture.detectChanges();
+
+      expect(box(fixture, 'envelope')!.querySelector('.n')!.textContent?.trim()).toBe('4');
+      expect(box(fixture, 'envelope')!.getAttribute('aria-label')).toBe('E-posta kutusu, 4 okunmamış');
+      expect(box(fixture, 'mobile')!.querySelector('.n')!.textContent?.trim()).toBe('2');
+    });
+
+    it('opens the mailbox from its icon, and Kapat gives the focus back to the icon', async () => {
+      const fixture = await shellWith('APPROVER');
+      const icon = box(fixture, 'envelope')!;
+      icon.focus();
+
+      icon.click();
+      fixture.detectChanges();
+      await settle();
+      call('GET', '/api/inbox/email').flush([email('m1')]);
+      await settle();
+      fixture.detectChanges();
+
+      const mailbox = (fixture.nativeElement as HTMLElement).querySelector('g-mailbox dialog') as HTMLDialogElement;
+      expect(mailbox.open).toBe(true);
+      expect(mailbox.querySelector('h2')!.textContent).toBe('E-posta kutusu');
+      expect(mailbox.querySelectorAll('.mitem')).toHaveLength(1);
+
+      Array.from(mailbox.querySelectorAll('button')).find(b => b.textContent?.trim() === 'Kapat')!.click();
+      fixture.detectChanges();
+
+      expect(mailbox.open).toBe(false);
+      expect(document.activeElement).toBe(icon);
+    });
+
+    it('opens the phone from its icon, which reads the messages and takes the count off the icon', async () => {
+      const fixture = await shellWith('ADMIN', { email: 0, sms: 2 });
+      const icon = box(fixture, 'mobile')!;
+      icon.focus();
+
+      icon.click();
+      fixture.detectChanges();
+      await settle();
+      call('GET', '/api/inbox/sms').flush([sms('s2'), sms('s1')]);
+      await settle();
+      call('POST', '/api/inbox/sms/read').flush(null);
+      await settle();
+      call('GET', '/api/inbox/unread').flush({ email: 0, sms: 0 });
+      await settle();
+      fixture.detectChanges();
+
+      const phone = (fixture.nativeElement as HTMLElement).querySelector('g-test-phone dialog') as HTMLDialogElement;
+      expect(phone.open).toBe(true);
+      expect(phone.querySelectorAll('.ph-n')).toHaveLength(2);
+      expect(icon.querySelector('.n')).toBeNull();
+      expect(icon.getAttribute('aria-label')).toBe('Telefon');
     });
   });
 });

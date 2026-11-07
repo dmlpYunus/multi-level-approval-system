@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, inject, viewChild } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 
 import { Alerts } from '../core/alerts';
@@ -8,6 +8,9 @@ import { I18n } from '../core/i18n/i18n.service';
 import { MessageKey } from '../core/i18n/tr';
 import { Live } from '../core/live.service';
 import { QueueCount } from '../core/queue-count';
+import { InboxStore } from '../features/inbox/inbox.store';
+import { Mailbox } from '../features/inbox/mailbox';
+import { TestPhone } from '../features/inbox/test-phone';
 import { LangSwitch } from '../ui/lang-switch';
 import { ToastStack, Toasts } from '../ui/toasts';
 
@@ -18,11 +21,15 @@ type NavItem = { label: MessageKey; link?: string; exact?: boolean };
  * step of the first login to take has no navigation, as no other screen opens before it is taken; the rest of the cover
  * stays. While it is on screen, the live stream is open, and the live stream waits for the first login to be through.
  * The alerts that the stream brings, and the toasts they show, live here too; an approver who has not yet been asked is
- * offered the browser's notifications in the cover, where the permission is asked for and nowhere else.
+ * offered the browser's notifications in the cover, where the permission is asked for and nowhere else. In the demo, an
+ * approver or an admin has two icons beside them, with the count of what they have not read: their test mailbox and phone,
+ * which open as drawers from the right.
  */
 @Component({
   selector: 'g-app-shell',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, LangSwitch, ToastStack],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, LangSwitch, ToastStack, Mailbox, TestPhone],
+  // the box goes with the shell, and so with the person
+  providers: [InboxStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './app-shell.html',
   styleUrl: './app-shell.css'
@@ -32,6 +39,9 @@ export class AppShell {
   protected readonly i18n = inject(I18n);
   protected readonly queue = inject(QueueCount);
   protected readonly notices = inject(BrowserNotices);
+  protected readonly inbox = inject(InboxStore);
+  private readonly mailbox = viewChild(Mailbox);
+  private readonly phone = viewChild(TestPhone);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 
   protected readonly nav = computed<NavItem[]>(() => {
@@ -76,6 +86,21 @@ export class AppShell {
     if (hadFocus && this.notices.permission() !== 'default' && (!focus || focus === document.body || focus.classList.contains('bell'))) {
       this.host.querySelector<HTMLElement>('g-lang-switch button')?.focus();
     }
+  }
+
+  /** The name of an icon of the box for a screen reader: what it is, and how many are unread, if any. */
+  protected boxName(box: 'email' | 'sms'): string {
+    const name = this.i18n.t(box === 'email' ? 'inbox.mailbox' : 'inbox.phone');
+    const unread = this.inbox.unread()[box];
+    return unread > 0 ? `${name}, ${this.i18n.t('inbox.unread', { n: unread })}` : name;
+  }
+
+  protected openMailbox(event: Event): void {
+    this.mailbox()?.open(event.currentTarget as HTMLElement);
+  }
+
+  protected openPhone(event: Event): void {
+    this.phone()?.open(event.currentTarget as HTMLElement);
   }
 
   protected readonly roleLine = computed(() => {

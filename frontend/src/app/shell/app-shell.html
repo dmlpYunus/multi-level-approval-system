@@ -1,4 +1,4 @@
-<header class="bar">
+<header class="bar" [class.boxed]="inbox.available()">
   <a class="brand" routerLink="/">{{ i18n.t('app.name') }}</a>
   @if (nav().length) {
     <nav class="nav" [attr.aria-label]="i18n.t('shell.mainNav')">
@@ -16,11 +16,23 @@
     @if (offerNotices()) {
       <button type="button" class="out bell" (click)="askForNotices()"><i class="pi pi-bell" aria-hidden="true"></i><span>{{ i18n.t('shell.notices') }}</span></button>
     }
+    @if (inbox.available()) {
+      <button type="button" class="out box" [attr.aria-label]="boxName('email')" [attr.title]="i18n.t('inbox.mailbox')" (click)="openMailbox($event)">
+        <i class="pi pi-envelope" aria-hidden="true"></i>@if (inbox.unread().email > 0) {<span class="n" aria-hidden="true">{{ inbox.unread().email }}</span>}
+      </button>
+      <button type="button" class="out box" [attr.aria-label]="boxName('sms')" [attr.title]="i18n.t('inbox.phone')" (click)="openPhone($event)">
+        <i class="pi pi-mobile" aria-hidden="true"></i>@if (inbox.unread().sms > 0) {<span class="n" aria-hidden="true">{{ inbox.unread().sms }}</span>}
+      </button>
+    }
     <g-lang-switch />
     <button type="button" class="out" (click)="auth.logout()"><i class="pi pi-sign-out" aria-hidden="true"></i>{{ i18n.t('shell.logout') }}</button>
   </div>
 </header>
 <g-toasts />
+@if (inbox.available()) {
+  <g-mailbox />
+  <g-test-phone />
+}
 <main class="page" tabindex="-1">
   <router-outlet />
 </main>

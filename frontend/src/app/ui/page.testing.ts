@@ -124,6 +124,33 @@ export function screen(phone: boolean) {
 }
 
 /**
+ * jsdom has a {@code <dialog>} but none of what makes it a dialog: {@code showModal} and {@code close}. This gives it
+ * those, as far as a screen needs: the dialog is open or not, focus goes to its first control when it opens, as a
+ * browser does it, and closing it says {@code close}. Focus is not given back to where it was, though a browser does
+ * that: a screen whose focus came back only through the browser would lose it in the browsers that do not (Safari does
+ * not focus a button that was pressed), so a spec asks the screen to give it back itself. What a browser really does is
+ * checked in one.
+ */
+export function stubDialog(): void {
+  HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+    if (this.open) throw new DOMException('The dialog is open already', 'InvalidStateError');
+    this.setAttribute('open', '');
+    this.querySelector<HTMLElement>('button, a[href], input, select, textarea, [tabindex]')?.focus();
+  };
+  HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
+    if (!this.open) return;
+    this.removeAttribute('open');
+    this.dispatchEvent(new Event('close'));
+  };
+}
+
+/** Escape, as a browser takes it for a modal dialog: the dialog is asked to cancel, and closes unless it says no. */
+export function pressEscape(): void {
+  const dialog = document.querySelector<HTMLDialogElement>('dialog[open]');
+  if (dialog && dialog.dispatchEvent(new Event('cancel', { cancelable: true }))) dialog.close();
+}
+
+/**
  * The helpers that need the testing backend, for a spec to make once it has one: {@code backend} is looked up when a helper
  * is used, as the spec makes the backend before each test.
  */

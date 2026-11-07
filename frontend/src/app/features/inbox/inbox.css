@@ -1,0 +1,55 @@
+:host { display: contents; }
+
+/* The drawer: a modal dialog stuck to the right of the screen, as wide as the screen on a phone */
+.drawer { position: fixed; inset: 0 0 0 auto; margin: 0; padding: 0; width: min(470px, 100vw); max-width: none; height: 100dvh; max-height: none; overflow: hidden; background: var(--g-leaf); color: var(--g-ink); border: 0; border-left: 1px solid var(--g-rule); box-shadow: -12px 0 32px rgba(26, 31, 28, .16); }
+.drawer[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); animation: drawer-in .2s ease-out; }
+.drawer::backdrop { background: rgba(26, 31, 28, .35); }
+.drawer > header { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-bottom: 1px solid var(--g-rule); }
+.drawer > header h2 { flex: 1; }
+.body { overflow: auto; overscroll-behavior: contain; padding: 16px; display: grid; gap: 12px; align-content: start; }
+.note, .empty { margin: 0; color: var(--g-muted); }
+.failed { display: grid; gap: 8px; justify-items: start; }
+.failed p { margin: 0; color: var(--g-no); font-weight: 600; }
+@keyframes drawer-in { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: none; } }
+
+/* The mailbox: a list of e-mails, and one e-mail opened */
+.mlist { list-style: none; margin: 0; padding: 0; border: 1px solid var(--g-rule); border-radius: 6px; overflow: hidden; background: var(--g-white); }
+.mlist li + li { border-top: 1px solid var(--g-rule-soft); }
+.mitem { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; gap: 2px 10px; width: 100%; padding: 10px 12px; background: none; border: 0; text-align: left; cursor: pointer; }
+.mitem:hover { background: var(--g-row-hover); }
+.mitem:focus-visible { outline-offset: -3px; }
+.dot { position: relative; width: 8px; height: 8px; margin-top: 6px; border-radius: 50%; background: var(--g-acc); }
+.mitem.read .dot { background: transparent; }
+.from { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; font-size: 13px; }
+.subj { grid-column: 2 / 4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.mitem:not(.read) .subj { font-weight: 600; }
+time { font-size: 12px; color: var(--g-muted); white-space: nowrap; }
+.back { justify-self: start; display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0; background: none; border: 0; color: var(--g-acc); font-weight: 600; cursor: pointer; }
+.back:hover { text-decoration: underline; text-underline-offset: 3px; }
+.mail { background: var(--g-white); border: 1px solid var(--g-rule); border-radius: 6px; overflow: hidden; }
+.mail-meta { display: grid; gap: 2px; padding: 12px 16px; border-bottom: 1px solid var(--g-rule-soft); font-size: 12.5px; color: var(--g-muted); }
+.mail-meta h3 { margin-bottom: 4px; color: var(--g-ink); font-size: 15px; overflow-wrap: anywhere; }
+.mail-meta dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 10px; margin: 0; }
+.mail-meta dl div { display: contents; }
+.mail-meta dd { margin: 0; color: var(--g-ink); overflow-wrap: anywhere; }
+.mail-brand { padding: 10px 16px; background: var(--g-cover); color: var(--g-white); font-weight: 700; font-size: 14px; }
+.mail-body { display: grid; gap: 14px; padding: 16px; font-size: 14px; }
+.text { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+.request { justify-self: start; height: 36px; text-decoration: none; }
+
+/* The phone: a lock screen with its time and date, and each SMS a card on it */
+.phone { width: 300px; max-width: 100%; height: 610px; margin: 0 auto; padding: 30px 12px 14px; display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: 4px; overflow: hidden; border: 10px solid var(--g-ink); border-radius: 40px; background: linear-gradient(170deg, var(--g-cover) 0%, #2B3A33 58%, var(--g-ink) 100%); color: var(--g-white); }
+.ph-time { font-size: 56px; text-align: center; line-height: 1; letter-spacing: -0.02em; }
+.ph-date { text-align: center; font-size: 14px; opacity: .85; }
+.ph-list { display: grid; gap: 8px; align-content: start; overflow: auto; padding-top: 18px; }
+.ph-n { display: grid; gap: 2px; padding: 10px 12px; border-radius: 14px; background: rgba(250, 252, 251, .93); color: var(--g-ink); text-align: left; text-decoration: none; font-size: 12.5px; }
+.ph-n:hover { background: var(--g-white); }
+.ph-n:focus-visible { outline-offset: -3px; }
+.ph-top { display: flex; gap: 6px; color: var(--g-muted); font-size: 11px; }
+.ph-top time { margin-left: auto; font-size: 11px; }
+.ph-text { overflow-wrap: anywhere; }
+.ph-empty { margin: 0; padding-top: 30px; text-align: center; opacity: .8; font-size: 13px; }
+
+@media (max-width: 720px) {
+  .drawer > header .g-btn-sm { height: 36px; }
+}

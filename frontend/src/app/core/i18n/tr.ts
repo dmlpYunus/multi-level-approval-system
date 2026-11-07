@@ -15,6 +15,18 @@ export const tr = {
   'alerts.quorumReduced': 'Onay sayısı düşürüldü: {title}',
   'alerts.noApprover': 'Yetkili onaycı yok: {title}',
 
+  'inbox.mailbox': 'E-posta kutusu',
+  'inbox.phone': 'Telefon',
+  'inbox.unread': '{n} okunmamış',
+  'inbox.unreadMessage': 'Okunmamış',
+  'inbox.inbox': 'Gelen kutusu',
+  'inbox.from': 'Kimden',
+  'inbox.to': 'Kime',
+  'inbox.openRequest': 'Talebi açın',
+  'inbox.emptyMailbox': 'Gelen kutusu boş.',
+  'inbox.emptyPhone': 'Mesaj yok.',
+  'inbox.messages': 'Mesajlar',
+
   'role.TRADER': 'Yatırımcı',
   'role.REQUESTER': 'Talep sahibi',
   'role.APPROVER': 'Onaycı, seviye {level}',

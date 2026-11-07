@@ -17,6 +17,18 @@ export const en: Record<MessageKey, string> = {
   'alerts.quorumReduced': 'Approvals needed reduced: {title}',
   'alerts.noApprover': 'No eligible approver: {title}',
 
+  'inbox.mailbox': 'Mailbox',
+  'inbox.phone': 'Phone',
+  'inbox.unread': '{n} unread',
+  'inbox.unreadMessage': 'Unread',
+  'inbox.inbox': 'Inbox',
+  'inbox.from': 'From',
+  'inbox.to': 'To',
+  'inbox.openRequest': 'Open the request',
+  'inbox.emptyMailbox': 'The inbox is empty.',
+  'inbox.emptyPhone': 'No messages.',
+  'inbox.messages': 'Messages',
+
   'role.TRADER': 'Trader',
   'role.REQUESTER': 'Requester',
   'role.APPROVER': 'Approver, level {level}',

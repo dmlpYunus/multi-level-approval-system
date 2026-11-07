@@ -151,4 +151,36 @@ describe('Api', () => {
       expect(sent(api.changePolicy(3, rule), 'PUT', '/api/admin/policies/3')).toEqual(rule);
     });
   });
+
+  describe('the test mailbox and phone', () => {
+    it('asks for the messages of a box in a language and a time zone', () => {
+      api.inbox('email', 'tr', 'Europe/Istanbul').subscribe();
+
+      const request = backend.expectOne(r => r.method === 'GET' && r.url === '/api/inbox/email');
+      expect(request.request.params.get('lang')).toBe('tr');
+      expect(request.request.params.get('zone')).toBe('Europe/Istanbul');
+      request.flush([]);
+    });
+
+    it('asks for the SMS box in the same way', () => {
+      api.inbox('sms', 'en', 'UTC').subscribe();
+
+      const request = backend.expectOne(r => r.method === 'GET' && r.url === '/api/inbox/sms');
+      expect(request.request.params.get('lang')).toBe('en');
+      expect(request.request.params.get('zone')).toBe('UTC');
+      request.flush([]);
+    });
+
+    it('asks how many messages are not read', () => {
+      expect(sent(api.unread(), 'GET', '/api/inbox/unread')).toBeNull();
+    });
+
+    it('marks an e-mail as read by its id', () => {
+      expect(sent(api.readEmail('m1'), 'POST', '/api/inbox/email/m1/read')).toBeNull();
+    });
+
+    it('marks every SMS as read', () => {
+      expect(sent(api.readSms(), 'POST', '/api/inbox/sms/read')).toBeNull();
+    });
+  });
 });
