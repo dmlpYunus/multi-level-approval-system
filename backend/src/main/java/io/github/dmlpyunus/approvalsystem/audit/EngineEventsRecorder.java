@@ -13,8 +13,9 @@ import org.springframework.stereotype.Component;
 import java.util.UUID;
 
 /**
- * Records each event of the approval engine as it is published, inside the engine's transaction: a change and its
- * audit entry are committed together or not at all, and the trail keeps the order in which things happened.
+ * Records the approval engine's events, all but its reminders ({@code ApprovalReminderDue}), as they are published,
+ * inside the engine's transaction: a change and its audit entry are committed together or not at all, and the trail
+ * keeps the order in which things happened.
  * The engine's events reach Kafka only after the commit, and not necessarily in order, so the trail does not
  * read them from there.
  */
