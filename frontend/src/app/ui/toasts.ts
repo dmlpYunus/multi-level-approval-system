@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injectable, afterRenderEffect, effect, inject, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injectable, effect, inject, signal, untracked } from '@angular/core';
 import { Router } from '@angular/router';
 
 import { Auth } from '../core/auth/auth.service';
@@ -51,6 +51,8 @@ export class Toasts {
   }
 
   show(toast: Toast): void {
+    // a request that was still being loaded when its person left must not be shown to whoever comes next
+    if (!this.auth.loggedIn()) return;
     const id = ++this.last;
     const kept = [...this.shown(), { ...toast, id }].slice(-MOST);
     this.shown().filter(old => !kept.some(toastKept => toastKept.id === old.id)).forEach(old => this.forget(old.id));
@@ -115,10 +117,12 @@ export class Toasts {
  * buttons come last (and on a phone are stuck to the bottom of the screen), they sit at the top, under the bar, and
  * no toast covers those buttons.
  *
- * Their time stands still while the pointer is over them or focus is inside them. A toast that goes while focus is on
- * it (it was closed from the keyboard, or a new one pushed it out) hands focus on to the next toast's first button, or
- * else to the page's main, so that focus never lands on a node that is gone. Aç leaves that to the navigation: the page it opens
- * may put focus where it wants it, and only if it leaves it nowhere does the main take it.
+ * Their time stands still while the pointer is over them or focus is inside them. Focus is never left to a node that
+ * is being taken out: Chromium fires focusout the moment the node that has focus is removed, and by then focus has
+ * nowhere to go but the body. So wherever a toast that has focus is about to go, focus is moved first, before the toast
+ * is removed: a close from the keyboard, or a new toast pushing it out, hands focus to the next toast's first button, or
+ * else to the page's main. A close with the mouse and Aç go to the main: Aç leaves the rest to the page it opens, which
+ * may put focus where it wants it.
  */
 @Component({
   selector: 'g-toasts',
@@ -173,7 +177,8 @@ export class ToastStack {
   private focused: number | null = null;
 
   constructor() {
-    afterRenderEffect(() => this.keepFocus(this.toasts.list()));
+    // runs before the toasts are drawn again, while the one that is about to go is still there to move focus from
+    effect(() => this.keepFocus(this.toasts.list()));
   }
 
   protected focusedIn(event: FocusEvent): void {
@@ -193,25 +198,26 @@ export class ToastStack {
    * long after the pointer has left, so focus goes to the main and they go on counting.
    */
   protected close(toast: Shown, event: MouseEvent): void {
-    if (event.detail > 0 && this.focused === toast.id) this.focusMain();
+    if (this.focused === toast.id) this.handFocusOn(toast.id, event.detail > 0);
     this.toasts.close(toast.id);
   }
 
   protected async open(toast: Shown): Promise<void> {
-    const hadFocus = this.focused === toast.id;
-    // the page that opens decides where focus goes; this only keeps it from being left on the toast that is gone
-    this.focused = null;
-    this.toasts.hold('focus', false);
+    // the page that opens decides where focus goes from here; until then it is on the main, not on a toast that is going
+    if (this.focused === toast.id) this.handFocusOn(toast.id, true);
     this.toasts.close(toast.id);
     await this.router.navigateByUrl(toast.open!);
-    if (hadFocus && (!document.activeElement || document.activeElement === document.body)) this.focusMain();
   }
 
-  /** After the toasts are drawn: if the toast that had focus is gone, focus goes on to the next one, or to the main. */
+  /** The toast that had focus is going, or is gone from the list: focus moves before the node is removed. */
   private keepFocus(list: readonly Shown[]): void {
-    if (this.focused === null || list.some(toast => toast.id === this.focused)) return;
-    const next = list.find(toast => toast.id > this.focused!);
-    const button = next && this.host.querySelector<HTMLElement>(`.toast[data-id="${next.id}"] button`);
+    if (this.focused !== null && !list.some(toast => toast.id === this.focused)) this.handFocusOn(this.focused, false);
+  }
+
+  /** Focus goes to the first button of the toast after {@code id}, or to the main if there is none or {@code toMain}. */
+  private handFocusOn(id: number, toMain: boolean): void {
+    const next = this.toasts.list().find(toast => toast.id > id);
+    const button = !toMain && next ? this.host.querySelector<HTMLElement>(`.toast[data-id="${next.id}"] button`) : null;
     if (button) {
       button.focus();
     } else {

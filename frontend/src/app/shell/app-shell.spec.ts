@@ -132,8 +132,8 @@ describe('AppShell', () => {
 
     it('are gone for the next person to log in: what one was shown, with the title and the link of a request, is not shown to the next', () => {
       vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
-      const auth = TestBed.inject(Auth);
       const first = shellOf('APPROVER');
+      const auth = TestBed.inject(Auth);
       TestBed.inject(Toasts).show({ title: 'Yeni talep: Alış emri', detail: 'Son tarih 14:08', open: '/approvals/r1' });
       first.detectChanges();
       expect((first.nativeElement as HTMLElement).querySelectorAll('.toast')).toHaveLength(1);

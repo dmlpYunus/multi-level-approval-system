@@ -26,12 +26,28 @@ describe('Toasts', () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     TestBed.resetTestingModule();
     main.remove();
     delete (document as { visibilityState?: unknown }).visibilityState;
     vi.useRealTimers();
     vi.unstubAllGlobals();
   });
+
+  /**
+   * What Chromium does and jsdom does not: taking out the node that has focus fires a bubbling focusout from it, at
+   * once, while it is still there, and focus is on the body after. Anything that waits for the node to be gone to move
+   * focus has lost it by then.
+   */
+  function chromiumFiresFocusoutOnRemoval(): void {
+    const remove = Element.prototype.remove, removeChild = Node.prototype.removeChild;
+    const fire = (node: Node) => {
+      const active = document.activeElement;
+      if (active && node.contains(active)) active.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: null }));
+    };
+    vi.spyOn(Element.prototype, 'remove').mockImplementation(function (this: Element) { fire(this); remove.call(this); });
+    vi.spyOn(Node.prototype, 'removeChild').mockImplementation(function (this: Node, child: Node) { fire(child); return removeChild.call(this, child); } as never);
+  }
 
   /** The tab goes out of sight or comes back, as the browser tells it. */
   function see(state: DocumentVisibilityState): void {
@@ -335,7 +351,24 @@ describe('Toasts', () => {
     });
   });
 
-  describe('where focus goes', () => {
+  describe('where focus goes, in a browser that fires focusout when the node with focus is taken out (Chromium)', () => {
+    beforeEach(() => chromiumFiresFocusoutOnRemoval());
+
+    it('is simulated: the node that has focus tells of its removal with a bubbling focusout, while it is still there', () => {
+      const box = document.createElement('div');
+      const button = document.createElement('button');
+      box.appendChild(button);
+      document.body.appendChild(box);
+      button.focus();
+      const heard: boolean[] = [];
+      box.addEventListener('focusout', () => heard.push(box.contains(button)));
+
+      box.remove();
+
+      expect(heard).toEqual([true]);
+      expect(document.activeElement).toBe(document.body);
+    });
+
     /** The stack, with a toast for each of {@code names}, each with the button Aç. */
     function opening(...names: string[]): ComponentFixture<ToastStack> {
       const fixture = stack();
@@ -432,6 +465,19 @@ describe('Toasts', () => {
     });
 
     describe('after Aç', () => {
+      it('is the main, before the navigation is done, and before the toast is gone: a navigation that has not finished cannot leave it on the toast', () => {
+        vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockReturnValue(new Promise<boolean>(() => undefined));
+        const fixture = opening('Bir', 'İki');
+        const [open] = toastButtons(fixture, 0);
+        open.focus();
+
+        open.click();
+        fixture.detectChanges();
+
+        expect(titles(fixture)).toEqual(['İki']);
+        expect(document.activeElement).toBe(main);
+      });
+
       it('is left to the navigation, which, when it takes no focus, ends on the main and not on the toast that is gone', async () => {
         vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
         const fixture = opening('Bir', 'İki');
@@ -477,6 +523,26 @@ describe('Toasts', () => {
   });
 
   describe('when the person is gone', () => {
+    it('shows nothing while nobody is logged in, so that a request that was still loading when they left is not shown to the next', () => {
+      const toasts = TestBed.inject(Toasts);
+      const fixture = stack();
+      loggedIn.set(false);
+
+      // at once, before anything has had the chance to clear what was shown: the toast is never there
+      toasts.show({ title: 'Yeni talep: Alış emri', detail: 'Son tarih 14:08', open: '/approvals/r1' });
+      expect(toasts.list()).toEqual([]);
+      fixture.detectChanges();
+      expect(titles(fixture)).toEqual([]);
+
+      loggedIn.set(true);
+      TestBed.tick();
+      fixture.detectChanges();
+      expect(titles(fixture)).toEqual([]);
+      toasts.show({ title: 'Kopyalandı' });
+      fixture.detectChanges();
+      expect(titles(fixture)).toEqual(['Kopyalandı']);
+    });
+
     it('shows nothing of what they were shown to the next person: the toasts go with the logout', () => {
       vi.useFakeTimers();
       const toasts = TestBed.inject(Toasts);
