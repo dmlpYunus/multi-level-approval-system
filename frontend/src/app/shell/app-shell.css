@@ -48,8 +48,8 @@
   .bell span { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .page { padding: 0; gap: 0; }
 }
-/* A narrow phone has no room for the name and the role beside the bell, the mailbox, the phone, the language and the way out: the name and role take a line, and the controls the one under it */
+/* A narrow phone has no room for the name and the role beside the bell, the mailbox, the phone, the language and the way out: for those who have the mailbox and the phone, the name and role take a line, and the controls the one under it */
 @media (max-width: 520px) {
-  .user { flex: 1 1 100%; flex-wrap: wrap; justify-content: flex-end; row-gap: 8px; }
-  .who { flex: 1 0 100%; }
+  .boxed .user { flex: 1 1 100%; flex-wrap: wrap; justify-content: flex-end; row-gap: 8px; }
+  .boxed .who { flex: 1 0 100%; }
 }

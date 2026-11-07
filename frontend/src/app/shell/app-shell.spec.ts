@@ -354,10 +354,33 @@ describe('AppShell', () => {
       expect(bar(await shellWith('APPROVER')).classList).toContain('boxed');
     });
 
-    it('leaves the bar of everyone else as it was', () => {
+    it.each<[string, () => ComponentFixture<AppShell>]>([
+      ['a trader', () => shellOf('TRADER')],
+      ['a requester', () => shellOf('REQUESTER')],
+      ['an approver with a step of the first login left', () => shellOf('APPROVER', 'PASSWORD')],
+      ['an approver outside the demo', () => { demo.set(false); return shellOf('APPROVER'); }]
+    ])('leaves the bar of %s as it was', (_, shell) => {
       demo.set(true);
 
-      expect(bar(shellOf('TRADER')).classList).not.toContain('boxed');
+      expect(bar(shell()).classList).not.toContain('boxed');
+    });
+
+    /** The rules that a stylesheet gives to screens narrower than {@code width} pixels, by their selectors. */
+    function selectorsBelow(width: number): string[] {
+      return Array.from(document.styleSheets)
+        .flatMap(sheet => Array.from(sheet.cssRules))
+        .filter(rule => rule.constructor.name === 'CSSMediaRule' && (rule as CSSMediaRule).media.mediaText.includes(`max-width: ${width}px`))
+        .flatMap(media => Array.from((media as CSSMediaRule).cssRules))
+        .map(rule => (rule as CSSStyleRule).selectorText);
+    }
+
+    it.each([520, 1240])('gives the layout it makes room with, below %s pixels, to the bar that has the icons and to no other', width => {
+      shellOf('TRADER');
+
+      const selectors = selectorsBelow(width);
+
+      expect(selectors.length).toBeGreaterThan(0);
+      expect(selectors.filter(selector => !selector.includes('.boxed'))).toEqual([]);
     });
 
     it('shows the count only while it is above 0, and says no more than the name then', async () => {
