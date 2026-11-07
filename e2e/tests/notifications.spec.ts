@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 
-import { addAdmin, announcement, bypassAs, cleanUp, closeUser, expect, liveStreamOpen, logInAs, openMailbox, openPhone, submitLogin, test, type Announcement } from './support';
+import { DEMO_KEYS, addAdmin, announcement, bypassAs, cleanUp, closeUser, expect, liveStreamOpen, logInAs, openMailbox, openPhone, quantity, submitLogin, systemRequest, test, violations, type Announcement } from './support';
 
-// A new request is told to its eligible approvers, and a bypass to every other admin, in the web app, by e-mail and by SMS.
+// A new request is told to its eligible approvers, and a bypass or a request with no eligible approver to the admins, in the
+// web app, by e-mail and by SMS.
 // In the demo the e-mails and SMS messages are read in a test mailbox and phone in the bar. They are listed whatever became
 // of their delivery, so these tests need no mail server and no SMS provider.
 
@@ -70,6 +71,10 @@ test('an approver who is logged in sees a toast for a new request and opens it f
     const toast = approver.locator('g-toasts .toast').filter({ hasText: `New request: ${sent.title}` });
     await expect(toast).toBeVisible();
     await expect(toast).toContainText('Deadline');
+    // the page with its toasts on screen meets WCAG 2.2 AA, once the toast has come in: while it fades in, its text is
+    // fainter than it stays
+    await toast.evaluate(element => Promise.all(element.getAnimations().map(animation => animation.finished)));
+    expect(await violations(approver)).toEqual([]);
 
     // on a wide screen it sits at the bottom left
     const box = (await toast.boundingBox())!;
@@ -133,6 +138,38 @@ test('the other admin hears of a bypass in the web app, the mailbox and the phon
     await expect(admin.locator('g-toasts .toast').filter({ hasText: subject })).toHaveCount(0);
   } finally {
     await cleanUp(() => sent?.cancel(), () => probe?.cancel(), () => closeUser(request, username));
+  }
+});
+
+test('the admin hears of a request that no approver can decide, in the web app and the mailbox', async ({ admin, request }) => {
+  // the admin's live stream is proved open before the request: the toast comes from a live event alone
+  const probe = await liveStreamOpen(request, admin.getByRole('region', { name: 'Pending requests' }));
+  const title = `Bakım duyurusu ${quantity(100_000, 999_999)}`;
+  let sent: Awaited<ReturnType<typeof systemRequest>> | undefined;
+  try {
+    // approver5 asks at level 5, where nobody else may approve: only an admin can decide it
+    sent = await systemRequest(request, { level: 5, title, requestedBy: 'approver5', key: DEMO_KEYS.announcement });
+    const subject = `No eligible approver: ${title}`;
+
+    // in the web app: a toast that opens the pending requests
+    const toast = admin.locator('g-toasts .toast').filter({ hasText: subject });
+    await expect(toast).toBeVisible();
+    await toast.getByRole('button', { name: 'Open', exact: true }).click();
+    await expect(admin).toHaveURL(/\/admin$/);
+    await expect(toast).toHaveCount(0);
+
+    // in the mailbox, with a link that says where it leads
+    const mailbox = await openMailbox(admin);
+    const item = mailbox.locator('.mitem').filter({ hasText: subject });
+    await expect(item).toContainText('Unread');
+    await item.click();
+    await expect(mailbox.getByRole('heading', { level: 3 })).toHaveText(subject);
+    await expect(mailbox.locator('.mail-body .text')).toContainText(`Request: ${title}`);
+    await expect(mailbox.locator('.mail-body .text')).toContainText('Open the pending requests: ');
+    await expect(mailbox.getByRole('link', { name: 'Open the pending requests' })).toHaveAttribute('href', '/admin');
+    await mailbox.getByRole('button', { name: 'Close', exact: true }).click();
+  } finally {
+    await cleanUp(() => sent?.cancel(), () => probe.cancel());
   }
 });
 

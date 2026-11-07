@@ -1,13 +1,4 @@
-import AxeBuilder from '@axe-core/playwright';
-import type { Page } from '@playwright/test';
-
-import { DESKS, announcement, expect, logIn, openCodeField, openDesk, openMailbox, openPhone, pendingOrder, quantity, systemRequest, test } from './support';
-
-/** WCAG 2.2 level A and AA rules that axe can check, one line per failing rule. */
-async function violations(page: Page): Promise<string[]> {
-  const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
-  return result.violations.map(v => `${v.id} (${v.impact}): ${v.nodes.map(n => n.target.join(' ')).join(', ')}`);
-}
+import { DESKS, announcement, expect, logIn, openCodeField, openDesk, openMailbox, openPhone, pendingOrder, quantity, systemRequest, test, violations } from './support';
 
 test('the login page meets WCAG 2.2 AA', async ({ page }) => {
   await page.goto('/login');
