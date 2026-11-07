@@ -34,26 +34,35 @@ class MessageTextsTest {
 	static final String TITLE = "AKBNK 100 adet alış";
 	static final String APP_URL = "https://approvals.example.com";
 
-	/** What the design says each kind has, with {title} where the title goes. */
-	record Wording(MessageKind kind, String subjectTr, String subjectEn, String openingTr, String openingEn) {
+	/**
+	 * What the design says each kind has, with {title} where the title goes, and the words before its link, which say
+	 * what the link opens.
+	 */
+	record Wording(MessageKind kind, String subjectTr, String subjectEn, String openingTr, String openingEn,
+			String linkTr, String linkEn) {
 	}
 
 	static final List<Wording> WORDINGS = List.of(
 			new Wording(MessageKind.NEW_REQUEST, "Onayınızı bekleyen talep: {title}", "Awaiting your approval: {title}",
-					"Onayınızı bekleyen yeni bir talep var.", "A new request awaits your approval."),
+					"Onayınızı bekleyen yeni bir talep var.", "A new request awaits your approval.", "Talebi açın:",
+					"Open the request:"),
 			new Wording(MessageKind.FIRST_REMINDER, "Hatırlatma: {title}", "Reminder: {title}",
-					"Kararınızı bekleyen bir talep var.", "A request awaits your decision."),
+					"Kararınızı bekleyen bir talep var.", "A request awaits your decision.", "Talebi açın:",
+					"Open the request:"),
 			new Wording(MessageKind.SECOND_REMINDER, "Son tarih yaklaşıyor: {title}", "Deadline approaching: {title}",
 					"Kararınızı bekleyen talebin son tarihi yaklaşıyor.",
-					"The deadline of a request that awaits your decision is near."),
+					"The deadline of a request that awaits your decision is near.", "Talebi açın:", "Open the request:"),
 			new Wording(MessageKind.BYPASS, "Bypass ile onaylandı: {title}", "Approved by bypass: {title}",
-					"Bir talep bypass ile onaylandı.", "A request was approved by bypass."),
+					"Bir talep bypass ile onaylandı.", "A request was approved by bypass.", "Denetim kaydını açın:",
+					"Open the audit trail:"),
 			new Wording(MessageKind.QUORUM_REDUCED, "Onay sayısı düşürüldü: {title}",
 					"Approvals needed reduced: {title}",
 					"Talebin gereken onay sayısı, yetkili onaycı sayısına göre düşürüldü.",
-					"The approvals the request needs were reduced to its eligible approvers."),
+					"The approvals the request needs were reduced to its eligible approvers.",
+					"Bekleyen talepleri açın:", "Open the pending requests:"),
 			new Wording(MessageKind.NO_APPROVER, "Yetkili onaycı yok: {title}", "No eligible approver: {title}",
-					"Talebin yetkili onaycısı yok.", "The request has no eligible approver."));
+					"Talebin yetkili onaycısı yok.", "The request has no eligible approver.", "Bekleyen talepleri açın:",
+					"Open the pending requests:"));
 
 	final ConnectedSystems systems = mock(ConnectedSystems.class);
 	final MessageTexts texts = textsFor(APP_URL);
@@ -318,8 +327,57 @@ class MessageTextsTest {
 			Rendered rendered = texts.render(mail, ENGLISH, UTC);
 			assertThat(rendered.link()).as(wording.kind().name()).isEqualTo(MessageTexts.path(mail));
 			assertThat(rendered.text()).as(wording.kind().name())
-				.contains("Open the request: " + APP_URL + MessageTexts.path(mail) + "\n");
+				.contains("\n\n" + wording.linkEn() + " " + APP_URL + MessageTexts.path(mail) + "\n\n");
 		}
+	}
+
+	@Test
+	void eachKindSaysWhatItsLinkOpensInTurkishAndInEnglish() {
+		for (Wording wording : WORDINGS) {
+			Message mail = email(wording.kind());
+			String url = APP_URL + MessageTexts.path(mail);
+
+			assertThat(texts.render(mail, TURKISH, UTC).text()).as(wording.kind().name())
+				.contains("\n\n" + wording.linkTr() + " " + url + "\n\n");
+			assertThat(texts.render(mail, ENGLISH, UTC).text()).as(wording.kind().name())
+				.contains("\n\n" + wording.linkEn() + " " + url + "\n\n");
+		}
+	}
+
+	@Test
+	void theTurkishBodyOfABypassAlertOpensTheAuditTrail() {
+		Rendered rendered = texts.render(email(MessageKind.BYPASS), TURKISH, UTC);
+
+		assertThat(rendered.text()).isEqualTo("""
+				Sayın Ayşe Yılmaz,
+
+				Bir talep bypass ile onaylandı.
+
+				Tür: Emir
+				Talep: AKBNK 100 adet alış
+				Son tarih: 6 Kasım 2026 14:11 (UTC)
+
+				Denetim kaydını açın: https://approvals.example.com/admin/audit
+
+				Bu iletiyi yanıtlamayın.""");
+	}
+
+	@Test
+	void theEnglishBodyOfANoApproverAlertOpensThePendingRequests() {
+		Rendered rendered = texts.render(email(MessageKind.NO_APPROVER), ENGLISH, UTC);
+
+		assertThat(rendered.text()).isEqualTo("""
+				Dear Ayşe Yılmaz,
+
+				The request has no eligible approver.
+
+				Type: Order
+				Request: AKBNK 100 adet alış
+				Deadline: 6 November 2026, 14:11 (UTC)
+
+				Open the pending requests: https://approvals.example.com/admin
+
+				Do not reply to this message.""");
 	}
 
 	@Test

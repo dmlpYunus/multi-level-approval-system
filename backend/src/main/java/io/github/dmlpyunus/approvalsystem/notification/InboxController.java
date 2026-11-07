@@ -98,13 +98,15 @@ class InboxController {
 	}
 
 	@Operation(summary = "How many e-mails and SMS messages I have not read",
-			description = "Only while the demo data is on. Counts every message of mine that I have not read, not only "
-					+ "the ones that the lists show.")
+			description = "Only while the demo data is on. Counts the messages of mine that I have not read among the "
+					+ "newest " + LIMIT + " of each box, the ones that the lists show: an older one is not counted, as no "
+					+ "box shows it.")
 	@PreAuthorize("hasAnyRole('APPROVER', 'ADMIN')")
 	@GetMapping("/unread")
 	Unread unread(@AuthenticationPrincipal Jwt caller) {
 		UUID person = personOf(caller);
-		return new Unread(messages.unread(person, Channel.EMAIL.name()), messages.unread(person, Channel.SMS.name()));
+		return new Unread(messages.unread(person, Channel.EMAIL.name(), LIMIT),
+				messages.unread(person, Channel.SMS.name(), LIMIT));
 	}
 
 	@Operation(summary = "Mark one of my e-mails as read",

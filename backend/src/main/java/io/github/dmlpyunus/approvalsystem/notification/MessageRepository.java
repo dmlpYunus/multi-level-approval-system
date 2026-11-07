@@ -91,8 +91,8 @@ interface MessageRepository extends Repository<Message, UUID> {
 	int givenUp(UUID id, int attempt, String error);
 
 	/**
-	 * Records that the message is not sent, as its request no longer waits for a decision. Nothing changes when a
-	 * later try has taken the message meanwhile, or it no longer waits.
+	 * Records that the message is not sent, as it is of no use any more. Nothing changes when a later try has taken the
+	 * message meanwhile, or it no longer waits.
 	 */
 	@Transactional
 	@Modifying
@@ -112,11 +112,18 @@ interface MessageRepository extends Repository<Message, UUID> {
 			LIMIT :limit""", nativeQuery = true)
 	List<Message> inbox(UUID recipient, String channel, int limit);
 
-	/** How many messages of {@code channel} {@code recipient} has not read. */
+	/**
+	 * How many of the newest {@code limit} messages of {@code channel} that were written for {@code recipient}, the ones
+	 * {@link #inbox} lists, they have not read. An older one is not counted: no box shows it, so nobody could read it.
+	 */
 	@Query(value = """
-			SELECT count(*) FROM notification_message
-			WHERE recipient_id = :recipient AND channel = :channel AND read_at IS NULL""", nativeQuery = true)
-	int unread(UUID recipient, String channel);
+			SELECT count(*) FROM (
+				SELECT read_at FROM notification_message
+				WHERE recipient_id = :recipient AND channel = :channel
+				ORDER BY created_at DESC, id DESC
+				LIMIT :limit) newest
+			WHERE read_at IS NULL""", nativeQuery = true)
+	int unread(UUID recipient, String channel, int limit);
 
 	/**
 	 * Marks the e-mail {@code id} of {@code recipient} read at {@code at}, unless it was read before, and tells whether

@@ -2,8 +2,11 @@ package io.github.dmlpyunus.approvalsystem.notification;
 
 import io.github.dmlpyunus.approvalsystem.approval.ApprovalService;
 import io.github.dmlpyunus.approvalsystem.approval.ApprovalStatus;
+import io.github.dmlpyunus.approvalsystem.approval.ApprovalView;
 import io.github.dmlpyunus.approvalsystem.approval.RequestId;
 import io.github.dmlpyunus.approvalsystem.approval.UnknownApprovalRequest;
+import io.github.dmlpyunus.approvalsystem.approval.UserId;
+import io.github.dmlpyunus.approvalsystem.identity.Contacts;
 import io.github.dmlpyunus.approvalsystem.notification.MessageTexts.Rendered;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -33,8 +36,9 @@ import java.util.UUID;
  * instance or another, pass over them. It then writes each one in the installation's language and time zone and sends
  * it, outside any transaction. A message that is sent is never sent again. One that fails is tried again after 30
  * seconds, then after a minute, two, four and so on up to ten minutes, until the next try would come after it is of
- * use: it has failed then. A new request or a reminder whose request was decided meanwhile is dropped instead of sent.
- * An alert to the admins is sent whatever became of its request.
+ * use: it has failed then. A message whose recipient's account was closed meanwhile is dropped instead of sent, and so
+ * is a new request or a reminder whose request was decided meanwhile, or that its recipient has decided on. An alert to
+ * the admins is sent whatever became of its request.
  * <p>
  * The scheduler runs every fixed-delay job of the application on one thread, the engine's expiry and reminders and the
  * resubmission of events included, and a run that waited on a provider there would hold them all up. A run therefore
@@ -71,6 +75,7 @@ class MessageDelivery implements DisposableBean {
 	private final MessageTexts texts;
 	private final NotificationSettings settings;
 	private final ApprovalService approvals;
+	private final Contacts contacts;
 	private final Clock clock;
 	private final EmailSender email;
 	private final SmsSender sms;
@@ -81,11 +86,13 @@ class MessageDelivery implements DisposableBean {
 	 * @param sms the SMS sender: a bean of one's own marked {@code @Primary}, or else the webhook, or none
 	 */
 	MessageDelivery(MessageRepository messages, MessageTexts texts, NotificationSettings settings,
-			ApprovalService approvals, Clock clock, ObjectProvider<EmailSender> email, ObjectProvider<SmsSender> sms) {
+			ApprovalService approvals, Contacts contacts, Clock clock, ObjectProvider<EmailSender> email,
+			ObjectProvider<SmsSender> sms) {
 		this.messages = messages;
 		this.texts = texts;
 		this.settings = settings;
 		this.approvals = approvals;
+		this.contacts = contacts;
 		this.clock = clock;
 		this.email = email.getIfAvailable();
 		this.sms = sms.getIfAvailable();
@@ -145,9 +152,9 @@ class MessageDelivery implements DisposableBean {
 		}
 	}
 
-	/** Sends the message, unless the request it asks a decision on has been decided, and records the outcome. */
+	/** Sends the message, unless it is of no use any more, and records the outcome. */
 	private void deliver(Message message) {
-		if (asksForADecisionThatIsMade(message)) {
+		if (ofNoUse(message)) {
 			messages.dropped(message.id(), message.attempts());
 			return;
 		}
@@ -166,19 +173,26 @@ class MessageDelivery implements DisposableBean {
 	}
 
 	/**
-	 * Whether the message asks its recipient for a decision that nobody needs any more: a new request or a reminder of
-	 * a request that no longer waits. An alert to the admins is news whatever became of the request.
+	 * Whether the message is of no use any more: its recipient's account was closed, as a closed user is never told
+	 * anything, or it asks them for a decision that is not wanted from them now, a new request or a reminder of a
+	 * request that no longer waits, or that waits no more for them as they have decided on it. An alert to the admins is
+	 * news whatever became of the request.
 	 */
-	private boolean asksForADecisionThatIsMade(Message message) {
+	private boolean ofNoUse(Message message) {
+		if (contacts.active(message.recipientId()).isEmpty()) {
+			return true;
+		}
 		return switch (message.kind()) {
-			case NEW_REQUEST, FIRST_REMINDER, SECOND_REMINDER -> !pending(message.requestId());
+			case NEW_REQUEST, FIRST_REMINDER, SECOND_REMINDER -> !awaits(message.requestId(), message.recipientId());
 			case BYPASS, QUORUM_REDUCED, NO_APPROVER -> false;
 		};
 	}
 
-	private boolean pending(UUID request) {
+	/** Whether the request waits for a decision, and for the recipient's among them, as they have not decided on it. */
+	private boolean awaits(UUID request, UUID recipient) {
 		try {
-			return approvals.statusOf(new RequestId(request)) == ApprovalStatus.PENDING_APPROVAL;
+			ApprovalView view = approvals.view(new RequestId(request), new UserId(recipient), false);
+			return view.status() == ApprovalStatus.PENDING_APPROVAL && !view.decidedByMe();
 		}
 		catch (UnknownApprovalRequest e) {
 			// a request that is not there waits for no decision

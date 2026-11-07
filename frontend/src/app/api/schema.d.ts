@@ -719,7 +719,7 @@ export interface paths {
         };
         /**
          * How many e-mails and SMS messages I have not read
-         * @description Only while the demo data is on. Counts every message of mine that I have not read, not only the ones that the lists show.
+         * @description Only while the demo data is on. Counts the messages of mine that I have not read among the newest 50 of each box, the ones that the lists show: an older one is not counted, as no box shows it.
          */
         get: operations["unread"];
         put?: never;

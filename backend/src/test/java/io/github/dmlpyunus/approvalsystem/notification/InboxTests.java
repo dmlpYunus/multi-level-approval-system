@@ -185,8 +185,6 @@ class InboxTests {
 			assertThat(subjects).doesNotContain("Awaiting your approval: Talep 50");
 			List<Instant> instants = times.stream().map(Instant::parse).toList();
 			assertThat(instants).isSortedAccordingTo(Comparator.reverseOrder());
-			// unread counts all of them, not the 50 shown
-			assertThat(unread(approver.username())).containsExactly(55, 0);
 		}
 		finally {
 			closeUser(approver);
@@ -194,6 +192,45 @@ class InboxTests {
 	}
 
 	// Unread
+
+	@Test
+	void unreadCountsOnlyTheFiftyThatEachBoxListsSoThatOpeningThemAllLeavesNothingUnread() {
+		Added approver = addUser("APPROVER", 3, "Elli Beş Onaycı");
+		try {
+			UUID request = UUID.randomUUID();
+			Instant now = Instant.now();
+			transactions.executeWithoutResult(status -> {
+				for (int i = 0; i < 55; i++) {
+					for (Channel channel : Channel.values()) {
+						messages.addIfNew(new Message(request + "/" + i, MessageKind.NEW_REQUEST, channel, approver.uuid(),
+								"Elli Beş Onaycı", channel == Channel.EMAIL ? approver.email() : PHONE, request,
+								"announcement", "Talep " + i, now.plus(Duration.ofMinutes(15)), now.minusSeconds(i),
+								Delivery.NO_SENDER, now.plus(Duration.ofMinutes(15))));
+					}
+				}
+			});
+
+			// 55 unread of each: the count is of the newest 50, the ones the box lists
+			assertThat(unread(approver.username())).containsExactly(50, 50);
+
+			// e-mail is read only by opening it: opening every one the mailbox lists brings the count to 0
+			List<String> listed = JsonPath.read(body(demo.as(approver.username(), mvc.get().uri("/api/inbox/email"))),
+					"$[*].id");
+			assertThat(listed).hasSize(50);
+			for (String id : listed) {
+				assertThat(demo.as(approver.username(), mvc.post().uri("/api/inbox/email/{id}/read", id))).hasStatus(204);
+			}
+			assertThat(unread(approver.username())).containsExactly(0, 50);
+			// the five older e-mails are unread still, and are not counted, as no box shows them
+			assertThat(messages.inbox(approver.uuid(), Channel.EMAIL.name(), 55)).hasSize(55)
+				.filteredOn(message -> message.readAt() == null)
+				.extracting(Message::requestTitle)
+				.containsExactlyInAnyOrder("Talep 50", "Talep 51", "Talep 52", "Talep 53", "Talep 54");
+		}
+		finally {
+			closeUser(approver);
+		}
+	}
 
 	@Test
 	void unreadCountsTheMessagesAndReadingOneEmailLowersTheCount() {

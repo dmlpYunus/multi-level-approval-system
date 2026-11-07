@@ -258,6 +258,8 @@ class MessageDeliveryTests {
 
 			// a text is in the hands of an SMS sender that does not answer
 			await().atMost(PATIENCE).until(() -> phone.holding(title));
+			// whose it is: they are the one who decides below, so that the text behind it asks someone still asked
+			String heldFor = phone.tried(title).getFirst().to().equals("+905550000014") ? "approver4" : "approver5";
 
 			// a request that comes now is mailed meanwhile: its e-mails are due only after the text was held
 			String later = title("Sonra gelen");
@@ -270,9 +272,9 @@ class MessageDeliveryTests {
 			assertThat(rows(held, "SMS")).isNotEmpty().extracting(Row::delivery).containsOnly("WAITING");
 
 			// an approver decides through the API, with the code the level asks for
-			MvcTestResult approved = demo.as("approver4", mvc.post().uri("/api/approvals/{id}/approve", held.value())
+			MvcTestResult approved = demo.as(heldFor, mvc.post().uri("/api/approvals/{id}/approve", held.value())
 				.contentType(MediaType.APPLICATION_JSON)
-				.content("{\"code\":\"" + code("approver4") + "\"}"));
+				.content("{\"code\":\"" + code(heldFor) + "\"}"));
 			assertThat(approved).hasStatus(204);
 
 			// all while the sender still holds the text
@@ -356,6 +358,101 @@ class MessageDeliveryTests {
 	}
 
 	@Test
+	void aNewRequestOrAReminderToAnApproverWhoHasDecidedIsDropped() {
+		String title = title("Kararını veren");
+		mailbox.refuse(title);
+
+		// level 3: two approvals, from approver3, approver4 and approver5
+		RequestId id = announce(3, "requester", title);
+		List<Row> refused = awaitRows(id, row -> row.lastError() != null);
+		assertThat(refused).extracting(Row::recipientId)
+			.contains(DemoUsers.APPROVER_LEVEL_3, DemoUsers.APPROVER_LEVEL_4, DemoUsers.APPROVER_LEVEL_5);
+
+		// approver3 approves while the e-mails wait for the next try: the request waits for one approval more
+		approvals.approve(id, new UserId(DemoUsers.APPROVER_LEVEL_3));
+		assertThat(approvals.statusOf(id)).isEqualTo(ApprovalStatus.PENDING_APPROVAL);
+		mailbox.accept(title);
+		// and a reminder comes for approver3 and for approver4
+		Instant deadline = approvals.view(id).deadline();
+		Instant now = Instant.now();
+		transactions.executeWithoutResult(status -> {
+			messages.addIfNew(reminder(id, DemoUsers.APPROVER_LEVEL_3, "Zeynep Çelik", "approver3@example.com", title,
+					deadline, now));
+			messages.addIfNew(reminder(id, DemoUsers.APPROVER_LEVEL_4, "Mert Kaya", "approver4@example.com", title,
+					deadline, now));
+		});
+		dueNow(id);
+
+		// approver3 is asked for nothing more, and the others are, as the request waits for them
+		List<Row> done = awaitRows(id,
+				row -> row.delivery().equals(row.recipientId().equals(DemoUsers.APPROVER_LEVEL_3) ? "DROPPED" : "SENT"));
+		assertThat(done).filteredOn(row -> row.recipientId().equals(DemoUsers.APPROVER_LEVEL_3))
+			.extracting(Row::kind)
+			.containsExactlyInAnyOrder("NEW_REQUEST", "FIRST_REMINDER");
+		assertThat(done).filteredOn(row -> row.recipientId().equals(DemoUsers.APPROVER_LEVEL_4))
+			.extracting(Row::kind)
+			.containsExactlyInAnyOrder("NEW_REQUEST", "FIRST_REMINDER");
+		await().during(Duration.ofSeconds(1)).atMost(PATIENCE).untilAsserted(() ->
+				assertThat(mailbox.delivered(title)).extracting(MessageDeliveryTests::addressOf)
+					.doesNotContain("approver3@example.com")
+					.contains("approver4@example.com", "approver5@example.com"));
+	}
+
+	@Test
+	void aNewRequestToAnApproverWhoseAccountWasClosedIsDropped() {
+		String title = title("Kapanan onaycı");
+		mailbox.refuse(title);
+		Added approver = addUser("APPROVER", 3, "Kapanan Onaycı");
+		try {
+			RequestId id = announce(3, "requester", title);
+			List<Row> refused = awaitRows(id, row -> row.lastError() != null);
+			assertThat(refused).extracting(Row::recipientId).contains(approver.uuid(), DemoUsers.APPROVER_LEVEL_3);
+
+			// the account is closed while the e-mails wait for the next try
+			closeUser(approver);
+			mailbox.accept(title);
+			dueNow(id);
+
+			// a closed user is never told anything; the others are
+			awaitRows(id, row -> row.delivery().equals(row.recipientId().equals(approver.uuid()) ? "DROPPED" : "SENT"));
+			await().during(Duration.ofSeconds(1)).atMost(PATIENCE).untilAsserted(() ->
+					assertThat(mailbox.delivered(title)).extracting(MessageDeliveryTests::addressOf)
+						.doesNotContain(approver.email())
+						.contains("approver3@example.com"));
+		}
+		finally {
+			closeUser(approver);
+		}
+	}
+
+	@Test
+	void anAlertToAnAdminWhoseAccountWasClosedIsDropped() {
+		String title = title("Kapanan yönetici");
+		mailbox.refuse(title);
+		Added second = addUser("ADMIN", null, "Kapanan Yönetici");
+		try {
+			// approver5 asks at level 5, where nobody else may approve: every admin is told
+			RequestId id = announce(5, "approver5", title);
+			List<Row> refused = awaitRows(id, row -> row.lastError() != null);
+			assertThat(refused).extracting(Row::recipientId).containsExactlyInAnyOrder(DemoUsers.ADMIN, second.uuid());
+
+			// the second admin's account is closed while the alerts wait for the next try
+			closeUser(second);
+			mailbox.accept(title);
+			dueNow(id);
+
+			awaitRows(id, row -> row.delivery().equals(row.recipientId().equals(second.uuid()) ? "DROPPED" : "SENT"));
+			await().during(Duration.ofSeconds(1)).atMost(PATIENCE).untilAsserted(() ->
+					assertThat(mailbox.delivered(title)).extracting(MessageDeliveryTests::addressOf)
+						.doesNotContain(second.email())
+						.hasSize(1));
+		}
+		finally {
+			closeUser(second);
+		}
+	}
+
+	@Test
 	void anOwnSmsSenderTakesThePlaceOfTheWebhook() {
 		// the webhook is set up, and the test's own sender, marked primary, is there beside it
 		assertThat(context.getBeansOfType(SmsSender.class).values()).hasSize(2)
@@ -429,6 +526,42 @@ class MessageDeliveryTests {
 			.exchange();
 		assertThat(sent).hasStatus(201);
 		return new RequestId(UUID.fromString(read(sent, "$.requestId")));
+	}
+
+	/** A first reminder by e-mail to {@code recipient}, as the planner writes one, due at once. */
+	private static Message reminder(RequestId id, UUID recipient, String name, String address, String title,
+			Instant deadline, Instant now) {
+		return new Message(id.value() + "/FIRST_REMINDER", MessageKind.FIRST_REMINDER, Channel.EMAIL, recipient, name,
+				address, id.value(), "announcement", title, deadline, now, Delivery.WAITING, deadline);
+	}
+
+	/** A user an admin added: their id and username, which their e-mail address is made of. */
+	record Added(String id, String username) {
+
+		UUID uuid() {
+			return UUID.fromString(id);
+		}
+
+		String email() {
+			return username + "@example.com";
+		}
+	}
+
+	/** Adds a user who logs in at once, as the demo data has it. The test closes them, so that no other test meets them. */
+	private Added addUser(String role, Integer level, String displayName) {
+		String username = "delivery-" + UUID.randomUUID().toString().substring(0, 8);
+		MvcTestResult added = demo.as("admin", mvc.post().uri("/api/admin/users")
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"displayName\":\"" + displayName + "\",\"username\":\"" + username + "\",\"email\":\"" + username
+					+ "@example.com\",\"phoneNumber\":\"+905550000123\",\"role\":\"" + role + "\",\"approvalLevel\":"
+					+ level + "}"));
+		assertThat(added).hasStatus(201);
+		return new Added(read(added, "$.user.id"), username);
+	}
+
+	/** Closes the user; closing one who is closed already changes nothing. */
+	private void closeUser(Added user) {
+		assertThat(demo.as("admin", mvc.post().uri("/api/admin/users/{id}/close", user.id()))).hasStatus(204);
 	}
 
 	/** Makes the messages of the request due, for a test that does not wait for their time. */
@@ -662,6 +795,10 @@ class MessageDeliveryTests {
 				}
 			});
 			delivered.add(handed);
+		}
+
+		List<Text> tried(String title) {
+			return tried.stream().filter(text -> text.text().contains(title)).toList();
 		}
 
 		List<Text> delivered(String title) {

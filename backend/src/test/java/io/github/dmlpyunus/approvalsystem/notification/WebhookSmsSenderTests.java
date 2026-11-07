@@ -7,10 +7,13 @@ import static org.assertj.core.api.Assertions.entry;
 
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.convert.ApplicationConversionService;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -122,6 +125,47 @@ class WebhookSmsSenderTests {
 				"HTTPS://SMS.EXAMPLE.COM/send")) {
 			new WebhookSmsSender(url, "", TIMEOUT);
 		}
+	}
+
+	@Test
+	@ExtendWith(OutputCaptureExtension.class)
+	void aTokenThatGoesOverPlainHttpBeyondThisMachineAndItsNetworkIsOneWarningAtTheStart(CapturedOutput output) {
+		new WebhookSmsSender("http://sms.example.net/send?key=pr0v1der", TOKEN, TIMEOUT);
+		new WebhookSmsSender("http://203.0.113.7:8080/send", TOKEN, TIMEOUT);
+
+		// one line for each sender, as each is made once, at the start
+		assertThat(warnings(output)).hasSize(2).allSatisfy(line -> {
+			assertThat(line).contains("SMS_WEBHOOK_TOKEN", "SMS_WEBHOOK_URL", "http");
+			// and neither the address, which may hold a key of the provider's, nor the token
+			assertThat(line).doesNotContain(TOKEN, "sms.example.net", "pr0v1der", "203.0.113.7");
+		});
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "https://sms.example.net/send", "HTTPS://SMS.EXAMPLE.NET/send", "http://localhost:8099/sms",
+			"http://LOCALHOST/sms", "http://gateway.localhost/sms", "http://127.0.0.1:8099/sms", "http://[::1]:8099/sms",
+			"http://10.0.0.5/sms", "http://172.16.4.9/sms", "http://192.168.1.20/sms", "http://169.254.0.3/sms",
+			"http://[fd12:3456::7]/sms", "http://sms-gateway:8099/sms" })
+	@ExtendWith(OutputCaptureExtension.class)
+	void aTokenOverHttpsOrToThisMachineOrItsNetworkIsNoWarning(String url, CapturedOutput output) {
+		new WebhookSmsSender(url, TOKEN, TIMEOUT);
+
+		assertThat(warnings(output)).isEmpty();
+	}
+
+	@Test
+	@ExtendWith(OutputCaptureExtension.class)
+	void plainHttpWithoutATokenIsNoWarning(CapturedOutput output) {
+		new WebhookSmsSender("http://sms.example.net/send", "", TIMEOUT);
+
+		assertThat(warnings(output)).isEmpty();
+	}
+
+	/** The warnings of the sender in what was written. */
+	private static List<String> warnings(CapturedOutput output) {
+		return output.getAll().lines()
+			.filter(line -> line.contains("WARN") && line.contains(WebhookSmsSender.class.getSimpleName()))
+			.toList();
 	}
 
 	@Test

@@ -12,7 +12,10 @@ enum Delivery {
 	/** The sender did not deliver it before it was of no use. */
 	FAILED,
 
-	/** It was not sent, as the request it is about is no longer waiting for a decision. */
+	/**
+	 * It was not sent, as it was of no use any more: its recipient's account was closed, or it asked for a decision that
+	 * the request no longer waits for, or no longer waits for from them.
+	 */
 	DROPPED,
 
 	/** Nothing sends the channel: the message is there for the test boxes, which the demo data turns on. */

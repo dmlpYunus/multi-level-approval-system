@@ -1,5 +1,7 @@
 package io.github.dmlpyunus.approvalsystem.notification;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Condition;
 import org.springframework.context.annotation.ConditionContext;
@@ -10,6 +12,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.Inet6Address;
+import java.net.InetAddress;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.http.HttpClient;
@@ -19,6 +23,7 @@ import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandlers;
 import java.net.http.HttpTimeoutException;
 import java.time.Duration;
+import java.util.Locale;
 
 /**
  * Sends every SMS through the provider's webhook at {@code SMS_WEBHOOK_URL}, while it is set: one {@code POST} of
@@ -29,12 +34,17 @@ import java.time.Duration;
  * The webhook has {@code app.notifications.sms.timeout} to answer, connecting included. The answer is its status: the
  * body is never read. A failure names neither the address, which may hold a key of the provider's, nor the token, the
  * number or the text: it reaches a log line and the table.
+ * <p>
+ * Over {@code http} the token goes in clear. That is allowed, for a gateway on the same machine or network, but a token
+ * that would go so to a host beyond them is one warning at the start, which names the variables and neither value.
  */
 @Component
 @Conditional(WebhookSmsSender.UrlSet.class)
 class WebhookSmsSender implements SmsSender {
 
 	static final String URL = "app.notifications.sms.webhook-url";
+
+	private static final Logger log = LoggerFactory.getLogger(WebhookSmsSender.class);
 
 	/** What the webhook is sent. */
 	private record Body(String to, String text) {
@@ -68,6 +78,11 @@ class WebhookSmsSender implements SmsSender {
 		this.url = webAddress(url);
 		this.authorization = token == null || token.isBlank() ? null : "Bearer " + token.strip();
 		this.timeout = timeout;
+		if (authorization != null && readableOnTheWay(this.url)) {
+			log.warn("SMS_WEBHOOK_TOKEN goes in clear: SMS_WEBHOOK_URL is http, to a host that is neither this machine "
+					+ "nor on a private network, so the token can be read on the way. Give SMS_WEBHOOK_URL an https "
+					+ "address.");
+		}
 		this.client = HttpClient.newBuilder()
 			// one POST: HTTP/2 would offer a cleartext receiver an upgrade that some cannot take
 			.version(HttpClient.Version.HTTP_1_1)
@@ -137,6 +152,36 @@ class WebhookSmsSender implements SmsSender {
 		}
 		throw new IllegalArgumentException("SMS_WEBHOOK_URL must be an absolute http or https URL with a host name, "
 				+ "such as https://sms.example.net/send");
+	}
+
+	/**
+	 * Whether what goes to the address can be read on the way: it is {@code http}, to a host that is neither this machine
+	 * nor on a private network. The host is taken as it is written, and never looked up. Near are {@code localhost} and
+	 * the names under it, a loopback, private, link-local or unique local address, and a name without a dot, such as a
+	 * Compose service's, which only the local network resolves. Any other name is not.
+	 */
+	static boolean readableOnTheWay(URI url) {
+		if (!url.getScheme().equalsIgnoreCase("http")) {
+			return false;
+		}
+		String host = url.getHost().toLowerCase(Locale.ROOT);
+		if (host.startsWith("[") && host.endsWith("]")) {
+			host = host.substring(1, host.length() - 1);
+		}
+		if (host.equals("localhost") || host.endsWith(".localhost")) {
+			return false;
+		}
+		InetAddress address;
+		try {
+			address = InetAddress.ofLiteral(host);
+		}
+		catch (IllegalArgumentException e) {
+			// a name, which is not looked up
+			return host.indexOf('.') >= 0;
+		}
+		boolean uniqueLocal = address instanceof Inet6Address && (address.getAddress()[0] & 0xfe) == 0xfc;
+		return !(address.isLoopbackAddress() || address.isAnyLocalAddress() || address.isSiteLocalAddress()
+				|| address.isLinkLocalAddress() || uniqueLocal);
 	}
 
 	/** Whether the installation has a webhook address: one that is not blank. */

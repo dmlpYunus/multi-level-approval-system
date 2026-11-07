@@ -16,9 +16,10 @@ import java.util.regex.Pattern;
 
 /**
  * Writes the text of a message from the facts kept with it, in Turkish or English: an e-mail has a subject and a body,
- * an SMS one line. A message holds the type, the title and the deadline of the request, and a link that opens it in the
- * web app, and nothing else of it. The text is written when it is sent, in the installation's language, and when a test
- * box shows it, in the screen's.
+ * an SMS one line. A message holds the type, the title and the deadline of the request, and a link into the web app,
+ * and nothing else of it: the link opens the request for an approver, and for an admin the page that deals with an
+ * alert, and the e-mail names which. The text is written when it is sent, in the installation's language, and when a
+ * test box shows it, in the screen's.
  * <p>
  * An order is an {@code Emir} or an {@code Order}. The request of a connected system is called what the system calls it,
  * as it has it: the name is never translated, nor is a title. A type that no system has any more shows its code. Every
@@ -35,11 +36,11 @@ class MessageTexts {
 
 	private static final Language TURKISH = new Language(
 			DateTimeFormatter.ofPattern("d MMMM uuuu HH:mm", Locale.forLanguageTag("tr")), "Emir", "Sayın ", "Tür:",
-			"Talep:", "Son tarih:", "son tarih", "Talebi açın:", "Bu iletiyi yanıtlamayın.", MessageTexts::turkish);
+			"Talep:", "Son tarih:", "son tarih", "Bu iletiyi yanıtlamayın.", MessageTexts::turkish);
 
 	private static final Language ENGLISH = new Language(DateTimeFormatter.ofPattern("d MMMM uuuu, HH:mm", Locale.ENGLISH),
-			"Order", "Dear ", "Type:", "Request:", "Deadline:", "deadline", "Open the request:",
-			"Do not reply to this message.", MessageTexts::english);
+			"Order", "Dear ", "Type:", "Request:", "Deadline:", "deadline", "Do not reply to this message.",
+			MessageTexts::english);
 
 	/**
 	 * A message as it is written: the subject, which an SMS does not have, the text, and the link as a path within the
@@ -48,13 +49,16 @@ class MessageTexts {
 	record Rendered(String subject, String text, String link) {
 	}
 
-	/** What a kind says: how its subject begins, the title following, and its opening line. */
-	private record Wording(String subjectLead, String opening) {
+	/**
+	 * What a kind says: how its subject begins, the title following, its opening line, and the words before its link,
+	 * which name what the link opens: the request, for an approver, and for an admin the page that deals with it.
+	 */
+	private record Wording(String subjectLead, String opening, String openLabel) {
 	}
 
 	/** What a language has: how a deadline is written, and the words around what the message holds. */
 	private record Language(DateTimeFormatter deadlineFormat, String order, String greeting, String typeLabel,
-			String requestLabel, String deadlineLabel, String smsDeadline, String openLabel, String noReply,
+			String requestLabel, String deadlineLabel, String smsDeadline, String noReply,
 			Function<MessageKind, Wording> wording) {
 	}
 
@@ -99,7 +103,7 @@ class MessageTexts {
 		// a connected system writes the title: on one line, it cannot start a line of the body, such as the link's
 		String text = String.join("\n", language.greeting() + message.recipientName() + ",", "", wording.opening(), "",
 				language.typeLabel() + " " + type, language.requestLabel() + " " + title,
-				language.deadlineLabel() + " " + deadline, "", language.openLabel() + " " + url, "", language.noReply());
+				language.deadlineLabel() + " " + deadline, "", wording.openLabel() + " " + url, "", language.noReply());
 		return new Rendered(wording.subjectLead() + title, text, path);
 	}
 
@@ -114,27 +118,34 @@ class MessageTexts {
 
 	private static Wording turkish(MessageKind kind) {
 		return switch (kind) {
-			case NEW_REQUEST -> new Wording("Onayınızı bekleyen talep: ", "Onayınızı bekleyen yeni bir talep var.");
-			case FIRST_REMINDER -> new Wording("Hatırlatma: ", "Kararınızı bekleyen bir talep var.");
+			case NEW_REQUEST -> new Wording("Onayınızı bekleyen talep: ", "Onayınızı bekleyen yeni bir talep var.",
+					"Talebi açın:");
+			case FIRST_REMINDER -> new Wording("Hatırlatma: ", "Kararınızı bekleyen bir talep var.", "Talebi açın:");
 			case SECOND_REMINDER -> new Wording("Son tarih yaklaşıyor: ",
-					"Kararınızı bekleyen talebin son tarihi yaklaşıyor.");
-			case BYPASS -> new Wording("Bypass ile onaylandı: ", "Bir talep bypass ile onaylandı.");
+					"Kararınızı bekleyen talebin son tarihi yaklaşıyor.", "Talebi açın:");
+			case BYPASS -> new Wording("Bypass ile onaylandı: ", "Bir talep bypass ile onaylandı.",
+					"Denetim kaydını açın:");
 			case QUORUM_REDUCED -> new Wording("Onay sayısı düşürüldü: ",
-					"Talebin gereken onay sayısı, yetkili onaycı sayısına göre düşürüldü.");
-			case NO_APPROVER -> new Wording("Yetkili onaycı yok: ", "Talebin yetkili onaycısı yok.");
+					"Talebin gereken onay sayısı, yetkili onaycı sayısına göre düşürüldü.", "Bekleyen talepleri açın:");
+			case NO_APPROVER -> new Wording("Yetkili onaycı yok: ", "Talebin yetkili onaycısı yok.",
+					"Bekleyen talepleri açın:");
 		};
 	}
 
 	private static Wording english(MessageKind kind) {
 		return switch (kind) {
-			case NEW_REQUEST -> new Wording("Awaiting your approval: ", "A new request awaits your approval.");
-			case FIRST_REMINDER -> new Wording("Reminder: ", "A request awaits your decision.");
+			case NEW_REQUEST -> new Wording("Awaiting your approval: ", "A new request awaits your approval.",
+					"Open the request:");
+			case FIRST_REMINDER -> new Wording("Reminder: ", "A request awaits your decision.", "Open the request:");
 			case SECOND_REMINDER -> new Wording("Deadline approaching: ",
-					"The deadline of a request that awaits your decision is near.");
-			case BYPASS -> new Wording("Approved by bypass: ", "A request was approved by bypass.");
+					"The deadline of a request that awaits your decision is near.", "Open the request:");
+			case BYPASS -> new Wording("Approved by bypass: ", "A request was approved by bypass.",
+					"Open the audit trail:");
 			case QUORUM_REDUCED -> new Wording("Approvals needed reduced: ",
-					"The approvals the request needs were reduced to its eligible approvers.");
-			case NO_APPROVER -> new Wording("No eligible approver: ", "The request has no eligible approver.");
+					"The approvals the request needs were reduced to its eligible approvers.",
+					"Open the pending requests:");
+			case NO_APPROVER -> new Wording("No eligible approver: ", "The request has no eligible approver.",
+					"Open the pending requests:");
 		};
 	}
 
