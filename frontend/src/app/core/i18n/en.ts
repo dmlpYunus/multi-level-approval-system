@@ -453,7 +453,6 @@ export const en: Record<MessageKey, string> = {
   'refusal.CODE_LINKED': 'Your phone is already linked. Log in again.',
   'refusal.CODE_SETUP_RACE': 'The setup was started elsewhere.',
 
-  'policies.note': 'SMS notification (planned).',
   'policies.noTimeout': 'No time limit',
   'policies.edit': 'Edit',
   'policies.rule': 'Rule',

@@ -144,7 +144,7 @@ Başka bir sunucu, port ya da kullanıcı için backend'i başlatmadan önce ort
 - Web uygulamasından, isteğe bağlı bir gerekçeyle onaylar veya reddeder.
 
 **Yönetici**
-- Bekleyen her isteği, her uygun onaycının oyuyla birlikte izler; bir isteği zorunlu gerekçeyle reddeder.
+- Bekleyen her isteği, her yetkili onaycının oyuyla birlikte izler; bir isteği zorunlu gerekçeyle reddeder.
 - Her önem seviyesinin kuralını görür: kaç onay gerektiğini ve onaycıların ne kadar süresi olduğunu.
 - Değiştirilemez denetim kaydını inceler ve zinciri istediği an doğrular.
 - Takılan bir isteği API üzerinden, zorunlu gerekçeyle tek başına onaylayabilir (bypass). Yönetici kendi isteğini bypass edemez.
@@ -193,7 +193,7 @@ Kuralların tamamı, örnekleriyle birlikte [`docs/business-rules.md`](docs/busi
 - **Hiyerarşik onaycılar.** İsteğin seviyesinde veya üstünde olan herkes, isteği oluşturan kişi hariç, onaylayabilir.
 - **Onay:** yeterli onay geldiği anda istek onaylanır ve hemen çalışır.
 - **Red:** onay matematiksel olarak imkânsız hale geldiği anda istek reddedilir. Sürenin dolması beklenmez.
-- **Yeterli onaycı yoksa** gereken onay sayısı, mevcut onaycıların çoğunluğuna düşer. Hiç uygun onaycı yoksa kararı yönetici verir. İsteği oluşturan kişi asla engellenmez.
+- **Yeterli onaycı yoksa** gereken onay sayısı, mevcut onaycıların çoğunluğuna düşer. Hiç yetkili onaycı yoksa kararı yönetici verir. İsteği oluşturan kişi asla engellenmez.
 - **Süresi dolan istek asla çalışmaz**, yönetici onayıyla bile. Yeniden gönderilebilir.
 
 ### Varsayılan kurallar (borsa demosu)
@@ -206,8 +206,8 @@ Tutarlar `trading_level_threshold`, kurallar `severity_policy` tablosunda; ikisi
 | 1 | 1.000+ | 1 | 60 dk |
 | 2 | 10.000+ | 1 | 45 dk |
 | 3 | 50.000+ | 2 | 30 dk |
-| 4 | 250.000+ | uygun onaycıların çoğunluğu | 15 dk |
-| 5 | 1.000.000+ | tüm uygun onaycılar | 10 dk |
+| 4 | 250.000+ | yetkili onaycıların çoğunluğu | 15 dk |
+| 5 | 1.000.000+ | tüm yetkili onaycılar | 10 dk |
 
 ### İsteğin yaşam döngüsü
 
@@ -297,16 +297,55 @@ Düz oklar çağrı, kesikli oklar olaydır. Borsanın yanıtı `trading`'e, `ex
 | `policy` | Önem seviyeleri ve kuralları. |
 | `trading` | Demo alanı: emirler ve tutardan önem seviyesi hesaplama. |
 | `execution` | Onaylanan emirleri Kafka'dan okur ve TCP ile borsa simülatörüne gönderir. Borsanın yanıt vermediği emri, diğerlerini bekletmeden retry topic'leriyle yeniden dener; sonunda dead-letter topic'e düşer. |
-| `notification` | Web uygulamasına server-sent events ile canlı güncellemeler. |
+| `notification` | Canlı güncellemeler, e-posta ve SMS, hatırlatmalar ve yönetici uyarıları. |
 | `audit` | Her talebin her adımının sadece eklenebilen, hash zincirli kaydı; adımla aynı işlemde yazılır. |
 | `identity` | Kullanıcılar, roller, kimlik doğrulama. |
 
 ### Bildirimler
 
-Klonlanıp olduğu gibi çalıştırıldığında sistem e-posta, SMS ya da push bildirimi göndermez; herkes kendisini ilgilendiren değişikliği web uygulamasında canlı görür. Kişilere başka kanallardan ulaşmak, kurumun zaten kullandığı bildirim sistemine bırakılmıştır ve onu bağlamak için iki yer var:
+Onaycılar ve yöneticiler kendilerini ilgilendiren değişikliği web uygulamasında, e-posta ve SMS ile öğrenir. Yatırımcılara ve talep sahiplerine e-posta ya da SMS gitmez; ileti yalnızca hesabı etkin olan kişiye gider. Web uygulaması için bir kurulum gerekmez; e-posta ve SMS aşağıdaki gibi kurulduklarında gönderilir.
 
-- **Dışarıdan, Kafka ile.** Onay motorunun her olayı `approval-events` topic'ine yayınlanır. `ApprovalRequested` uygun onaycıların kullanıcı kimliklerini ve son tarihi taşır; ondan sonraki olaylar her kararı ve isteğin nasıl sonuçlandığını bildirir. Topic'e ne ulaştığını bir test denetler ([`KafkaExternalizationTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/approval/KafkaExternalizationTests.java)). Bir bildirim servisi bu topic'e abone olup e-posta, SMS ya da mesajlaşma uygulaması üzerinden bildirim gönderebilir; bunun için bu uygulamada hiçbir değişiklik gerekmez.
-- **İçeriden, bir dinleyiciyle.** Yeni bir kanal, `notification` modülünde olayları canlı güncellemelere çeviren dinleyicinin (`LiveMessages`) yanına eklenen bir dinleyici daha demektir.
+| Olay | Kime | Uygulamada | Tarayıcı | E-posta | SMS |
+|---|---|---|---|---|---|
+| Yeni talep | Yetkili onaycılar | Canlı liste ve bir toast | İzin verdilerse | ✓ | SMS'i açık seviyelerde |
+| Sürenin %50'si geçti | Henüz karar vermemiş onaycılar | – | – | ✓ | SMS'i açık seviyelerde |
+| Sürenin %90'ı geçti | Henüz karar vermemiş onaycılar | – | – | ✓ | ✓ (her seviyede) |
+| Bypass | Diğer her yönetici | Bir toast | – | ✓ | ✓ |
+| Onay sayısı düşürüldü ya da yetkili onaycı yok | Her yönetici | Bir toast | – | ✓ | – |
+| Talep sonuçlandı | Yetkili onaycılar ve yöneticiler | Canlı güncelleme | – | – | – |
+
+Toast, ekranda beliren, talebi açan bir düğmesi olan kısa bir bildirimdir. Tarayıcı bildirimleri yalnızca sekme açıkken çalışır ve yalnızca sekme görünür değilken gösterilir; onaycı bunları üst çubuğun kullanıcı alanından açar, tarayıcı o zaman izin ister.
+
+**İletinin içeriği.** Yalnızca talebin türü, başlığı, son tarihi ve talebi web uygulamasında açan bir bağlantı (`APP_URL`): onay düğmesi, ayrıntı, talep sahibi, seviye ve onay sayısı yoktur. Bağlantı imzalı değildir ve açmak için yine giriş gerekir; yöneticilere giden uyarılarda bağlantı, uyarıyı ilgilendiren sayfayı açar. E-postalar düz metindir. İletiler `NOTIFICATION_LANGUAGE` dilinde (`en` ya da `tr`) yazılır, son tarih `NOTIFICATION_TIME_ZONE` saat diliminde gösterilir.
+
+**Test e-posta kutusu ve telefonu.** Demo verisiyle, onaycının ve yöneticinin üst çubuğunda bir e-posta kutusu ve bir telefon bulunur; ikisinde de okunmamışların sayısı görünür. Her biri yalnızca o kişinin kendi iletilerini (en yeni 50), gönderilecekleri biçimde ve ekranın dilinde gösterir. Kurulum gerektirmez; gerçek bir gönderici varsa onunla birlikte çalışır.
+
+**E-posta.** `MAIL_HOST` ve `MAIL_FROM` verildiğinde e-postalar o SMTP sunucusu üzerinden gider; `MAIL_PORT` verilmezse 587'dir. 465 numaralı port baştan TLS ile konuşur, diğer portlar STARTTLS ile TLS'e geçer. `MAIL_USERNAME` verilirse sistem oturum açar ve bunu yalnızca TLS üzerinden yapar: STARTTLS sunmayan bir sunucu reddedilir; böylece şifre hiçbir zaman açık metin olarak gitmez. `MAIL_HOST` yoksa e-posta gönderilmez.
+
+**SMS.** `SMS_WEBHOOK_URL` verildiğinde her SMS oraya JSON olarak `POST` edilir: `{"to": "+905551234567", "text": "…"}`. `SMS_WEBHOOK_TOKEN` verilirse istek `Authorization: Bearer <token>` başlığını taşır ve alıcı kapıyı bu token ile tanır. 2xx yanıt gönderildi sayılır; başka bir yanıt, 10 saniye içinde gelmeyen yanıt ya da yönlendirme başarısızlıktır, yanıtın gövdesi de hiç okunmaz. Başarısızlığın log satırı da kaydı da sağlayıcının anahtarını taşıyabilen adresi, token'ı, numarayı ve metni anmaz.
+
+**Kendi sağlayıcınız.** Webhook uymuyorsa, `SmsSender`'ı uygulayan kendi bean'iniz SMS'i gönderir. `@Primary` ile işaretlenirse webhook'un yerini alır; webhook tanımlı değilse tek gönderici olur. Fırlatılan bir `RuntimeException`, iletinin teslim edilmediğini söyler ve SMS yeniden denenir.
+
+```java
+@Component
+@Primary // webhook'un yerini alır
+class ProviderSmsSender implements SmsSender {
+
+    @Override
+    public void send(String phoneNumber, String text) {
+        // sağlayıcıyı burada çağırın; ileti kabul edilmezse hata fırlatın
+    }
+}
+```
+
+**Teslimat.** Her alıcıya ve her kanala bir ileti gider. Başarısız olan ileti 30 saniye sonra yeniden denenir; ardından bir, iki, dört dakika sonra ve böyle sürerek en çok on dakikalık aralıkla. Bu, bir sonraki deneme iletinin işe yaradığı zamandan sonraya düşene kadar sürer: talebin son tarihi ya da yöneticilere giden bir uyarının yazılmasından 24 saat sonrası. O zaman vazgeçilir. Gönderilmiş ileti yeniden gönderilmez; yalnızca denemenin sonucu kaybolduysa, örneğin backend gönderimin ortasında durduysa, deneme on dakika sonra yeniden yapılır ve ileti iki kez ulaşabilir. Bu arada karara bağlanan bir talebin yeni talep iletisi ya da hatırlatması gönderilmez, atılır. Hata veren ya da yanıt vermeyen bir sağlayıcı ne bir kararı ne de öteki kanalı bekletir.
+
+**Webhook'lar ve gizli bilgiler.** Bağlı bir sistemin (kapıya kendi anahtarıyla talep gönderen sistem) taleplerinin nasıl sonuçlandığını o sisteme bildiren webhook'lar imzalanır; başlıklar Standard Webhooks şemasındaki gibidir: `webhook-id`, `webhook-timestamp` ve `webhook-signature`, sistemin imza sırrıyla üretilmiş bir HMAC-SHA256. Alıcı kapıyı bu imzayla tanır. Adres gizli bilgi taşımaz: sistemler listesinde gösterilir ve denetim kaydında kalıcı olarak saklanır; bu yüzden kullanıcı adı ya da şifre içeren bir adres reddedilir, sorgu dizesindeki (query string) bir gizli bilgi ise sıradan bir parametreden ayırt edilemez ve aynı şekilde gösterilip saklanır.
+
+Başka bir kanal, örneğin bir mesajlaşma uygulaması, iki yerden bağlanır:
+
+- **Dışarıdan, Kafka ile.** Onay motorunun her olayı `approval-events` topic'ine yayınlanır. `ApprovalRequested` yetkili onaycıların kullanıcı kimliklerini ve son tarihi taşır; ondan sonraki olaylar her kararı ve isteğin nasıl sonuçlandığını bildirir. Topic'e ne ulaştığını bir test denetler ([`KafkaExternalizationTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/approval/KafkaExternalizationTests.java)). Bir bildirim servisi bu topic'e abone olup e-posta, SMS ya da mesajlaşma uygulaması üzerinden bildirim gönderebilir; bunun için bu uygulamada hiçbir değişiklik gerekmez.
+- **İçeriden, bir dinleyiciyle.** Yeni bir kanal, `notification` modülünde olayları canlı güncellemelere (`LiveMessages`) ve e-posta ile SMS iletilerine (`MessagePlanner`) çeviren dinleyicilerin yanına eklenen bir dinleyici daha demektir.
 
 ---
 
@@ -350,7 +389,7 @@ Klonlanıp olduğu gibi çalıştırıldığında sistem e-posta, SMS ya da push
 | İki onaycının aynı anda karar vermesi | Optimistic locking: kararlardan biri kaydedilir; diğeri reddedilir ve onaycısından sayfayı yenileyip yeniden karar vermesi istenir. Hiçbir karar iki kez sayılmaz. | [`ApprovalServiceTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/approval/ApprovalServiceTests.java) |
 | Onaycılara ulaşılamaması | İstek süresi dolunca engellenir. Asla otomatik onaylanmaz; süresi dolan istek sonradan canlandırılamaz. | [`ApprovalRequestTest`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/approval/ApprovalRequestTest.java), [`ExpiryJobTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/approval/ExpiryJobTests.java) |
 | Yönetici bypass'ının kötüye kullanılması | Zorunlu gerekçe ve denetim kaydında işaret. Yönetici kendi isteğini bypass edemez. | [`ApprovalRequestTest`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/approval/ApprovalRequestTest.java), [`AuditTrailTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/audit/AuditTrailTests.java) |
-| Quorum için yeterli onaycı olmaması | Gereken onay sayısı, uygun onaycıların çoğunluğuna düşer ve istekte görünür. | [`QuorumTest`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/approval/QuorumTest.java) |
+| Quorum için yeterli onaycı olmaması | Gereken onay sayısı, yetkili onaycıların çoğunluğuna düşer ve istekte görünür. | [`QuorumTest`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/approval/QuorumTest.java) |
 | Geçmişin sonradan değiştirilmesi | Her denetim kaydı bir öncekinin hash'ini tutar; herhangi bir değişiklik zinciri bozar. Veritabanı kayıtların değiştirilmesini ve silinmesini de reddeder. | [`AuditTrailTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/audit/AuditTrailTests.java) |
 | Mesajın iki kez iletilmesi | Idempotent tüketiciler: borsa daha önce gördüğü emre ilk cevabını verir, emir zaten aldığı bir sonucu yok sayar. | [`TradeOrderTest`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/trading/TradeOrderTest.java), [`ExchangeSimulator`](exchange-simulator/ExchangeSimulator.java) |
 | Kafka'nın kapalı olması ya da bir dinleyicinin hata vermesi | Olay veritabanında bekler ve yeniden iletilir: ilk kez bir dakika sonra, her başarısız denemeden sonra daha seyrek. | [`EventResubmissionTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/EventResubmissionTests.java) |
@@ -463,6 +502,20 @@ multi-level-approval-system/
 ## Yapılandırma
 
 Tüm ayarlar ortam değişkenlerinden okunur; `.env.example` hepsini varsayılan değerleriyle listeler. Yerel demo dışında `JWT_SECRET` ve `ENCRYPTION_KEY` için kendi anahtarlarınızı verin: `DEMO_DATA=false` iken backend geliştirme değerlerini reddeder.
+
+Bildirim ayarları, hepsi isteğe bağlı. Geçersiz bir değer backend'in başlamasını engeller ve hata mesajı değişkenin adını verir.
+
+| Değişken | Varsayılan | Neyi belirler |
+|---|---|---|
+| `APP_URL` | `docker-compose.yml`'de `http://localhost:${WEB_PORT}`; makinenizde çalışan backend'de `http://localhost:4200` | Web uygulamasının adresi; e-posta ve SMS'lerdeki bağlantılar bunu açar |
+| `NOTIFICATION_LANGUAGE` | `en` | `en` ya da `tr`: e-posta ve SMS'lerin dili |
+| `NOTIFICATION_TIME_ZONE` | `UTC` | `Europe/Istanbul` gibi bir saat dilimi kimliği: son tarihlerin gösterildiği dilim |
+| `MAIL_HOST` | boş | SMTP sunucusu; boşken e-posta gönderilmez |
+| `MAIL_PORT` | `587` | `465` baştan TLS ile konuşur, diğer portlar STARTTLS ile TLS'e geçer |
+| `MAIL_USERNAME`, `MAIL_PASSWORD` | boş | Oturum bilgisi; yalnızca TLS üzerinden kullanılır |
+| `MAIL_FROM` | boş | E-postaların gönderildiği adres, örneğin `Approvals <approvals@example.com>`; `MAIL_HOST` ile birlikte gerekir |
+| `SMS_WEBHOOK_URL` | boş | Her SMS'in `POST` edildiği adres; yerine kendi göndericiniz geçebilir |
+| `SMS_WEBHOOK_TOKEN` | boş | Verilirse `Authorization: Bearer <token>` olarak gönderilir |
 
 ---
 

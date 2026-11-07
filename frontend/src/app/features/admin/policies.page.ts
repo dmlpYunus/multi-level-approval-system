@@ -91,12 +91,10 @@ import { RowActions } from './row-actions';
           </ul>
         }
       }
-      <p class="note">{{ i18n.t('policies.note') }}</p>
     </section>`,
   styleUrl: './admin-rows.css',
   styles: `tr.editing td, tr.editing:hover td { background: var(--g-white); vertical-align: top; padding-top: 12px; padding-bottom: 14px; }
-    .rows li.editing { background: var(--g-white); }
-    .note { padding: 8px 16px 12px; color: var(--g-muted); font-size: 12.5px; border-top: 1px solid var(--g-rule-soft); }`
+    .rows li.editing { background: var(--g-white); }`
 })
 export class PoliciesPage {
   protected readonly trackByLevel = trackByLevel;

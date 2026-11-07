@@ -299,16 +299,55 @@ Solid arrows are calls, dotted arrows events. The exchange's answer reaches `tra
 | `policy` | Severity levels and their policies. |
 | `trading` | Demo domain: orders and severity calculation from amount. |
 | `execution` | Reads approved orders from Kafka and sends them to the exchange simulator over TCP. An order the exchange does not answer for is tried again through retry topics, without holding up the others, and ends on a dead-letter topic. |
-| `notification` | Live updates in the web app, over server-sent events. |
+| `notification` | Live updates, e-mail and SMS, reminders and admin alerts. |
 | `audit` | Append-only, hash-chained record of every step of every request, written in the same transaction as the step. |
 | `identity` | Users, roles, authentication. |
 
 ### Notifications
 
-Cloned and run as it is, the system sends no email, SMS or push notification: everyone sees what concerns them live in the web app. Reaching people elsewhere is left to the notification system an organisation already runs, and there are two places to connect one:
+Approvers and admins are told of what concerns them in the web app, by e-mail and by SMS. Traders and requesters get no e-mail and no SMS, and a message goes only to someone whose account is active. The web app needs no setup; e-mail and SMS go out once they are set up, as below.
 
-- **Kafka, from outside.** Every event of the approval engine is published to the `approval-events` topic. `ApprovalRequested` carries the eligible approvers' user ids and the deadline; the events after it report each decision and how the request ended. A test checks what reaches the topic ([`KafkaExternalizationTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/approval/KafkaExternalizationTests.java)). A notification service can subscribe to the topic and send email, SMS or chat messages without a change to this application.
-- **A listener, inside.** A new channel is one more listener in the `notification` module, next to the one that turns events into live updates (`LiveMessages`).
+| Event | To | In the app | Browser | E-mail | SMS |
+|---|---|---|---|---|---|
+| New request | Eligible approvers | Live list and a toast | If they allowed it | ✓ | At levels with SMS |
+| 50% of the time has passed | Approvers who have not decided | – | – | ✓ | At levels with SMS |
+| 90% of the time has passed | Approvers who have not decided | – | – | ✓ | ✓ (every level) |
+| Bypass | Every other admin | A toast | – | ✓ | ✓ |
+| Quorum reduced, or no eligible approver | Every admin | A toast | – | ✓ | – |
+| Request settled | Eligible approvers and admins | Live update | – | – | – |
+
+A toast is a short notice on the screen, with a button that opens the request. Browser notifications work only while the tab is open, and show only while it is out of sight; an approver turns them on from the user area of the top bar, and the browser then asks for permission.
+
+**What a message holds.** Only the request's type, its title, its deadline and a link that opens it in the web app (`APP_URL`): no approve button, no details, no requester, no level and no counts. The link is not signed, and it still requires login; in an alert to the admins it opens the page that deals with the alert. E-mails are plain text. They are written in `NOTIFICATION_LANGUAGE` (`en` or `tr`), with the deadline in `NOTIFICATION_TIME_ZONE`.
+
+**The test mailbox and phone.** With the demo data, an approver or an admin has a mailbox and a phone in the top bar, each with a count of what is unread. Each shows that person's own messages and no one else's (the newest 50), written as they would have been sent, in the language of the screen. They need no setup, and work alongside a real sender when there is one.
+
+**E-mail.** Set `MAIL_HOST` and `MAIL_FROM`, and the e-mails go out through that SMTP server; `MAIL_PORT` is 587 unless set. Port 465 speaks TLS from the start, and any other port upgrades with STARTTLS. With `MAIL_USERNAME`, the system logs in, and then only over TLS: a server that offers no STARTTLS is refused, so the password never goes in clear text. Without `MAIL_HOST`, no e-mail is sent.
+
+**SMS.** Set `SMS_WEBHOOK_URL`, and every SMS is `POST`ed there as JSON: `{"to": "+905551234567", "text": "…"}`. With `SMS_WEBHOOK_TOKEN`, the request carries `Authorization: Bearer <token>`, and the receiver knows the gate by that token. A 2xx answer counts as sent; any other answer, no answer within 10 seconds, or a redirect is a failure, and the answer's body is never read. A failure's log line and record name neither the address, which may carry the provider's key, nor the token, the number or the text.
+
+**A provider of your own.** Where a webhook does not fit, a bean of your own that implements `SmsSender` sends the SMS instead. Marked `@Primary`, it takes the webhook's place; with no webhook set, it is the sender on its own. A `RuntimeException` says the message was not handed over, and the SMS is tried again.
+
+```java
+@Component
+@Primary // takes the place of the webhook
+class ProviderSmsSender implements SmsSender {
+
+    @Override
+    public void send(String phoneNumber, String text) {
+        // call the provider here; throw when it does not take the message
+    }
+}
+```
+
+**Delivery.** One message goes to each recipient and channel. One that fails is tried again after 30 seconds, then after a minute, two, four and so on, up to ten minutes, until the next try would come after the message is of use: the request's deadline, or 24 hours after an alert to the admins was written. It is then given up. A message that was sent is not sent again, unless the outcome of its try was lost, as when the backend stops in the middle of a send: that try is made again after ten minutes, and the message may arrive twice. A new-request message or a reminder whose request was decided in the meantime is dropped, not sent. A provider that fails or hangs holds up neither a decision nor the other channel.
+
+**Webhooks and secrets.** The webhooks that tell a connected system (one that sends requests to the gate with a key of its own) how its requests ended are signed, in the headers of the Standard Webhooks scheme: `webhook-id`, `webhook-timestamp` and `webhook-signature`, an HMAC-SHA256 made with the system's secret. A receiver authenticates the gate by that signature. The address holds no secret: it is shown on the list of systems and kept in the audit trail, so one with a user name or a password is refused, and a secret in its query string, which cannot be told from an ordinary parameter, would be shown and kept the same.
+
+Another channel, a chat for example, connects in one of two places:
+
+- **Kafka, from outside.** Every event of the approval engine is published to the `approval-events` topic. `ApprovalRequested` carries the eligible approvers' user ids and the deadline; the events after it report each decision and how the request ended. A test checks what reaches the topic ([`KafkaExternalizationTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/approval/KafkaExternalizationTests.java)). A notification service can subscribe to the topic and send e-mail, SMS or chat messages without a change to this application.
+- **A listener, inside.** A new channel is one more listener in the `notification` module, next to the ones that turn events into live updates (`LiveMessages`) and into e-mail and SMS messages (`MessagePlanner`).
 
 ---
 
@@ -465,6 +504,20 @@ multi-level-approval-system/
 ## Configuration
 
 All settings come from environment variables; `.env.example` lists them with their defaults. Outside a local demo, set `JWT_SECRET` and `ENCRYPTION_KEY` to secrets of your own: with `DEMO_DATA=false` the backend refuses the development values.
+
+The notification settings, all optional. A value that is not valid stops the backend from starting, and the message names the variable.
+
+| Variable | Default | What it sets |
+|---|---|---|
+| `APP_URL` | `http://localhost:${WEB_PORT}` in `docker-compose.yml`; `http://localhost:4200` for a backend run on the host | The address of the web app, which the links in e-mails and SMS open |
+| `NOTIFICATION_LANGUAGE` | `en` | `en` or `tr`: the language of e-mails and SMS |
+| `NOTIFICATION_TIME_ZONE` | `UTC` | A time zone id, such as `Europe/Istanbul`: the zone their deadlines are shown in |
+| `MAIL_HOST` | unset | The SMTP server; no e-mail is sent while it is unset |
+| `MAIL_PORT` | `587` | `465` speaks TLS from the start, any other port upgrades with STARTTLS |
+| `MAIL_USERNAME`, `MAIL_PASSWORD` | unset | The login; used only over TLS |
+| `MAIL_FROM` | unset | The address e-mails are sent from, such as `Approvals <approvals@example.com>`; needed with `MAIL_HOST` |
+| `SMS_WEBHOOK_URL` | unset | Where every SMS is `POST`ed; a sender of your own can replace it |
+| `SMS_WEBHOOK_TOKEN` | unset | Sent as `Authorization: Bearer <token>` when set |
 
 ---
 

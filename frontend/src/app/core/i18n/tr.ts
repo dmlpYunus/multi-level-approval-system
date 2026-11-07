@@ -451,7 +451,6 @@ export const tr = {
   'refusal.CODE_LINKED': 'Telefonunuz zaten bağlı. Yeniden giriş yapın.',
   'refusal.CODE_SETUP_RACE': 'Kurulum başka bir yerde başlatıldı.',
 
-  'policies.note': 'SMS bildirimi (planlandı).',
   'policies.noTimeout': 'Süre yok',
   'policies.edit': 'Düzenle',
   'policies.rule': 'Kural',

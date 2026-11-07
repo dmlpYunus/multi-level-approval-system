@@ -99,10 +99,11 @@ describe('PoliciesPage', () => {
       ]);
     });
 
-    it('says SMS bildirimi (planlandı). below the list, as the code is real now and the SMS is not', async () => {
+    it('the rules page carries no planned note', async () => {
       const fixture = await render();
 
-      expect(text(el(fixture).querySelector('.note'))).toBe('SMS bildirimi (planlandı).');
+      expect(el(fixture).querySelector('.note')).toBeNull();
+      expect(el(fixture).textContent).not.toContain('planlandı');
     });
 
     it('says when the rules cannot be loaded, and loads them again on request', async () => {
@@ -593,7 +594,8 @@ describe('PoliciesPage', () => {
 
       expect(text(el(fixture).querySelector('h1'))).toBe('Level rules');
       expect(headers(fixture)).toEqual(['Level', 'Approvals needed', 'Time limit', 'Code', 'SMS', 'Action']);
-      expect(text(el(fixture).querySelector('.note'))).toBe('SMS notification (planned).');
+      expect(el(fixture).querySelector('.note')).toBeNull();
+      expect(el(fixture).textContent).not.toContain('planned');
       expect(rows(fixture).map(row => row[5])).toEqual([
         '', 'Edit Level 1 (Low)', 'Edit Level 2 (Moderate)', 'Edit Level 3 (Medium)', 'Edit Level 4 (High)', 'Edit Level 5 (Critical)'
       ]);

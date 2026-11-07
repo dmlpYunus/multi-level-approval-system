@@ -47,8 +47,8 @@ Let `E` be the number of eligible approvers. The required number of approvals `R
 
 **When there are not enough approvers.** Higher levels are already included in `E` (approval is hierarchical), so this happens only when even they are not enough.
 
-- If `R > E` and `E > 0`, then `R` falls back to a majority of the eligible approvers: `R = ⌊E / 2⌋ + 1`. All admins are notified that the quorum was reduced *(planned; today the request shows it)*.
-- If `E = 0`, only an admin can decide the request (see [section 6](#6-admins)). All admins are notified *(planned)*.
+- If `R > E` and `E > 0`, then `R` falls back to a majority of the eligible approvers: `R = ⌊E / 2⌋ + 1`. All admins are notified that the quorum was reduced, and the request shows it.
+- If `E = 0`, only an admin can decide the request (see [section 6](#6-admins)). All admins are notified.
 - The requester is **never** told "not enough approvers". The request always continues.
 
 ## 4. Decisions
@@ -87,15 +87,13 @@ The requester learns the state of their request, not how the vote is going:
   - when **50%** of the time has passed (the request's usual channels),
   - when **90%** of the time has passed (**SMS**, in addition to the usual channels).
 
-  Reminders come with the email and SMS channels *(planned)*.
-
 ## 6. Admins
 
 - Admins manage approvers, temporary approval levels and policies.
 - **Admin bypass:** an admin can approve any pending request on their own, at any level. Because this skips the multi-party rule, it is protected:
-  - the admin must enter a **one-time code** *(planned)*,
+  - the admin must enter a **one-time code**,
   - a **reason is mandatory**,
-  - **all other admins are notified immediately** *(planned)*,
+  - **all other admins are notified immediately**,
   - the entry is **flagged as a bypass** in the audit trail.
 - An admin cannot bypass a request they submitted themselves.
 - An admin can also **reject** any pending request on their own, with a mandatory reason.
@@ -106,18 +104,19 @@ The requester learns the state of their request, not how the vote is going:
 
 | Channel | Used for |
 |---|---|
-| Email *(planned)* | Every notification. |
-| SMS (iletimerkezi) *(planned)* | Levels with `smsEnabled`, and the 90% reminder. |
+| E-mail | Every notification. |
+| SMS, through the SMS webhook or a sender of one's own | Levels with `smsEnabled`, the 90% reminder and bypasses. |
 | Live web update | Screens update the moment something changes: eligible approvers and admins see a request arrive, get a decision and close; a trader sees their own orders placed and settled. |
+
+E-mail and SMS go out once the installation has set them up; the live updates need no setup.
+
+An e-mail or SMS goes only to an approver or an admin whose account is active: requesters and traders get none. It holds only the request's type, its title, its deadline and a link: no details, no requester context, no level and no counts.
 
 A live update names only what changed, a request or an order, never its content. The screen then loads it through the API, so the rules of [What an approver sees](#what-an-approver-sees-before-deciding) and [What the requester sees](#what-the-requester-sees) apply unchanged.
 
 Push notifications through a mobile app are out of scope for v1.
 
-Approvers can decide in two places:
-
-- the **web app**, after logging in, and
-- a **link** in the email or SMS *(planned)*. The link is signed, single-use and short-lived, and it still requires login.
+Approvers decide in the **web app**, after logging in. A **link** in an e-mail or SMS opens the request in the web app (for an alert to the admins, the page that deals with it); it is not signed, and it still requires login.
 
 ## 8. Request lifecycle
 
