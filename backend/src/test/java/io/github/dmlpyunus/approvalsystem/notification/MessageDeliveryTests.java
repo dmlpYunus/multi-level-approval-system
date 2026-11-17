@@ -253,13 +253,14 @@ class MessageDeliveryTests {
 		phone.hold(title, release);
 		RequestId held;
 		try {
-			// level 4: an e-mail and a text for approver4 and approver5
+			// level 4: an e-mail and a text for approver4, approver5, approver5b and approver5c
 			held = announce(4, "requester", title);
 
 			// a text is in the hands of an SMS sender that does not answer
 			await().atMost(PATIENCE).until(() -> phone.holding(title));
 			// whose it is: they are the one who decides below, so that the text behind it asks someone still asked
-			String heldFor = phone.tried(title).getFirst().to().equals("+905550000014") ? "approver4" : "approver5";
+			String heldFor = Map.of("+905550000014", "approver4", "+905550000015", "approver5",
+					"+905550000016", "approver5b", "+905550000017", "approver5c").get(phone.tried(title).getFirst().to());
 
 			// a request that comes now is mailed meanwhile: its e-mails are due only after the text was held
 			String later = title("Sonra gelen");
@@ -268,7 +269,8 @@ class MessageDeliveryTests {
 			assertThat(mailbox.delivered(later)).hasSameSizeAs(mailed);
 			// and so are the e-mails beside the held text, while the texts wait
 			assertThat(awaitRows(held, "EMAIL", row -> row.delivery().equals("SENT"))).extracting(Row::recipientId)
-				.contains(DemoUsers.APPROVER_LEVEL_4, DemoUsers.APPROVER_LEVEL_5);
+				.contains(DemoUsers.APPROVER_LEVEL_4, DemoUsers.APPROVER_LEVEL_5, DemoUsers.APPROVER_LEVEL_5_B,
+						DemoUsers.APPROVER_LEVEL_5_C);
 			assertThat(rows(held, "SMS")).isNotEmpty().extracting(Row::delivery).containsOnly("WAITING");
 
 			// an approver decides through the API, with the code the level asks for
