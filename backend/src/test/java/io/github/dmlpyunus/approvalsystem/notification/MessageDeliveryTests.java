@@ -339,22 +339,38 @@ class MessageDeliveryTests {
 		String title = title("Onaycısız");
 		mailbox.refuse(title);
 
-		// approver5 asks at level 5, where nobody else may approve: the admins hear that only they can decide
-		RequestId id = announce(5, "approver5", title);
-		List<Row> refused = awaitRows(id, row -> row.lastError() != null);
-		assertThat(refused).extracting(Row::kind).containsOnly("NO_APPROVER");
+		// approver5 asks at level 5, where nobody else may approve, the other two at level 5 being away: the admins
+		// hear that only they can decide
+		awayFromLevelFive();
+		try {
+			RequestId id = announce(5, "approver5", title);
+			List<Row> refused = awaitRows(id, row -> row.lastError() != null);
+			assertThat(refused).extracting(Row::kind).containsOnly("NO_APPROVER");
 
-		// an admin decides, while the alert waits for the next try
-		approvals.rejectAsAdmin(id, new UserId(DemoUsers.ADMIN), "Kapsam dışı");
-		assertThat(approvals.statusOf(id)).isEqualTo(ApprovalStatus.REJECTED);
-		mailbox.accept(title);
-		dueNow(id);
+			// an admin decides, while the alert waits for the next try
+			approvals.rejectAsAdmin(id, new UserId(DemoUsers.ADMIN), "Kapsam dışı");
+			assertThat(approvals.statusOf(id)).isEqualTo(ApprovalStatus.REJECTED);
+			mailbox.accept(title);
+			dueNow(id);
 
-		// an alert is news of the request, decided or not
-		List<Row> sent = awaitRows(id, row -> row.delivery().equals("SENT"));
-		assertThat(sent).hasSameSizeAs(refused);
-		assertThat(mailbox.delivered(title)).extracting(MessageDeliveryTests::subjectOf)
-			.containsOnly("Yetkili onaycı yok: " + title);
+			// an alert is news of the request, decided or not
+			List<Row> sent = awaitRows(id, row -> row.delivery().equals("SENT"));
+			assertThat(sent).hasSameSizeAs(refused);
+			assertThat(mailbox.delivered(title)).extracting(MessageDeliveryTests::subjectOf)
+				.containsOnly("Yetkili onaycı yok: " + title);
+		}
+		finally {
+			backAtLevelFive();
+		}
+	}
+
+	/** Takes approver5b and approver5c out of the roster, so that approver5 is the only one who could decide at 5. */
+	private void awayFromLevelFive() {
+		jdbc.update("UPDATE app_user SET active = FALSE WHERE username IN ('approver5b', 'approver5c')");
+	}
+
+	private void backAtLevelFive() {
+		jdbc.update("UPDATE app_user SET active = TRUE WHERE username IN ('approver5b', 'approver5c')");
 	}
 
 	@Test
@@ -430,6 +446,7 @@ class MessageDeliveryTests {
 		String title = title("Kapanan yönetici");
 		mailbox.refuse(title);
 		Added second = addUser("ADMIN", null, "Kapanan Yönetici");
+		awayFromLevelFive();
 		try {
 			// approver5 asks at level 5, where nobody else may approve: every admin is told
 			RequestId id = announce(5, "approver5", title);
@@ -448,6 +465,7 @@ class MessageDeliveryTests {
 						.hasSize(1));
 		}
 		finally {
+			backAtLevelFive();
 			closeUser(second);
 		}
 	}

@@ -22,7 +22,7 @@ class DemoUsersTest {
 		}
 
 		// a user added to the demo and left out of the list would be missed where a database is checked for them
-		assertThat(declared).hasSize(9);
+		assertThat(declared).hasSize(11);
 		assertThat(DemoUsers.ALL).containsExactlyInAnyOrderElementsOf(declared).doesNotHaveDuplicates();
 	}
 }
