@@ -22,6 +22,7 @@ class SystemRequest {
 	@Id
 	private UUID requestId;
 
+	@SuppressWarnings("unused") // read by SystemRequestRepository.findBySystemIdAndExternalId
 	private UUID systemId;
 
 	private String externalId;
@@ -30,6 +31,7 @@ class SystemRequest {
 
 	private String fingerprint;
 
+	@SuppressWarnings("unused") // kept in the row for the record
 	private Instant createdAt;
 
 	protected SystemRequest() {

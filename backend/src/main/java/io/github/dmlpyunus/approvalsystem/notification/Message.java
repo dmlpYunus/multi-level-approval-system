@@ -59,8 +59,10 @@ class Message {
 
 	private Instant giveUpAt;
 
+	@SuppressWarnings("unused") // written by MessageRepository.sent, kept in the row for the record
 	private Instant sentAt;
 
+	@SuppressWarnings("unused") // written by MessageRepository on a failed attempt, kept in the row for the record
 	private String lastError;
 
 	private Instant readAt;

@@ -83,6 +83,7 @@ public class ApprovalRequest {
 	// Policy snapshot, taken at submission
 	@Enumerated(EnumType.STRING)
 	private RuleKind quorumRule;
+	@SuppressWarnings("unused") // kept in the row beside the rule; the engine works from the resolved quorum
 	private Integer quorumRuleCount;
 	private long timeoutSeconds;
 	private boolean otpRequired;
@@ -450,10 +451,10 @@ public class ApprovalRequest {
 
 	private static RuleKind kindOf(QuorumRule rule) {
 		return switch (rule) {
-			case QuorumRule.Auto auto -> RuleKind.AUTO;
-			case QuorumRule.Count count -> RuleKind.COUNT;
-			case QuorumRule.Majority majority -> RuleKind.MAJORITY;
-			case QuorumRule.All all -> RuleKind.ALL;
+			case QuorumRule.Auto _ -> RuleKind.AUTO;
+			case QuorumRule.Count _ -> RuleKind.COUNT;
+			case QuorumRule.Majority _ -> RuleKind.MAJORITY;
+			case QuorumRule.All _ -> RuleKind.ALL;
 		};
 	}
 }

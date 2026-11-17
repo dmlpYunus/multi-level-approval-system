@@ -106,10 +106,10 @@ class SeverityPolicy {
 	/** Takes over the rule, the time limit, the code and the SMS of {@code policy}. */
 	private void apply(ApprovalPolicy policy) {
 		this.quorumRule = switch (policy.quorum()) {
-			case QuorumRule.Auto auto -> RuleKind.AUTO;
-			case QuorumRule.Count count -> RuleKind.COUNT;
-			case QuorumRule.Majority majority -> RuleKind.MAJORITY;
-			case QuorumRule.All all -> RuleKind.ALL;
+			case QuorumRule.Auto _ -> RuleKind.AUTO;
+			case QuorumRule.Count _ -> RuleKind.COUNT;
+			case QuorumRule.Majority _ -> RuleKind.MAJORITY;
+			case QuorumRule.All _ -> RuleKind.ALL;
 		};
 		this.quorumRuleCount = policy.quorum() instanceof QuorumRule.Count count ? count.approvals() : null;
 		this.timeoutSeconds = policy.timeout().toSeconds();
@@ -125,10 +125,10 @@ class SeverityPolicy {
 
 	private static String text(QuorumRule quorum) {
 		return switch (quorum) {
-			case QuorumRule.Auto auto -> "AUTO";
+			case QuorumRule.Auto _ -> "AUTO";
 			case QuorumRule.Count count -> "COUNT " + count.approvals();
-			case QuorumRule.Majority majority -> "MAJORITY";
-			case QuorumRule.All all -> "ALL";
+			case QuorumRule.Majority _ -> "MAJORITY";
+			case QuorumRule.All _ -> "ALL";
 		};
 	}
 }

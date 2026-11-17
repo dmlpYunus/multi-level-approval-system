@@ -19,10 +19,10 @@ public record Quorum(int eligible, int required, boolean automatic, boolean redu
 			throw new IllegalArgumentException("eligible must not be negative");
 		}
 		int configured = switch (rule) {
-			case QuorumRule.Auto auto -> 0;
+			case QuorumRule.Auto _ -> 0;
 			case QuorumRule.Count count -> count.approvals();
-			case QuorumRule.Majority majority -> majorityOf(eligible);
-			case QuorumRule.All all -> eligible;
+			case QuorumRule.Majority _ -> majorityOf(eligible);
+			case QuorumRule.All _ -> eligible;
 		};
 		boolean automatic = rule instanceof QuorumRule.Auto;
 		boolean reduced = !automatic && eligible > 0 && configured > eligible;
