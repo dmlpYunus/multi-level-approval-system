@@ -96,6 +96,11 @@ export class AdminStore {
     }
   }
 
+  /** Has a demo system send a sample request. It reaches the list through the live stream, like any request. */
+  async sendSample(): Promise<void> {
+    await firstValueFrom(this.api.sendSampleRequest());
+  }
+
   async reject(id: string, reason: string): Promise<void> {
     await firstValueFrom(this.api.adminReject(id, reason));
     await this.load();

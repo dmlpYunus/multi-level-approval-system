@@ -5,7 +5,7 @@ import { Observable } from 'rxjs';
 import {
   AddedSystem, AddedUser, AdminSystem, AdminUser, ApprovalView, AuditEntryView, ChainCheck, CodeSetup, ConfigResponse, DemoCodeResponse, DemoPerson,
   InboxMessage, LoginResponse, MyRequest, NewSystem, NewUser, OrderView, PlaceOrder, PolicyChange, PolicyView, RenewedKey,
-  RequestType, RequesterContext, ResetPassword, SystemChange, Unread, UserChange, UserSummary
+  RequestType, RequesterContext, ResetPassword, SentSample, SystemChange, Unread, UserChange, UserSummary
 } from '../api/models';
 import { Lang } from './format/money';
 
@@ -88,6 +88,8 @@ export class Api {
   changeUser(id: string, change: UserChange): Observable<AdminUser> {
     return this.http.put<AdminUser>(`/api/admin/users/${id}`, change);
   }
+  /** The demo only: has a demo system send one of its sample requests. A 409 says none could be sent. */
+  sendSampleRequest(): Observable<SentSample> { return this.http.post<SentSample>('/api/admin/sample-requests', null); }
   closeUser(id: string): Observable<void> { return this.http.post<void>(`/api/admin/users/${id}/close`, null); }
   reopenUser(id: string): Observable<void> { return this.http.post<void>(`/api/admin/users/${id}/reopen`, null); }
   /** Without the demo data. The answer holds the new one-time password, shown this once. */

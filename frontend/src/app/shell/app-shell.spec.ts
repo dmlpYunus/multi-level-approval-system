@@ -76,6 +76,10 @@ describe('AppShell', () => {
     ]);
   });
 
+  it.each(['TRADER', 'REQUESTER', 'APPROVER', 'ADMIN'] as const)('has no planned item in the navigation of %s', role => {
+    expect(shellOf(role).nativeElement.querySelector('.planned')).toBeNull();
+  });
+
   it('speaks English when the interface does', () => {
     localStorage.setItem('mlas.lang', 'en');
 

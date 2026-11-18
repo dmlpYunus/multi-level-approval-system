@@ -1,11 +1,13 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { providePrimeNG } from 'primeng/config';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { ApprovalView, OrderView, RequesterContext, UserSummary } from '../../api/models';
+import { AppConfig } from '../../core/app-config';
 import { AdminPendingPage } from './admin-pending.page';
 
 function request(id: string, subject: ApprovalView['subject'], title: string): ApprovalView {
@@ -30,10 +32,14 @@ const TYPES = [{ type: 'price-change', name: 'Fiyat değişikliği', system: 'On
 describe('AdminPendingPage', () => {
   let backend: HttpTestingController;
 
+  const demo = signal<boolean | null>(null);
+
   beforeEach(() => {
     localStorage.setItem('mlas.lang', 'tr');
+    demo.set(null);
     TestBed.configureTestingModule({
-      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), providePrimeNG({ theme: 'none' })]
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), providePrimeNG({ theme: 'none' }),
+        { provide: AppConfig, useValue: { demo } }]
     });
     backend = TestBed.inject(HttpTestingController);
   });
@@ -101,5 +107,55 @@ describe('AdminPendingPage', () => {
     expect(button.querySelector('.x')?.textContent).toContain('Dikkat: ortalama tutarın 2,4 katı');
     expect(button.querySelector('.txt')?.textContent?.trim()).toBe('THYAO Al ₺60.000,00');
     expect(plain.querySelector('.x')).toBeNull();
+  });
+
+  describe('the sample request', () => {
+    const button = (fixture: ComponentFixture<AdminPendingPage>) =>
+      Array.from<HTMLButtonElement>(fixture.nativeElement.querySelectorAll('header button'))
+        .find(b => b.textContent?.trim() === 'Örnek talep gönder') ?? null;
+
+    it('offers the sample button only in the demo', async () => {
+      const fixture = await render();
+      expect(button(fixture)).toBeNull();
+
+      demo.set(true);
+      fixture.detectChanges();
+      expect(button(fixture)).not.toBeNull();
+    });
+
+    it('posts once while busy', async () => {
+      demo.set(true);
+      const fixture = await render();
+      fixture.detectChanges();
+
+      button(fixture)!.click();
+      button(fixture)!.click();
+      fixture.detectChanges();
+      await settle();
+
+      const posts = backend.match('/api/admin/sample-requests');
+      expect(posts.length).toBe(1);
+      expect(button(fixture)!.disabled).toBe(true);
+      posts[0].flush({ system: 'Duyuru sistemi', title: 'Bakım duyurusu', requestId: 'r9' }, { status: 201, statusText: 'Created' });
+      await settle();
+      fixture.detectChanges();
+      expect(button(fixture)!.disabled).toBe(false);
+      expect(fixture.nativeElement.querySelector('.error')).toBeNull();
+    });
+
+    it('says when no sample could be sent', async () => {
+      demo.set(true);
+      const fixture = await render();
+      fixture.detectChanges();
+
+      button(fixture)!.click();
+      await settle();
+      backend.expectOne('/api/admin/sample-requests').flush({}, { status: 409, statusText: 'Conflict' });
+      await settle();
+      fixture.detectChanges();
+
+      expect(fixture.nativeElement.querySelector('.error')?.textContent).toContain('Örnek talep gönderilemedi.');
+      expect(button(fixture)!.disabled).toBe(false);
+    });
   });
 });

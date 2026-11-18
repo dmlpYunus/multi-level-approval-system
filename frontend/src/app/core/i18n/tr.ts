@@ -312,6 +312,8 @@ export const tr = {
   'request.back': 'Onay bekleyen taleplere dön',
 
   'admin.sorted': 'Kalan süreye göre sıralı',
+  'admin.sendSample': 'Örnek talep gönder',
+  'admin.sampleFailed': 'Örnek talep gönderilemedi.',
   'admin.eligible': 'Yetkili onaycı',
   'admin.votes': 'Oylar',
   'admin.rejectReason': 'Ret gerekçesi',

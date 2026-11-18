@@ -2,11 +2,10 @@
 .bar { display: flex; align-items: center; gap: 28px; min-height: 52px; padding: 0 24px; background: var(--g-cover); color: var(--g-cover-ink); }
 .brand { color: inherit; font-weight: 700; font-size: 15px; white-space: nowrap; text-decoration: none; }
 .nav { display: flex; gap: 2px; align-self: stretch; }
-.nav a, .nav .planned { display: flex; align-items: center; padding: 0 12px; border-block: 2px solid transparent; color: var(--g-cover-mute); font-weight: 500; text-decoration: none; white-space: nowrap; }
+.nav a { display: flex; align-items: center; padding: 0 12px; border-block: 2px solid transparent; color: var(--g-cover-mute); font-weight: 500; text-decoration: none; white-space: nowrap; }
 .nav a:hover { color: var(--g-cover-ink); }
 .nav a.active { color: var(--g-cover-ink); font-weight: 600; border-bottom-color: var(--g-cover-ink); }
 .count { margin-left: 8px; background: var(--g-white); color: var(--g-cover); font-size: 12px; font-weight: 700; line-height: 18px; padding: 0 7px; border-radius: 9px; }
-.nav .planned { opacity: .75; cursor: default; }
 .user { margin-left: auto; display: flex; align-items: center; gap: 16px; }
 .who { display: flex; flex-direction: column; line-height: 1.25; text-align: right; }
 .who b { font-weight: 600; font-size: 13.5px; }
@@ -26,13 +25,13 @@
 @media (max-width: 1024px) {
   .bar { flex-wrap: wrap; gap: 6px 16px; padding: 10px 16px 0; }
   .nav { order: 3; width: 100%; overflow-x: auto; }
-  .nav a, .nav .planned { padding: 8px 12px 8px 0; }
+  .nav a { padding: 8px 12px 8px 0; }
 }
 /* With the mailbox and the phone beside them, an approver's or an admin's bar is out of room sooner: the navigation moves down at the same point, a screen wider, below 1280 px, where an admin's five links would leave their name no room on one line */
 @media (max-width: 1279px) {
   .boxed { flex-wrap: wrap; gap: 6px 16px; padding: 10px 16px 0; }
   .boxed .nav { order: 3; width: 100%; overflow-x: auto; }
-  .boxed .nav a, .boxed .nav .planned { padding: 8px 12px 8px 0; }
+  .boxed .nav a { padding: 8px 12px 8px 0; }
 }
 /* In the bar with the mailbox and the phone, every label keeps to one line above the width of a phone */
 @media (min-width: 721px) {

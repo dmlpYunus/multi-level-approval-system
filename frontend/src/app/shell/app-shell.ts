@@ -14,7 +14,7 @@ import { TestPhone } from '../features/inbox/test-phone';
 import { LangSwitch } from '../ui/lang-switch';
 import { ToastStack, Toasts } from '../ui/toasts';
 
-type NavItem = { label: MessageKey; link?: string; exact?: boolean };
+type NavItem = { label: MessageKey; link: string; exact?: boolean };
 
 /**
  * The cheque-book cover: product name, the role's navigation, who is logged in, TR/EN and log out. Someone who still has a

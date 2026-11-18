@@ -314,6 +314,8 @@ export const en: Record<MessageKey, string> = {
   'request.back': 'Back to requests awaiting approval',
 
   'admin.sorted': 'Sorted by time left',
+  'admin.sendSample': 'Send a sample request',
+  'admin.sampleFailed': 'The sample request was not sent.',
   'admin.eligible': 'Eligible approvers',
   'admin.votes': 'Votes',
   'admin.rejectReason': 'Rejection reason',

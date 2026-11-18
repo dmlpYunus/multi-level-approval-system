@@ -1,7 +1,8 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
 import { TableModule } from 'primeng/table';
 
 import { trackByApproval } from '../../core/track';
+import { AppConfig } from '../../core/app-config';
 import { I18n } from '../../core/i18n/i18n.service';
 import { RequestTypes } from '../../core/request-types';
 import { requestText } from '../../core/subject';
@@ -19,9 +20,12 @@ import { AdminStore } from './admin.store';
   providers: [AdminStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
+    @if (sampleFailed()) { <p class="error" role="alert">{{ i18n.t('admin.sampleFailed') }}</p> }
     @if (store.failed()) { <p class="error" role="alert">{{ i18n.t('common.error') }} <button type="button" class="g-btn-sm" (click)="store.load()">{{ i18n.t('common.retry') }}</button></p> }
     <section class="g-panel" aria-labelledby="ap-h">
-      <header><h1 id="ap-h">{{ i18n.t('nav.adminPending') }}</h1><span class="aside">{{ i18n.t('admin.sorted') }}</span></header>
+      <header><h1 id="ap-h">{{ i18n.t('nav.adminPending') }}</h1><span class="aside">{{ i18n.t('admin.sorted') }}</span>
+        @if (config.demo()) { <button type="button" class="g-btn ghost sample" [disabled]="sending()" (click)="sendSample()">{{ i18n.t('admin.sendSample') }}</button> }
+      </header>
       @if (store.rows().length) {
         <p-table [rowTrackBy]="trackByApproval" [value]="store.rows()" dataKey="approval.id" styleClass="g-table" [resizableColumns]="true" columnResizeMode="expand" [tableStyle]="{ 'table-layout': 'fixed' }">
           <ng-template #header>
@@ -70,6 +74,7 @@ import { AdminStore } from './admin.store';
   styles: `
     :host { display: grid; gap: 20px; }
     .error { display: flex; align-items: center; gap: 12px; padding: 8px 12px; background: var(--g-no-tint); color: var(--g-no); border-radius: 4px; font-weight: 600; }
+    .sample { margin-left: 12px; height: 32px; }
     .x { display: inline-flex; flex: none; align-items: center; gap: 3px; color: var(--g-warn); font-weight: 700; font-size: 12px; }
     .x .pi { font-size: 11px; }
     .txt { overflow: hidden; text-overflow: ellipsis; }
@@ -86,6 +91,9 @@ export class AdminPendingPage {
   protected readonly i18n = inject(I18n);
   protected readonly types = inject(RequestTypes);
   protected readonly store = inject(AdminStore);
+  protected readonly config = inject(AppConfig);
+  protected readonly sending = signal(false);
+  protected readonly sampleFailed = signal(false);
   protected readonly selected = computed(() => this.store.find(this.store.focus()));
   protected readonly selectedList = computed(() => { const s = this.selected(); return s ? [s] : []; });
   protected readonly openable = computed(() => new Set(this.store.pending().map(a => a.id)));
@@ -96,6 +104,19 @@ export class AdminPendingPage {
       const first = this.store.rows()[0];
       if (!this.store.focus() && first) this.store.focus.set(first.approval.id);
     });
+  }
+
+  protected async sendSample(): Promise<void> {
+    if (this.sending()) return;
+    this.sending.set(true);
+    this.sampleFailed.set(false);
+    try {
+      await this.store.sendSample();
+    } catch {
+      this.sampleFailed.set(true);
+    } finally {
+      this.sending.set(false);
+    }
   }
 
   protected text(row: Row): string {
