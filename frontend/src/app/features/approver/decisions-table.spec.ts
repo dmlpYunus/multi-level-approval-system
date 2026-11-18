@@ -62,6 +62,16 @@ describe('DecisionsTable', () => {
       .toEqual(['Tür', 'Talep', 'Kararınız', 'Sonuç', 'Saat', 'Oylar ve gerekçe']);
   });
 
+  it('gives the result its longest chip and the time its longest day whole, in the 1210 pixels a 1280-pixel window leaves', async () => {
+    const fixture = await render([priceChange]);
+
+    const widths = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('thead th')).map(th => Number.parseInt(th.style.width, 10));
+    expect(widths.reduce((sum, width) => sum + width, 0)).toBe(1210);
+    // with 12 pixels of padding on each side of a cell: Awaiting approval takes about 137, and 28 Sept 23:59 about 87
+    expect(widths[3]).toBeGreaterThanOrEqual(161);
+    expect(widths[4]).toBeGreaterThanOrEqual(111);
+  });
+
   it('shows an order as its symbol, side and amount, and any other request as its title', async () => {
     const fixture = await render([orderApproval, priceChange]);
 

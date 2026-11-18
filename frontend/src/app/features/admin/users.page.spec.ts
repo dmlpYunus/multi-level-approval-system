@@ -156,11 +156,11 @@ describe('UsersPage', () => {
       expect(rows(fixture).map(row => row[0])).toEqual(['Zeynep', 'Ayşe', 'Çağla']);
     });
 
-    it('gives the name, the username and the e-mail whole on hover, where their narrow columns cut them short', async () => {
+    it('gives the name, the username, the e-mail and the phone number whole on hover, where their narrow columns cut them short', async () => {
       const fixture = await render([ada], { demo: false });
 
-      const titles = Array.from(el(fixture).querySelectorAll('tbody tr:first-child td')).slice(0, 5).map(cell => cell.getAttribute('title'));
-      expect(titles).toEqual(['Ada Admin', 'ada.admin', null, null, 'ada@example.com']);
+      const titles = Array.from(el(fixture).querySelectorAll('tbody tr:first-child td')).slice(0, 6).map(cell => cell.getAttribute('title'));
+      expect(titles).toEqual(['Ada Admin', 'ada.admin', null, null, 'ada@example.com', '+905550000100']);
     });
 
     it('has no Doğrulama column in the demo', async () => {
@@ -965,6 +965,13 @@ describe('UsersPage', () => {
       // the actions wrap, and the widest of them on its own, Şifre sıfırlamayı tamamla or Finish the password reset,
       // takes about 175 pixels, with 12 of padding on each side of the cell
       expect(table - fixed.reduce((sum, width) => sum + width, 0)).toBeGreaterThanOrEqual(200);
+    });
+
+    it('gives a Turkish number its column whole', async () => {
+      const fixture = await render(IN_REAL_USE, { demo: false });
+
+      // +90 and ten digits take up to about 114 pixels at 13px, with 12 of padding on each side of the cell
+      expect(columnsOf(fixture).fixed[5]).toBeGreaterThanOrEqual(138);
     });
 
     it('offers Şifreyi sıfırla to everyone, and Kodu sıfırla to the people who have a phone linked', async () => {

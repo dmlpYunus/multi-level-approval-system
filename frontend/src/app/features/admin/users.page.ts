@@ -100,14 +100,16 @@ const ASKING: Record<Action, { label: MessageKey; finish: MessageKey }> = {
             <p-table [rowTrackBy]="trackById" [value]="store.users()" dataKey="id" styleClass="g-table" [tableStyle]="tableStyle()">
               <ng-template #header>
                 <!-- With the actions, which have what is left (216 pixels in real use), the table is 1210 pixels: a 1280-pixel window
-                     leaves it 1230, and 1213 beside a scrollbar, so the actions stay in view. They wrap, a question's buttons too. -->
+                     leaves it 1230, and 1213 beside a scrollbar, so the actions stay in view. They wrap, a question's buttons too.
+                     A Turkish number, +90 and ten digits, fits its column whole. A name, a username, an e-mail or a number that is
+                     cut short is whole on hover. -->
                 <tr>
                   <th style="width: 150px">{{ i18n.t('col.name') }}</th>
                   <th style="width: 120px">{{ i18n.t('col.username') }}</th>
                   <th style="width: 100px">{{ i18n.t('col.role') }}</th>
                   <th style="width: 116px">{{ i18n.t('col.level') }}</th>
-                  <th style="width: 170px">{{ i18n.t('col.email') }}</th>
-                  <th style="width: 136px">{{ i18n.t('col.phone') }}</th>
+                  <th style="width: 162px">{{ i18n.t('col.email') }}</th>
+                  <th style="width: 144px">{{ i18n.t('col.phone') }}</th>
                   <th style="width: 72px">{{ i18n.t('col.status') }}</th>
                   @if (!inDemo()) { <th style="width: 130px">{{ i18n.t('col.verification') }}</th> }
                   <th><span class="sr-only">{{ i18n.t('col.action') }}</span></th>
@@ -120,7 +122,7 @@ const ASKING: Record<Action, { label: MessageKey; finish: MessageKey }> = {
                   <td>{{ roleName(u) }}</td>
                   <td>@if (u.approvalLevel != null) { <g-level-badge [level]="u.approvalLevel" /> }</td>
                   <td [attr.title]="u.email">{{ u.email }}</td>
-                  <td>{{ u.phoneNumber }}</td>
+                  <td [attr.title]="u.phoneNumber">{{ u.phoneNumber }}</td>
                   <td><span class="state" [class.off]="!u.active">{{ i18n.t(u.active ? 'users.active' : 'users.closed') }}</span></td>
                   @if (!inDemo()) { <td>{{ i18n.t(u.ready ? 'users.ready' : 'users.setupPending') }}</td> }
                   <td class="wrap"><div class="acts"><ng-container *ngTemplateOutlet="actions; context: { $implicit: u }" /></div></td>

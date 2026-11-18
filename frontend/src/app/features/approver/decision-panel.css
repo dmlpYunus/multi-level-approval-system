@@ -12,9 +12,12 @@ textarea::placeholder { color: var(--g-muted); opacity: 1; }
 .error { color: var(--g-no); font-weight: 600; font-size: 13px; }
 .actions { display: flex; gap: 10px; }
 .actions.reverse { flex-direction: row-reverse; }
+/* the confirm step's pair is sized by its labels and shares what is left, so Confirm approval stays on one line beside Back */
+.confirm .actions .btn { flex: 1 1 auto; }
 .receipt:focus { outline: none; }
 .receipt:focus-visible { outline: 2px solid var(--g-acc); outline-offset: 2px; }
-.btn { flex: 1; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 12px; border-radius: 6px; border: 1px solid transparent; font-weight: 600; font-size: 14px; cursor: pointer; white-space: nowrap; transition: background-color .15s, color .15s; }
+/* a label too long for its button wraps, and the pair grows together, rather than run past the border */
+.btn { flex: 1; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 4px 12px; border-radius: 6px; border: 1px solid transparent; font-weight: 600; font-size: 14px; line-height: 1.25; text-align: center; cursor: pointer; transition: background-color .15s, color .15s; }
 .btn .pi { font-size: 12px; }
 .primary { background: var(--g-acc); color: var(--g-white); }
 .primary:hover { background: var(--g-acc-hover); }
@@ -36,7 +39,7 @@ textarea::placeholder { color: var(--g-muted); opacity: 1; }
 .btn:disabled:not([aria-busy="true"]) { background: var(--g-rule-soft); color: var(--g-muted); border-color: var(--g-rule); cursor: not-allowed; opacity: 1; }
 .confirm { display: grid; gap: 10px; padding: 12px; background: var(--g-paper); border-radius: 4px; animation: g-in .2s ease-out; }
 .conseq { font-weight: 700; font-size: 14px; line-height: 1.4; }
-.phone .btn { height: 46px; font-size: 15px; }
+.phone .btn { min-height: 46px; font-size: 15px; }
 .receipt { display: grid; gap: 8px; padding: 12px; background: var(--g-paper); border-radius: 4px; font-size: 13px; animation: g-in .2s ease-out; }
 .r-head { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 700; }
 .r-head .pi { color: var(--g-ok); }
