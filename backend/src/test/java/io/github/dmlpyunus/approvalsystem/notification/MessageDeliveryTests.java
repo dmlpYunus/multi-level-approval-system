@@ -380,7 +380,7 @@ class MessageDeliveryTests {
 		String title = title("Kararını veren");
 		mailbox.refuse(title);
 
-		// level 3: two approvals, from approver3, approver4 and approver5
+		// level 3: two approvals, from any of approver3, approver4 and the three approvers at level 5
 		RequestId id = announce(3, "requester", title);
 		List<Row> refused = awaitRows(id, row -> row.lastError() != null);
 		assertThat(refused).extracting(Row::recipientId)
@@ -448,8 +448,8 @@ class MessageDeliveryTests {
 		String title = title("Kapanan yönetici");
 		mailbox.refuse(title);
 		Added second = addUser("ADMIN", null, "Kapanan Yönetici");
-		awayFromLevelFive();
 		try {
+			awayFromLevelFive();
 			// approver5 asks at level 5, where nobody else may approve: every admin is told
 			RequestId id = announce(5, "approver5", title);
 			List<Row> refused = awaitRows(id, row -> row.lastError() != null);
