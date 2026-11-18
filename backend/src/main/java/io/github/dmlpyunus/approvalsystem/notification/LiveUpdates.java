@@ -30,7 +30,8 @@ class LiveUpdates {
 
 	/**
 	 * Opens a stream for {@code user} that closes when their token expires, or after {@link #MAX_LIFETIME}. Once it is
-	 * registered {@code tokenStillCounts} is asked, and a stream whose token does not is ended before anything is sent.
+	 * registered {@code tokenStillCounts} is asked, and a stream whose token does not is ended before anything is sent, and a check that fails
+	 * registers nothing.
 	 */
 	SseEmitter open(UserId user, boolean admin, Duration tokenLifetime, BooleanSupplier tokenStillCounts) {
 		Duration lifetime = tokenLifetime.compareTo(MAX_LIFETIME) < 0 ? tokenLifetime : MAX_LIFETIME;
@@ -41,11 +42,22 @@ class LiveUpdates {
 		emitter.onError(error -> connections.remove(connection));
 		emitter.onTimeout(emitter::complete);
 		// registered before this is asked: see LiveController
-		if (!tokenStillCounts.getAsBoolean()) {
-			// not yet handed to the container, so the completion callback would not run: removed here
-			connections.remove(connection);
-			emitter.complete();
-			return emitter;
+		boolean counts = false;
+		try {
+			counts = tokenStillCounts.getAsBoolean();
+		}
+		finally {
+			if (!counts) {
+				// not yet handed to the container, so the completion callback would not run: removed here, and the
+				// messages other threads sent in the meantime are buffered in this emitter, which is never returned
+				connections.remove(connection);
+				emitter.complete();
+			}
+		}
+		if (!counts) {
+			SseEmitter ended = new SseEmitter();
+			ended.complete();
+			return ended;
 		}
 		// sends the response headers right away, so the browser knows the stream is open
 		send(connection, () -> SseEmitter.event().comment("open"));
