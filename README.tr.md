@@ -720,7 +720,7 @@ Hiçbir kayıt bir şifre, bir anahtar, bir anahtarın hash'i ya da bir sır tut
 | Uçtan uca | Bütün yığına karşı gerçek bir tarayıcıda her rol: giriş sekmeleri, emirler, sistemlerin örnekleri, kodlar, test e-posta kutusu ve telefonu, yönetici sayfaları; her sayfada axe ile otomatik WCAG 2.2 AA denetimleri; telefon genişliği | Playwright, axe |
 | Yük | Aynı anda emir gönderen 50 yatırımcı | k6 |
 
-Backend'de 994, web uygulamasında 1.166, uçtan uca pakette 68 test vardır.
+Backend'de 997, web uygulamasında 1.167, uçtan uca pakette 68 test vardır.
 
 ```bash
 cd backend && ./mvnw verify                 # Docker gerekir, birkaç dakika sürer
