@@ -91,17 +91,24 @@ class DemoSampleSender {
 
 	/**
 	 * Each demo system that can send, and has nothing pending, sends its next sample, each in a transaction of its own.
-	 * Returns the requests that this call opened.
+	 * Returns the requests that this call opened. A system whose sample fails, however it fails, is logged and passed
+	 * over for the other: the samples are a nicety of the demo, and must never keep the application from starting.
 	 */
 	List<SystemRequestView> topUp() {
 		List<SystemRequestView> opened = new ArrayList<>();
 		for (SystemSamples samples : DemoSamples.ALL) {
-			// The count is read before the pending requests are looked at: a sample that another call opens in between
-			// is then either seen as pending, or not counted either, and this call sends it under the same id and finds it
-			sendable(samples).filter(next -> !approvals.anyPending(next.system().code()))
-				.flatMap(this::send)
-				.filter(Sent::created)
-				.ifPresent(sample -> opened.add(sample.view()));
+			try {
+				// The count is read before the pending requests are looked at: a sample that another call opens in
+				// between is then either seen as pending, or not counted either, and this call sends it under the same
+				// id and finds it
+				sendable(samples).filter(next -> !approvals.anyPending(next.system().code()))
+					.flatMap(this::send)
+					.filter(Sent::created)
+					.ifPresent(sample -> opened.add(sample.view()));
+			}
+			catch (RuntimeException failed) {
+				log.error("The demo system {} sent no sample request", samples.system(), failed);
+			}
 		}
 		return opened;
 	}
