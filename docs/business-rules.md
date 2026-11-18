@@ -144,7 +144,7 @@ A request that needs no approval (level `0`) asks nobody: it sends no message an
 - E-mail goes out through the installation's SMTP server (`MAIL_HOST`). SMS goes out through the SMS webhook (`SMS_WEBHOOK_URL`), which is POSTed `{"to": "+90…", "text": "…"}`, or through a sender of one's own. A channel without one sends nothing. The live updates need no setup.
 - Messages are written in the installation's language, English or Turkish (`NOTIFICATION_LANGUAGE`), with the deadline in its time zone (`NOTIFICATION_TIME_ZONE`). The demo's test mailbox and phone show them in the language and the time zone of the screen. The name of a request type and a title are never translated.
 - Each recipient gets one message for each channel. A message that was sent is never sent again. One that failed is tried again, 30 seconds later and then twice as long each time, up to 10 minutes apart, until another try would come too late: after the deadline for a new request or a reminder, after 24 hours for an alert.
-- A message is not sent once it is of no use: its recipient's account was closed, or it asks for a decision that the request no longer waits for, as it was decided or the recipient has decided. An alert goes out whatever became of the request.
+- A message is not sent once it is of no use: its recipient's account was closed, or it asks for a decision that the request no longer waits for, as the request is no longer pending (approved, rejected, expired or cancelled) or the recipient has decided. An alert to the admins goes out whatever became of the request.
 - A provider that fails or hangs holds up neither the other channel nor a decision.
 - A try whose outcome was lost, as when the application stops in the middle of a send, is made again, so a message can arrive twice.
 
@@ -183,7 +183,7 @@ These rules belong to the demo domain, not to the engine.
 
 - The severity level comes from the order's total amount (quantity × price).
 - An order asks for approval with a title such as `GARAN BUY 1000 @ 60.00`, and its symbol, side, quantity, price and amount as details.
-- A trader may cancel an order while it is pending approval. The request closes: it leaves the approvers' queues at once, a request an approver has open shows that it was cancelled, and the e-mails and SMS about it that have not gone out are not sent.
+- A trader may cancel an order while it is pending approval. The request closes: it leaves the approvers' queues at once, a request an approver has open shows that it was cancelled, and the e-mails and SMS that ask approvers for a decision on it and have not gone out are not sent.
 - **Requester context.** Next to an order, approvers and admins see who placed it, to judge whether the order is normal for that person:
   - **who:** name, role and since when they have used the system;
   - **recent orders:** their last 10 settled orders with amount, status and date;
