@@ -1,6 +1,6 @@
 # Business Rules
 
-This document is the source of truth for how the approval engine decides. The code and its tests follow it. Where code and this document disagree, the code has a bug.
+This document is the source of truth for how the gate decides. The code and its tests follow it. Where code and this document disagree, the code has a bug.
 
 The engine is domain-agnostic. It knows a request by its type and id, a title and labelled details, and never reads them. The trading platform and the two connected systems of the demo only use it, so their rules are kept apart: the trading demo in [section 10](#10-trading-demo), the demo as a whole in [section 16](#16-demo-and-real-use).
 
@@ -143,7 +143,7 @@ A request that needs no approval (level `0`) asks nobody: it sends no message an
 - Approvers decide in the **web app**, after logging in. The **link** opens the request in the web app; for an alert to the admins, it opens the page that deals with it: the pending requests, or the audit trail after a bypass. The link is not signed, and it still requires login.
 - E-mail goes out through the installation's SMTP server (`MAIL_HOST`). SMS goes out through the SMS webhook (`SMS_WEBHOOK_URL`), which is POSTed `{"to": "+90…", "text": "…"}`, or through a sender of one's own. A channel without one sends nothing. The live updates need no setup.
 - Messages are written in the installation's language, English or Turkish (`NOTIFICATION_LANGUAGE`), with the deadline in its time zone (`NOTIFICATION_TIME_ZONE`). The demo's test mailbox and phone show them in the language and the time zone of the screen. The name of a request type and a title are never translated.
-- Each recipient gets one message for each channel. A message that was sent is never sent again. One that failed is tried again, 30 seconds later and then twice as long each time, up to 10 minutes apart, until another try would come too late: after the deadline for a new request or a reminder, after 24 hours for an alert.
+- Each recipient gets one message for each channel. A message recorded as sent is not sent again; only a try whose outcome was lost is made again, as the last point says. One that failed is tried again, 30 seconds later and then twice as long each time, up to 10 minutes apart, until another try would come too late: after the deadline for a new request or a reminder, after 24 hours for an alert.
 - A message is not sent once it is of no use: its recipient's account was closed, or it asks for a decision that the request no longer waits for, as the request is no longer pending (approved, rejected, expired or cancelled) or the recipient has decided. An alert to the admins goes out whatever became of the request.
 - A provider that fails or hangs holds up neither the other channel nor a decision.
 - A try whose outcome was lost, as when the application stops in the middle of a send, is made again, so a message can arrive twice.
@@ -222,7 +222,7 @@ The demo has six approvers:
 | 3 | `approver3` (Zeynep Çelik) |
 | 2 | `approver2` (Can Öztürk) |
 
-With the default policies, the riskier a request, the more approvals it needs:
+With the default policies, a riskier request never needs fewer approvals:
 
 | Level | Eligible approvers (`E`) | Quorum | Required approvals (`R`) |
 |---|---|---|---|
@@ -303,7 +303,7 @@ A system sends `POST /api/requests` with its key as `Authorization: Bearer <key>
 ### Learning the outcome
 
 - **Webhook.** When a request of a system with a webhook address is approved, rejected, expired or cancelled, the gate POSTs to the address the event (`APPROVED`, `REJECTED`, `EXPIRED` or `CANCELLED`), the gate's request id, the system's code as `type`, the system's own `id` and the time. Never the reason, who decided, a bypass, the level or the counts.
-- **Signature.** A webhook is signed as the Standard Webhooks scheme signs: the headers `webhook-id`, `webhook-timestamp` and `webhook-signature`, which is `v1,` and the Base64 of the HMAC-SHA256 of `id.timestamp.body` under the system's secret. The receiver knows the gate by the signature; the address holds no secret.
+- **Signature.** A webhook is signed as the Standard Webhooks scheme signs: the headers `webhook-id`, `webhook-timestamp` and `webhook-signature`, which is `v1,` and the Base64 of the HMAC-SHA256 of `id.timestamp.body`. The key is the system's secret without its `whsec_` prefix, Base64-decoded. The receiver knows the gate by the signature; the address holds no secret.
 - **Retries.** A receiver answers 2xx to take a webhook. Anything else is a failed delivery: another status, a redirect included, no answer within 10 seconds, or an address that cannot be reached. A failed delivery is sent again later, first after a minute and then twice as long each time, at least once an hour, until it is taken. A receiver that is down holds up no other delivery.
 - **At least once.** A webhook can arrive more than once. Its `webhook-id` is the gate's request id, the same on every attempt, so a receiver drops one it has seen.
 - A delivery goes to the address, and is signed with the secret, that the system has when it is sent: a retry after an address change or a key renewal follows them.
@@ -313,7 +313,7 @@ A system sends `POST /api/requests` with its key as `Authorization: Bearer <key>
 ## 13. Requesters and requests by staff
 
 - **Requester** is the role of the people that connected systems send requests for. A requester neither decides nor places orders.
-- A requester follows their requests in **"My requests"**: the pending ones first, the closest deadline first, then the last 10 settled ones, the latest first. Each shows its type, its title, its status and, while it is pending, its deadline. None shows a level, counts, approvers or reasons.
+- A requester follows their requests in **"My requests"**: the pending ones first, the closest deadline first, then the last 10 settled ones, the latest submitted first. Each shows its type, its title, its status and, while it is pending, its deadline. None shows a level, counts, approvers or reasons.
 - "My requests" has no cancel or new-request button: requests come from the systems.
 - A requester's list updates live when one of their requests is submitted or closes.
 - **Requests by staff.** Any active user can be the person a request is for, whatever their role. So a person who is also an approver needs no second account to make requests, and has none to approve their own with.

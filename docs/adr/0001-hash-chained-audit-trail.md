@@ -21,8 +21,10 @@ The audit module listens to the engine's events synchronously and appends an ent
 
 Events now carry who acted and when (`requester`, `reason`, `cancelledBy`, `occurredAt`), and an automatic approval is announced as a submission followed by a grant, so the trail shows who asked for it too.
 
+The admins' changes to users, connected systems and the rules of the levels are appended the same way, in the transaction that makes each change (`AdminChangesRecorder`).
+
 ## Consequences
 
 - Every write to the engine waits for the audit lock. At this system's volume that is invisible; a much busier one would move the trail to its own store and accept eventual completeness.
 - Whoever disables the triggers can still edit a row, but the chain breaks at that row, and the check says so. Rewriting every later hash would hide it; writing the latest hash down elsewhere, for example in a daily report, reveals that too, including entries cut from the end.
-- The Kafka topic stays the feed for systems outside the application. The first module to consume it will be the exchange execution.
+- The Kafka topic stays the feed for systems outside the application, and no module of the application reads it. The exchange execution reads `order-events`, which the trading module publishes.
