@@ -44,8 +44,8 @@ class OrderController {
 
 	@Operation(summary = "Place an order", description = "The system sets the severity level from the amount. "
 			+ "The trader neither chooses nor sees it.")
-	@ApiResponse(responseCode = "201", description = "The order is placed and waits for approval. Location is where it is "
-			+ "read.",
+	@ApiResponse(responseCode = "201", description = "The order is placed and waits for approval. Location is where "
+			+ "it is read.",
 			headers = @Header(name = HttpHeaders.LOCATION, description = "The URL of the order, /api/orders/{id}",
 					schema = @Schema(type = "string", format = "uri")),
 			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
@@ -91,7 +91,7 @@ class OrderController {
 	@Operation(summary = "Cancel an order that is waiting for approval")
 	@PreAuthorize("hasRole('TRADER')")
 	@PostMapping("/{id}/cancel")
-@ResponseStatus(HttpStatus.NO_CONTENT)
+	@ResponseStatus(HttpStatus.NO_CONTENT)
 	void cancel(@PathVariable UUID id, @AuthenticationPrincipal Jwt caller) {
 		trading.cancel(id, userOf(caller));
 	}

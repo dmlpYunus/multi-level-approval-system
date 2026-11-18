@@ -89,8 +89,8 @@ class SecurityConfiguration {
 				// The container's own dispatch to the error page, after a failure that nobody expected, is not a call
 				// anyone made: it passes, so that the failure is answered with the 500 it is, to every caller
 				.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
-				.requestMatchers("/api/auth/login", "/api/config", "/api/demo/users", "/v3/api-docs/**", "/swagger-ui/**",
-						"/swagger-ui.html", "/actuator/health")
+				.requestMatchers("/api/auth/login", "/api/config", "/api/demo/users", "/v3/api-docs/**",
+						"/swagger-ui/**", "/swagger-ui.html", "/actuator/health")
 				.permitAll()
 				.requestMatchers(SETUP_STEPS).authenticated()
 				.anyRequest().access(WITH_A_ROLE))
