@@ -16,8 +16,8 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
  * had, and not when those expire. Nothing of time is compared, so a token that was signed late, by a login that began
  * before the change was committed, is ended as well.
  * <p>
- * The rule itself is {@link AccountTokens}. It applies to every token, the ones of the first login included, on the steps of the first login as on every other
- * endpoint. It asks the database, one read for each call.
+ * The rule itself is {@link AccountTokens}. It applies to every token, the ones of the first login included, on the
+ * steps of the first login as on every other endpoint. It asks the database, one read for each call.
  */
 class ActiveAccountTokens implements Converter<Jwt, AbstractAuthenticationToken> {
 
