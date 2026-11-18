@@ -6,7 +6,6 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -16,6 +15,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -57,8 +57,9 @@ class SystemAdminController {
 					+ "is shown. The gate keeps the hash of the key and the secret sealed, and the audit trail never "
 					+ "holds either. The change goes into the audit trail with the values the system began with.")
 	@PostMapping
-	ResponseEntity<AddedSystem> connect(@AuthenticationPrincipal Jwt caller, @Valid @RequestBody NewSystem body) {
-		return ResponseEntity.status(HttpStatus.CREATED).body(administration.add(adminOf(caller), body));
+	@ResponseStatus(HttpStatus.CREATED)
+	AddedSystem connect(@AuthenticationPrincipal Jwt caller, @Valid @RequestBody NewSystem body) {
+		return administration.add(adminOf(caller), body);
 	}
 
 	@Operation(summary = "Admin: change a system",
@@ -94,9 +95,9 @@ class SystemAdminController {
 					+ "nothing. With the demo data on, the systems of the demo itself stay as shipped (409), and a "
 					+ "system that is not there is not found (404). The change goes into the audit trail.")
 	@PostMapping("/{id}/close")
-	ResponseEntity<Void> closeSystem(@PathVariable UUID id, @AuthenticationPrincipal Jwt caller) {
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void closeSystem(@PathVariable UUID id, @AuthenticationPrincipal Jwt caller) {
 		administration.close(adminOf(caller), id);
-		return ResponseEntity.noContent().build();
 	}
 
 	@Operation(summary = "Admin: open a system again",
@@ -105,9 +106,9 @@ class SystemAdminController {
 					+ "of the demo itself stay as shipped (409), and a system that is not there is not found (404). "
 					+ "The change goes into the audit trail.")
 	@PostMapping("/{id}/reopen")
-	ResponseEntity<Void> reopenSystem(@PathVariable UUID id, @AuthenticationPrincipal Jwt caller) {
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void reopenSystem(@PathVariable UUID id, @AuthenticationPrincipal Jwt caller) {
 		administration.reopen(adminOf(caller), id);
-		return ResponseEntity.noContent().build();
 	}
 
 	private static UUID adminOf(Jwt caller) {

@@ -101,10 +101,11 @@ class SetupController {
 	}
 
 	/**
-	 * The code the caller's phone shows. Spring MVC logs the bodies it reads at DEBUG level, so it is not in
+	 * The code the caller's phone shows. It is {@code @Size(min = 1)} as well as {@code @NotBlank}: the API docs read
+	 * the minimum from the first. Spring MVC logs the bodies it reads at DEBUG level, so it is not in
 	 * {@code toString}.
 	 */
-	record CodeConfirmation(@NotBlank @Size(max = CodeVerifier.MAX_CODE_LENGTH) String code) {
+	record CodeConfirmation(@NotBlank @Size(min = 1, max = CodeVerifier.MAX_CODE_LENGTH) String code) {
 
 		@Override
 		public String toString() {

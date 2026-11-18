@@ -7,7 +7,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
-import org.springframework.http.ResponseEntity;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.Instant;
@@ -82,25 +83,25 @@ class ApprovalController {
 			+ "where none is asked is ignored. An approver's own request is not found.")
 	@PreAuthorize("hasRole('APPROVER')")
 	@PostMapping("/{id}/approve")
-	ResponseEntity<Void> approve(@PathVariable UUID id, @AuthenticationPrincipal Jwt caller,
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void approve(@PathVariable UUID id, @AuthenticationPrincipal Jwt caller,
 			@Valid @RequestBody(required = false) Approval body) {
 		RequestId requestId = new RequestId(id);
 		String reason = body == null ? null : body.reason();
 		String code = body == null ? null : body.code();
 		decideAsApprover(requestId, () -> approvals.approve(requestId, userOf(caller), reason, code));
-		return ResponseEntity.noContent().build();
 	}
 
 	@Operation(summary = "Reject", description = "A reason is optional, at most 500 characters, with no NUL "
 			+ "character (400 otherwise). No code is asked. An approver's own request is not found.")
 	@PreAuthorize("hasRole('APPROVER')")
 	@PostMapping("/{id}/reject")
-	ResponseEntity<Void> reject(@PathVariable UUID id, @AuthenticationPrincipal Jwt caller,
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void reject(@PathVariable UUID id, @AuthenticationPrincipal Jwt caller,
 			@Valid @RequestBody(required = false) OptionalReason body) {
 		RequestId requestId = new RequestId(id);
 		String reason = body == null ? null : body.reason();
 		decideAsApprover(requestId, () -> approvals.reject(requestId, userOf(caller), reason));
-		return ResponseEntity.noContent().build();
 	}
 
 	@Operation(summary = "Admin: approve alone, skipping the quorum", description = "A reason is required. "
@@ -115,20 +116,20 @@ class ApprovalController {
 			+ "the next code.")
 	@PreAuthorize("hasRole('ADMIN')")
 	@PostMapping("/{id}/bypass")
-	ResponseEntity<Void> bypass(@PathVariable UUID id, @AuthenticationPrincipal Jwt caller,
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void bypass(@PathVariable UUID id, @AuthenticationPrincipal Jwt caller,
 			@Valid @RequestBody Bypass body) {
 		approvals.bypass(new RequestId(id), userOf(caller), body.reason(), body.code());
-		return ResponseEntity.noContent().build();
 	}
 
 	@Operation(summary = "Admin: reject alone", description = "A reason is required, at most 500 characters, with no "
 			+ "NUL character (400 otherwise). No code is asked.")
 	@PreAuthorize("hasRole('ADMIN')")
 	@PostMapping("/{id}/admin-reject")
-	ResponseEntity<Void> adminReject(@PathVariable UUID id, @AuthenticationPrincipal Jwt caller,
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void adminReject(@PathVariable UUID id, @AuthenticationPrincipal Jwt caller,
 			@Valid @RequestBody Reason body) {
 		approvals.rejectAsAdmin(new RequestId(id), userOf(caller), body.reason());
-		return ResponseEntity.noContent().build();
 	}
 
 	/** An approver does not find a request they made, so deciding on it answers like a request that does not exist. */
@@ -148,7 +149,7 @@ class ApprovalController {
 		return new UserId(UUID.fromString(caller.getSubject()));
 	}
 
-	record Reason(@NotBlank @Size(max = Decision.MAX_REASON_LENGTH) @Pattern(regexp = NO_NUL) String reason) {
+	record Reason(@NotBlank @Size(min = 1, max = Decision.MAX_REASON_LENGTH) @Pattern(regexp = NO_NUL) String reason) {
 	}
 
 	record OptionalReason(@Size(max = Decision.MAX_REASON_LENGTH) @Pattern(regexp = NO_NUL) String reason) {
@@ -168,8 +169,8 @@ class ApprovalController {
 	}
 
 	/** The admin's reason and one-time code. The code is not in {@code toString}, as {@link Approval}'s is not. */
-	record Bypass(@NotBlank @Size(max = Decision.MAX_REASON_LENGTH) @Pattern(regexp = NO_NUL) String reason,
-			@NotBlank @Size(max = CodeVerifier.MAX_CODE_LENGTH) String code) {
+	record Bypass(@NotBlank @Size(min = 1, max = Decision.MAX_REASON_LENGTH) @Pattern(regexp = NO_NUL) String reason,
+			@NotBlank @Size(min = 1, max = CodeVerifier.MAX_CODE_LENGTH) String code) {
 
 		@Override
 		public String toString() {

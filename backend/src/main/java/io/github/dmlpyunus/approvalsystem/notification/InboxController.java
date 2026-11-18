@@ -4,9 +4,11 @@ import io.github.dmlpyunus.approvalsystem.notification.MessageTexts.Rendered;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -16,6 +18,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.Clock;
@@ -114,6 +117,7 @@ class InboxController {
 					+ "An e-mail that is another person's, one that does not exist and the id of an SMS are all not "
 					+ "found (404).")
 	@PreAuthorize("hasAnyRole('APPROVER', 'ADMIN')")
+	@ApiResponse(responseCode = "204", description = "The e-mail is marked as read.")
 	@PostMapping("/email/{id}/read")
 	ResponseEntity<Void> readEmail(@PathVariable UUID id, @AuthenticationPrincipal Jwt caller) {
 		if (messages.markEmailRead(id, personOf(caller), clock.instant()) == 0) {
@@ -127,9 +131,9 @@ class InboxController {
 					+ "all.")
 	@PreAuthorize("hasAnyRole('APPROVER', 'ADMIN')")
 	@PostMapping("/sms/read")
-	ResponseEntity<Void> readTexts(@AuthenticationPrincipal Jwt caller) {
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void readTexts(@AuthenticationPrincipal Jwt caller) {
 		messages.markTextsRead(personOf(caller), clock.instant());
-		return ResponseEntity.noContent().build();
 	}
 
 	/** The message as the box shows it: an e-mail is from the installation's sender, an SMS from nobody. */

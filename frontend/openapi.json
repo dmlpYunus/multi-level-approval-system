@@ -442,10 +442,20 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "description": "OK",
+          "201": {
+            "description": "The order is placed and waits for approval. Location is where it is read.",
+            "headers": {
+              "Location": {
+                "description": "The URL of the order, /api/orders/{id}",
+                "style": "simple",
+                "schema": {
+                  "type": "string",
+                  "format": "uri"
+                }
+              }
+            },
             "content": {
-              "*/*": {
+              "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/OrderView"
                 }
@@ -474,8 +484,8 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "OK"
+          "204": {
+            "description": "No Content"
           }
         }
       }
@@ -489,8 +499,8 @@
         "description": "Only while the demo data is on. The phone shows them all at once, so opening it reads them all.",
         "operationId": "readTexts",
         "responses": {
-          "200": {
-            "description": "OK"
+          "204": {
+            "description": "No Content"
           }
         }
       }
@@ -515,8 +525,8 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "OK"
+          "204": {
+            "description": "The e-mail is marked as read."
           }
         }
       }
@@ -668,8 +678,8 @@
           }
         },
         "responses": {
-          "200": {
-            "description": "OK"
+          "204": {
+            "description": "No Content"
           }
         }
       }
@@ -704,8 +714,8 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "description": "OK"
+          "204": {
+            "description": "No Content"
           }
         }
       }
@@ -739,8 +749,8 @@
           }
         },
         "responses": {
-          "200": {
-            "description": "OK"
+          "204": {
+            "description": "No Content"
           }
         }
       }
@@ -775,8 +785,8 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "description": "OK"
+          "204": {
+            "description": "No Content"
           }
         }
       }
@@ -823,8 +833,8 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "description": "OK",
+          "201": {
+            "description": "Created",
             "content": {
               "*/*": {
                 "schema": {
@@ -889,8 +899,8 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "OK"
+          "204": {
+            "description": "No Content"
           }
         }
       }
@@ -915,8 +925,8 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "OK"
+          "204": {
+            "description": "No Content"
           }
         }
       }
@@ -941,8 +951,8 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "OK"
+          "204": {
+            "description": "No Content"
           }
         }
       }
@@ -989,8 +999,8 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "description": "OK",
+          "201": {
+            "description": "Created",
             "content": {
               "*/*": {
                 "schema": {
@@ -1022,8 +1032,8 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "OK"
+          "204": {
+            "description": "No Content"
           }
         }
       }
@@ -1081,8 +1091,8 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "OK"
+          "204": {
+            "description": "No Content"
           }
         }
       }
@@ -2330,7 +2340,7 @@
           "code": {
             "type": "string",
             "maxLength": 32,
-            "minLength": 0
+            "minLength": 1
           }
         },
         "required": [
@@ -2354,13 +2364,13 @@
           "reason": {
             "type": "string",
             "maxLength": 500,
-            "minLength": 0,
+            "minLength": 1,
             "pattern": "[^\\x00]*"
           },
           "code": {
             "type": "string",
             "maxLength": 32,
-            "minLength": 0
+            "minLength": 1
           }
         },
         "required": [
@@ -2390,7 +2400,7 @@
           "reason": {
             "type": "string",
             "maxLength": 500,
-            "minLength": 0,
+            "minLength": 1,
             "pattern": "[^\\x00]*"
           }
         },

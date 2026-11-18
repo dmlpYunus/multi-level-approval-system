@@ -5,7 +5,6 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -15,6 +14,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -60,8 +60,9 @@ class UserAdminController {
 					+ "where an approver or an admin also links a phone. The change goes into the audit trail with the "
 					+ "values the user began with.")
 	@PostMapping
-	ResponseEntity<AddedUser> add(@AuthenticationPrincipal Jwt caller, @Valid @RequestBody NewUser body) {
-		return ResponseEntity.status(HttpStatus.CREATED).body(administration.add(adminOf(caller), body));
+	@ResponseStatus(HttpStatus.CREATED)
+	AddedUser add(@AuthenticationPrincipal Jwt caller, @Valid @RequestBody NewUser body) {
+		return administration.add(adminOf(caller), body);
 	}
 
 	@Operation(summary = "Admin: change a user",
@@ -83,9 +84,9 @@ class UserAdminController {
 					+ "not an account of the demo itself (409). Closing an account that is closed already changes "
 					+ "nothing, and a user who is not there is not found (404). The change goes into the audit trail.")
 	@PostMapping("/{id}/close")
-	ResponseEntity<Void> close(@PathVariable UUID id, @AuthenticationPrincipal Jwt caller) {
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void close(@PathVariable UUID id, @AuthenticationPrincipal Jwt caller) {
 		administration.close(adminOf(caller), id);
-		return ResponseEntity.noContent().build();
 	}
 
 	@Operation(summary = "Admin: open a user's account again",
@@ -94,9 +95,9 @@ class UserAdminController {
 					+ "stay as shipped (409). Opening an account that is open already changes nothing, and a user who "
 					+ "is not there is not found (404). The change goes into the audit trail.")
 	@PostMapping("/{id}/reopen")
-	ResponseEntity<Void> reopen(@PathVariable UUID id, @AuthenticationPrincipal Jwt caller) {
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void reopen(@PathVariable UUID id, @AuthenticationPrincipal Jwt caller) {
 		administration.reopen(adminOf(caller), id);
-		return ResponseEntity.noContent().build();
 	}
 
 	@Operation(summary = "Admin: give a user a new one-time password",
@@ -117,9 +118,9 @@ class UserAdminController {
 					+ "have. Only approvers and admins have a phone (409 otherwise), and a user who is not there is "
 					+ "not found (404). The change goes into the audit trail.")
 	@PostMapping("/{id}/reset-code")
-	ResponseEntity<Void> resetCode(@PathVariable UUID id, @AuthenticationPrincipal Jwt caller) {
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void resetCode(@PathVariable UUID id, @AuthenticationPrincipal Jwt caller) {
 		administration.resetCode(adminOf(caller), id);
-		return ResponseEntity.noContent().build();
 	}
 
 	private static UUID adminOf(Jwt caller) {

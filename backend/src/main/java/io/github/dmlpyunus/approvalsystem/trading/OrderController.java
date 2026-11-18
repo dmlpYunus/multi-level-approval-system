@@ -2,8 +2,15 @@ package io.github.dmlpyunus.approvalsystem.trading;
 
 import io.github.dmlpyunus.approvalsystem.approval.UserId;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.headers.Header;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -14,6 +21,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
@@ -36,6 +44,12 @@ class OrderController {
 
 	@Operation(summary = "Place an order", description = "The system sets the severity level from the amount. "
 			+ "The trader neither chooses nor sees it.")
+	@ApiResponse(responseCode = "201", description = "The order is placed and waits for approval. Location is where it is "
+			+ "read.",
+			headers = @Header(name = HttpHeaders.LOCATION, description = "The URL of the order, /api/orders/{id}",
+					schema = @Schema(type = "string", format = "uri")),
+			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+					schema = @Schema(implementation = OrderView.class)))
 	@PreAuthorize("hasRole('TRADER')")
 	@PostMapping
 	ResponseEntity<OrderView> place(@AuthenticationPrincipal Jwt caller, @Valid @RequestBody PlaceOrder order) {
@@ -77,9 +91,9 @@ class OrderController {
 	@Operation(summary = "Cancel an order that is waiting for approval")
 	@PreAuthorize("hasRole('TRADER')")
 	@PostMapping("/{id}/cancel")
-	ResponseEntity<Void> cancel(@PathVariable UUID id, @AuthenticationPrincipal Jwt caller) {
+@ResponseStatus(HttpStatus.NO_CONTENT)
+	void cancel(@PathVariable UUID id, @AuthenticationPrincipal Jwt caller) {
 		trading.cancel(id, userOf(caller));
-		return ResponseEntity.noContent().build();
 	}
 
 	private static UserId userOf(Jwt caller) {
