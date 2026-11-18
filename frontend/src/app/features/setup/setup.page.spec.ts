@@ -279,6 +279,8 @@ describe('SetupPage', () => {
       expect(auth().token()).toBeNull();
       expect(auth().setup()).toBeNull();
       expect(TestBed.inject(Router).url).toBe('/login');
+      // the login page asks for the demo people, which this test does not look at
+      backend.match('/api/demo/users').forEach(request => request.flush([]));
     });
 
     it('is where every other screen sends a person with a step to take', async () => {
@@ -292,6 +294,7 @@ describe('SetupPage', () => {
       await RouterTestingHarness.create('/setup');
 
       expect(TestBed.inject(Router).url).toBe('/login');
+      backend.match('/api/demo/users').forEach(request => request.flush([]));
     });
 
     it('opens no live stream while a step is left, and opens one with the token of the roles once the phone is linked', async () => {

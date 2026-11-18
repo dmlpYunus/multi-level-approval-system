@@ -78,6 +78,10 @@ describe('Api', () => {
     it('asks for the code to use now', () => {
       expect(sent(api.demoCode(), 'GET', '/api/auth/code/demo')).toBeNull();
     });
+
+    it('asks for the demo people', () => {
+      expect(sent(api.demoPeople(), 'GET', '/api/demo/users')).toBeNull();
+    });
   });
 
   describe('users', () => {

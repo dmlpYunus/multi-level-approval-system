@@ -2,41 +2,47 @@
   <span class="brand">{{ i18n.t('app.name') }}</span>
   <g-lang-switch />
 </header>
-<main class="login">
-  <h1>{{ i18n.t('login.title') }}</h1>
-  @if (reason() === 'expired') {
-    <p class="g-notice warn" role="alert"><i class="pi pi-info-circle" aria-hidden="true"></i>{{ i18n.t('login.expired') }}</p>
-  }
-  <div class="cols" [class.single]="!demoShown()">
-    @if (demoShown()) {
-      <section class="demo-side" aria-labelledby="demo-h">
-        <h2 id="demo-h">{{ i18n.t('login.demo') }}</h2>
-        <ul class="demos">
-          @for (d of demos; track d.username) {
-            <li>
-              <button type="button" class="demo" (click)="demo(d.username)" [disabled]="busy() !== null" [attr.aria-busy]="busy() === d.username">
-                <b>{{ i18n.t(d.role) }}</b>
-                <span>{{ d.name }}@if (d.detail) {, {{ i18n.t('login.level', { level: d.detail }) }}}</span>
-                <i class="pi pi-arrow-right" aria-hidden="true"></i>
-              </button>
-            </li>
+<main>
+  <section class="g-panel login" aria-labelledby="login-h">
+    <header><h1 id="login-h">{{ i18n.t('login.title') }}</h1></header>
+    <div class="login-body">
+      @if (reason() === 'expired') {
+        <p class="g-notice warn" role="alert"><i class="pi pi-info-circle" aria-hidden="true"></i>{{ i18n.t('login.expired') }}</p>
+      }
+      @if (demoShown()) {
+        <p class="login-sub">{{ i18n.t('login.demo') }}</p>
+        <div class="seg" role="tablist" [attr.aria-label]="i18n.t('login.tabs')">
+          @for (t of tabs; track t) {
+            <button type="button" role="tab" [id]="'login-tab-' + t" aria-controls="login-panel"
+              [attr.aria-selected]="tab() === t" [tabindex]="tab() === t ? 0 : -1"
+              (click)="tab.set(t)" (keydown)="onTabKey($event, t)">{{ i18n.t(tabLabel(t)) }}</button>
           }
-        </ul>
-        <p class="hint">{{ i18n.t('login.demoPassword') }}</p>
-      </section>
-    }
-    <section aria-labelledby="form-h">
-      <h2 id="form-h">{{ i18n.t('login.or') }}</h2>
-      <form class="form" (ngSubmit)="submit()">
-        <label class="field"><span>{{ i18n.t('login.username') }}</span>
-          <input pInputText name="username" autocomplete="username" [(ngModel)]="username" required /></label>
-        <label class="field"><span>{{ i18n.t('login.password') }}</span>
-          <input pInputText type="password" name="password" autocomplete="current-password" [(ngModel)]="password" required /></label>
-        @if (failed()) {
-          <p class="error" role="alert">{{ i18n.t('login.failed') }}</p>
-        }
-        <p-button type="submit" [label]="i18n.t('login.submit')" [loading]="busy() !== null && !demos.some(x => x.username === busy())" />
+        </div>
+        <div class="ulist" id="login-panel" role="tabpanel" [attr.aria-labelledby]="'login-tab-' + tab()" [class.loading]="people() === null">
+          @for (p of shown(); track p.username) {
+            <button type="button" class="urow" (click)="demo(p)" [disabled]="busy() !== null" [attr.aria-busy]="busy() === p.username"
+              [attr.aria-label]="p.displayName + ', ' + roleLine(p)">
+              <span class="ini" aria-hidden="true">{{ initials(p) }}</span>
+              <span><b>{{ p.displayName }}</b><small>{{ roleLine(p) }}</small></span>
+              <i class="pi pi-chevron-right" aria-hidden="true"></i>
+            </button>
+          }
+        </div>
+        <p class="or">{{ i18n.t('login.or') }}</p>
+      }
+      <form class="login-form" (ngSubmit)="submit()">
+        <label><span>{{ i18n.t('login.username') }}</span>
+          <input name="username" autocomplete="username" spellcheck="false" [(ngModel)]="username" required /></label>
+        <label><span>{{ i18n.t('login.password') }}</span>
+          <input type="password" name="password" autocomplete="current-password" [(ngModel)]="password" required /></label>
+        <button type="submit" class="g-btn primary" [disabled]="busy() !== null">{{ i18n.t('login.submit') }}</button>
       </form>
-    </section>
-  </div>
+      @if (failed()) {
+        <p class="error" role="alert">{{ i18n.t('login.failed') }}</p>
+      }
+      @if (demoShown()) {
+        <p class="hint">{{ i18n.t('login.demoPassword') }}</p>
+      }
+    </div>
+  </section>
 </main>

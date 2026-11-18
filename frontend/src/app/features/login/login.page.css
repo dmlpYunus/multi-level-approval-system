@@ -1,28 +1,37 @@
 :host { display: block; min-height: 100dvh; }
 .bar { display: flex; align-items: center; justify-content: space-between; min-height: 52px; padding: 0 24px; background: var(--g-cover); color: var(--g-cover-ink); }
 .brand { font-weight: 700; font-size: 15px; }
-.login { max-width: 880px; margin: 48px auto; padding: 0 24px; display: grid; gap: 20px; }
+main { padding: 0 16px; }
+.login { max-width: 560px; width: 100%; margin: 40px auto 0; }
 .login h1 { font-size: 24px; }
-.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0; background: var(--g-leaf); border: 1px solid var(--g-rule); border-radius: 6px; }
-.cols > section { padding: 20px 24px 24px; display: grid; gap: 14px; align-content: start; }
-.cols > section + section { border-left: 1px dashed var(--g-perf); }
-.cols.single { grid-template-columns: minmax(0, 1fr); max-width: 440px; }
-.cols > .demo-side { background: var(--g-stub); border-radius: 6px 0 0 6px; }
-.demos { list-style: none; padding: 0; display: grid; gap: 8px; }
-.demo { width: 100%; display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto auto; align-items: center; gap: 0 12px; padding: 10px 14px; background: var(--g-white); border: 1px solid var(--g-rule); border-radius: 6px; text-align: left; cursor: pointer; }
-.demo b { font-size: 15px; }
-.demo span { grid-column: 1; color: var(--g-muted); font-size: 13px; }
-.demo i { grid-row: 1 / 3; grid-column: 2; color: var(--g-acc); }
-.demo:hover:not(:disabled) { border-color: var(--g-acc); background: var(--g-acc-tint); }
-.demo:disabled { cursor: progress; opacity: .7; }
+.login-body { padding: 4px 16px 18px; display: grid; gap: 14px; }
+.login-sub { font-size: 13px; font-weight: 600; color: var(--g-muted); }
+.seg { display: flex; border: 1px solid var(--g-field); border-radius: 6px; overflow: hidden; height: 38px; background: var(--g-white); }
+.seg button { flex: 1; border: 0; background: var(--g-white); font: inherit; font-weight: 600; color: var(--g-ink); cursor: pointer; }
+.seg button + button { border-left: 1px solid var(--g-field); }
+.seg button:hover:not([aria-selected="true"]) { background: var(--g-paper); }
+.seg button[aria-selected="true"] { background: var(--g-acc); color: var(--g-white); }
+.seg button:focus-visible { outline-offset: -4px; }
+.ulist { display: grid; border: 1px solid var(--g-rule); border-radius: 6px; overflow: hidden; }
+.ulist.loading { min-height: 116px; }
+.urow { display: grid; grid-template-columns: 34px minmax(0, 1fr) 14px; align-items: center; gap: 12px; padding: 9px 12px; background: var(--g-white); border: 0; border-bottom: 1px solid var(--g-rule-soft); text-align: left; font: inherit; color: var(--g-ink); cursor: pointer; }
+.urow:last-child { border-bottom: 0; }
+.urow:hover:not(:disabled) { background: var(--g-row-hover); }
+.urow:disabled { cursor: progress; opacity: .6; }
+.urow .ini { width: 34px; height: 34px; border-radius: 50%; background: var(--g-avatar); color: var(--g-cover); display: grid; place-items: center; font-weight: 700; font-size: 12.5px; }
+.urow b { display: block; font-size: 14px; }
+.urow small { color: var(--g-muted); font-size: 12.5px; }
+.urow > i { color: var(--g-muted); font-size: 12px; }
+.or { display: flex; align-items: center; gap: 10px; color: var(--g-muted); font-size: 12.5px; font-weight: 600; }
+.or::before, .or::after { content: ""; flex: 1; border-top: 1px solid var(--g-rule); }
+.login-form { display: grid; grid-template-columns: 1fr 1fr auto; gap: 10px; align-items: end; }
+.login-form label { display: grid; gap: 4px; font-size: 12.5px; font-weight: 600; min-width: 0; }
+.login-form input { height: 38px; border: 1px solid var(--g-field); border-radius: 6px; background: var(--g-white); padding: 0 10px; font: inherit; font-weight: 400; min-width: 0; }
+.login-form input:focus-visible { outline-offset: 0; border-color: var(--g-acc); }
+.login-form .g-btn { height: 38px; padding: 0 16px; }
 .hint { color: var(--g-muted); font-size: 12.5px; }
-.form { display: grid; gap: 12px; }
-.field { display: grid; gap: 5px; }
-.field span { font-size: 12.5px; font-weight: 600; }
 .error { color: var(--g-no); font-weight: 600; font-size: 13px; }
-@media (max-width: 720px) {
-  .login { margin: 24px auto; }
-  .cols { grid-template-columns: 1fr; }
-  .cols > section + section { border-left: 0; border-top: 1px dashed var(--g-perf); }
-  .cols > .demo-side { border-radius: 6px 6px 0 0; }
+@media (max-width: 560px) {
+  .login { margin-top: 24px; }
+  .login-form { grid-template-columns: 1fr; }
 }

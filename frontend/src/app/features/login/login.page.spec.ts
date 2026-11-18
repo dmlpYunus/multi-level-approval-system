@@ -5,7 +5,7 @@ import { Router, provideRouter } from '@angular/router';
 import { providePrimeNG } from 'primeng/config';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { LoginResponse } from '../../api/models';
+import { DemoPerson, LoginResponse } from '../../api/models';
 import { AppConfig } from '../../core/app-config';
 import { I18n } from '../../core/i18n/i18n.service';
 import { LoginPage } from './login.page';
@@ -53,6 +53,33 @@ describe('LoginPage', () => {
     return fixture;
   }
 
+  const PEOPLE: DemoPerson[] = [
+    { username: 'trader', displayName: 'Deniz Yılmaz', role: 'TRADER', level: null },
+    { username: 'requester', displayName: 'Ayşe Şahin', role: 'REQUESTER', level: null },
+    { username: 'approver5', displayName: 'Elif Demir', role: 'APPROVER', level: 5 },
+    { username: 'approver4', displayName: 'Mert Kaya', role: 'APPROVER', level: 4 },
+    { username: 'admin', displayName: 'Umut Aydın', role: 'ADMIN', level: null }
+  ];
+
+  /** The server lists the demo people; a null answer is a server that cannot. */
+  function listPeople(people: DemoPerson[] | null = PEOPLE): void {
+    const request = backend.expectOne('/api/demo/users');
+    if (people === null) request.flush(null, { status: 500, statusText: 'Internal Server Error' });
+    else request.flush(people);
+  }
+
+  /** The page with the demo data, its people listed. */
+  async function renderWithPeople(next?: unknown): Promise<ComponentFixture<LoginPage>> {
+    const fixture = render(next);
+    listPeople();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    return fixture;
+  }
+
+  const names = (fixture: ComponentFixture<LoginPage>) =>
+    Array.from(el(fixture).querySelectorAll('.urow b')).map(b => b.textContent);
+
   const el = (fixture: ComponentFixture<LoginPage>) => fixture.nativeElement as HTMLElement;
 
   function type(fixture: ComponentFixture<LoginPage>, name: string, typed: string): void {
@@ -65,9 +92,9 @@ describe('LoginPage', () => {
   /** Logs in as the first of the demo people, the server answers {@code response}; says where the page goes next. */
   async function whereToAfter(response: LoginResponse, next?: unknown): Promise<string> {
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
-    const fixture = render(next);
+    const fixture = await renderWithPeople(next);
 
-    el(fixture).querySelector<HTMLButtonElement>('button.demo')!.click();
+    el(fixture).querySelector<HTMLButtonElement>('button.urow')!.click();
     backend.expectOne('/api/auth/login').flush(response);
 
     await vi.waitFor(() => expect(navigate).toHaveBeenCalledTimes(1));
@@ -102,9 +129,9 @@ describe('LoginPage', () => {
 
     it('does not read a login that worked as failed when the address repeats the next', async () => {
       const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
-      const fixture = render(['/approvals/a', '/approvals/b']);
+      const fixture = await renderWithPeople(['/approvals/a', '/approvals/b']);
 
-      el(fixture).querySelector<HTMLButtonElement>('button.demo')!.click();
+      el(fixture).querySelector<HTMLButtonElement>('button.urow')!.click();
       backend.expectOne('/api/auth/login').flush(answer());
       await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith('/orders'));
       backend.expectOne('/api/config').flush({ demo: true });
@@ -120,16 +147,17 @@ describe('LoginPage', () => {
   });
 
   describe('without the demo data', () => {
-    it('shows only the form: no demo people to log in as, and no demo password, in either language', async () => {
+    it('shows only the heading and the form: no tabs, no people, no demo password, in either language', async () => {
       await configure(false);
       const fixture = render();
+      backend.expectNone('/api/demo/users');
 
-      expect(el(fixture).querySelector('button.demo')).toBeNull();
+      expect(el(fixture).querySelector('[role="tablist"]')).toBeNull();
+      expect(el(fixture).querySelector('.urow')).toBeNull();
       expect(el(fixture).textContent).not.toContain('Demo şifresi');
       expect(el(fixture).textContent).not.toContain('Demo kullanıcıyla giriş');
-      expect(el(fixture).querySelectorAll('.cols > section')).toHaveLength(1);
-      expect(el(fixture).querySelector('.cols')!.classList).toContain('single');
       expect(el(fixture).querySelector('form')).not.toBeNull();
+      expect(el(fixture).querySelector('h1')!.textContent).toContain('Giriş');
 
       TestBed.inject(I18n).setLang('en');
       fixture.detectChanges();
@@ -172,15 +200,81 @@ describe('LoginPage', () => {
   });
 
   describe('with the demo data, and when the server could not say how the installation runs', () => {
-    it.each([['with the demo data', true], ['when the server could not say', null]] as const)('shows the demo people beside the form %s', async (_, demo) => {
+    it.each([['with the demo data', true], ['when the server could not say', null]] as const)('lists the users in one tab and the approvers and admins in the other %s', async (_, demo) => {
       await configure(demo);
+      const fixture = await renderWithPeople();
+      const tabs = Array.from(el(fixture).querySelectorAll<HTMLElement>('[role="tab"]'));
+
+      expect(tabs.map(t => t.textContent!.trim())).toEqual(['Kullanıcı', 'Onaycı / yönetici']);
+      expect(tabs[0].getAttribute('aria-selected')).toBe('true');
+      expect(names(fixture)).toEqual(['Deniz Yılmaz', 'Ayşe Şahin']);
+      expect(el(fixture).querySelector('[role="tabpanel"]')!.getAttribute('aria-labelledby')).toBe(tabs[0].id);
+
+      tabs[1].click();
+      fixture.detectChanges();
+      expect(tabs[1].getAttribute('aria-selected')).toBe('true');
+      expect(names(fixture)).toEqual(['Elif Demir', 'Mert Kaya', 'Umut Aydın']);
+      expect(el(fixture).querySelector('.urow')!.getAttribute('aria-label')).toBe('Elif Demir, Onaycı, seviye 5');
+      expect(el(fixture).textContent).toContain('Demo şifresi: demo');
+      expect(el(fixture).querySelector('form')).not.toBeNull();
+    });
+
+    it('logs in with one click from a row, with the demo password', async () => {
+      await configure(true);
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+      const fixture = await renderWithPeople();
+
+      el(fixture).querySelectorAll<HTMLButtonElement>('button.urow')[1].click();
+      const sent = backend.expectOne('/api/auth/login');
+      expect(sent.request.body).toEqual({ username: 'requester', password: 'demo' });
+      sent.flush(answer());
+      await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith('/orders'));
+    });
+
+    it('moves between the tabs with the arrow keys, Home and End', async () => {
+      await configure(true);
+      const fixture = await renderWithPeople();
+      const tabs = Array.from(el(fixture).querySelectorAll<HTMLElement>('[role="tab"]'));
+      const press = (key: string) => {
+        const focused = el(fixture).querySelector<HTMLElement>('[role="tab"][tabindex="0"]')!;
+        focused.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+        fixture.detectChanges();
+      };
+
+      expect(tabs.map(t => t.tabIndex)).toEqual([0, -1]);
+      press('ArrowRight');
+      expect(tabs[1].getAttribute('aria-selected')).toBe('true');
+      expect(tabs.map(t => t.tabIndex)).toEqual([-1, 0]);
+      expect(document.activeElement === tabs[1] || !document.body.contains(tabs[1])).toBe(true);
+      press('ArrowRight');
+      expect(tabs[0].getAttribute('aria-selected')).toBe('true');
+      press('ArrowLeft');
+      expect(tabs[1].getAttribute('aria-selected')).toBe('true');
+      press('Home');
+      expect(tabs[0].getAttribute('aria-selected')).toBe('true');
+      press('End');
+      expect(tabs[1].getAttribute('aria-selected')).toBe('true');
+    });
+
+    it('shows the tabs while the people are on their way', async () => {
+      await configure(true);
       const fixture = render();
 
-      expect(el(fixture).querySelectorAll('button.demo')).toHaveLength(4);
-      expect(el(fixture).textContent).toContain('Demo kullanıcıyla giriş');
-      expect(el(fixture).textContent).toContain('Demo şifresi: demo');
-      expect(el(fixture).querySelectorAll('.cols > section')).toHaveLength(2);
-      expect(el(fixture).querySelector('.cols')!.classList).not.toContain('single');
+      expect(el(fixture).querySelectorAll('[role="tab"]')).toHaveLength(2);
+      expect(el(fixture).querySelector('.ulist')!.classList).toContain('loading');
+      listPeople();
+    });
+
+    it('shows the form alone when the people cannot be loaded', async () => {
+      await configure(true);
+      const fixture = render();
+      listPeople(null);
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      expect(el(fixture).querySelector('[role="tablist"]')).toBeNull();
+      expect(el(fixture).querySelector('.urow')).toBeNull();
+      expect(el(fixture).textContent).not.toContain('Demo şifresi');
       expect(el(fixture).querySelector('form')).not.toBeNull();
     });
   });

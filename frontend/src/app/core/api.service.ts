@@ -3,7 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 
 import {
-  AddedSystem, AddedUser, AdminSystem, AdminUser, ApprovalView, AuditEntryView, ChainCheck, CodeSetup, ConfigResponse, DemoCodeResponse,
+  AddedSystem, AddedUser, AdminSystem, AdminUser, ApprovalView, AuditEntryView, ChainCheck, CodeSetup, ConfigResponse, DemoCodeResponse, DemoPerson,
   InboxMessage, LoginResponse, MyRequest, NewSystem, NewUser, OrderView, PlaceOrder, PolicyChange, PolicyView, RenewedKey,
   RequestType, RequesterContext, ResetPassword, SystemChange, Unread, UserChange, UserSummary
 } from '../api/models';
@@ -68,6 +68,8 @@ export class Api {
   config(): Observable<ConfigResponse> { return this.http.get<ConfigResponse>('/api/config'); }
   /** The caller's one-time code to use now, for the demo, which has no phone to read it from. Exists only with the demo data. */
   demoCode(): Observable<DemoCodeResponse> { return this.http.get<DemoCodeResponse>('/api/auth/code/demo'); }
+  /** The people the login offers with one click, in the order to show them. Open to everyone, and exists only with the demo data. */
+  demoPeople(): Observable<DemoPerson[]> { return this.http.get<DemoPerson[]>('/api/demo/users'); }
 
   /** The first login. Each answer is a login's: the token to go on with, and the step that is next, if any. */
   changePassword(current: string, password: string): Observable<LoginResponse> {
