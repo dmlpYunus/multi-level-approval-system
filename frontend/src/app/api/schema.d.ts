@@ -530,6 +530,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/sample-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Admin: send a sample request
+         * @description Exists only with the demo data: without it the answer is 404. The demo system that has sent fewer requests sends its next sample, the announcement system where the two have sent as many, through the path a system's own call takes. A system that cannot send, as it or the person its samples are for is closed or the gate refuses its sample, is passed over for the other. The request reaches the approvers as any request does.
+         */
+        post: operations["sendSample"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/users": {
         parameters: {
             query?: never;
@@ -1156,6 +1176,12 @@ export interface components {
         RenewedKey: {
             key?: string;
             webhookSecret?: string;
+        };
+        SentSample: {
+            system?: string;
+            title?: string;
+            /** Format: uuid */
+            requestId?: string;
         };
         UserSummary: {
             /** Format: uuid */
@@ -2073,6 +2099,35 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    sendSample: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sample is behind the gate: the name of the system that sent it, its title, and the gate's id for the request. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SentSample"];
+                };
+            };
+            /** @description Neither demo system can send a sample: each is closed, the person its samples are for is closed, or the gate refused its sample. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
             };
         };
     };

@@ -26,6 +26,10 @@
       "description": "Log in to get a bearer token"
     },
     {
+      "name": "Sample requests",
+      "description": "With the demo data, the demo systems send sample requests: when the application starts and when an approver or an admin logs in, each one that has none pending, and when an admin asks for one"
+    },
+    {
       "name": "Users",
       "description": "Who is who, for staff screens"
     },
@@ -1079,6 +1083,38 @@
         "responses": {
           "200": {
             "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/admin/sample-requests": {
+      "post": {
+        "tags": [
+          "Sample requests"
+        ],
+        "summary": "Admin: send a sample request",
+        "description": "Exists only with the demo data: without it the answer is 404. The demo system that has sent fewer requests sends its next sample, the announcement system where the two have sent as many, through the path a system's own call takes. A system that cannot send, as it or the person its samples are for is closed or the gate refuses its sample, is passed over for the other. The request reaches the approvers as any request does.",
+        "operationId": "sendSample",
+        "responses": {
+          "201": {
+            "description": "The sample is behind the gate: the name of the system that sent it, its title, and the gate's id for the request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SentSample"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Neither demo system can send a sample: each is closed, the person its samples are for is closed, or the gate refused its sample.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
           }
         }
       }
@@ -2481,6 +2517,21 @@
           },
           "webhookSecret": {
             "type": "string"
+          }
+        }
+      },
+      "SentSample": {
+        "type": "object",
+        "properties": {
+          "system": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       },

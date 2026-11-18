@@ -47,6 +47,10 @@ app:
     # Creates the demo users of identity.DemoUsers on startup (password: demo). Turned off, the backend refuses a
     # database that holds them; turned on, one that is in real use.
     enabled: ${DEMO_DATA:true}
+    sample-requests:
+      # With the demo data, each demo system that has no request pending sends a sample request on startup and when
+      # an approver or an admin logs in. The admin's button sends one either way.
+      enabled: true
   first-admin:
     # Without the demo data, the admin the system starts with when it has no active admin. All five are needed then,
     # or the backend refuses to start. The admin chooses a password of their own and links a phone at the first login,

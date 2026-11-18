@@ -201,6 +201,12 @@ public class ApprovalService {
 		return Stream.concat(pending.stream(), settled.stream()).map(request -> view(request, null, false)).toList();
 	}
 
+	/** Whether a request filed under {@code subjectType} is pending approval. The engine does not read the type. */
+	@Transactional(readOnly = true)
+	public boolean anyPending(String subjectType) {
+		return requests.existsBySubjectTypeAndStatus(subjectType, ApprovalStatus.PENDING_APPROVAL);
+	}
+
 	/** Whether {@code level} has a policy, so that a request can be submitted at it. */
 	@Transactional(readOnly = true)
 	public boolean definesLevel(int level) {

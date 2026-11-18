@@ -1,6 +1,7 @@
 package io.github.dmlpyunus.approvalsystem.identity;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwsHeader;
@@ -44,15 +45,18 @@ class AuthService {
 	private final OneTimeCodes codes;
 	private final PasswordEncoder passwords;
 	private final JwtEncoder jwt;
+	private final ApplicationEventPublisher events;
 	private final Clock clock;
 	private final Duration tokenLifetime;
 
-	AuthService(AppUserRepository users, OneTimeCodes codes, PasswordEncoder passwords, JwtEncoder jwt, Clock clock,
+	AuthService(AppUserRepository users, OneTimeCodes codes, PasswordEncoder passwords, JwtEncoder jwt,
+			ApplicationEventPublisher events, Clock clock,
 			@Value("${app.security.token-lifetime}") Duration tokenLifetime) {
 		this.users = users;
 		this.codes = codes;
 		this.passwords = passwords;
 		this.jwt = jwt;
+		this.events = events;
 		this.clock = clock;
 		this.tokenLifetime = tokenLifetime;
 	}
@@ -61,15 +65,19 @@ class AuthService {
 	 * Returns a token when the username and password match an active user. A password that takes more bytes than a hash
 	 * holds is wrong whoever it is given for: nobody may choose one, and BCrypt would read only its first bytes, so a
 	 * longer one would log in as the password it starts with. It is not checked at all.
+	 * <p>
+	 * A login that gets a token is published as {@link LoggedIn}, and one that is refused is not.
 	 */
 	Optional<IssuedToken> logIn(String username, String password) {
 		if (!UserRules.fitsTheHash(password)) {
 			return Optional.empty();
 		}
-		return users.findByUsername(username)
+		Optional<IssuedToken> token = users.findByUsername(username)
 			.filter(AppUser::canLogIn)
 			.filter(user -> passwords.matches(password, user.passwordHash()))
 			.map(this::issue);
+		token.ifPresent(issued -> events.publishEvent(new LoggedIn(issued.user().id(), issued.user().role())));
+		return token;
 	}
 
 	Optional<UserProfile> profile(UUID userId) {

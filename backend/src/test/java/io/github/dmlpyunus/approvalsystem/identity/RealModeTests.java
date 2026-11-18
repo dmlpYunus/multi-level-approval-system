@@ -88,8 +88,12 @@ import java.util.stream.IntStream;
  * them. Everyone else in these tests is saved through the repository, as an admin's new user will be, and with a
  * one-time password when they have steps to take. The admin who manages users in these tests is one of those, and
  * is removed with the test, so that the first admin is the only admin there is for the tests that count them.
+ * <p>
+ * The sample requests of the demo systems are on, as they are outside the tests: without the demo data nothing is sent
+ * all the same.
  */
-@SpringBootTest(properties = { "app.demo.enabled=false", "app.security.jwt-secret=" + RealModeTests.JWT_SECRET,
+@SpringBootTest(properties = { "app.demo.enabled=false", "app.demo.sample-requests.enabled=true",
+		"app.security.jwt-secret=" + RealModeTests.JWT_SECRET,
 		"app.security.encryption-key=" + RealModeTests.ENCRYPTION_KEY,
 		"app.first-admin.username=" + RealModeTests.ADMIN_USERNAME,
 		"app.first-admin.password=" + RealModeTests.ADMIN_PASSWORD, "app.first-admin.name=" + RealModeTests.ADMIN_NAME,
@@ -375,6 +379,17 @@ class RealModeTests {
 	@Test
 	void theDemoPeopleAreNotListed() {
 		assertThat(mvc.get().uri("/api/demo/users")).hasStatus(HttpStatus.NOT_FOUND);
+	}
+
+	@Test
+	void theDemoSystemsSendNoSamplesAndTheAdminHasNoButtonForOne() {
+		String admin = tokenOf(login(linkedAdmin().username(), OWN_PASSWORD));
+
+		assertThat(post(admin, "/api/admin/sample-requests", null)).hasStatus(HttpStatus.NOT_FOUND);
+		// none at startup, and none at the admin's login
+		assertThat(jdbc.queryForObject(
+				"SELECT count(*) FROM approval_request WHERE subject_type IN ('announcement', 'price-change')",
+				Integer.class)).isZero();
 	}
 
 	@Test

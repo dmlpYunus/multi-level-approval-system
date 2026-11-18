@@ -4,6 +4,7 @@ import io.github.dmlpyunus.approvalsystem.approval.UserId;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
+import org.springframework.core.annotation.Order;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,8 +15,9 @@ import java.util.UUID;
 
 /**
  * Creates the demo users of {@link DemoUsers}, all with the password {@value DemoUsers#PASSWORD}, and gives every
- * approver and admin a one-time code that is ready, as nobody in the demo has a phone to link.
- * Turned off with app.demo.enabled=false.
+ * approver and admin a one-time code that is ready, as nobody in the demo has a phone to link. It runs first when the
+ * application is ready, so that the people are there for what the demo does next. Turned off with
+ * app.demo.enabled=false.
  */
 @Component
 @ConditionalOnBooleanProperty(name = "app.demo.enabled", matchIfMissing = true)
@@ -32,6 +34,7 @@ class DemoUserSeeder {
 	}
 
 	@EventListener(ApplicationReadyEvent.class)
+	@Order(0)
 	@Transactional
 	void seed() {
 		create(DemoUsers.TRADER, AppUser.trader("trader", "Deniz Yılmaz", "trader@example.com", "+905550000001"), "2024-03-04T09:00:00Z");

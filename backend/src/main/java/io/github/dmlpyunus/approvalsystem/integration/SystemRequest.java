@@ -22,7 +22,7 @@ class SystemRequest {
 	@Id
 	private UUID requestId;
 
-	@SuppressWarnings("unused") // read by SystemRequestRepository.findBySystemIdAndExternalId
+	@SuppressWarnings("unused") // read by SystemRequestRepository.findBySystemIdAndExternalId and countBySystemId
 	private UUID systemId;
 
 	private String externalId;

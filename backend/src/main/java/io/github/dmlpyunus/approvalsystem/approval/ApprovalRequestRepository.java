@@ -17,6 +17,8 @@ interface ApprovalRequestRepository extends JpaRepository<ApprovalRequest, UUID>
 
 	List<ApprovalRequest> findByStatusOrderByDeadline(ApprovalStatus status);
 
+	boolean existsBySubjectTypeAndStatus(String subjectType, ApprovalStatus status);
+
 	List<ApprovalRequest> findByRequesterIdAndStatusOrderByDeadline(UUID requesterId, ApprovalStatus status);
 
 	List<ApprovalRequest> findByRequesterIdAndStatusNotOrderBySubmittedAtDesc(UUID requesterId, ApprovalStatus status,

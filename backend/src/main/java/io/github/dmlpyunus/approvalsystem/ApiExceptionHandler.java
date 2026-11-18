@@ -6,6 +6,7 @@ import io.github.dmlpyunus.approvalsystem.identity.SetupRefused;
 import io.github.dmlpyunus.approvalsystem.identity.UnknownUser;
 import io.github.dmlpyunus.approvalsystem.identity.UserRefused;
 import io.github.dmlpyunus.approvalsystem.integration.ConflictingRequest;
+import io.github.dmlpyunus.approvalsystem.integration.NoSampleToSend;
 import io.github.dmlpyunus.approvalsystem.integration.SystemRefused;
 import io.github.dmlpyunus.approvalsystem.integration.UnknownSystem;
 import io.github.dmlpyunus.approvalsystem.integration.UnknownSystemRequest;
@@ -75,6 +76,11 @@ class ApiExceptionHandler {
 
 	@ExceptionHandler
 	ProblemDetail conflictingRequest(ConflictingRequest e) {
+		return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
+	}
+
+	@ExceptionHandler
+	ProblemDetail noSampleToSend(NoSampleToSend e) {
 		return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
 	}
 

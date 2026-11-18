@@ -11,4 +11,7 @@ interface SystemRequestRepository extends Repository<SystemRequest, UUID> {
 	SystemRequest saveAndFlush(SystemRequest request);
 
 	Optional<SystemRequest> findBySystemIdAndExternalId(UUID systemId, String externalId);
+
+	/** How many requests the system has sent, whatever became of them. */
+	long countBySystemId(UUID systemId);
 }

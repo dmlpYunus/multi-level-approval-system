@@ -60,6 +60,8 @@ export type LoginResponse = Omit<Sent<S['LoginResponse']>, 'user' | 'setup'> & {
 export type ConfigResponse = Sent<S['AppConfig']>;
 /** A person the login lists while the demo data is on: no id, e-mail or phone. level is null for everyone but an approver. */
 export type DemoPerson = Omit<Sent<S['DemoPerson']>, 'level'> & { level: number | null };
+/** What the admin's sample button answers: the name of the demo system that sent it, its title and the gate's id for it. */
+export type SentSample = Sent<S['SentSample']>;
 /** The caller's one-time code to use now, only with the demo data. code is null while the server accepts none, until validUntil. */
 export type DemoCodeResponse = Omit<Sent<S['DemoCode']>, 'code'> & { code: string | null };
 /** What a phone takes into an authenticator app: the key, in groups of four to type, and the same secret as an otpauth link. */
