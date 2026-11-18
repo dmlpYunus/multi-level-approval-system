@@ -627,7 +627,7 @@ No entry holds a password, a key, the hash of a key or a secret. A reminder is n
 
 | Threat | Countermeasure | Proof |
 |---|---|---|
-| Calls from someone who is not logged in, or in the wrong role | Short-lived signed JWTs (HS256). Each endpoint checks the caller's role: only traders place orders, only approvers decide, only admins bypass and manage. Traders see only their own orders. A closed account's sessions end at once: its open live stream is closed, and its next call is refused. | [`SecurityTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/SecurityTests.java) |
+| Calls from someone who is not logged in, or in the wrong role | Short-lived signed JWTs (HS256). Each endpoint checks the caller's role: only traders place orders, only approvers decide, only admins bypass and manage. Traders see only their own orders. A closed account's sessions end at once: its open live stream is closed, and its next call is refused. | [`SecurityTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/SecurityTests.java), [`LiveUpdatesTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/notification/LiveUpdatesTests.java) |
 | A stolen password | Approving at a level that asks for a code (4 and 5 by default) and every bypass also take the person's one-time code from their phone, checked on the server in the same call: calling the API directly does not skip it. Passwords are bcrypt hashes, and tokens expire. | [`ApiTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/ApiTests.java), [`ApprovalServiceTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/approval/ApprovalServiceTests.java), [`SecurityTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/SecurityTests.java) |
 | A code reused or guessed | A code is accepted once: after it, that code and every earlier one are refused, and the next one is needed. Five wrong codes in a row close code entry for five minutes, to the right code too. | [`OneTimeCodesTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/identity/OneTimeCodesTests.java), [`ApiTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/ApiTests.java) |
 | A leaked database | Passwords are bcrypt hashes and system keys SHA-256 hashes. The code secrets and the webhook signing secrets are sealed with AES-GCM under `ENCRYPTION_KEY`, which the database does not hold. | [`SecretCipherTest`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/secrets/SecretCipherTest.java), [`SystemKeyTest`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/integration/SystemKeyTest.java), [`OneTimeCodesTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/identity/OneTimeCodesTests.java), [`ConnectedSystemsTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/integration/ConnectedSystemsTests.java) |
@@ -720,7 +720,7 @@ Swagger UI at `/swagger-ui.html` describes each endpoint with its request, its a
 | End to end | Every role in a real browser against the whole stack: the login tabs, orders, the systems' samples, codes, the test mailbox and phone, the admin pages; axe's automated WCAG 2.2 AA checks on every page; phone width | Playwright, axe |
 | Load | 50 traders sending orders at once | k6 |
 
-The backend has 1,001 tests, the web app 1,177 and the end-to-end suite 68.
+The backend has 1,002 tests, the web app 1,178 and the end-to-end suite 68.
 
 ```bash
 cd backend && ./mvnw verify                 # needs Docker, a few minutes
