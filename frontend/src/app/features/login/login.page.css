@@ -28,6 +28,8 @@ main { padding: 0 16px; }
 .urow[aria-busy="true"] { opacity: 1; background: var(--g-acc-tint); }
 .urow .ini { width: 34px; height: 34px; border-radius: 50%; background: var(--g-avatar); color: var(--g-cover); display: grid; place-items: center; font-weight: 700; font-size: 12.5px; }
 .urow b { display: block; font-size: 14px; }
+/* the comma that the name is read with is hidden from sight but stays in the name's line: .sr-only is positioned, so a block, and a screen reader would read a space before it */
+.urow .comma { clip-path: inset(50%); }
 .urow small { color: var(--g-muted); font-size: 12.5px; }
 .urow > i { color: var(--g-muted); font-size: 12px; }
 .or { display: flex; align-items: center; gap: 10px; color: var(--g-muted); font-size: 12.5px; font-weight: 600; }

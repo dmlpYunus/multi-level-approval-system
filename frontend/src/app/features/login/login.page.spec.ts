@@ -77,16 +77,28 @@ describe('LoginPage', () => {
     return fixture;
   }
 
+  /** The names the rows show: the comma that each is read with is not seen. */
   const names = (fixture: ComponentFixture<LoginPage>) =>
-    Array.from(el(fixture).querySelectorAll('.urow b')).map(b => b.textContent);
+    Array.from(el(fixture).querySelectorAll('.urow b')).map(b => {
+      const seen = b.cloneNode(true) as Element;
+      seen.querySelector('.comma')?.remove();
+      return seen.textContent;
+    });
 
   const el = (fixture: ComponentFixture<LoginPage>) => fixture.nativeElement as HTMLElement;
 
-  /** What a screen reader reads of {@code element}: its text, without what is hidden from it. */
+  /**
+   * What a screen reader reads of {@code element}, as Chrome names it: its text, without what is hidden from it, and with
+   * a space around each part that is not inline. `.sr-only` text is one of those: it is positioned, so a block.
+   */
   function spoken(element: Element): string {
-    const copy = element.cloneNode(true) as Element;
-    copy.querySelectorAll('[aria-hidden="true"]').forEach(hidden => hidden.remove());
-    return copy.textContent!.trim();
+    const read = (node: Node): string => {
+      if (!(node instanceof Element)) return node.nodeType === Node.TEXT_NODE ? node.textContent! : '';
+      if (node.getAttribute('aria-hidden') === 'true') return '';
+      const text = Array.from(node.childNodes).map(read).join('');
+      return getComputedStyle(node).display === 'inline' && !node.classList.contains('sr-only') ? text : ` ${text} `;
+    };
+    return read(element).replace(/\s+/g, ' ').trim();
   }
 
   function type(fixture: ComponentFixture<LoginPage>, name: string, typed: string): void {
@@ -191,6 +203,37 @@ describe('LoginPage', () => {
       backend.expectNone('/api/config');
     });
 
+    it('marks both fields as refused, by the message, until either is typed in again or the next login starts', async () => {
+      await configure(false);
+      const fixture = render();
+      await fixture.whenStable();
+      const fields = () => Array.from(el(fixture).querySelectorAll('input'));
+      const refusal = async (status: number) => {
+        el(fixture).querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+        backend.expectOne('/api/auth/login').flush(null, { status, statusText: 'Error' });
+        await fixture.whenStable();
+        fixture.detectChanges();
+      };
+      const marked = () => fields().map(field => [field.getAttribute('aria-invalid'), field.getAttribute('aria-describedby')]);
+
+      type(fixture, 'username', 'ada.admin');
+      type(fixture, 'password', 'yanlis');
+      expect(marked()).toEqual([[null, null], [null, null]]);
+      await refusal(401);
+      const message = el(fixture).querySelector('[role="alert"]')!;
+      expect(marked()).toEqual([['true', message.id], ['true', message.id]]);
+      expect(message.textContent!.trim()).toBe('Kullanıcı adı ya da şifre hatalı.');
+
+      type(fixture, 'password', 'yanlis2');
+      expect(marked()).toEqual([[null, null], [null, null]]);
+
+      await refusal(401);
+      expect(marked()).toEqual([['true', 'login-error'], ['true', 'login-error']]);
+      // a login that could not be made says nothing of what was typed
+      await refusal(500);
+      expect(marked()).toEqual([[null, null], [null, null]]);
+    });
+
     it('goes on to the page it was sent from after the form as well', async () => {
       await configure(false);
       const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
@@ -224,6 +267,9 @@ describe('LoginPage', () => {
       // the row is named by what it shows, the initials aside, so its name holds its visible text
       expect(el(fixture).querySelector('.urow')!.hasAttribute('aria-label')).toBe(false);
       expect(spoken(el(fixture).querySelector('.urow')!)).toBe('Elif Demir, Onaycı, seviye 5');
+      tabs[0].click();
+      fixture.detectChanges();
+      expect(spoken(el(fixture).querySelector('.urow')!)).toBe('Deniz Yılmaz, Yatırımcı');
       expect(el(fixture).textContent).toContain('Demo şifresi: demo');
       expect(el(fixture).querySelector('form')).not.toBeNull();
     });
@@ -325,6 +371,8 @@ describe('LoginPage', () => {
       fixture.detectChanges();
 
       expect(el(fixture).querySelector('[role="alert"]')!.textContent!.trim()).toBe(text);
+      // the row sent none of what the form holds
+      expect(Array.from(el(fixture).querySelectorAll('input[aria-invalid], input[aria-describedby]'))).toEqual([]);
     });
 
     it('shows the form alone when the server lists nobody', async () => {

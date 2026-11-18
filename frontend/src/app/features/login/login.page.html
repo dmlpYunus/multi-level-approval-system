@@ -22,7 +22,7 @@
           @for (p of shown(); track p.username) {
             <button type="button" class="urow" (click)="demo(p)" [disabled]="busy()" [attr.aria-busy]="busyRow() === p.username">
               <span class="ini" aria-hidden="true">{{ initials(p) }}</span>
-              <span><b>{{ p.displayName }}</b><span class="sr-only">, </span><small>{{ roleLine(p) }}</small></span>
+              <span><b>{{ p.displayName }}<span class="comma">,</span></b><small>{{ roleLine(p) }}</small></span>
               <i class="pi pi-chevron-right" aria-hidden="true"></i>
             </button>
           }
@@ -31,13 +31,15 @@
       }
       <form class="login-form" (ngSubmit)="submit()">
         <label><span>{{ i18n.t('login.username') }}</span>
-          <input name="username" autocomplete="username" spellcheck="false" [(ngModel)]="username" required /></label>
+          <input name="username" autocomplete="username" spellcheck="false" [(ngModel)]="username" (ngModelChange)="refused.set(false)" required
+            [attr.aria-invalid]="refused() || null" [attr.aria-describedby]="refused() ? 'login-error' : null" /></label>
         <label><span>{{ i18n.t('login.password') }}</span>
-          <input type="password" name="password" autocomplete="current-password" [(ngModel)]="password" required /></label>
+          <input type="password" name="password" autocomplete="current-password" [(ngModel)]="password" (ngModelChange)="refused.set(false)" required
+            [attr.aria-invalid]="refused() || null" [attr.aria-describedby]="refused() ? 'login-error' : null" /></label>
         <button type="submit" class="g-btn primary" [disabled]="busy()" [attr.aria-busy]="busy() && busyRow() === null">{{ i18n.t('login.submit') }}</button>
       </form>
       @if (failure(); as failure) {
-        <p class="error" role="alert">{{ i18n.t(failure) }}</p>
+        <p class="error" id="login-error" role="alert">{{ i18n.t(failure) }}</p>
       }
       @if (demoShown()) {
         <p class="hint">{{ i18n.t('login.demoPassword') }}</p>
