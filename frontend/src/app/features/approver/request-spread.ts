@@ -14,6 +14,7 @@ import { OrderDetail } from '../../ui/order-detail';
 import { PersonCard } from '../../ui/person-card';
 import { PersonProfile } from '../../ui/person-profile';
 import { RequestFacts } from '../../ui/request-facts';
+import { RuleValue } from '../../ui/rule-value';
 import { Signals } from '../../ui/signals';
 import { StatusChip } from '../../ui/status-chip';
 import { DecisionPanel } from './decision-panel';
@@ -31,7 +32,7 @@ export function shortRef(id: string): string {
  */
 @Component({
   selector: 'g-request-spread',
-  imports: [NgTemplateOutlet, AmountBlock, Countdown, CounterfoilStrip, LevelBadge, OrderDetail, PersonCard, PersonProfile, RequestFacts, Signals, StatusChip, DecisionPanel],
+  imports: [NgTemplateOutlet, AmountBlock, Countdown, CounterfoilStrip, LevelBadge, OrderDetail, PersonCard, PersonProfile, RequestFacts, RuleValue, Signals, StatusChip, DecisionPanel],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './request-spread.html',
   styleUrl: './request-spread.css'
@@ -82,9 +83,6 @@ export class RequestSpread {
     symbol: this.order()?.symbol ?? '',
     side: this.order()?.side ?? 'BUY',
     label: this.approval().status === 'PENDING_APPROVAL' ? this.i18n.t('strip.awaiting') : this.i18n.t(`status.${this.approval().status}` as MessageKey)
-  }));
-  protected readonly ruleValue = computed(() => this.i18n.t('leaf.ruleValue', {
-    required: this.approval().requiredApprovals, eligible: this.approval().eligibleApprovers
   }));
 
   protected voteOf(approverId: string) {

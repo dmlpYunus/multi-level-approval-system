@@ -51,6 +51,7 @@ import { AdminStore } from './admin.store';
                 <span class="txt">{{ text(r) }}</span></button></td>
               <td>{{ store.users()[r.approval.requesterId]?.displayName }}</td>
               <td class="wrap"><span class="votes">
+                @if (r.approval.adminOnly) { <span class="g-flag"><i class="pi pi-user-minus" aria-hidden="true"></i>{{ i18n.t('admin.noApprover') }}</span> }
                 @for (id of r.approval.eligibleApproverIds ?? []; track id) {
                   @let v = voteOf(r.approval, id);
                   <span class="vote" [class]="'vote ' + (v ? (v.verdict === 'APPROVE' ? 'approve' : 'reject') : 'wait')">

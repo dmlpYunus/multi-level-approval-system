@@ -85,7 +85,7 @@ const ICONS: Record<string, string> = { user: 'pi-user', system: 'pi-link', leve
                       }
                       @default {
                         <g-status-chip [status]="chip(e)" [label]="isAutomatic(e) && e.action === 'APPROVED' ? i18n.t('audit.auto') : undefined" />
-                        @if (e.bypass) { <span class="flag"><i class="pi pi-flag" aria-hidden="true"></i>{{ i18n.t('audit.bypass') }}</span> }
+                        @if (e.bypass) { <span class="g-flag"><i class="pi pi-flag" aria-hidden="true"></i>{{ i18n.t('audit.bypass') }}</span> }
                       }
                     }
                   }
@@ -132,8 +132,7 @@ const ICONS: Record<string, string> = { user: 'pi-user', system: 'pi-link', leve
     .vote { display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px 1px 6px; border-radius: 4px; font-size: 12.5px; font-weight: 600; line-height: 20px; color: var(--g-ok); background: var(--g-ok-tint); }
     .vote.reject { color: var(--g-no); background: var(--g-no-tint); }
     .vote .pi { font-size: 11px; }
-    .flag { display: inline-flex; align-items: center; gap: 5px; margin-left: 6px; padding: 1px 8px 1px 6px; border-radius: 4px; font-size: 12.5px; font-weight: 600; line-height: 20px; color: var(--g-warn); background: var(--g-warn-tint); box-shadow: inset 0 0 0 1px var(--g-warn); }
-    .flag .pi { font-size: 11px; }
+    .g-flag { margin-left: 6px; }
     .req { gap: 0; }
     .ref { flex: none; color: var(--g-muted); margin-right: 8px; font-variant-numeric: tabular-nums; }
     .txt { overflow: hidden; text-overflow: ellipsis; }

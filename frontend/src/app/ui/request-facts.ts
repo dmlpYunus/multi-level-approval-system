@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, input } from '@an
 import { ApprovalView, UserSummary } from '../api/models';
 import { I18n } from '../core/i18n/i18n.service';
 import { RequestTypes } from '../core/request-types';
+import { RuleValue } from './rule-value';
 
 /**
  * What a request that is not an order says about itself: its title and kind as the heading, the facts every request
@@ -11,6 +12,7 @@ import { RequestTypes } from '../core/request-types';
  */
 @Component({
   selector: 'g-request-facts',
+  imports: [RuleValue],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <h2 class="title" [attr.aria-level]="phone() ? 1 : 2" [attr.role]="phone() ? 'heading' : null">{{ approval().title }} <small>{{ types.kind(approval().subject.type) }}</small></h2>
@@ -18,7 +20,7 @@ import { RequestTypes } from '../core/request-types';
       <dt>{{ i18n.t('leaf.requester') }}</dt><dd>{{ requester()?.displayName }}</dd>
       @if (system(); as name) { <dt>{{ i18n.t('leaf.system') }}</dt><dd>{{ name }}</dd> }
       <dt>{{ i18n.t('leaf.submitted') }}</dt><dd>{{ i18n.time(approval().submittedAt) }}</dd>
-      <dt>{{ i18n.t('leaf.rule') }}</dt><dd>{{ ruleValue() }}</dd>
+      <dt>{{ i18n.t('leaf.rule') }}</dt><dd><g-rule-value [approval]="approval()" /></dd>
       <dt>{{ i18n.t('leaf.deadline') }}</dt><dd>{{ i18n.time(approval().deadline) }}</dd>
       <dt>{{ i18n.t('leaf.verification') }}</dt><dd>{{ i18n.t(approval().otpRequired ? 'code.label' : 'leaf.otpNone') }}</dd>
     </dl>
@@ -52,7 +54,4 @@ export class RequestFacts {
 
   /** The system that sends this kind of request; the fact is left out until the server has named it. */
   protected readonly system = computed(() => this.types.system(this.approval().subject.type));
-  protected readonly ruleValue = computed(() => this.i18n.t('leaf.ruleValue', {
-    required: this.approval().requiredApprovals, eligible: this.approval().eligibleApprovers
-  }));
 }

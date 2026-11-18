@@ -36,10 +36,10 @@ describe('TraderPage', () => {
 
   afterEach(() => TestBed.resetTestingModule());
 
-  async function render() {
+  async function render(orders: OrderView[] = [pending, rejected]) {
     const fixture = TestBed.createComponent(TraderPage);
     fixture.detectChanges();
-    backend.expectOne('/api/orders').flush([pending, rejected]);
+    backend.expectOne('/api/orders').flush(orders);
     await fixture.whenStable();
     fixture.detectChanges();
     return fixture;
@@ -52,6 +52,15 @@ describe('TraderPage', () => {
     expect(text).toContain('Tahmini sonuç saati');
     expect(text).toContain('Reddedildi');
     expect(text).not.toMatch(/Seviye|onay,|ret\b|Gerekçe|onaycı/i);
+  });
+
+  it('marks no order as reduced or as one that has no eligible approver, whatever the answer carries', async () => {
+    // the trader's orders never carry the two flags; were they to, they would still show nowhere
+    const flagged = [pending, rejected].map(o => ({ ...o, quorumReduced: true, adminOnly: true }) as OrderView);
+    const fixture = await render(flagged);
+
+    expect(fixture.nativeElement.querySelector('.g-flag')).toBeNull();
+    expect(fixture.nativeElement.textContent).not.toMatch(/düşürüldü|yetkili onaycı yok|yönetici/i);
   });
 
   it('counts one order awaiting approval as one order', async () => {

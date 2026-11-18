@@ -131,6 +131,19 @@ describe('MyRequestsPage', () => {
     expect(fixture.nativeElement.querySelector('button')).toBeNull();
   });
 
+  it('marks no request as reduced or as one that has no eligible approver, on a desk or a phone, whatever the answer carries', async () => {
+    // the requester's list never carries the two flags; were it to, they would still show nowhere
+    const flagged = [waiting, approved].map(r => ({ ...r, quorumReduced: true, adminOnly: true }) as MyRequest);
+    for (const phone of [false, true]) {
+      screen(phone);
+      const fixture = await render(flagged);
+
+      expect(fixture.nativeElement.querySelector('.g-flag')).toBeNull();
+      expect(text(fixture)).not.toMatch(/düşürüldü|yetkili onaycı yok|yönetici/i);
+      fixture.destroy();
+    }
+  });
+
   it('says nothing has settled when every request still awaits approval', async () => {
     const fixture = await render([waiting]);
 

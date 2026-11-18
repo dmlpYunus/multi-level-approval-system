@@ -300,4 +300,79 @@ describe('RequestSpread', () => {
       expect(text(profile)).toContain('GARAN Al');
     });
   });
+
+  describe('a request whose approvals needed were reduced, or that has no eligible approver', () => {
+    const reduced = { eligibleApprovers: 3, requiredApprovals: 2, quorumReduced: true };
+    const noApprover = { eligibleApprovers: 0, requiredApprovals: 2, adminOnly: true, eligibleApproverIds: [], votes: [] };
+    /** The value of the fact labelled {@code label}, with its spaces made single. */
+    const valueOf = (el: HTMLElement, label: string) => {
+      const dt = Array.from(el.querySelectorAll('dt')).find(d => text(d) === label);
+      return dt?.nextElementSibling as HTMLElement | undefined;
+    };
+    const spoken = (el: Element | undefined) => text(el).replace(/\s+/g, ' ');
+
+    it('marks the approval rule of a request that is not an order beside its count, and only when they were reduced', async () => {
+      await nameKinds();
+      const el: HTMLElement = render({ approval: { ...priceChange, ...reduced }, users }).nativeElement;
+
+      const rule = valueOf(el, 'Onay kuralı');
+      expect(spoken(rule)).toBe('2 / 3 yetkili onaycı Onay sayısı düşürüldü');
+      expect(text(rule?.querySelector('.g-flag'))).toBe('Onay sayısı düşürüldü');
+      expect(el.querySelectorAll('.g-flag')).toHaveLength(1);
+
+      const plain: HTMLElement = render({ approval: priceChange, users }).nativeElement;
+      expect(spoken(valueOf(plain, 'Onay kuralı'))).toBe('2 / 2 yetkili onaycı');
+      expect(plain.querySelector('.g-flag')).toBeNull();
+      expect(plain.textContent).not.toContain('düşürüldü');
+    });
+
+    it('marks the approval rule of an order the same way', () => {
+      const el: HTMLElement = render({ approval: { ...orderRequest, ...reduced }, order: order('o1', 'ASELS', 284600), context, users }).nativeElement;
+
+      expect(spoken(valueOf(el, 'Onay kuralı'))).toBe('2 / 3 yetkili onaycı Onay sayısı düşürüldü');
+      expect(el.querySelectorAll('.g-flag')).toHaveLength(1);
+
+      const plain: HTMLElement = render({ approval: orderRequest, order: order('o1', 'ASELS', 284600), context, users }).nativeElement;
+      expect(plain.querySelector('.g-flag')).toBeNull();
+    });
+
+    it('keeps the mark on a phone and on the admin\'s leaf, and says it in English', async () => {
+      await nameKinds();
+      TestBed.inject(I18n).setLang('en');
+
+      const phone: HTMLElement = render({ approval: { ...priceChange, ...reduced }, users, phone: true }).nativeElement;
+      expect(spoken(valueOf(phone, 'Approval rule'))).toBe('2 of 3 eligible approvers Approvals needed reduced');
+
+      const admin: HTMLElement = render({ approval: { ...priceChange, ...reduced, eligibleApproverIds: ['a1', 'a2', 'u9'] }, users, admin: true }).nativeElement;
+      expect(spoken(valueOf(admin, 'Approval rule'))).toBe('2 of 3 eligible approvers Approvals needed reduced');
+      expect(admin.querySelectorAll('.g-flag')).toHaveLength(1);
+    });
+
+    it('shows an admin that a request has no eligible approver, in place of the list of them', async () => {
+      await nameKinds();
+      const el: HTMLElement = render({ approval: { ...priceChange, ...noApprover }, users, admin: true }).nativeElement;
+
+      const eligible = valueOf(el, 'Yetkili onaycı');
+      expect(text(eligible?.querySelector('.g-flag'))).toBe('Yetkili onaycı yok');
+      expect(eligible?.querySelector('.votes')).toBeNull();
+      expect(el.querySelectorAll('.g-flag')).toHaveLength(1);
+      // the rule keeps its count, and is not marked as reduced
+      expect(spoken(valueOf(el, 'Onay kuralı'))).toBe('2 / 0 yetkili onaycı');
+
+      TestBed.inject(I18n).setLang('en');
+      const english: HTMLElement = render({ approval: { ...priceChange, ...noApprover }, users, admin: true }).nativeElement;
+      expect(text(valueOf(english, 'Eligible approvers')?.querySelector('.g-flag'))).toBe('No eligible approver');
+    });
+
+    it('shows the mark of no eligible approver to an admin alone, and only for such a request', async () => {
+      await nameKinds();
+      const approver: HTMLElement = render({ approval: { ...priceChange, ...noApprover }, users }).nativeElement;
+      expect(approver.querySelector('.g-flag')).toBeNull();
+      expect(approver.textContent).not.toContain('Yetkili onaycı yok');
+
+      const listed: HTMLElement = render({ approval: { ...priceChange, eligibleApproverIds: ['a1', 'a2'], votes: [] }, users, admin: true }).nativeElement;
+      expect(listed.querySelector('.g-flag')).toBeNull();
+      expect(listed.querySelectorAll('.votes li')).toHaveLength(2);
+    });
+  });
 });

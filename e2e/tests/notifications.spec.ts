@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { addAdmin, announcement, bypassAs, cleanUp, closeUser, expect, liveStreamOpen, logInAs, openMailbox, openPhone, ruleOf, submitLogin, test, violations, type Announcement } from './support';
+import { addAdmin, announcement, bypassAs, cleanUp, closeUser, expect, liveStreamOpen, logInAs, openMailbox, openPhone, pickRequest, ruleOf, submitLogin, test, violations, type Announcement } from './support';
 
 // A new request is told to its eligible approvers, and a bypass, a reduced quorum or a request with no eligible approver to the
 // admins, in the web app, by e-mail and by SMS.
@@ -141,7 +141,8 @@ test('the other admin hears of a bypass in the web app, the mailbox and the phon
   }
 });
 
-// The no-eligible-approver alert, which the demo cannot set up, stays covered by MessagePlannerTests, MessageDeliveryTests, LiveUpdatesTests and ApprovalRequestTest.
+// The no-eligible-approver alert, which the demo cannot set up, stays covered by MessagePlannerTests, MessageDeliveryTests, LiveUpdatesTests and ApprovalRequestTest,
+// and its mark on the admin's desk by the web app's admin-pending.page.spec.ts and request-spread.spec.ts.
 test('the admin hears of a request whose quorum was reduced, in the web app and the mailbox', async ({ admin, request }) => {
   // the admin's live stream is proved open before the request: the toast comes from a live event alone. The probe is an
   // announcement, and while one waits the announcement system sends no sample of its own, so no request at level 5 but this
@@ -162,6 +163,15 @@ test('the admin hears of a request whose quorum was reduced, in the web app and 
     await toast.getByRole('button', { name: 'Open', exact: true }).click();
     await expect(admin).toHaveURL(/\/admin$/);
     await expect(toast).toHaveCount(0);
+
+    // on the admin's desk: the request's approval rule is marked beside its count, and its row is not
+    const row = admin.getByRole('region', { name: 'Pending requests' }).locator('tbody tr').filter({ hasText: sent.title });
+    await pickRequest(row.getByRole('button', { name: sent.title }));
+    const facts = admin.locator('g-request-facts');
+    await expect(facts.getByRole('heading', { name: sent.title })).toBeVisible();
+    await expect(facts.locator('dt', { hasText: 'Approval rule' }).locator('xpath=following-sibling::dd[1]'))
+      .toHaveText('2 of 3 eligible approvers Approvals needed reduced');
+    await expect(row).not.toContainText('Approvals needed reduced');
 
     // in the mailbox, with a link that says where it leads
     const mailbox = await openMailbox(admin);

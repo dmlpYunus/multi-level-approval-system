@@ -95,7 +95,7 @@
         <dl class="facts">
           <dt>{{ i18n.t('leaf.requester') }}</dt><dd>{{ requester()?.displayName }}</dd>
           <dt>{{ i18n.t('leaf.submitted') }}</dt><dd>{{ i18n.time(approval().submittedAt) }}</dd>
-          <dt>{{ i18n.t('leaf.rule') }}</dt><dd>{{ ruleValue() }}</dd>
+          <dt>{{ i18n.t('leaf.rule') }}</dt><dd><g-rule-value [approval]="approval()" /></dd>
           <dt>{{ i18n.t('leaf.deadline') }}</dt><dd>{{ i18n.time(approval().deadline) }}</dd>
           <dt>{{ i18n.t('leaf.verification') }}</dt><dd>{{ i18n.t(approval().otpRequired ? 'code.label' : 'leaf.otpNone') }}</dd>
         </dl>
@@ -103,12 +103,14 @@
       @if (admin()) {
         <dl class="facts">
           <dt>{{ i18n.t('admin.eligible') }}</dt>
-          <dd><ul class="votes">
-            @for (id of approval().eligibleApproverIds ?? []; track id) {
-              <li>{{ users()[id]?.displayName }}:
-                @if (voteOf(id); as v) { {{ i18n.t(v.verdict === 'APPROVE' ? 'vote.approved' : 'vote.rejected') }} {{ i18n.time(v.decidedAt) }} } @else { <span class="g-mut">{{ i18n.t(pending() ? 'vote.waiting' : 'vote.notNeeded') }}</span> }</li>
-            }
-          </ul></dd>
+          <dd>@if (approval().adminOnly) { <span class="g-flag"><i class="pi pi-user-minus" aria-hidden="true"></i>{{ i18n.t('admin.noApprover') }}</span> } @else {
+            <ul class="votes">
+              @for (id of approval().eligibleApproverIds ?? []; track id) {
+                <li>{{ users()[id]?.displayName }}:
+                  @if (voteOf(id); as v) { {{ i18n.t(v.verdict === 'APPROVE' ? 'vote.approved' : 'vote.rejected') }} {{ i18n.time(v.decidedAt) }} } @else { <span class="g-mut">{{ i18n.t(pending() ? 'vote.waiting' : 'vote.notNeeded') }}</span> }</li>
+              }
+            </ul>
+          }</dd>
           <dt>{{ i18n.t('admin.votes') }}</dt><dd>{{ i18n.t('counts', { approvals: approval().approvals, needed: approval().requiredApprovals, rejections: approval().rejections }) }}</dd>
         </dl>
         <ng-content />

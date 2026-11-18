@@ -75,6 +75,10 @@
 .p-inputtext:focus-visible, .p-inputnumber-input:focus-visible { outline: 2px solid var(--g-acc); outline-offset: 0; }
 .g-notice { display: flex; gap: 8px; align-items: flex-start; padding: 9px 12px; border-radius: 4px; font-size: 13px; font-weight: 600; }
 .g-notice.warn { background: var(--g-warn-tint); color: var(--g-warn); box-shadow: inset 0 0 0 1px var(--g-warn); }
+/* A chip that flags a fact for a second look, in the expired chip's amber: a bypass in the audit trail, a request whose
+   approvals needed were reduced, one that has no eligible approver. Staff only. */
+.g-flag { display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px 1px 6px; border-radius: 4px; font-size: 12.5px; font-weight: 600; line-height: 20px; color: var(--g-warn); background: var(--g-warn-tint); box-shadow: inset 0 0 0 1px var(--g-warn); }
+.g-flag .pi { font-size: 11px; }
 .g-mut { color: var(--g-muted); font-weight: 400; }
 .g-planned { color: var(--g-muted); font-weight: 400; }
 

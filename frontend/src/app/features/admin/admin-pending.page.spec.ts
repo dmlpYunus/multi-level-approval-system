@@ -54,9 +54,10 @@ describe('AdminPendingPage', () => {
     backend.expectOne(r => r.url === url).flush(body);
   }
 
-  async function render(): Promise<ComponentFixture<AdminPendingPage>> {
+  /** The page with {@code approvals} pending, the first of them the order and opened. */
+  async function render(approvals: ApprovalView[] = [orderRequest, priceChange]): Promise<ComponentFixture<AdminPendingPage>> {
     const fixture = TestBed.createComponent(AdminPendingPage);
-    await answer('/api/approvals', [orderRequest, priceChange]);
+    await answer('/api/approvals', approvals);
     await answer('/api/users', users as UserSummary[]);
     await answer('/api/orders/o1', order);
     await answer('/api/orders/o1/requester-context', context);
@@ -107,6 +108,24 @@ describe('AdminPendingPage', () => {
     expect(button.querySelector('.x')?.textContent).toContain('Dikkat: ortalama tutarın 2,4 katı');
     expect(button.querySelector('.txt')?.textContent?.trim()).toBe('THYAO Al ₺60.000,00');
     expect(plain.querySelector('.x')).toBeNull();
+  });
+
+  it('marks a request that has no eligible approver in its column of eligible approvers, and on its leaf', async () => {
+    const nobody: ApprovalView = { ...orderRequest, eligibleApprovers: 0, adminOnly: true };
+    const fixture = await render([nobody, priceChange]);
+
+    const [marked, plain] = rows(fixture).map(row => row.querySelectorAll('td')[4]);
+    expect(marked.querySelector('.g-flag')?.textContent?.trim()).toBe('Yetkili onaycı yok');
+    expect(plain.querySelector('.g-flag')).toBeNull();
+    expect(fixture.nativeElement.querySelector('g-request-spread .g-flag')?.textContent?.trim()).toBe('Yetkili onaycı yok');
+  });
+
+  it('marks a request whose approvals needed were reduced on its leaf, not in its row', async () => {
+    const reduced: ApprovalView = { ...orderRequest, eligibleApprovers: 3, requiredApprovals: 2, quorumReduced: true };
+    const fixture = await render([reduced, priceChange]);
+
+    expect(fixture.nativeElement.querySelector('p-table .g-flag')).toBeNull();
+    expect(fixture.nativeElement.querySelector('g-request-spread .g-flag')?.textContent?.trim()).toBe('Onay sayısı düşürüldü');
   });
 
   describe('the sample request', () => {
