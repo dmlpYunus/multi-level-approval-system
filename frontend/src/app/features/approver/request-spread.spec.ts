@@ -348,6 +348,16 @@ describe('RequestSpread', () => {
       expect(admin.querySelectorAll('.g-flag')).toHaveLength(1);
     });
 
+    it('marks the approval rule of an order on a phone, and only when they were reduced', () => {
+      const reducedOrder = render({ approval: { ...orderRequest, ...reduced }, order: order('o1', 'ASELS', 284600), context, users, phone: true }).nativeElement as HTMLElement;
+
+      expect(spoken(valueOf(reducedOrder, 'Onay kuralı'))).toBe('2 / 3 yetkili onaycı Onay sayısı düşürüldü');
+      expect(reducedOrder.querySelectorAll('.g-flag')).toHaveLength(1);
+
+      const plain = render({ approval: orderRequest, order: order('o1', 'ASELS', 284600), context, users, phone: true }).nativeElement as HTMLElement;
+      expect(plain.querySelector('.g-flag')).toBeNull();
+    });
+
     it('shows an admin that a request has no eligible approver, as the value of its label, in place of the list of them', async () => {
       await nameKinds();
       const el: HTMLElement = render({ approval: { ...priceChange, ...noApprover }, users, admin: true }).nativeElement;

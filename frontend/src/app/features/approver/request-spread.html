@@ -75,6 +75,9 @@
   } @else if (order(); as o) {
     <h2 class="l-title" [attr.aria-level]="phone() ? 1 : 2" [attr.role]="phone() ? 'heading' : null">{{ o.symbol }} {{ i18n.t(o.side === 'BUY' ? 'sideNoun.BUY' : 'sideNoun.SELL') }} <small>{{ i18n.t('trader.qtyPrice', { qty: i18n.number(o.quantity), price: i18n.money(o.price) }) }}</small></h2>
     <g-amount-block [amount]="o.amount" />
+    @if (phone() && approval().quorumReduced) {
+      <dl class="facts"><dt>{{ i18n.t('leaf.rule') }}</dt><dd><g-rule-value [approval]="approval()" /></dd></dl>
+    }
   }
 </ng-template>
 
