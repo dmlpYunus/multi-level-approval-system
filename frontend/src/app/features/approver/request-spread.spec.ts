@@ -348,12 +348,14 @@ describe('RequestSpread', () => {
       expect(admin.querySelectorAll('.g-flag')).toHaveLength(1);
     });
 
-    it('shows an admin that a request has no eligible approver, in place of the list of them', async () => {
+    it('shows an admin that a request has no eligible approver, as the value of its label, in place of the list of them', async () => {
       await nameKinds();
       const el: HTMLElement = render({ approval: { ...priceChange, ...noApprover }, users, admin: true }).nativeElement;
 
       const eligible = valueOf(el, 'Yetkili onaycı');
-      expect(text(eligible?.querySelector('.g-flag'))).toBe('Yetkili onaycı yok');
+      // the label says what is missing, so the value does not say it again
+      expect(spoken(eligible)).toBe('Yok');
+      expect(text(eligible?.querySelector('.g-flag'))).toBe('Yok');
       expect(eligible?.querySelector('.votes')).toBeNull();
       expect(el.querySelectorAll('.g-flag')).toHaveLength(1);
       // the rule keeps its count, and is not marked as reduced
@@ -361,14 +363,14 @@ describe('RequestSpread', () => {
 
       TestBed.inject(I18n).setLang('en');
       const english: HTMLElement = render({ approval: { ...priceChange, ...noApprover }, users, admin: true }).nativeElement;
-      expect(text(valueOf(english, 'Eligible approvers')?.querySelector('.g-flag'))).toBe('No eligible approver');
+      expect(text(valueOf(english, 'Eligible approvers')?.querySelector('.g-flag'))).toBe('None');
     });
 
     it('shows the mark of no eligible approver to an admin alone, and only for such a request', async () => {
       await nameKinds();
       const approver: HTMLElement = render({ approval: { ...priceChange, ...noApprover }, users }).nativeElement;
       expect(approver.querySelector('.g-flag')).toBeNull();
-      expect(approver.textContent).not.toContain('Yetkili onaycı yok');
+      expect(approver.textContent).not.toMatch(/\bYok\b|yetkili onaycı yok/i);
 
       const listed: HTMLElement = render({ approval: { ...priceChange, eligibleApproverIds: ['a1', 'a2'], votes: [] }, users, admin: true }).nativeElement;
       expect(listed.querySelector('.g-flag')).toBeNull();

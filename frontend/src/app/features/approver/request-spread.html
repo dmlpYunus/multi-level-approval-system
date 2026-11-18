@@ -103,7 +103,7 @@
       @if (admin()) {
         <dl class="facts">
           <dt>{{ i18n.t('admin.eligible') }}</dt>
-          <dd>@if (approval().adminOnly) { <span class="g-flag"><i class="pi pi-user-minus" aria-hidden="true"></i>{{ i18n.t('admin.noApprover') }}</span> } @else {
+          <dd>@if (approval().adminOnly) { <span class="g-flag"><i class="pi pi-user-minus" aria-hidden="true"></i>{{ i18n.t('leaf.noApprover') }}</span> } @else {
             <ul class="votes">
               @for (id of approval().eligibleApproverIds ?? []; track id) {
                 <li>{{ users()[id]?.displayName }}:

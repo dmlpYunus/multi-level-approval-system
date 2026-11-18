@@ -261,6 +261,7 @@ export const tr = {
   'leaf.rule': 'Onay kuralı',
   'leaf.ruleValue': '{required} / {eligible} yetkili onaycı',
   'leaf.reduced': 'Onay sayısı düşürüldü',
+  'leaf.noApprover': 'Yok',
   'leaf.deadline': 'Süre sonu',
   'leaf.verification': 'Doğrulama',
   'leaf.otpNone': 'Gerekmez',

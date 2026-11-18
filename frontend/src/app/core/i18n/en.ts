@@ -263,6 +263,7 @@ export const en: Record<MessageKey, string> = {
   'leaf.rule': 'Approval rule',
   'leaf.ruleValue': '{required} of {eligible} eligible approvers',
   'leaf.reduced': 'Approvals needed reduced',
+  'leaf.noApprover': 'None',
   'leaf.deadline': 'Deadline',
   'leaf.verification': 'Verification',
   'leaf.otpNone': 'Not required',

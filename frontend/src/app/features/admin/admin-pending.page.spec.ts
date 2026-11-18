@@ -110,14 +110,15 @@ describe('AdminPendingPage', () => {
     expect(plain.querySelector('.x')).toBeNull();
   });
 
-  it('marks a request that has no eligible approver in its column of eligible approvers, and on its leaf', async () => {
+  it('marks a request that has no eligible approver in its column of eligible approvers, and under the label of its leaf', async () => {
     const nobody: ApprovalView = { ...orderRequest, eligibleApprovers: 0, adminOnly: true };
     const fixture = await render([nobody, priceChange]);
 
     const [marked, plain] = rows(fixture).map(row => row.querySelectorAll('td')[4]);
     expect(marked.querySelector('.g-flag')?.textContent?.trim()).toBe('Yetkili onaycı yok');
     expect(plain.querySelector('.g-flag')).toBeNull();
-    expect(fixture.nativeElement.querySelector('g-request-spread .g-flag')?.textContent?.trim()).toBe('Yetkili onaycı yok');
+    // the row has no label of its own and says it in full; the leaf's value stands under the label Yetkili onaycı
+    expect(fixture.nativeElement.querySelector('g-request-spread .g-flag')?.textContent?.trim()).toBe('Yok');
   });
 
   it('marks a request whose approvals needed were reduced on its leaf, not in its row', async () => {
