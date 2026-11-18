@@ -398,7 +398,7 @@ The complete rules, with worked examples, are in [`docs/business-rules.md`](docs
 - **Hierarchical approvers.** Everyone at or above the request's level is eligible, except the requester. In real use, an approver must also have linked a phone for the codes.
 - **Approved** the moment enough approvals arrive, and the request runs immediately.
 - **Rejected** the moment approval becomes mathematically impossible. There is no waiting for the deadline.
-- **Not enough approvers?** The quorum falls back to a majority of those available, every admin is alerted, and the request is marked as reduced. If nobody is eligible, only an admin decides. The requester is never blocked.
+- **Not enough approvers?** The quorum falls back to a majority of those available, every admin is alerted, and the request is marked as reduced, on its page and in its row of the admin's pending requests and of the approver's queue. If nobody is eligible, only an admin decides. The requester is never blocked.
 - **Codes.** At a level whose rule asks for one, approving takes the approver's one-time code. Rejecting never does.
 - **Expired requests never run**, not even with an admin's approval. They can be submitted again, as new requests.
 - **The requester sees the outcome, not the vote:** never the level, the counts, the approvers or their reasons.
@@ -720,7 +720,7 @@ Swagger UI at `/swagger-ui.html` describes each endpoint with its request, its a
 | End to end | Every role in a real browser against the whole stack: the login tabs, orders, the systems' samples, codes, the test mailbox and phone, the admin pages; axe's automated WCAG 2.2 AA checks on every page; phone width | Playwright, axe |
 | Load | 50 traders sending orders at once | k6 |
 
-The backend has 1,002 tests, the web app 1,178 and the end-to-end suite 68.
+The backend has 1,005 tests, the web app 1,179 and the end-to-end suite 68.
 
 ```bash
 cd backend && ./mvnw verify                 # needs Docker, a few minutes

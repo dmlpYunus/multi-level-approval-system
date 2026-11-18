@@ -398,7 +398,7 @@ Kuralların tamamı, örnekleriyle birlikte [`docs/business-rules.md`](docs/busi
 - **Hiyerarşik onaycılar.** Talebin seviyesinde ya da üstünde olan herkes, talep sahibi dışında, yetkili onaycıdır. Gerçek kullanımda onaycının kodlar için bir telefon bağlamış olması da gerekir.
 - **Onaylandı:** yeterli onay geldiği anda; talep hemen çalışır.
 - **Reddedildi:** onay matematiksel olarak imkânsız hale geldiği anda. Son tarih beklenmez.
-- **Yeterli onaycı yok mu?** Gereken onay sayısı, mevcut onaycıların çoğunluğuna düşer, her yöneticiye uyarı gider ve talep, onay sayısı düşürülmüş olarak işaretlenir. Hiç yetkili onaycı yoksa kararı yalnızca bir yönetici verir. Talep sahibi hiçbir zaman engellenmez.
+- **Yeterli onaycı yok mu?** Gereken onay sayısı, mevcut onaycıların çoğunluğuna düşer, her yöneticiye uyarı gider ve talep, onay sayısı düşürülmüş olarak işaretlenir; işaret talebin sayfasında, yöneticinin bekleyen talepler listesindeki ve onaycının kuyruğundaki satırında görünür. Hiç yetkili onaycı yoksa kararı yalnızca bir yönetici verir. Talep sahibi hiçbir zaman engellenmez.
 - **Kodlar.** Kuralı kod isteyen bir seviyede onay vermek, onaycının tek kullanımlık kodunu gerektirir. Reddetmek hiçbir zaman gerektirmez.
 - **Süresi dolan talepler asla çalışmaz**, yönetici onayıyla bile. Yeni talep olarak yeniden gönderilebilirler.
 - **Talep sahibi oylamayı değil, sonucu görür:** seviyeyi, onay sayılarını, onaycıları ya da gerekçelerini hiçbir zaman görmez.
@@ -720,7 +720,7 @@ Hiçbir kayıt bir şifre, bir anahtar, bir anahtarın hash'i ya da bir sır tut
 | Uçtan uca | Bütün yığına karşı gerçek bir tarayıcıda her rol: giriş sekmeleri, emirler, sistemlerin örnekleri, kodlar, test e-posta kutusu ve telefonu, yönetici sayfaları; her sayfada axe ile otomatik WCAG 2.2 AA denetimleri; telefon genişliği | Playwright, axe |
 | Yük | Aynı anda emir gönderen 50 yatırımcı | k6 |
 
-Backend'de 1.002, web uygulamasında 1.178, uçtan uca pakette 68 test vardır.
+Backend'de 1.005, web uygulamasında 1.179, uçtan uca pakette 68 test vardır.
 
 ```bash
 cd backend && ./mvnw verify                 # Docker gerekir, birkaç dakika sürer
