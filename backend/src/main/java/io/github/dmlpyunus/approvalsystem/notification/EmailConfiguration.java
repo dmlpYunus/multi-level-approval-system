@@ -48,7 +48,8 @@ class EmailConfiguration {
 	JavaMailSenderImpl notificationMailSender(@Value("${" + HOST + "}") String host,
 			@Value("${app.notifications.mail.port:}") String port,
 			@Value("${app.notifications.mail.username:}") String username,
-			@Value("${app.notifications.mail.password:}") String password) {
+			@Value("${app.notifications.mail.password:}") String password,
+			@Value("${app.notifications.mail.from:}") String from) {
 		JavaMailSenderImpl sender = new JavaMailSenderImpl();
 		// on port 465 too: the TLS of SMTPS is turned on by the property below, which smtp reads
 		sender.setProtocol("smtp");
@@ -61,6 +62,9 @@ class EmailConfiguration {
 		properties.setProperty("mail.smtp.connectiontimeout", millis);
 		properties.setProperty("mail.smtp.timeout", millis);
 		properties.setProperty("mail.smtp.writetimeout", millis);
+		// JavaMail builds each Message-ID from this address, and without it asks the network for the host's name,
+		// which can take seconds per e-mail
+		properties.setProperty("mail.from", addressToSendFrom(from).getAddress());
 		if (number == TLS_PORT) {
 			properties.setProperty("mail.smtp.ssl.enable", "true");
 		}

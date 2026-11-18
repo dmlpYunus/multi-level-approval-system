@@ -727,7 +727,10 @@ class MessageDeliveryTests {
 		private final Set<String> refused = ConcurrentHashMap.newKeySet();
 
 		Mailbox() {
-			setJavaMailProperties(new Properties());
+			// as the product's sender has it: the Message-ID takes this address's domain, and no host-name lookup runs
+			Properties properties = new Properties();
+			properties.setProperty("mail.from", EmailConfiguration.addressToSendFrom(FROM).getAddress());
+			setJavaMailProperties(properties);
 		}
 
 		void refuse(String title) {

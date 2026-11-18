@@ -143,6 +143,19 @@ class EmailConfigurationTest {
 	}
 
 	@Test
+	void aMessageIdTakesTheSendersDomainAndNoHostLookup() {
+		withHost().run(started -> {
+			JavaMailSenderImpl sender = started.getBean(JavaMailSenderImpl.class);
+
+			// JavaMail builds the Message-ID from mail.from, and asks the network for the host name without it
+			assertThat(sender.getJavaMailProperties()).containsEntry("mail.from", "onay@example.com");
+			MimeMessage mail = sender.createMimeMessage();
+			mail.saveChanges();
+			assertThat(mail.getMessageID()).endsWith("@example.com>");
+		});
+	}
+
+	@Test
 	void theHealthCheckHasNoMailContributor() {
 		// application.yml as it is, with Boot's mail health check, which would try the SMTP server on every call
 		ApplicationContextRunner configured = new ApplicationContextRunner()
@@ -209,7 +222,9 @@ class EmailConfigurationTest {
 		final List<MimeMessage> messages = new CopyOnWriteArrayList<>();
 
 		Kept() {
-			setJavaMailProperties(new Properties());
+			Properties properties = new Properties();
+			properties.setProperty("mail.from", EmailConfiguration.addressToSendFrom(FROM).getAddress());
+			setJavaMailProperties(properties);
 		}
 
 		@Override
