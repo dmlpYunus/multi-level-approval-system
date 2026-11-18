@@ -139,6 +139,26 @@ describe('Live', () => {
     expect(service.connected()).toBe(false);
   });
 
+  it('ends the session when the stream is ended by the server and the token is refused at the reconnect, as after an admin closed the account', async () => {
+    vi.useFakeTimers();
+    const ended = new ReadableStream<Uint8Array>({ start: controller => { controller.enqueue(new TextEncoder().encode(':open\n\n')); controller.close(); } });
+    const service = live(new Response(ended, { status: 200, headers: { 'Content-Type': 'text/event-stream' } }));
+    vi.mocked(fetch).mockResolvedValueOnce(new Response(ended, { status: 200, headers: { 'Content-Type': 'text/event-stream' } }))
+      .mockResolvedValue(new Response(null, { status: 401 }));
+
+    service.start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(logout).not.toHaveBeenCalled();
+
+    // the first retry, a second later: the token is refused
+    await vi.advanceTimersByTimeAsync(1_000);
+
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(logout).toHaveBeenCalledWith('expired');
+    expect(service.connected()).toBe(false);
+  });
+
   it('ends no session on a 401 that answered a token the person no longer has, as when they signed out meanwhile', async () => {
     let answer!: (response: Response) => void;
     const service = live(new Response(null, { status: 401 }));
