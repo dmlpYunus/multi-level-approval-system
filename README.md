@@ -336,7 +336,7 @@ void on(ApprovalGranted event) {
 - **Trader.** Places buy and sell orders. The system sets each order's level from its amount; the trader neither chooses nor sees it. Can cancel an order while it waits for approval, and send again one that expired or was not executed. Follows each order live: awaiting approval, approved, executed.
 - **Requester.** Follows the requests that the connected systems sent for them in My requests: the pending ones first, then the last ten settled, with their type, title, status and deadline, and never a level, a count or an approver. The list updates live.
 - **Approver.** Sees a request the moment it needs a decision, with a countdown to its deadline. Next to an order, sees who is behind it: their last ten settled orders and hints such as an unusual amount or an order split in several. Approves or rejects with an optional reason, with a code where the level asks for one. Sees the other votes only after deciding, and has a decision history.
-- **Admin.** Follows every pending request with each eligible approver's vote. Approves one alone (bypass) with a reason and a code, never a request of their own, and the other admins are told of it; rejects one alone with a reason. Manages users, connected systems and level rules, browses the audit trail, checks its chain, and sends sample requests in the demo.
+- **Admin.** Follows every pending request with each eligible approver's vote, and a mark on one that has no eligible approver. Approves one alone (bypass) with a reason and a code, never a request of their own, and the other admins are told of it; rejects one alone with a reason. Manages users, connected systems and level rules, browses the audit trail, checks its chain, and sends sample requests in the demo.
 
 **Platform**
 - Event-driven from end to end: screens follow a live stream and poll only while it is down.
@@ -398,7 +398,7 @@ The complete rules, with worked examples, are in [`docs/business-rules.md`](docs
 - **Hierarchical approvers.** Everyone at or above the request's level is eligible, except the requester. In real use, an approver must also have linked a phone for the codes.
 - **Approved** the moment enough approvals arrive, and the request runs immediately.
 - **Rejected** the moment approval becomes mathematically impossible. There is no waiting for the deadline.
-- **Not enough approvers?** The quorum falls back to a majority of those available, and every admin is alerted. If nobody is eligible, only an admin decides. The requester is never blocked.
+- **Not enough approvers?** The quorum falls back to a majority of those available, every admin is alerted, and the request is marked as reduced. If nobody is eligible, only an admin decides. The requester is never blocked.
 - **Codes.** At a level whose rule asks for one, approving takes the approver's one-time code. Rejecting never does.
 - **Expired requests never run**, not even with an admin's approval. They can be submitted again, as new requests.
 - **The requester sees the outcome, not the vote:** never the level, the counts, the approvers or their reasons.
@@ -720,7 +720,7 @@ Swagger UI at `/swagger-ui.html` describes each endpoint with its request, its a
 | End to end | Every role in a real browser against the whole stack: the login tabs, orders, the systems' samples, codes, the test mailbox and phone, the admin pages; axe's automated WCAG 2.2 AA checks on every page; phone width | Playwright, axe |
 | Load | 50 traders sending orders at once | k6 |
 
-The backend has 997 tests, the web app 1,167 and the end-to-end suite 68.
+The backend has 1,001 tests, the web app 1,177 and the end-to-end suite 68.
 
 ```bash
 cd backend && ./mvnw verify                 # needs Docker, a few minutes
