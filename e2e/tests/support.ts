@@ -442,14 +442,16 @@ export async function closeSystem(api: APIRequestContext, code: string): Promise
 }
 
 /**
- * The rule of a level as the API gives it now, in whole minutes, and the way to put it back as it was: for a test that
- * changes a rule on screen and must leave it as it found it, whatever its assertions say. Saving the rule a level has
- * already records nothing, so putting back a rule that did not change adds nothing to the audit trail.
+ * The rule of a level as the API gives it now, in whole minutes, a way to change how many approvals it needs through the
+ * API, and the way to put it back as it was: for a test that changes a rule, on screen or through the API, and must leave
+ * it as it found it, whatever its assertions say. Saving the rule a level has already records nothing, so putting back a rule that did not
+ * change adds nothing to the audit trail. A rule applies to every request that comes while it is changed, and the tests run
+ * one at a time (`workers: 1`), so no other test sends one meanwhile; the caller sees to the demo's sample requests.
  *
  * "As it was" is as it is when this is called. A run that a test timeout killed, when `finally` cannot run, leaves the
  * rule changed, and the next run takes the changed rule for the original and puts that back. If a run was killed so, put
- * the level back to the demo's seed (level 3 is 2 approvals, 30 minutes, no code, no SMS) on the Level rules screen as an
- * admin, or start a fresh stack.
+ * the level back to the demo's seed (level 3 is 2 approvals, 30 minutes, no code, no SMS; level 5 is all of its approvers,
+ * 10 minutes, a code and SMS) on the Level rules screen as an admin, or start a fresh stack.
  */
 export async function ruleOf(api: APIRequestContext, level: number) {
   const headers = await bearer(api, 'admin');
@@ -457,9 +459,13 @@ export async function ruleOf(api: APIRequestContext, level: number) {
   const { quorum, timeout, otpRequired, smsEnabled } = rules.find(rule => rule.level === level)!.policy;
   const [hours, minutes, seconds] = /^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(timeout)!.slice(1).map(part => Number(part ?? 0));
   const timeoutSeconds = hours * 3600 + minutes * 60 + seconds;
+  const save = async (rule: { quorum: object }) =>
+    expect((await api.put(`/api/admin/policies/${level}`, { headers, data: { quorum: rule.quorum, timeoutSeconds, otpRequired, smsEnabled } })).status()).toBe(200);
   return {
     minutes: timeoutSeconds / 60,
-    restore: async () => expect((await api.put(`/api/admin/policies/${level}`, { headers, data: { quorum, timeoutSeconds, otpRequired, smsEnabled } })).status()).toBe(200)
+    /** Has the level ask for {@code approvals} approvals, with the rest of its rule as it is. */
+    requireApprovals: (approvals: number) => save({ quorum: { type: 'COUNT', approvals } }),
+    restore: () => save({ quorum })
   };
 }
 

@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 
-import { DEMO_KEYS, addAdmin, announcement, bypassAs, cleanUp, closeUser, expect, liveStreamOpen, logInAs, openMailbox, openPhone, quantity, submitLogin, systemRequest, test, violations, type Announcement } from './support';
+import { addAdmin, announcement, bypassAs, cleanUp, closeUser, expect, liveStreamOpen, logInAs, openMailbox, openPhone, ruleOf, submitLogin, test, violations, type Announcement } from './support';
 
-// A new request is told to its eligible approvers, and a bypass or a request with no eligible approver to the admins, in the
-// web app, by e-mail and by SMS.
+// A new request is told to its eligible approvers, and a bypass, a reduced quorum or a request with no eligible approver to the
+// admins, in the web app, by e-mail and by SMS.
 // In the demo the e-mails and SMS messages are read in a test mailbox and phone in the bar. They are listed whatever became
 // of their delivery, so these tests need no mail server and no SMS provider.
 
@@ -141,19 +141,20 @@ test('the other admin hears of a bypass in the web app, the mailbox and the phon
   }
 });
 
-// Not run: the demo can no longer make such a request. Level 5 has three demo approvers, so whoever asks there leaves at least
-// two who may decide, and the demo keeps its own people as shipped: an admin may neither close them, change them nor take
-// their codes away. The backend's MessageDeliveryTests set approver5b and approver5c aside in the database for it, which the
-// e2e cannot do.
-test.fixme('the admin hears of a request that no approver can decide, in the web app and the mailbox', async ({ admin, request }) => {
-  // the admin's live stream is proved open before the request: the toast comes from a live event alone
+// The no-eligible-approver alert, which the demo cannot set up, stays covered by MessagePlannerTests, MessageDeliveryTests, LiveUpdatesTests and ApprovalRequestTest.
+test('the admin hears of a request whose quorum was reduced, in the web app and the mailbox', async ({ admin, request }) => {
+  // the admin's live stream is proved open before the request: the toast comes from a live event alone. The probe is an
+  // announcement, and while one waits the announcement system sends no sample of its own, so no request at level 5 but this
+  // test's comes while its rule is changed
   const probe = await liveStreamOpen(request, admin.getByRole('region', { name: 'Pending requests' }));
-  const title = `Bakım duyurusu ${quantity(100_000, 999_999)}`;
-  let sent: Awaited<ReturnType<typeof systemRequest>> | undefined;
+  let rule: Awaited<ReturnType<typeof ruleOf>> | undefined;
+  let sent: Announcement | undefined;
   try {
-    // approver5 asks at level 5, where nobody else may approve: only an admin can decide it
-    sent = await systemRequest(request, { level: 5, title, requestedBy: 'approver5', key: DEMO_KEYS.announcement });
-    const subject = `No eligible approver: ${title}`;
+    // level 5 asks for four approvals of its three eligible approvers, so a request there falls back to a majority of them
+    rule = await ruleOf(request, 5);
+    await rule.requireApprovals(4);
+    sent = await announcement(request, 5);
+    const subject = `Approvals needed reduced: ${sent.title}`;
 
     // in the web app: a toast that opens the pending requests
     const toast = admin.locator('g-toasts .toast').filter({ hasText: subject });
@@ -168,12 +169,14 @@ test.fixme('the admin hears of a request that no approver can decide, in the web
     await expect(item).toContainText('Unread');
     await item.click();
     await expect(mailbox.getByRole('heading', { level: 3 })).toHaveText(subject);
-    await expect(mailbox.locator('.mail-body .text')).toContainText(`Request: ${title}`);
+    await expect(mailbox.locator('.mail-body .text')).toContainText('The approvals the request needs were reduced to its eligible approvers.');
+    await expect(mailbox.locator('.mail-body .text')).toContainText(`Request: ${sent.title}`);
     await expect(mailbox.locator('.mail-body .text')).toContainText('Open the pending requests: ');
     await expect(mailbox.getByRole('link', { name: 'Open the pending requests' })).toHaveAttribute('href', '/admin');
     await mailbox.getByRole('button', { name: 'Close', exact: true }).click();
   } finally {
-    await cleanUp(() => sent?.cancel(), () => probe.cancel());
+    // the rule first, while the probe still holds the announcement system's samples back
+    await cleanUp(() => rule?.restore(), () => sent?.cancel(), () => probe.cancel());
   }
 });
 
