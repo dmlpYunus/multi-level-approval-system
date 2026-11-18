@@ -48,6 +48,8 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.io.UnsupportedEncodingException;
@@ -73,6 +75,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -1666,15 +1669,14 @@ class RealModeTests {
 		MvcTestResult ownAdded = post(admin, "/api/admin/users", newUser(own, "TRADER", null));
 		String ownId = read(ownAdded, "$.user.id");
 		String token = tokenOf(login(own, read(ownAdded, "$.oneTimePassword")));
+		// a password that is refused ends nothing, and is made first, while the token still counts
 		ended.clear();
+		assertThat(post(token, "/api/auth/password", passwordChange("not-the-password", OWN_PASSWORD)))
+			.hasStatus(HttpStatus.FORBIDDEN);
+		assertThat(ended.all()).isEmpty();
 		assertThat(post(token, "/api/auth/password", passwordChange(read(ownAdded, "$.oneTimePassword"), OWN_PASSWORD)))
 			.hasStatusOk();
 		assertThat(ended.all()).containsExactly(new TokensEnded(UUID.fromString(ownId)));
-		// a password that is refused ends nothing
-		ended.clear();
-		assertThat(post(token, "/api/auth/password", passwordChange("not-the-password", OWN_PASSWORD)))
-			.hasStatus4xxClientError();
-		assertThat(ended.all()).isEmpty();
 	}
 
 	// The clock
@@ -1683,9 +1685,9 @@ class RealModeTests {
 	@TestConfiguration(proxyBeanMethods = false)
 	static class EndedTokens {
 
-		private final List<TokensEnded> events = new java.util.concurrent.CopyOnWriteArrayList<>();
+		private final List<TokensEnded> events = new CopyOnWriteArrayList<>();
 
-		@org.springframework.context.event.EventListener
+		@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
 		void on(TokensEnded event) {
 			events.add(event);
 		}

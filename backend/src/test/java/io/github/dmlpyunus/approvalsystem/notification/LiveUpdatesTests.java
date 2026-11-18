@@ -4,6 +4,9 @@ import static io.github.dmlpyunus.approvalsystem.integration.DemoSystems.ANNOUNC
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.awaitility.Awaitility.await;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 
 import com.jayway.jsonpath.JsonPath;
 import io.github.dmlpyunus.approvalsystem.DemoCodes;
@@ -19,27 +22,23 @@ import io.github.dmlpyunus.approvalsystem.audit.AdminChange;
 import io.github.dmlpyunus.approvalsystem.audit.AuditAction;
 import io.github.dmlpyunus.approvalsystem.identity.DemoUsers;
 import io.github.dmlpyunus.approvalsystem.identity.TokensEnded;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
-import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-
 import org.junit.jupiter.api.Test;
-import org.springframework.http.MediaType;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
-import org.springframework.security.oauth2.jwt.Jwt;
-import org.springframework.security.oauth2.jwt.JwtDecoder;
-import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.MvcResult;
-import org.springframework.test.web.servlet.setup.MockMvcBuilders;
-import org.springframework.web.context.WebApplicationContext;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.util.AopTestUtils;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.context.WebApplicationContext;
 
 import java.io.UncheckedIOException;
 import java.net.URI;
@@ -57,8 +56,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
@@ -149,25 +148,22 @@ class LiveUpdatesTests {
 		finally {
 			closeAdmin(person);
 		}
-		// the trail's entries end nothing by themselves, whatever their action: the identity module says what ends tokens
-		for (AuditAction action : List.of(AuditAction.PASSWORD_RESET, AuditAction.CODE_RESET, AuditAction.USER_CLOSED,
-				AuditAction.USER_CHANGED, AuditAction.USER_REOPENED, AuditAction.USER_ADDED, AuditAction.RULE_CHANGED)) {
-			Added other = addUser();
-			try (Live open = open(other.username())) {
-				transactions.executeWithoutResult(status -> events.publishEvent(change(action, other)));
-				assertThat(open.stays()).isTrue();
-			}
-			finally {
-				closeAdmin(other);
-			}
+		// a trail's entry ends nothing by itself, whatever its action: the identity module says what ends tokens. One
+		// entry only, by the demo admin, as the trail is the shared database's
+		Added other = addUser();
+		try (Live open = open(other.username())) {
+			transactions.executeWithoutResult(status -> events.publishEvent(change(AuditAction.PASSWORD_RESET, other)));
+			assertThat(open.stays()).isTrue();
+		}
+		finally {
+			closeAdmin(other);
 		}
 	}
 
 	@Test
-	void aPersonsOwnPasswordChangeEndsTheirOtherStreams() throws Exception {
-		// The demo data refuses /api/auth/password (the demo people share their passwords), so the stream is opened in
-		// the demo context and the change is told as AccountSetup.choosePassword tells it: TokensEnded, published in the
-		// transaction of the change. RealModeTests, where the step is allowed, has choosePassword publish exactly that.
+	void tokensEndedEndsEveryStreamOfThePerson() throws Exception {
+		// TokensEnded ends every stream of the person, not one of them. It is published here as the identity module
+		// publishes it, in a transaction, since the demo data refuses the password change that publishes it over HTTP.
 		Added person = addUser();
 		try (Live first = open(person.username()); Live second = open(person.username())) {
 			transactions.executeWithoutResult(status -> events.publishEvent(new TokensEnded(UUID.fromString(person.id()))));
@@ -224,7 +220,7 @@ class LiveUpdatesTests {
 	}
 
 	private static AdminChange change(AuditAction action, Added person) {
-		return new AdminChange(UUID.randomUUID(), action, new AdminChange.Target("user", person.id(), "Live"),
+		return new AdminChange(DemoUsers.ADMIN, action, new AdminChange.Target("user", person.id(), "Live"),
 				List.of(), Instant.now());
 	}
 
