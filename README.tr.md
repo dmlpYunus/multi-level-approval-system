@@ -41,9 +41,9 @@ Onay kapısı, birbirine ters düşen iki hedef için tasarlandı:
 | **Güvenlik** | Dikkatsiz ya da hesabı ele geçirilmiş tek bir kişi riskli bir talebi geçiremez: talep sahibi talebini asla onaylamaz, talep ne kadar riskliyse o kadar çok onaycı gerekir ve en riskli seviyelerde her onay, onaycının telefonundaki bir kodu gerektirir. |
 | **Hız** | Geçerli bir talep bekletilmez: onaycılar onu geldiği anda web uygulamasında görür, e-posta ve SMS ile haberdar edilir ve birkaç tıkla karar verir. |
 
-Onay kapısı, koruduğu işlemler hakkında hiçbir şey bilmez. Her sistem bir talebi tek bir HTTP çağrısıyla kapının arkasına koyar; sonucu imzalı bir webhook'tan, Kafka'dan ya da sorarak öğrenir: bkz. [Kendi sisteminizi onay kapısına bağlayın](#kendi-sisteminizi-onay-kapısına-bağlayın). Ödemeler, production deploy'ları, yetki talepleri, toplu duyurular ve fiyat değişiklikleri, kapının yapıldığı türden işlemlerdir.
+Onay kapısı, koruduğu işlemler hakkında hiçbir şey bilmez. Her sistem bir talebi tek bir HTTP çağrısıyla kapının arkasına koyar; sonucu imzalı bir webhook'tan, Kafka'dan ya da sorarak öğrenir: bkz. [Kendi sisteminizi onay kapısına bağlayın](#kendi-sisteminizi-onay-kapısına-bağlayın). Ödemeler, production deploy'ları, yetki talepleri, toplu duyurular ve fiyat değişiklikleri, kapının korumak için tasarlandığı türden işlemlerdir.
 
-**Bu repo, onay kapısını demosu olan bir borsa alım-satım platformuyla gösterir.** Alım ya da satım emri tutarına göre bir önem seviyesi alır; büyük emirler (simüle edilmiş) borsaya gönderilmeden önce onaylanmak zorundadır. İki bağlı demo sistemi, bir duyuru sistemi ve bir online mağaza, kendi örnek taleplerini gönderir: bu talepler API'ye yapılan bir çağrıyla aynı yolu izler ve sistemlerin anahtarları HTTP üzerinden de çalışır. Borsa kodu ve iki sistem, onay kapısının yalnızca istemcileridir.
+**Bu repo, onay kapısını bir borsa alım-satım platformu demosuyla gösterir.** Alım ya da satım emri tutarına göre bir önem seviyesi alır; büyük emirler (simüle edilmiş) borsaya gönderilmeden önce onaylanmak zorundadır. İki bağlı demo sistemi, bir duyuru sistemi ve bir online mağaza, kendi örnek taleplerini gönderir: bu talepler API'ye yapılan bir çağrıyla aynı yolu izler ve sistemlerin anahtarları HTTP üzerinden de çalışır. Borsa kodu ve iki sistem, onay kapısının yalnızca istemcileridir.
 
 ---
 
@@ -84,7 +84,7 @@ Bilgisayarınızda bu portlardan birini (4200, 8080, 5432, 9092 ya da 9876) baş
 
 ### Demo kullanıcıları
 
-Her demo kullanıcısının şifresi `demo`. API için `POST /api/auth/login` ile giriş yapın, dönen `accessToken` değerini Swagger UI'da **Authorize** alanına yapıştırın ve API'yi o kullanıcı olarak çağırın.
+Her demo kullanıcısının şifresi `demo`. API için `POST /api/auth/login` ile giriş yapın, dönen `accessToken` değerini Swagger UI'da **Authorize** penceresine yapıştırın ve API'yi o kullanıcı olarak çağırın.
 
 | Kullanıcı adı | Ad | Rol |
 |---|---|---|
@@ -101,7 +101,7 @@ Bu onaycılarla 1'den 5'e kadar seviyeler sırasıyla 1, 1, 2, 3 ve 3 onay gerek
 
 ### Demo sistemleri
 
-Demoyla birlikte iki bağlı sistem gelir. Anahtarları, `demo` şifresi gibi herkese açıktır; bu yüzden yalnızca demo verisiyle vardırlar.
+Demoyla birlikte iki bağlı sistem gelir. Anahtarları, `demo` şifresi gibi herkese açıktır; bu yüzden yalnızca demo verisi açıkken bulunurlar.
 
 | Sistem | Anahtar | Talep türü | Kod | Seviyeyi nasıl belirler |
 |---|---|---|---|---|
@@ -119,8 +119,8 @@ Her tarayıcı sekmesi kendi oturumunu açar; böylece yatırımcı ve bir onayc
 3. **Gerçekleşti.** Yatırımcının sekmesinde emir, sayfa yenilenmeden Emir geçmişine **Gerçekleşti** olarak geçer: ikinci onay emri borsa simülatörüne gönderdi, simülatör de emri gerçekleştirdi.
 4. **Üç onaycı, her biri kodla.** Çıkış yapın, **Elif Demir** satırına tıklayın ve Duyuru sisteminden gelen **Planlı bakım duyurusu** talebine tıklayın. Talep seviye 5'tir (Kritik): seviye 5'teki üç onaycının da onayını gerektirir ve onay vermek tek kullanımlık bir kod ister. **Onayla** düğmesine basın, Doğrulama kodu alanının yanında gösterilen demo kodunu yazın ve **Onayı tamamla** düğmesine basın. Aynısını **Murat Şen** ve **Leyla Koç** olarak yapın: üçüncü onay talebi onaylar.
 
-   Seviye 5 on dakika verir. Siz oraya varmadan süre dolduysa duyurunun süresi dolmuştur; Elif Demir olarak giriş yapmak Duyuru sisteminin sıradaki duyurusunu, seviye 4 ya da 5'te getirir: bu üç onaycı onu da aynı şekilde onaylar.
-5. **Test e-posta kutusu ve telefonu.** Leyla Koç'un üst çubuğunda zarf ve telefon, okumadığı iletileri sayar. E-posta kutusunda, karar vermesi istenen her talep için bir e-posta vardır, emir ve duyuru da aralarında; telefonda ise duyurunun SMS'i vardır: seviye 4 ve 5, onaycılarına SMS de gönderir. Her ileti, talebini web uygulamasında açar.
+   Seviye 5 on dakika verir. Bu adıma gelmeden on dakika geçtiyse duyurunun süresi dolmuştur. Elif Demir olarak yeniden giriş yaptığınızda Duyuru sistemi sıradaki duyurusunu, seviye 4 ya da 5'te gönderir: bu üç onaycı onu da aynı şekilde onaylar.
+5. **Test e-posta kutusu ve telefonu.** Leyla Koç'un üst çubuğunda zarf ve telefon, okumadığı iletileri sayar. E-posta kutusunda, emir ve duyuru dahil, karar vermesi istenen her talep için bir e-posta vardır; telefonda ise duyurunun SMS'i vardır: seviye 4 ve 5, onaycılarına SMS de gönderir. Her ileti, talebini web uygulamasında açar.
 
 Ardından **Umut Aydın** (Yönetici) olarak: Kullanıcılar altında bir kullanıcı ekleyin ve hemen o kişi olarak giriş yapın, Seviye kuralları altında bir seviyenin kuralını değiştirin, Bağlı sistemler altında bir sistem bağlayın ve her değişikliği Denetim kaydında bulun.
 
@@ -211,8 +211,8 @@ Talep artık üç yetkili onaycısının listesinde, başlığı ve ayrıntılar
 | `title` | Onaycıların ilk okuduğu metin: 1 ile 120 karakter arası. |
 | `details` | Başlığın altındaki etiketli satırlar; isteğe bağlıdır ve gönderildiği sırayla saklanır: en çok 12 satır, her etiket en çok 40, her değer en çok 200 karakter. |
 
-- **Yanıtta seviye, onay sayıları ve onaycılar yoktur**; aşağıdaki durum çağrısında ve webhook'ta da yoktur. Sistem bunları adına onay istediği kişiye gösterebilir; o kişi oylamanın gidişatını öğrenmemelidir.
-- **Yeniden göndermek güvenlidir.** Aynı içerikle aynı `id` yeni bir talep açmaz: yanıt, bulunan talep ile `200` olur; böylece yanıtı kaybolan bir çağrı yeniden gönderilebilir. Aynı `id` başka bir içerikle `409` alır. Süresi dolan bir talepten sonra yeni bir `id` ile yeniden onay istenir.
+- **Yanıtta seviye, onay sayıları ve onaycılar yoktur**; aşağıdaki durum çağrısında ve webhook'ta da yoktur. Sistem bu yanıtları, adına onay istediği kişiye gösterebilir; o kişi oylamanın gidişatını öğrenmemelidir.
+- **Yeniden göndermek güvenlidir.** Aynı içerikle aynı `id` yeni bir talep açmaz: yanıt `200` olur ve var olan talebi döndürür; böylece yanıtı kaybolan bir çağrı yeniden gönderilebilir. Aynı `id` başka bir içerikle `409` alır. Süresi dolan bir talepten sonra yeni bir `id` ile yeniden onay istenir.
 
 ### Durumunu sorun ya da iptal edin
 
@@ -250,7 +250,7 @@ webhook-signature: v1,BPGqOjjcnJJr2DFnPeTmOEbWBZbyPfd6IaymIR3dcsw=
 
 `event` alanı `APPROVED`, `REJECTED`, `EXPIRED` ya da `CANCELLED` olur; `requestId` onay kapısının kimliği, `type` sistemin kodu, `id` ise sistemin kendi kimliğidir. Gövde hiçbir zaman gerekçeyi, kimin karar verdiğini, bypass'ı, seviyeyi ya da onay sayılarını taşımaz.
 
-**İmzayı doğrulayın.** İmza [Standard Webhooks](https://www.standardwebhooks.com/) şemasına uyar: `webhook-signature`, `v1,` ile `webhook-id.webhook-timestamp.body` dizesinin HMAC-SHA256 değerinin Base64 karşılığından oluşur. Anahtar, sistemin imza sırrının (`whsec_…`) `whsec_` öneki atılıp Base64'ten çözülmüş hâlidir: sırrın metniyle anahtarlanan bir HMAC eşleşmez. Bir Standard Webhooks kütüphanesi, sırrın tamamı verildiğinde imzayı doğrular. Elle, Python'da:
+**İmzayı doğrulayın.** İmza [Standard Webhooks](https://www.standardwebhooks.com/) şemasına uyar: `webhook-signature`, `v1,` ile `webhook-id.webhook-timestamp.body` dizesinin HMAC-SHA256 değerinin Base64 karşılığından oluşur. Anahtar, sistemin imza sırrının (`whsec_…`) `whsec_` öneki atılıp Base64'ten çözülmüş halidir: sırrın metniyle anahtarlanan bir HMAC eşleşmez. Bir Standard Webhooks kütüphanesi, sırrın tamamı verildiğinde imzayı doğrular. Elle, Python'da:
 
 ```python
 import base64, hashlib, hmac, time
@@ -260,7 +260,7 @@ def verify(secret: str, headers, body: bytes, tolerance=5 * 60) -> bool:
     timestamp = headers["webhook-timestamp"]
     if abs(time.time() - int(timestamp)) > tolerance:  # çok eski ya da çok yeni: yeniden oynatılmış olabilir
         return False
-    key = base64.b64decode(secret.removeprefix("whsec_"))  # anahtar, whsec_ sonrasındaki Base64'ün çözülmüş hâli
+    key = base64.b64decode(secret.removeprefix("whsec_"))  # anahtar, whsec_ sonrasındaki Base64'ün çözülmüş hali
     signed = msg_id.encode() + b"." + timestamp.encode() + b"." + body
     expected = "v1," + base64.b64encode(hmac.new(key, signed, hashlib.sha256).digest()).decode()
     return any(hmac.compare_digest(expected, s) for s in headers["webhook-signature"].split())
@@ -268,7 +268,7 @@ def verify(secret: str, headers, body: bytes, tolerance=5 * 60) -> bool:
 
 `body` olarak, JSON ayrıştırmasından önce, alınan baytları verin.
 
-**Webhook'u almak için 2xx bir durum koduyla yanıt verin.** Bunun dışındaki her şey başarısız bir teslimattır: başka bir durum kodu (yönlendirme dahil), 10 saniye içinde gelmeyen yanıt ya da ulaşılamayan bir adres. Başarısız bir teslimat bir dakika sonra, ardından her seferinde iki kat sonra, en az saatte bir, alınana kadar yeniden gönderilir. Çalışmayan bir alıcı başka hiçbir teslimatı bekletmez.
+**Webhook'u almak için 2xx bir durum koduyla yanıt verin.** Bunun dışındaki her şey başarısız bir teslimattır: başka bir durum kodu (yönlendirme dahil), 10 saniye içinde gelmeyen yanıt ya da ulaşılamayan bir adres. Başarısız bir teslimat bir dakika sonra, ardından her seferinde iki katı süre sonra, en az saatte bir, alınana kadar yeniden gönderilir. Çalışmayan bir alıcı başka hiçbir teslimatı bekletmez.
 
 **Teslimat en az bir kez yapılır.** Bir webhook birden çok kez gelebilir. `webhook-id` değeri onay kapısının talep kimliğidir ve her denemede aynıdır; daha önce gördüğünüz birini atın. Her denemenin kendi zaman damgası vardır; deneme, gönderildiği anda sistemin sahip olduğu adrese, o anki sırla imzalanarak gider.
 
@@ -317,7 +317,7 @@ void on(ApprovalGranted event) {
 }
 ```
 
-[`ExpenseClaimTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/expenses/ExpenseClaimTests.java) bu kodu çalıştırır: iki onaycı onayladığında masraf ödenir. `submit` metodunun bir başka overload'u etiketli ayrıntıları da alır. Ret, süre dolumu ve iptal de aynı yoldan gelir: `ApprovalRejected`, `ApprovalExpired` ve `ApprovalCancelled`. `approval` modülü bir gün başka bir modülün koduna bağımlı hale gelirse, build sırasında çalışan bir test (`ApplicationModules.verify()`) kırılır.
+[`ExpenseClaimTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/expenses/ExpenseClaimTests.java) bu kodu çalıştırır: iki onaycı onayladığında masraf ödenir. `submit` metodunun bir başka overload'u etiketli ayrıntıları da alır. Ret, süre dolması ve iptal de aynı yoldan gelir: `ApprovalRejected`, `ApprovalExpired` ve `ApprovalCancelled`. `approval` modülü bir gün başka bir modülün koduna bağımlı hale gelirse, build sırasında çalışan bir test (`ApplicationModules.verify()`) kırılır.
 
 ---
 
@@ -391,7 +391,7 @@ Bu görüntüleri Playwright demo verisinden çeker; bu yüzden güncel arayüzl
 | **Karar** | Bir onaycının bir talep için verdiği onay ya da ret. |
 | **Sonuç** | `APPROVED`, `REJECTED`, `EXPIRED` ya da `CANCELLED`. Süresi dolan bir talep asla çalışmaz; yeni bir talep olarak yeniden gönderilebilir. |
 
-### Temel kurallar
+### Başlıca kurallar
 
 Kuralların tamamı, örnekleriyle birlikte [`docs/business-rules.md`](docs/business-rules.md) dosyasındadır (İngilizce). Kısaca:
 
@@ -465,7 +465,7 @@ sequenceDiagram
 
 ## Mimari
 
-Backend, Spring Modulith ile kurulmuş bir **modüler monolith**tir: sınırları zorunlu kılınan modüllere ayrılmış, tek parça deploy edilen bir uygulama. Bir modül diğerini yalnızca onun açık API'si (public API) üzerinden kullanır; olup bitenlerin çoğu diğer modüllere olay olarak ulaşır. Olaylar önce veritabanına kaydedilir (transactional outbox), ardından Kafka'ya yayınlanır; iletilemeyen bir olay iletilene kadar yeniden gönderilir. Web uygulaması değişiklikleri server-sent events ile öğrenir.
+Backend, Spring Modulith ile kurulmuş bir **modüler monolittir**: sınırları zorunlu kılınan modüllere ayrılmış, tek parça deploy edilen bir uygulama. Bir modül diğerini yalnızca onun açık API'si (public API) üzerinden kullanır; olup bitenlerin çoğu diğer modüllere olay olarak ulaşır. Olaylar önce veritabanına kaydedilir (transactional outbox), ardından Kafka'ya yayınlanır; iletilemeyen bir olay iletilene kadar yeniden gönderilir. Web uygulaması değişiklikleri server-sent events ile öğrenir.
 
 Onay motorunun her olayı, konunun kimliğiyle anahtarlanarak `approval-events` Kafka topic'ine yayınlanır. Son tarihi geçen bekleyen talepleri zamanlanmış bir görev süresi dolmuş duruma geçirir; bir başka görev de karar vermemiş onaycılara sürenin yarısında ve %90'ında hatırlatır.
 
@@ -514,7 +514,7 @@ Kutu, Spring Boot backend'idir. Düz oklar çağrı, kesikli oklar olaydır. Bor
 
 | Modül | Sorumluluk |
 |---|---|
-| `approval` | Genel onay motoru: talepler, kararlar, quorum, istenen kodlar, süre dolumu ve hatırlatmalar. Emirler, duyurular ya da fiyatlar hakkında hiçbir şey bilmez. |
+| `approval` | Genel onay motoru: talepler, kararlar, quorum, istenen kodlar, süre dolması ve hatırlatmalar. Emirler, duyurular ya da fiyatlar hakkında hiçbir şey bilmez. |
 | `policy` | Önem seviyeleri ve yöneticinin değiştirdiği kuralları. |
 | `integration` | Bağlı sistemler: anahtarları, sistem API'si, webhook'lar, Taleplerim ve örnekleriyle demo sistemleri. |
 | `identity` | Kullanıcılar, roller, giriş, tek kullanımlık kodlar ve ilk yönetici. |
@@ -569,11 +569,11 @@ class ProviderSmsSender implements SmsSender {
 }
 ```
 
-**Teslimat.** Her alıcıya ve her kanala bir ileti gider. Başarısız olan ileti 30 saniye sonra yeniden denenir; ardından bir, iki, dört dakika sonra ve böyle sürerek en çok on dakikalık aralıkla. Bu, bir sonraki deneme iletinin işe yaradığı zamandan sonraya düşene kadar sürer: talebin son tarihi ya da yöneticilere giden bir uyarının yazılmasından 24 saat sonrası. O zaman vazgeçilir. Gönderilmiş ileti yeniden gönderilmez; yalnızca denemenin sonucu kaybolduysa, örneğin backend gönderimin ortasında durduysa, deneme on dakika sonra yeniden yapılır ve ileti iki kez ulaşabilir. Hesabı bu arada kapatılan birine giden ileti gönderilmez, atılır; bu arada karara bağlanan ya da alıcısının karar verdiği bir talebin yeni talep iletisi veya hatırlatması da atılır. Yöneticilere giden bir uyarı ise talebe ne olduğundan bağımsız olarak gider. Hata veren ya da yanıt vermeyen bir sağlayıcı ne bir kararı ne de öteki kanalı bekletir.
+**Teslimat.** Her alıcıya ve her kanala bir ileti gider. Başarısız olan ileti 30 saniye sonra yeniden denenir; ardından bir, iki, dört dakika sonra ve böyle devam ederek, aralık en çok on dakika olur. Bu, bir sonraki deneme iletinin işe yarayacağı son andan sonraya düşene kadar sürer: talebin son tarihi ya da yöneticilere giden bir uyarının yazılmasından 24 saat sonrası. O zaman vazgeçilir. Gönderilmiş ileti yeniden gönderilmez; yalnızca denemenin sonucu kaybolduysa, örneğin backend gönderimin ortasında durduysa, deneme on dakika sonra yeniden yapılır ve ileti iki kez ulaşabilir. Hesabı bu arada kapatılan birine giden ileti gönderilmez, atılır; bu arada karara bağlanan ya da alıcısının karar verdiği bir talebin yeni talep iletisi veya hatırlatması da atılır. Yöneticilere giden bir uyarı ise talebe ne olduğundan bağımsız olarak gider. Hata veren ya da yanıt vermeyen bir sağlayıcı ne bir kararı ne de öteki kanalı bekletir.
 
 **Saklananlar.** Her ileti, gönderilmiş olsun ya da olmasın, `notification_message` tablosunda bir satır olarak kalır; alıcısının adı ve adresi, talebin türü, başlığı ve son tarihiyle. Bu satırları hiçbir şey silmez.
 
-Başka bir kanal, örneğin bir sohbet uygulaması, iki yerden bağlanır:
+Başka bir kanal, örneğin bir sohbet uygulaması, iki yerden birinden bağlanır:
 
 - **Dışarıdan, Kafka ile.** Onay motorunun her olayı `approval-events` topic'ine yayınlanır ([Her olayı okuyun: Kafka](#her-olayı-okuyun-kafka)). `ApprovalRequested` yetkili onaycıların kullanıcı kimliklerini, son tarihi, başlığı ve ayrıntıları taşır; diğer olaylar her kararı ve talebin nasıl sonuçlandığını bildirir; `ApprovalReminderDue` ise sürenin yarısı ve %90'ı geçtiğinde karar vermemiş onaycıların kullanıcı kimliklerini taşır. Bir sohbet servisi bu topic'e abone olup iletilerini, bu uygulamada hiçbir değişiklik gerekmeden gönderebilir.
 - **İçeriden, bir dinleyiciyle.** Yeni bir kanal, `notification` modülünde olayları canlı güncellemelere (`LiveMessages`) ve e-posta ile SMS iletilerine (`MessagePlanner`) çeviren dinleyicilerin yanına eklenen bir dinleyici daha demektir.
@@ -612,7 +612,7 @@ Hiçbir kayıt bir şifre, bir anahtar, bir anahtarın hash'i ya da bir sır tut
 
 | Karar | Neden |
 |---|---|
-| Mikroservis değil, modüler monolith | Tek deploy, tek veritabanı: bir adım, olayları ve denetim kaydı birlikte commit edilir. Spring Modulith modül sınırlarını her build'de denetler; bu yüzden bir modül yine de kendi servisine taşınabilir. |
+| Mikroservis değil, modüler monolit | Tek deploy, tek veritabanı: bir adım, olayları ve denetim kaydı birlikte commit edilir. Spring Modulith modül sınırlarını her build'de denetler; bu yüzden bir modül yine de kendi servisine taşınabilir. |
 | Olaylar transactional outbox üzerinden | Bir olay, onu doğuran değişiklikle aynı transaction'da saklanır ve commit'ten sonra yayınlanır; uygulama çökse de Kafka kapalı olsa da kaybolmaz. |
 | RabbitMQ değil, Kafka | Yeniden okunabilen bir kayıt: bir emre dair olaylar aynı partition'ı paylaşır ve uygulamanın dışındaki sistemler onları sonradan yeniden okuyabilir. Retry topic'leri ve dead-letter topic, yanıt vermeyen bir borsanın diğer emirleri bekletmesini önler. |
 | Seviyeyi talebi gönderen sistem belirler | İşleminin neyi riske attığını yalnızca o sistem bilir; borsa modülünün bir emrin tutarını bilmesi gibi. Motor, başlığı ve ayrıntıları onaycılar için saklar ve hiçbir zaman okumaz; böylece hiçbir alanı öğrenmez. |
@@ -629,7 +629,7 @@ Hiçbir kayıt bir şifre, bir anahtar, bir anahtarın hash'i ya da bir sır tut
 |---|---|---|
 | Giriş yapmamış ya da yanlış rolde birinin çağrıları | Kısa ömürlü, imzalı JWT'ler (HS256). Her endpoint çağıranın rolünü denetler: emri yalnızca yatırımcılar verir, kararı yalnızca onaycılar verir, bypass'ı ve yönetimi yalnızca yöneticiler yapar. Yatırımcılar yalnızca kendi emirlerini görür. Kapatılan bir hesabın oturumları bir sonraki çağrısında sona erer. | [`SecurityTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/SecurityTests.java) |
 | Çalınan bir şifre | Kod isteyen bir seviyede (varsayılan olarak 4 ve 5) onay vermek ve her bypass, kişinin telefonundaki tek kullanımlık kodu da gerektirir; kod sunucuda aynı çağrıda denetlenir: API'yi doğrudan çağırmak onu atlamaz. Şifreler bcrypt hash'leridir ve token'ların süresi dolar. | [`ApiTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/ApiTests.java), [`ApprovalServiceTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/approval/ApprovalServiceTests.java), [`SecurityTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/SecurityTests.java) |
-| Yeniden kullanılan ya da tahmin edilen bir kod | Bir kod bir kez kabul edilir: ondan sonra o kod ve öncekilerin hepsi reddedilir, sıradaki kod gerekir. Art arda beş hatalı kod, kod girişini beş dakika kapatır; doğru kod için de. | [`OneTimeCodesTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/identity/OneTimeCodesTests.java), [`ApiTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/ApiTests.java) |
+| Yeniden kullanılan ya da tahmin edilen bir kod | Bir kod bir kez kabul edilir: ondan sonra o kod ve öncekilerin hepsi reddedilir, sıradaki kod gerekir. Art arda beş hatalı kod, kod girişini beş dakika kapatır; bu sürede doğru kod da kabul edilmez. | [`OneTimeCodesTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/identity/OneTimeCodesTests.java), [`ApiTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/ApiTests.java) |
 | Sızan bir veritabanı | Şifreler bcrypt, sistem anahtarları SHA-256 hash'leridir. Kod sırları ve webhook imza sırları, veritabanının tutmadığı `ENCRYPTION_KEY` altında AES-GCM ile mühürlenir. | [`SecretCipherTest`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/secrets/SecretCipherTest.java), [`SystemKeyTest`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/integration/SystemKeyTest.java), [`OneTimeCodesTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/identity/OneTimeCodesTests.java), [`ConnectedSystemsTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/integration/ConnectedSystemsTests.java) |
 | Sahte bir webhook | Her webhook, kendi sisteminin sırrıyla (HMAC-SHA256, Standard Webhooks), kimliği, zaman damgası ve gövdesi üzerinden imzalanır; alıcı imzayı ve zaman damgasını denetler. | [`WebhookSignatureTest`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/integration/WebhookSignatureTest.java), [`WebhookTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/integration/WebhookTests.java) |
 | Çalınan bir sistem anahtarı | Her sistem için bir anahtar: yalnızca `/api/requests` yolunu açar, orada da yalnızca o sistemin kendi taleplerini. Yönetici anahtarı yeniler (eski anahtar hemen durur) ya da sistemi kapatır. | [`SystemAdministrationTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/integration/SystemAdministrationTests.java), [`RequestApiTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/integration/RequestApiTests.java), [`SecurityTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/SecurityTests.java) |
@@ -658,9 +658,9 @@ Hiçbir kayıt bir şifre, bir anahtar, bir anahtarın hash'i ya da bir sır tut
 | `GET` | `/api/config` | herkes | Kurulumun demo verisiyle çalışıp çalışmadığı |
 | `GET` | `/api/demo/users` | herkes, yalnızca demo | Giriş sayfasında bir tık uzaktaki kişiler |
 | `GET` | `/api/auth/code/demo` | onaycı, yönetici; yalnızca demo | Şimdi kullanacağım tek kullanımlık kod |
-| `POST` | `/api/auth/password` | her kullanıcı; yalnızca gerçek kullanım | Kendi şifremi belirlerim: ilk girişin adımı; sonrasında da her an açık |
-| `POST` | `/api/auth/code/setup` | onaycı, yönetici; ilk giriş | Telefonumu bağlamaya başlarım: anahtar ve `otpauth` bağlantısı |
-| `POST` | `/api/auth/code/confirm` | onaycı, yönetici; ilk giriş | Telefonumu ilk koduyla bağlamayı bitiririm |
+| `POST` | `/api/auth/password` | her kullanıcı; yalnızca gerçek kullanım | Kendi şifremi belirler: ilk girişin adımı; sonrasında da her an açık |
+| `POST` | `/api/auth/code/setup` | onaycı, yönetici; ilk giriş | Telefonumu bağlamaya başlar: anahtar ve `otpauth` bağlantısı |
+| `POST` | `/api/auth/code/confirm` | onaycı, yönetici; ilk giriş | Telefonumu ilk koduyla bağlamayı bitirir |
 | `POST` | `/api/requests` | sistem anahtarı | Bir talebi onay kapısının arkasına koyar: `201`, tekrar için `200` |
 | `GET` | `/api/requests/{id}` | sistem anahtarı | Bir talebimin durumu |
 | `POST` | `/api/requests/{id}/cancel` | sistem anahtarı | Bekleyen bir talebimi iptal eder: `204` |
@@ -671,12 +671,12 @@ Hiçbir kayıt bir şifre, bir anahtar, bir anahtarın hash'i ya da bir sır tut
 | `GET` | `/api/orders/{id}` | yatırımcı, onaycı, yönetici | Bir emir ve durumu; yatırımcı yalnızca kendi emrini görür |
 | `POST` | `/api/orders/{id}/cancel` | yatırımcı | Onay bekleyen bir emri iptal eder: `204` |
 | `GET` | `/api/orders/{id}/requester-context` | onaycı, yönetici | Emrin arkasındaki kişi: sonuçlanmış son on emri ve olağandışı tutar gibi ipuçları |
-| `GET` | `/api/approvals/pending` | onaycı | Kararımı bekleyen talepler, en acili önce |
+| `GET` | `/api/approvals/pending` | onaycı | Onay bekleyen talepler, en acil olan önce |
 | `GET` | `/api/approvals/decided?since=` | onaycı | Belirli bir andan beri karar verdiğim talepler |
 | `GET` | `/api/approvals/{id}` | onaycı, yönetici | Bir talep ve ilerleyişi; oylar, çağıran karar verdikten sonra görünür |
 | `POST` | `/api/approvals/{id}/approve` | onaycı | İsteğe bağlı gerekçeyle ve seviye istiyorsa kodla onaylar: `204` |
 | `POST` | `/api/approvals/{id}/reject` | onaycı | İsteğe bağlı gerekçeyle reddeder: `204` |
-| `GET` | `/api/approvals?status=` | yönetici | Belirli durumdaki tüm talepler, en acili önce |
+| `GET` | `/api/approvals?status=` | yönetici | Belirli durumdaki tüm talepler, en acil olan önce |
 | `POST` | `/api/approvals/{id}/bypass` | yönetici | Gerekçe ve kodla tek başına onaylar: `204` |
 | `POST` | `/api/approvals/{id}/admin-reject` | yönetici | Gerekçeyle tek başına reddeder: `204` |
 | `GET` | `/api/policies` | onaycı, yönetici | Her önem seviyesi ve kuralı |
@@ -690,9 +690,9 @@ Hiçbir kayıt bir şifre, bir anahtar, bir anahtarın hash'i ya da bir sır tut
 | `POST` | `/api/admin/users/{id}/reset-password` | yönetici; yalnızca gerçek kullanım | Kullanıcıya yeni bir tek kullanımlık şifre verir |
 | `POST` | `/api/admin/users/{id}/reset-code` | yönetici; yalnızca gerçek kullanım | Kullanıcının bağlı telefonunu kaldırır: `204` |
 | `GET` | `/api/admin/systems` | yönetici | Tüm bağlı sistemler |
-| `POST` | `/api/admin/systems` | yönetici | Sistem bağlar: `201`; anahtarı ve webhook sırrı bu bir kez gösterilir |
+| `POST` | `/api/admin/systems` | yönetici | Sistem bağlar: `201`; anahtarı ve webhook sırrı yalnızca bu seferlik gösterilir |
 | `PUT` | `/api/admin/systems/{id}` | yönetici | Sistemin adını, talep türünü ya da webhook adresini değiştirir |
-| `POST` | `/api/admin/systems/{id}/renew-key` | yönetici | Yeni bir anahtar ve yeni bir webhook sırrı; bu bir kez gösterilir |
+| `POST` | `/api/admin/systems/{id}/renew-key` | yönetici | Yeni bir anahtar ve yeni bir webhook sırrı; yalnızca bu seferlik gösterilir |
 | `POST` | `/api/admin/systems/{id}/close` | yönetici | Sistemi kapatır: `204` |
 | `POST` | `/api/admin/systems/{id}/reopen` | yönetici | Sistemi yeniden açar: `204` |
 | `POST` | `/api/admin/sample-requests` | yönetici; yalnızca demo | Bir demo sisteminin sıradaki örneğini göndermesini sağlar: `201` |
@@ -702,7 +702,7 @@ Hiçbir kayıt bir şifre, bir anahtar, bir anahtarın hash'i ya da bir sır tut
 | `POST` | `/api/inbox/sms/read` | onaycı, yönetici; yalnızca demo | SMS'lerimi okundu olarak işaretler: `204` |
 | `GET` | `/api/live` | her kullanıcı | Bana dair değişiklikler, server-sent events olarak |
 | `GET` | `/api/audit` | yönetici | Denetim kaydı, en yeni kayıt önce |
-| `GET` | `/api/audit/check` | yönetici | Zinciri baştan yürür, her hash'i yeniden hesaplar |
+| `GET` | `/api/audit/check` | yönetici | Zinciri baştan sona doğrular, her hash'i yeniden hesaplar |
 
 "Yalnızca demo" endpoint'leri yalnızca demo verisiyle vardır; demo verisi olmadan `404` döndürür. "Yalnızca gerçek kullanım" endpoint'leri demo verisi açıkken `409` döndürür. Telefon bağlamak, gerçek kullanımda ilk girişin bir adımıdır; demo kişilerinin telefonları zaten bağlıdır.
 
@@ -712,7 +712,7 @@ Hiçbir kayıt bir şifre, bir anahtar, bir anahtarın hash'i ya da bir sır tut
 
 | Katman | Kapsadığı | Araçlar |
 |---|---|---|
-| Unit | Quorum, süre dolumu ve önem seviyesi kuralları, emir durum geçişleri, hash zinciri, kodlar, imzalar, mühürlü sırlar | JUnit 5 |
+| Birim | Quorum, süre dolması ve önem seviyesi kuralları, emir durum geçişleri, hash zinciri, kodlar, imzalar, mühürlü sırlar | JUnit 5 |
 | Modül | Her Spring Modulith modülü kendi başına | Spring Modulith test desteği |
 | Entegrasyon | Gerçek PostgreSQL ve Kafka; sistem API'si ve webhook'lar; e-posta ve SMS teslimatı; yeniden denemeleri ve dead-letter topic'iyle borsa yolu; bir hatadan sonra yeniden iletilen olaylar; demo verisi olmadan gerçek kullanım | Testcontainers |
 | Mimari | Modül sınırları, her build'de | `ApplicationModules.verify()` |
@@ -740,7 +740,7 @@ GitHub Actions uçtan uca paketi `main`'e yapılan her push'ta ve her pull reque
 
 ```
 multi-level-approval-system/
-├── backend/                  Spring Boot uygulaması (modüler monolith)
+├── backend/                  Spring Boot uygulaması (modüler monolit)
 │   └── src/main/java/io/github/dmlpyunus/approvalsystem/
 │       ├── approval/         Genel onay motoru
 │       ├── policy/           Önem seviyeleri ve kuralları
@@ -781,16 +781,16 @@ Tüm ayarlar ortam değişkenlerinden okunur; `.env.example` hepsini varsayılan
 | `JWT_SECRET` | herkese açık bir geliştirme değeri | Erişim token'larını imzalayan HS256 anahtarı, en az 32 bayt. Geliştirme değeri demo verisi olmadan reddedilir |
 | `TOKEN_LIFETIME` | `1h` | Bir erişim token'ının ne kadar geçerli olduğu |
 | `ENCRYPTION_KEY` | herkese açık bir geliştirme değeri | Veritabanındaki sırları mühürleyen AES-256 anahtarı: Base64'te 32 bayt (`openssl rand -base64 32`). Geliştirme değeri demo verisi olmadan reddedilir |
-| `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PHONE` | boş | Demo verisi olmadan ilk yönetici; etkin bir yönetici yokken oluşturulur |
+| `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PHONE` | verilmemiş | Demo verisi olmadan ilk yönetici; etkin bir yönetici yokken oluşturulur |
 | `APP_URL` | `docker-compose.yml`'de `http://localhost:${WEB_PORT}`; makinenizde çalışan backend'de `http://localhost:4200` | Web uygulamasının adresi; e-posta ve SMS'lerdeki bağlantılar bunu açar |
 | `NOTIFICATION_LANGUAGE` | `en` | `en` ya da `tr`: e-posta ve SMS'lerin dili |
 | `NOTIFICATION_TIME_ZONE` | `UTC` | `Europe/Istanbul` gibi bir saat dilimi kimliği: son tarihlerin gösterildiği dilim |
-| `MAIL_HOST` | boş | SMTP sunucusu; boşken e-posta gönderilmez |
+| `MAIL_HOST` | verilmemiş | SMTP sunucusu; verilmemişken e-posta gönderilmez |
 | `MAIL_PORT` | `587` | `465` baştan TLS ile konuşur; diğer portlar, sunucu destekliyorsa STARTTLS ile TLS'e geçer, `MAIL_USERNAME` verilmişse STARTTLS zorunludur |
-| `MAIL_USERNAME`, `MAIL_PASSWORD` | boş | Oturum bilgisi; yalnızca TLS üzerinden kullanılır |
-| `MAIL_FROM` | boş | E-postaların gönderildiği adres, örneğin `Approvals <approvals@example.com>`; `MAIL_HOST` ile birlikte gerekir |
-| `SMS_WEBHOOK_URL` | boş | Her SMS'in `POST` edildiği adres; yerine kendi göndericiniz geçebilir |
-| `SMS_WEBHOOK_TOKEN` | boş | Verilirse `Authorization: Bearer <token>` olarak gönderilir |
+| `MAIL_USERNAME`, `MAIL_PASSWORD` | verilmemiş | Oturum bilgisi; yalnızca TLS üzerinden kullanılır |
+| `MAIL_FROM` | verilmemiş | E-postaların gönderildiği adres, örneğin `Approvals <approvals@example.com>`; `MAIL_HOST` ile birlikte gerekir |
+| `SMS_WEBHOOK_URL` | verilmemiş | Her SMS'in `POST` edildiği adres; yerine kendi göndericiniz geçebilir |
+| `SMS_WEBHOOK_TOKEN` | verilmemiş | Verilirse `Authorization: Bearer <token>` olarak gönderilir |
 | `WEB_PORT`, `BACKEND_PORT` | `4200`, `8080` | `docker-compose.yml`'de web uygulamasının ve API'nin ana makinedeki portları |
 | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | `localhost`, `5432`, `approval`, `approval`, `approval` | PostgreSQL. `docker-compose.yml`'deki backend her zaman kendi `postgres` servisine bağlanır; `DB_PORT` o servisin ana makinedeki portudur |
 | `KAFKA_BOOTSTRAP_SERVERS`, `KAFKA_PORT` | `localhost:9092`, `9092` | Makinenizde çalışan bir backend için Kafka ve Kafka'nın ana makinede yayınlandığı port |
@@ -805,7 +805,7 @@ Demo verisi olmadan (`DEMO_DATA=false`) ilk yönetici dışında kimse yoktur ve
 - **Kendi sırlarınız.** `JWT_SECRET` ve `ENCRYPTION_KEY` değerlerini verin: backend geliştirme değerleriyle başlamayı reddeder ve hata mesajı değişkenin adını verir.
 - **İlk yönetici.** Etkin bir yönetici yokken backend, beş `ADMIN_*` değişkeninin hepsinden bir yönetici oluşturur; biri eksik ya da geçersizse başlamaz. Kullanıcı adı küçük harf, rakam, nokta, alt çizgi ve tireden oluşur; telefon numarası `+905551234567` gibi uluslararası biçimdedir. Etkin bir yönetici olduktan sonra bu değişkenlere gerek kalmaz.
 - **İlk giriş.** `ADMIN_PASSWORD` tek kullanımlık bir şifredir. Yönetici ilk girişte en az 10 karakter, en çok 72 bayt uzunluğunda kendi şifresini belirler ve bir telefon bağlar: authenticator uygulaması bir QR kodunu ya da elle yazılan anahtarı alır, uygulamanın ilk kodu da telefonu bağlar. Yöneticinin eklediği her kişi, yöneticiye bir kez gösterilen tek kullanımlık bir şifre alır ve aynı adımları izler.
-- **Tek yönetici için kurtarma yok.** Şifresini unutan bir yöneticiyi, başka bir yönetici şifresini sıfırlayamıyorsa hiçbir şey kurtarmaz: `ADMIN_*` değişkenleri yalnızca etkin bir yönetici yokken işe yarar. İkinci bir yönetici tutun.
+- **Tek yönetici için kurtarma yok.** Şifresini unutan bir yöneticiyi, başka bir yönetici şifresini sıfırlayamıyorsa hiçbir şey kurtarmaz: `ADMIN_*` değişkenleri yalnızca etkin bir yönetici yokken işe yarar. İkinci bir yönetici hesabı bulundurun.
 - **`ENCRYPTION_KEY` değerini koruyun.** Değiştirmek her mühürlü sırrı okunamaz hale getirir: kodlar artık doğrulanamaz, bu yüzden kod isteyen bir onay ve bir bypass `500` döndürür; webhook'lar da artık imzalanamaz. Anahtarı veritabanının yedekleriyle birlikte saklayın: başka bir anahtar altında geri yüklenen bir yedek, kodlarını ve webhook sırlarını aynı şekilde kaybeder.
 
 E-posta ve SMS, `MAIL_*` ve `SMS_*` ayarlandığında [Bildirimler](#bildirimler) bölümündeki gibi gönderilir.
