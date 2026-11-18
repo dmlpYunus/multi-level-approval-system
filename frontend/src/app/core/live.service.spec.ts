@@ -142,7 +142,7 @@ describe('Live', () => {
   it('ends the session when the stream is ended by the server and the token is refused at the reconnect, as after an admin closed the account', async () => {
     vi.useFakeTimers();
     const ended = new ReadableStream<Uint8Array>({ start: controller => { controller.enqueue(new TextEncoder().encode(':open\n\n')); controller.close(); } });
-    const service = live(new Response(ended, { status: 200, headers: { 'Content-Type': 'text/event-stream' } }));
+    const service = live(new Response(null, { status: 401 }));
     vi.mocked(fetch).mockResolvedValueOnce(new Response(ended, { status: 200, headers: { 'Content-Type': 'text/event-stream' } }))
       .mockResolvedValue(new Response(null, { status: 401 }));
 

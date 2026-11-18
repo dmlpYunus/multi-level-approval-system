@@ -43,6 +43,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
@@ -101,8 +102,14 @@ class LiveUpdatesTests {
 			closed.completes();
 			// the stream of someone else is still open, and still hears
 			String orderId = read(call("trader", "POST", "/api/orders", LEVEL_3_ORDER), "$.id");
-			trader.next("order", orderId);
-			assertThat(trader.completed()).isFalse();
+			try {
+				trader.next("order", orderId);
+				assertThat(trader.completed()).isFalse();
+			}
+			finally {
+				// the order must not stay pending in the shared database
+				call("trader", "POST", "/api/orders/" + orderId + "/cancel", null);
+			}
 		}
 		finally {
 			// reopened, and closed for good: the database is shared
@@ -449,7 +456,7 @@ class LiveUpdatesTests {
 		private final Stream<String> lines;
 		private final BlockingQueue<String> unread = new LinkedBlockingQueue<>();
 		private final List<String> received = new CopyOnWriteArrayList<>();
-		private final java.util.concurrent.CountDownLatch ended = new java.util.concurrent.CountDownLatch(1);
+		private final CountDownLatch ended = new CountDownLatch(1);
 
 		Live(Stream<String> lines) {
 			this.lines = lines;
