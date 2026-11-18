@@ -138,7 +138,6 @@ describe('AdminPendingPage', () => {
       expect(button(fixture)!.disabled).toBe(true);
       expect(button(fixture)!.getAttribute('aria-busy')).toBe('true');
       posts[0].flush({ system: 'Duyuru sistemi', title: 'Bakım duyurusu', requestId: 'r9' }, { status: 201, statusText: 'Created' });
-      await answer('/api/approvals', [orderRequest, priceChange]);
       await settle();
       fixture.detectChanges();
       expect(button(fixture)!.disabled).toBe(false);
@@ -146,24 +145,27 @@ describe('AdminPendingPage', () => {
       expect(fixture.nativeElement.querySelector('.error')).toBeNull();
     });
 
-    it('opens the request it sent in place, and tells a screen reader its title', async () => {
+    it('leaves the open request and a half-typed reason as they are, and tells a screen reader the title it sent', async () => {
       demo.set(true);
       const fixture = await render();
       const status = () => fixture.nativeElement.querySelector('[role="status"]')?.textContent?.trim();
+      const reason = () => fixture.nativeElement.querySelector('g-admin-actions input.in') as HTMLInputElement;
       expect(rows(fixture)[0].classList).toContain('is-current');
       expect(status()).toBe('');
+      reason().value = 'Müşteri teyidi yok';
+      reason().dispatchEvent(new Event('input'));
+      fixture.detectChanges();
 
       button(fixture)!.click();
       await settle();
       backend.expectOne('/api/admin/sample-requests').flush({ system: 'Online mağaza', title: 'Hafta sonu kampanyası', requestId: 'r9' }, { status: 201, statusText: 'Created' });
-      // the list is loaded again at once, with the request just sent in it
-      await answer('/api/approvals', [orderRequest, priceChange, request('r9', { type: 'price-change', id: 'shop-18' }, 'Hafta sonu kampanyası')]);
       await settle();
       fixture.detectChanges();
 
-      const current = rows(fixture).filter(row => row.classList.contains('is-current'));
-      expect(current).toHaveLength(1);
-      expect(current[0].textContent).toContain('Hafta sonu kampanyası');
+      // nothing is loaded again: the request reaches the list through the live stream, like any request
+      backend.expectNone('/api/approvals');
+      expect(rows(fixture).map(row => row.classList.contains('is-current'))).toEqual([true, false]);
+      expect(reason().value).toBe('Müşteri teyidi yok');
       expect(status()).toBe('Örnek talep gönderildi: Hafta sonu kampanyası');
     });
 

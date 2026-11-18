@@ -116,11 +116,8 @@ export class AdminPendingPage {
     this.sampleFailed.set(false);
     this.sent.set(null);
     try {
-      const sample = await this.store.sendSample();
-      // the request just sent opens in place, as the current one, without waiting for the live stream
-      await this.store.load();
-      if (this.store.find(sample.requestId)) this.store.focus.set(sample.requestId);
-      this.sent.set(sample.title);
+      // the request reaches the list through the live stream, and the request open below stays as it is
+      this.sent.set((await this.store.sendSample()).title);
     } catch {
       this.sampleFailed.set(true);
     } finally {
