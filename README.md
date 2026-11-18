@@ -43,7 +43,7 @@ The gate is built for two goals that pull against each other:
 
 The gate knows nothing about the actions it protects. Any system puts a request behind it with one HTTP call and learns the outcome from a signed webhook, from Kafka or by asking: see [Put your own system behind the gate](#put-your-own-system-behind-the-gate). Payments, production deployments, access requests, mass announcements and price changes are the kind of actions it is made for.
 
-**This repository shows the gate with a stock trading platform as its demo.** A buy or sell order gets a severity level from its amount, and large orders must be approved before they are sent to the (simulated) exchange. Two demo systems connected over HTTP, an announcement system and an online shop, send requests of their own. The trading code and the two systems are only clients of the gate.
+**This repository shows the gate with a stock trading platform as its demo.** A buy or sell order gets a severity level from its amount, and large orders must be approved before they are sent to the (simulated) exchange. Two connected demo systems, an announcement system and an online shop, send sample requests of their own: they take the same path as a call to the API, and the systems' keys work over HTTP as well. The trading code and the two systems are only clients of the gate.
 
 ---
 
@@ -206,7 +206,7 @@ The request is now in the queues of its three eligible approvers, with its title
 | Field | Rule |
 |---|---|
 | `id` | The system's own id, unique among its requests: 1 to 100 letters, digits and `. _ : -`, the first a letter or a digit. |
-| `level` | Decided by the system's own rule. It must be a level that has a rule, `0` to `5`, or the answer is `422`. Level `0` is approved at once. |
+| `level` | Decided by the system's own rule: a level that has a rule, `0` to `5`. A higher level is answered `422`, and a negative one `400`. Level `0` is approved at once. |
 | `requestedBy` | The username of the person the request is for: an active user of any role, or the answer is `422`. That person cannot decide on it. |
 | `title` | What approvers read first: 1 to 120 characters. |
 | `details` | Labelled lines under the title, optional and kept in the order sent: at most 12, each label at most 40 and each value at most 200 characters. |
@@ -285,7 +285,7 @@ Every event of the engine goes to the Kafka topic `approval-events`, keyed by th
 - `ApprovalGranted`, `ApprovalRejected`, `ApprovalExpired` and `ApprovalCancelled`, how it ended;
 - `ApprovalReminderDue`, at half and at 90% of the time, with the approvers who have not decided.
 
-The `__TypeId__` header names the event. The events about one subject share a key, and with it a partition; two systems may use the same id, so a consumer tells subjects apart by their type and id. The events of one step, such as the decision that settles a request and the outcome it brings, are published side by side after the commit, and can arrive in either order.
+The `__TypeId__` header names the event. The events about one subject share a key, and with it a partition; two systems may use the same id, so a consumer tells subjects apart by their type and id. Each event is published on its own after its commit, so the topic promises no order between events, not even between those about one subject: the decision that settles a request and the outcome it brings, for one, can arrive either way round.
 
 The topic is for the organisation's trusted internal services, such as a notification or a reporting service: it carries levels, approvers and reasons, which the requester must not see. A system that shows the outcome to its own users takes it from the webhook or the status call, which carry the outcome alone. To watch the topic:
 
@@ -573,7 +573,7 @@ class ProviderSmsSender implements SmsSender {
 
 Another channel, a chat for example, connects in one of two places:
 
-- **Kafka, from outside.** Every event of the approval engine is published to the `approval-events` topic ([Read every event: Kafka](#read-every-event-kafka)). `ApprovalRequested` carries the eligible approvers' user ids, the deadline, the title and the details; the events after it report each decision and how the request ended, and `ApprovalReminderDue`, when half and when 90% of the time has passed, carries the user ids of the approvers who have not decided. A chat service can subscribe to the topic and post its messages without a change to this application.
+- **Kafka, from outside.** Every event of the approval engine is published to the `approval-events` topic ([Read every event: Kafka](#read-every-event-kafka)). `ApprovalRequested` carries the eligible approvers' user ids, the deadline, the title and the details; other events report each decision and how the request ended, and `ApprovalReminderDue`, when half and when 90% of the time has passed, carries the user ids of the approvers who have not decided. A chat service can subscribe to the topic and post its messages without a change to this application.
 - **A listener, inside.** A new channel is one more listener in the `notification` module, next to the ones that turn events into live updates (`LiveMessages`) and into e-mail and SMS messages (`MessagePlanner`).
 
 ### Audit trail
@@ -594,7 +594,7 @@ No entry holds a password, a key, the hash of a key or a secret. A reminder is n
 | Java 25 | Language | Latest long-term support release: records, pattern matching, virtual threads |
 | Spring Boot | Backend framework | Mature ecosystem, security, transactions |
 | Spring Modulith | Module boundaries, events | Enforced boundaries and a built-in transactional outbox |
-| Apache Kafka (KRaft) | Event streaming | Ordered, replayable event log for systems outside the application |
+| Apache Kafka (KRaft) | Event streaming | Partitioned, replayable event log for systems outside the application |
 | PostgreSQL | Database | `timestamptz`, `numeric`, strong constraints |
 | Hibernate / JPA + Flyway | Persistence, schema migrations | Optimistic locking, versioned schema |
 | Angular 21 + PrimeNG 21 | Frontend | Structured framework, rich data tables. PrimeNG 21 is the last MIT-licensed release; later versions need a commercial license key |
@@ -656,7 +656,7 @@ Swagger UI at `/swagger-ui.html` describes each endpoint with its request, its a
 | `GET` | `/api/config` | anyone | Whether the installation runs with the demo data |
 | `GET` | `/api/demo/users` | anyone, demo only | The people one click away on the login page |
 | `GET` | `/api/auth/code/demo` | staff, demo only | My one-time code to use now |
-| `POST` | `/api/auth/password` | any user, real use only | Choose a password of my own, at the first login |
+| `POST` | `/api/auth/password` | any user, real use only | Choose a password of my own: the step of the first login, and open at any time after it |
 | `POST` | `/api/auth/code/setup` | staff, first login | Start linking my phone: the key and its `otpauth` link |
 | `POST` | `/api/auth/code/confirm` | staff, first login | Finish linking my phone with its first code |
 | `POST` | `/api/requests` | system key | Put a request behind the gate: `201`, or `200` for a repeat |
@@ -766,14 +766,19 @@ multi-level-approval-system/
 
 ## Configuration
 
-All settings come from environment variables; `.env.example` lists them with their defaults. A value that is not valid stops the backend from starting, and the message names the variable.
+All settings come from environment variables; `.env.example` lists them with their defaults. For these settings, a value that is not valid stops the backend from starting, with a message that names the variable:
+
+- `APP_URL`, `NOTIFICATION_LANGUAGE`, `NOTIFICATION_TIME_ZONE` and `SMS_WEBHOOK_URL`;
+- `MAIL_PORT` and `MAIL_FROM`, when `MAIL_HOST` is set;
+- `ENCRYPTION_KEY`, and the development `JWT_SECRET` without the demo data;
+- the `ADMIN_*` variables, while the first admin is made from them.
 
 | Variable | Default | What it sets |
 |---|---|---|
 | `DEMO_DATA` | `true` | The demo users, systems, samples, codes on screen and test boxes. `false` is real use: see below |
-| `JWT_SECRET` | a public development value | The HS256 key that signs access tokens, at least 32 bytes. Refused without the demo data |
+| `JWT_SECRET` | a public development value | The HS256 key that signs access tokens, at least 32 bytes. The development value is refused without the demo data |
 | `TOKEN_LIFETIME` | `1h` | How long an access token lasts |
-| `ENCRYPTION_KEY` | a public development value | The AES-256 key that seals the secrets in the database: 32 bytes in Base64 (`openssl rand -base64 32`). Refused without the demo data |
+| `ENCRYPTION_KEY` | a public development value | The AES-256 key that seals the secrets in the database: 32 bytes in Base64 (`openssl rand -base64 32`). The development value is refused without the demo data |
 | `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PHONE` | unset | Without the demo data, the first admin, created while there is no active admin |
 | `APP_URL` | `http://localhost:${WEB_PORT}` in `docker-compose.yml`; `http://localhost:4200` for a backend run on the host | The address of the web app, which the links in e-mails and SMS open |
 | `NOTIFICATION_LANGUAGE` | `en` | `en` or `tr`: the language of e-mails and SMS |

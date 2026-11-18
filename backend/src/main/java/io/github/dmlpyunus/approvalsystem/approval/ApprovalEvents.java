@@ -8,8 +8,9 @@ import java.util.Set;
 
 /**
  * Events published by the approval engine. Other modules react to these, and every event is also
- * published to the Kafka topic {@value #TOPIC}, keyed by the subject's id so that the events about
- * one subject stay in order.
+ * published to the Kafka topic {@value #TOPIC}, keyed by the subject's id. Each event is published on
+ * its own after its commit, so the topic promises no order between events, not even between those about
+ * one subject.
  */
 public final class ApprovalEvents {
 
