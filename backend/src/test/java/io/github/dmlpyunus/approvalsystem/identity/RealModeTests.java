@@ -373,6 +373,11 @@ class RealModeTests {
 	// Without the demo data
 
 	@Test
+	void theDemoPeopleAreNotListed() {
+		assertThat(mvc.get().uri("/api/demo/users")).hasStatus(HttpStatus.NOT_FOUND);
+	}
+
+	@Test
 	void theConfigTellsThereIsNoDemo() {
 		assertThat(mvc.get().uri("/api/config")).hasStatusOk().bodyJson().isStrictlyEqualTo("{\"demo\":false}");
 	}

@@ -730,6 +730,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/demo/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The people one click away on the login page
+         * @description Open to everyone, also before login, and it exists only with the demo data: without it the answer is 404. Active users only, with no id, e-mail or phone. Ordered by role (trader, requester, approver, admin), approvers by level from high to low, then by name. The level is null for everyone but an approver.
+         */
+        get: operations["people"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/config": {
         parameters: {
             query?: never;
@@ -1199,6 +1219,14 @@ export interface components {
             email?: number;
             /** Format: int32 */
             sms?: number;
+        };
+        DemoPerson: {
+            username?: string;
+            displayName?: string;
+            /** @enum {string} */
+            role?: "TRADER" | "REQUESTER" | "APPROVER" | "ADMIN";
+            /** Format: int32 */
+            level?: number;
         };
         AppConfig: {
             demo?: boolean;
@@ -2285,6 +2313,26 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["Unread"];
+                };
+            };
+        };
+    };
+    people: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["DemoPerson"][];
                 };
             };
         };

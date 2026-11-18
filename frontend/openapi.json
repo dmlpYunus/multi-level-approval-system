@@ -78,6 +78,10 @@
       "description": "Admins add, change, close and reopen users, and without the demo data reset a person's password or code. A refusal is a 409 whose problem detail names its reason: USERNAME_TAKEN, OWN_ACCOUNT, LAST_ADMIN, NO_PHONE_FOR_ROLE, or DEMO_DATA, for an account of the demo itself and for a reset with the demo data on."
     },
     {
+      "name": "Demo",
+      "description": "What the login page shows while the demo data is on"
+    },
+    {
       "name": "Orders",
       "description": "Place and follow stock orders (the demo domain)"
     },
@@ -235,16 +239,6 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "description": "The id was sent before with the same content: the request that was found, and nothing new is opened.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SystemRequestView"
-                }
-              }
-            }
-          },
           "201": {
             "description": "The request is behind the gate. Location is where it is read.",
             "headers": {
@@ -265,18 +259,18 @@
               }
             }
           },
-          "400": {
-            "description": "The body is not valid: a field is missing or blank, a text is over its limit or has a NUL character, or there are more details than allowed.",
+          "200": {
+            "description": "The id was sent before with the same content: the request that was found, and nothing new is opened.",
             "content": {
-              "application/problem+json": {
+              "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProblemDetail"
+                  "$ref": "#/components/schemas/SystemRequestView"
                 }
               }
             }
           },
-          "401": {
-            "description": "The call carries no valid system key: none, an unknown one, the key of a closed system, or a user's token.",
+          "400": {
+            "description": "The body is not valid: a field is missing or blank, a text is over its limit or has a NUL character, or there are more details than allowed.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -297,6 +291,16 @@
           },
           "422": {
             "description": "requestedBy is not the username of an active user, or the level has no policy.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The call carries no valid system key: none, an unknown one, the key of a closed system, or a user's token.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -345,16 +349,6 @@
           "204": {
             "description": "The request is cancelled."
           },
-          "401": {
-            "description": "The call carries no valid system key: none, an unknown one, the key of a closed system, or a user's token.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetail"
-                }
-              }
-            }
-          },
           "404": {
             "description": "The system sent no request with this id.",
             "content": {
@@ -367,6 +361,16 @@
           },
           "409": {
             "description": "The request is no longer waiting for approval.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The call carries no valid system key: none, an unknown one, the key of a closed system, or a user's token.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1133,8 +1137,8 @@
               }
             }
           },
-          "401": {
-            "description": "The call carries no valid system key: none, an unknown one, the key of a closed system, or a user's token.",
+          "404": {
+            "description": "The system sent no request with this id.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1143,8 +1147,8 @@
               }
             }
           },
-          "404": {
-            "description": "The system sent no request with this id.",
+          "401": {
+            "description": "The call carries no valid system key: none, an unknown one, the key of a closed system, or a user's token.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1413,6 +1417,31 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/Unread"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/demo/users": {
+      "get": {
+        "tags": [
+          "Demo"
+        ],
+        "summary": "The people one click away on the login page",
+        "description": "Open to everyone, also before login, and it exists only with the demo data: without it the answer is 404. Active users only, with no id, e-mail or phone. Ordered by role (trader, requester, approver, admin), approvers by level from high to low, then by name. The level is null for everyone but an approver.",
+        "operationId": "people",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DemoPerson"
+                  }
                 }
               }
             }
@@ -2623,6 +2652,30 @@
             "format": "int32"
           },
           "sms": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "DemoPerson": {
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "TRADER",
+              "REQUESTER",
+              "APPROVER",
+              "ADMIN"
+            ]
+          },
+          "level": {
             "type": "integer",
             "format": "int32"
           }

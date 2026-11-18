@@ -58,6 +58,8 @@ export type SetupStep = 'PASSWORD' | 'CODE';
 export type LoginResponse = Omit<Sent<S['LoginResponse']>, 'user' | 'setup'> & { user: UserProfile; setup?: SetupStep };
 /** What GET /api/config answers: demo is true while the demo data is on. */
 export type ConfigResponse = Sent<S['AppConfig']>;
+/** A person the login lists while the demo data is on: no id, e-mail or phone. level is null for everyone but an approver. */
+export type DemoPerson = Omit<Sent<S['DemoPerson']>, 'level'> & { level: number | null };
 /** The caller's one-time code to use now, only with the demo data. code is null while the server accepts none, until validUntil. */
 export type DemoCodeResponse = Omit<Sent<S['DemoCode']>, 'code'> & { code: string | null };
 /** What a phone takes into an authenticator app: the key, in groups of four to type, and the same secret as an otpauth link. */
