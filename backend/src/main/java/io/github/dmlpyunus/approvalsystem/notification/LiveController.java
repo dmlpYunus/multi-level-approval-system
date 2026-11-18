@@ -47,7 +47,8 @@ class LiveController {
 					+ "\"alert\": \"BYPASS\" | \"QUORUM_REDUCED\" | \"NO_APPROVER\"}`. "
 					+ "`inbox` when a message was written for me, only while the demo data is on, for the test mailbox "
 					+ "and phone to show it (`/api/inbox`): `{}`. "
-					+ "Load what changed through the API. The stream ends when the token expires.")
+					+ "Load what changed through the API. The stream ends when the token expires, and at once when an admin "
+					+ "closes the account or resets the password or the code: the token is refused from then on.")
 	@ApiResponse(responseCode = "200", description = "Server-sent events",
 			content = @Content(mediaType = MediaType.TEXT_EVENT_STREAM_VALUE, schema = @Schema(type = "string")))
 	@PreAuthorize("isAuthenticated()")

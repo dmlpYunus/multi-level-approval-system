@@ -58,6 +58,12 @@ class LiveUpdates {
 		send(connection -> connection.admin() || approvers.contains(connection.user()), name, data);
 	}
 
+	/** Ends every stream of {@code user}, and no one else's. The web app opens a new one, and is refused with it. */
+	void disconnect(UserId user) {
+		connections.stream().filter(connection -> connection.user().equals(user))
+			.forEach(connection -> connection.emitter().complete());
+	}
+
 	/** Proxies close connections that stay silent; a comment every 20 seconds keeps them open. */
 	@Scheduled(fixedRate = 20, timeUnit = TimeUnit.SECONDS)
 	void keepAlive() {

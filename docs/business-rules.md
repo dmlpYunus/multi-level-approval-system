@@ -345,7 +345,7 @@ A system sends `POST /api/requests` with its key as `Authorization: Bearer <key>
 - In the demo, a user an admin adds logs in at once with the password `demo`, with a code that is ready. In real use, the admin is shown a one-time password once. At their first login the person chooses a password of their own, of at least 10 characters and at most 72 bytes, and an approver or an admin links a phone.
 - **Closing an account:**
   - the person can no longer log in;
-  - every session they have ends at its next call, not when its token expires;
+  - every session they have ends at once: an open live stream is closed, and any other call is refused, not when its token expires;
   - a closed approver is not eligible for new requests, and messages to a closed person are not sent;
   - the pending requests keep their snapshot ([section 2](#2-approvers)).
 - **Opening it again:** the person logs in again. The sessions that ended stay ended.

@@ -14,14 +14,18 @@ import io.github.dmlpyunus.approvalsystem.approval.QuorumRule;
 import io.github.dmlpyunus.approvalsystem.approval.RequestId;
 import io.github.dmlpyunus.approvalsystem.approval.SubjectRef;
 import io.github.dmlpyunus.approvalsystem.approval.UserId;
+import io.github.dmlpyunus.approvalsystem.audit.AdminChange;
+import io.github.dmlpyunus.approvalsystem.audit.AuditAction;
 import io.github.dmlpyunus.approvalsystem.identity.DemoUsers;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.util.AopTestUtils;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.io.UncheckedIOException;
 import java.net.URI;
@@ -56,6 +60,8 @@ class LiveUpdatesTests {
 	@LocalServerPort int port;
 
 	@Autowired LiveMessages liveMessages;
+	@Autowired ApplicationEventPublisher events;
+	@Autowired TransactionTemplate transactions;
 
 	final HttpClient http = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build();
 	final Map<String, String> tokens = new ConcurrentHashMap<>();
@@ -84,6 +90,81 @@ class LiveUpdatesTests {
 			assertThat(approver2.received()).noneMatch(message -> message.contains(requestId));
 			assertThat(trader.received()).noneMatch(message -> message.startsWith("request"));
 		}
+	}
+
+	@Test
+	void aClosedPersonsOpenStreamEndsAndOthersStayOpen() throws Exception {
+		Added person = addUser();
+		try (Live closed = open(person.username()); Live trader = open("trader")) {
+			call("admin", "POST", "/api/admin/users/" + person.id() + "/close", null);
+
+			closed.completes();
+			// the stream of someone else is still open, and still hears
+			String orderId = read(call("trader", "POST", "/api/orders", LEVEL_3_ORDER), "$.id");
+			trader.next("order", orderId);
+			assertThat(trader.completed()).isFalse();
+		}
+		finally {
+			// reopened, and closed for good: the database is shared
+			call("admin", "POST", "/api/admin/users/" + person.id() + "/reopen", null);
+			closeAdmin(person);
+		}
+	}
+
+	@Test
+	void everyChangeThatEndsTheTokensEndsTheStreamAndNoOtherDoes() throws Exception {
+		// the resets are refused while the demo data is on, so the change is told to the listener as the module tells it
+		for (AuditAction action : List.of(AuditAction.PASSWORD_RESET, AuditAction.CODE_RESET)) {
+			Added person = addUser();
+			try (Live ended = open(person.username())) {
+				liveMessages.on(change(action, person));
+				ended.completes();
+			}
+			finally {
+				closeAdmin(person);
+			}
+		}
+		for (AuditAction action : List.of(AuditAction.USER_CHANGED, AuditAction.USER_REOPENED, AuditAction.USER_ADDED,
+				AuditAction.RULE_CHANGED)) {
+			Added person = addUser();
+			try (Live open = open(person.username())) {
+				liveMessages.on(change(action, person));
+				assertThat(open.stays()).isTrue();
+			}
+			finally {
+				closeAdmin(person);
+			}
+		}
+	}
+
+	@Test
+	void aRolledBackCloseLeavesTheStreamOpen() throws Exception {
+		Added person = addUser();
+		try (Live stream = open(person.username())) {
+			transactions.executeWithoutResult(status -> {
+				events.publishEvent(change(AuditAction.USER_CLOSED, person));
+				status.setRollbackOnly();
+			});
+
+			assertThat(stream.stays()).isTrue();
+		}
+		finally {
+			closeAdmin(person);
+		}
+	}
+
+	private static AdminChange change(AuditAction action, Added person) {
+		return new AdminChange(UUID.randomUUID(), action, new AdminChange.Target("user", person.id(), "Live"),
+				List.of(), Instant.now());
+	}
+
+	/** Adds a user who logs in at once, as the demo data has it. */
+	private Added addUser() throws Exception {
+		String username = "live-" + UUID.randomUUID().toString().substring(0, 8);
+		String added = send(token("admin"), "POST", "/api/admin/users",
+				"{\"displayName\":\"Live\",\"username\":\"" + username + "\",\"email\":\"" + username
+						+ "@example.com\",\"phoneNumber\":\"+905320000000\",\"role\":\"TRADER\"}");
+		return new Added(read(added, "$.user.id"), username);
 	}
 
 	@Test
@@ -368,6 +449,7 @@ class LiveUpdatesTests {
 		private final Stream<String> lines;
 		private final BlockingQueue<String> unread = new LinkedBlockingQueue<>();
 		private final List<String> received = new CopyOnWriteArrayList<>();
+		private final java.util.concurrent.CountDownLatch ended = new java.util.concurrent.CountDownLatch(1);
 
 		Live(Stream<String> lines) {
 			this.lines = lines;
@@ -384,6 +466,20 @@ class LiveUpdatesTests {
 					return message;
 				}
 			}
+		}
+
+		/** The server ended the stream, as soon as it is told to. */
+		void completes() throws InterruptedException {
+			assertThat(ended.await(10, TimeUnit.SECONDS)).as("the stream ends").isTrue();
+		}
+
+		boolean completed() {
+			return ended.getCount() == 0;
+		}
+
+		/** The stream is still open after half a second. */
+		boolean stays() throws InterruptedException {
+			return !ended.await(500, TimeUnit.MILLISECONDS);
 		}
 
 		List<String> received() {
@@ -409,6 +505,9 @@ class LiveUpdatesTests {
 			}
 			catch (UncheckedIOException e) {
 				// the stream was closed
+			}
+			finally {
+				ended.countDown();
 			}
 		}
 
