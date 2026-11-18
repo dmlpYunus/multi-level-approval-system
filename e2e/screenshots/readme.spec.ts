@@ -25,6 +25,8 @@ const PERSON = {
   approver3: { tab: 'staff', name: 'Zeynep Çelik' },
   approver4: { tab: 'staff', name: 'Mert Kaya' },
   approver5: { tab: 'staff', name: 'Elif Demir' },
+  approver5b: { tab: 'staff', name: 'Murat Şen' },
+  approver5c: { tab: 'staff', name: 'Leyla Koç' },
   admin: { tab: 'staff', name: 'Umut Aydın' }
 } as const;
 type Person = keyof typeof PERSON;
@@ -262,8 +264,13 @@ async function bearer(api: APIRequestContext, username: string): Promise<Record<
 
 /**
  * The GIF: the trader's phone and the approvers' side by side, as an order that needs two approvals goes from one to the
- * other. The right one is approver3's phone until she has approved, then approver4's, and a caption under it names who is
- * deciding. It is drawn at twice the pixel density and shown at half that size, so it stays sharp on high-density screens.
+ * other. The right one is the first approver's phone until they have approved, then the second's, and a caption under it
+ * names who is deciding. It is drawn at twice the pixel density and shown at half that size, so it stays sharp on
+ * high-density screens.
+ *
+ * Both GIFs are filmed on one stack, the Turkish one after the English one, so the Turkish one has people of its own: a
+ * trader whose history has no 60,000 lira order of THYAO, and two approvers whose decisions of the day are empty. The
+ * English one's would show the order it has just filmed.
  */
 const GIF = { phone: { width: 390, height: 760 }, side: 28, top: 62, caption: 44, bottom: 20, gap: 40, fps: 15, scale: 2 };
 const FRAME = { width: GIF.phone.width + 2, height: GIF.phone.height + 2 };
@@ -278,18 +285,17 @@ const LIMIT = { ms: 15_000, bytes: 2_000_000 };
 /** The order of the story: 60,000 lira, which is level 3, where two approvals are needed. */
 const ORDER = { symbol: 'THYAO', quantity: 1000, price: 60 };
 
-/** The two who decide, one after the other, with what the app calls them. */
-const DECIDING = [{ who: 'approver3', level: 3 }, { who: 'approver4', level: 4 }] as const;
-
 const DEMO = {
   en: {
-    // the demo trader; the Turkish GIF has the other one, whose history has no 60,000 lira order of THYAO from the English one
-    trader: 'trader', money: 'en-GB', labels: ['Trader', 'Approvers'], deciding: 'Deciding', role: 'Approver, level',
+    // the trader, and the two who decide one after the other, with their levels: the order needs two of level 3 or above
+    trader: 'trader', approvers: [{ who: 'approver3', level: 3 }, { who: 'approver4', level: 4 }],
+    money: 'en-GB', labels: ['Trader', 'Approvers'], deciding: 'Deciding', role: 'Approver, level',
     form: 'New order', symbol: 'Symbol', quantity: 'Quantity', price: /^Price/, send: 'Send order',
     pending: 'Orders awaiting approval', history: 'Order history', executed: 'Executed'
   },
   tr: {
-    trader: 'trader2', money: 'tr-TR', labels: ['Yatırımcı', 'Onaycılar'], deciding: 'Karar veren', role: 'Onaycı, seviye',
+    trader: 'trader2', approvers: [{ who: 'approver5b', level: 5 }, { who: 'approver5c', level: 5 }],
+    money: 'tr-TR', labels: ['Yatırımcı', 'Onaycılar'], deciding: 'Karar veren', role: 'Onaycı, seviye',
     form: 'Yeni emir', symbol: 'Sembol', quantity: 'Adet', price: /^Fiyat/, send: 'Emri gönder',
     pending: 'Onay bekleyen emirler', history: 'Emir geçmişi', executed: 'Gerçekleşti'
   }
@@ -312,7 +318,7 @@ async function recordDemo(browser: Browser, baseURL: string, lang: Lang, file: s
   const amount = new Intl.NumberFormat(text.money, { style: 'currency', currency: 'TRY', currencyDisplay: 'narrowSymbol' })
     .format(ORDER.quantity * ORDER.price);
   const trader = await phone(browser, baseURL, text.trader, lang);
-  const [first, second] = [await phone(browser, baseURL, DECIDING[0].who, lang), await phone(browser, baseURL, DECIDING[1].who, lang)];
+  const [first, second] = [await phone(browser, baseURL, text.approvers[0].who, lang), await phone(browser, baseURL, text.approvers[1].who, lang)];
   // a sample that a login had a demo system send is told with a toast; the film starts with none
   for (const approver of [first, second]) await closeToasts(approver);
 
@@ -323,6 +329,9 @@ async function recordDemo(browser: Browser, baseURL: string, lang: Lang, file: s
   await typeNumber(form.getByLabel(text.price), ORDER.price.toLocaleString(text.money));
   await expect(form.locator('g-amount-block .amt')).toHaveText(amount);
   await trader.evaluate(() => scrollTo(0, 0));
+  // the pointer of the logins and the typing goes to the corner of the bar, so that what comes under it later is not filmed
+  // as hovered
+  for (const page of [trader, first, second]) await page.mouse.move(0, 0);
   // fonts and the first reload after the live stream opens settle
   await pause(1_500);
 
@@ -366,7 +375,7 @@ async function recordDemo(browser: Browser, baseURL: string, lang: Lang, file: s
   mkdirSync(work, { recursive: true });
   const background = path.join(work, 'background.png');
   await paintBackground(browser, baseURL, text.labels, background);
-  const captions = await Promise.all(DECIDING.map(async (deciding, i) => {
+  const captions = await Promise.all(text.approvers.map(async (deciding, i) => {
     const png = path.join(work, `caption-${i}.png`);
     await paintCaption(browser, baseURL, text.deciding, PERSON[deciding.who].name, `${text.role} ${deciding.level}`, png);
     return png;
