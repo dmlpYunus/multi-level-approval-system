@@ -79,7 +79,7 @@ class SecurityConfiguration {
 			(authentication, request) -> new AuthorizationDecision(hasARole(authentication.get())));
 
 	@Bean
-	SecurityFilterChain apiSecurity(HttpSecurity http, JwtAuthenticationConverter roles, AppUserRepository users)
+	SecurityFilterChain apiSecurity(HttpSecurity http, JwtAuthenticationConverter roles, AccountTokens tokens)
 			throws Exception {
 		return http
 			// Tokens travel in the Authorization header, never in cookies, so CSRF does not apply.
@@ -95,7 +95,7 @@ class SecurityConfiguration {
 				.requestMatchers(SETUP_STEPS).authenticated()
 				.anyRequest().access(WITH_A_ROLE))
 			.oauth2ResourceServer(server -> server
-				.jwt(jwt -> jwt.jwtAuthenticationConverter(new ActiveAccountTokens(roles, users))))
+				.jwt(jwt -> jwt.jwtAuthenticationConverter(new ActiveAccountTokens(roles, tokens))))
 			.build();
 	}
 

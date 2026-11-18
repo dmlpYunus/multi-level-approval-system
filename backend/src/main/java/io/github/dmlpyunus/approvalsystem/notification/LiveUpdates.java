@@ -14,6 +14,7 @@ import java.time.Duration;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
@@ -27,8 +28,11 @@ class LiveUpdates {
 
 	private final Set<Connection> connections = ConcurrentHashMap.newKeySet();
 
-	/** Opens a stream for {@code user} that closes when their token expires, or after {@link #MAX_LIFETIME}. */
-	SseEmitter open(UserId user, boolean admin, Duration tokenLifetime) {
+	/**
+	 * Opens a stream for {@code user} that closes when their token expires, or after {@link #MAX_LIFETIME}. Once it is
+	 * registered {@code tokenStillCounts} is asked, and a stream whose token does not is ended before anything is sent.
+	 */
+	SseEmitter open(UserId user, boolean admin, Duration tokenLifetime, BooleanSupplier tokenStillCounts) {
 		Duration lifetime = tokenLifetime.compareTo(MAX_LIFETIME) < 0 ? tokenLifetime : MAX_LIFETIME;
 		SseEmitter emitter = new SseEmitter(Math.max(lifetime.toMillis(), 1));
 		Connection connection = new Connection(user, admin, emitter);
@@ -36,6 +40,13 @@ class LiveUpdates {
 		emitter.onCompletion(() -> connections.remove(connection));
 		emitter.onError(error -> connections.remove(connection));
 		emitter.onTimeout(emitter::complete);
+		// registered before this is asked: see LiveController
+		if (!tokenStillCounts.getAsBoolean()) {
+			// not yet handed to the container, so the completion callback would not run: removed here
+			connections.remove(connection);
+			emitter.complete();
+			return emitter;
+		}
 		// sends the response headers right away, so the browser knows the stream is open
 		send(connection, () -> SseEmitter.event().comment("open"));
 		return emitter;

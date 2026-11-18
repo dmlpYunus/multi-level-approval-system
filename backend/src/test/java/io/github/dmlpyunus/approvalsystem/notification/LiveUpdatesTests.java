@@ -2,6 +2,7 @@ package io.github.dmlpyunus.approvalsystem.notification;
 
 import static io.github.dmlpyunus.approvalsystem.integration.DemoSystems.ANNOUNCEMENTS_KEY;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.awaitility.Awaitility.await;
 
 import com.jayway.jsonpath.JsonPath;
@@ -18,7 +19,19 @@ import io.github.dmlpyunus.approvalsystem.audit.AdminChange;
 import io.github.dmlpyunus.approvalsystem.audit.AuditAction;
 import io.github.dmlpyunus.approvalsystem.identity.DemoUsers;
 import io.github.dmlpyunus.approvalsystem.identity.TokensEnded;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+
 import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
@@ -64,6 +77,8 @@ class LiveUpdatesTests {
 	@Autowired LiveMessages liveMessages;
 	@Autowired ApplicationEventPublisher events;
 	@Autowired TransactionTemplate transactions;
+	@Autowired WebApplicationContext context;
+	@Autowired JwtDecoder jwtDecoder;
 
 	final HttpClient http = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build();
 	final Map<String, String> tokens = new ConcurrentHashMap<>();
@@ -161,6 +176,33 @@ class LiveUpdatesTests {
 			second.completes();
 		}
 		finally {
+			closeAdmin(person);
+		}
+	}
+
+	@Test
+	void aStreamOpenedWithATokenThatNoLongerCountsEndsAtOnce() throws Exception {
+		// the token passed the filter, and the person was closed before the stream was registered: the filter is
+		// stood in for by a ready login, so that the token reaches the code that opens the stream
+		Added person = addUser();
+		try {
+			Jwt token = jwtDecoder.decode(token(person.username()));
+			call("admin", "POST", "/api/admin/users/" + person.id() + "/close", null);
+			MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+
+			MvcResult result = mvc.perform(get("/api/live").accept(MediaType.TEXT_EVENT_STREAM)
+					.with(jwt().authorities(new SimpleGrantedAuthority("ROLE_TRADER")).jwt(login -> login.subject(token.getSubject())
+						.claim("stamp", token.getClaimAsString("stamp"))
+						.issuedAt(token.getIssuedAt()).expiresAt(token.getExpiresAt()))))
+				.andReturn();
+
+			assertThat(result.getResponse().getStatus()).isEqualTo(200);
+			// MockMvc answers at once when the stream is completed, and waits out the two seconds when it is still open
+			assertThatCode(() -> result.getAsyncResult(2000)).as("the stream is still open").doesNotThrowAnyException();
+			assertThat(result.getResponse().getContentAsString()).as("nothing reached it").isEmpty();
+		}
+		finally {
+			call("admin", "POST", "/api/admin/users/" + person.id() + "/reopen", null);
 			closeAdmin(person);
 		}
 	}

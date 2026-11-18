@@ -1,6 +1,7 @@
 package io.github.dmlpyunus.approvalsystem.notification;
 
 import io.github.dmlpyunus.approvalsystem.approval.UserId;
+import io.github.dmlpyunus.approvalsystem.identity.AccountTokens;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -28,10 +29,12 @@ import java.util.UUID;
 class LiveController {
 
 	private final LiveUpdates live;
+	private final AccountTokens accountTokens;
 	private final Clock clock;
 
-	LiveController(LiveUpdates live, Clock clock) {
+	LiveController(LiveUpdates live, AccountTokens accountTokens, Clock clock) {
 		this.live = live;
+		this.accountTokens = accountTokens;
 		this.clock = clock;
 	}
 
@@ -56,7 +59,12 @@ class LiveController {
 	ResponseEntity<SseEmitter> liveStream(@AuthenticationPrincipal Jwt caller, Authentication auth) {
 		boolean admin = auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
 		UserId user = new UserId(UUID.fromString(caller.getSubject()));
-		SseEmitter emitter = live.open(user, admin, Duration.between(clock.instant(), caller.getExpiresAt()));
+		// Register first, check after. The token passed the filter some time ago, and a change that ends tokens can be
+		// committed before the stream is registered: its TokensEnded then finds no stream to end. A check before
+		// registering would leave that gap open. Checked after, either the change was committed before the check, which
+		// sees it, or after the registration, which its TokensEnded finds and ends.
+		SseEmitter emitter = live.open(user, admin, Duration.between(clock.instant(), caller.getExpiresAt()),
+				() -> accountTokens.stillCounts(caller));
 		return ResponseEntity.ok()
 			.cacheControl(CacheControl.noStore())
 			// nginx passes each event on as it comes instead of buffering the stream
