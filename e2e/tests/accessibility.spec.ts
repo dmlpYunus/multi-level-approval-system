@@ -1,9 +1,11 @@
-import { DESKS, announcement, expect, logIn, openCodeField, openDesk, openMailbox, openPhone, pendingOrder, quantity, systemRequest, test, violations } from './support';
+import { DESKS, LOGIN_TABS, announcement, cleanUp, demoSystems, expect, logIn, loginTab, openCodeField, openDesk, openMailbox, openPhone, pendingOrder, pickRequest, quantity, systemRequest, test, violations } from './support';
 
-test('the login page meets WCAG 2.2 AA', async ({ page }) => {
-  await page.goto('/login');
-  expect(await violations(page)).toEqual([]);
-});
+for (const tab of Object.values(LOGIN_TABS)) {
+  test(`the login page with the ${tab} tab meets WCAG 2.2 AA`, async ({ page }) => {
+    await loginTab(page, tab);
+    expect(await violations(page)).toEqual([]);
+  });
+}
 
 for (const [role, path] of DESKS) {
   test(`${path} meets WCAG 2.2 AA`, async ({ page }) => {
@@ -64,12 +66,28 @@ test('a request open at the approver, with the one-time code field open, meets W
   }
 });
 
+test("the admin's desk, once its button has sent a sample request, meets WCAG 2.2 AA", async ({ page, request }) => {
+  const systems = await demoSystems(request);
+  let sent: { title: string; requestId: string } | undefined;
+  try {
+    await openDesk(page, 'admin', '/admin');
+    const answer = page.waitForResponse(response => response.url().endsWith('/api/admin/sample-requests') && response.request().method() === 'POST');
+    await page.getByRole('button', { name: 'Send a sample request', exact: true }).click();
+    sent = await (await answer).json();
+    await expect(page.getByRole('status').filter({ hasText: 'Sample request sent' })).toHaveText(`Sample request sent: ${sent!.title}`);
+    await expect(page.getByRole('button', { name: 'Send a sample request', exact: true })).toBeEnabled();
+    expect(await violations(page)).toEqual([]);
+  } finally {
+    await cleanUp(() => sent && systems.cancel(sent.requestId));
+  }
+});
+
 test('a request open at the admin meets WCAG 2.2 AA', async ({ page, request }) => {
   const order = await pendingOrder(request);
   try {
     await logIn(page, 'admin');
-    await page.getByRole('region', { name: 'Pending requests' }).locator('tbody tr').filter({ hasText: order.amount })
-      .getByRole('button', { name: 'SISE Buy' }).click();
+    await pickRequest(page.getByRole('region', { name: 'Pending requests' }).locator('tbody tr').filter({ hasText: order.amount })
+      .getByRole('button', { name: 'SISE Buy' }));
     await expect(page.getByRole('button', { name: 'Reject request' })).toBeVisible();
     expect(await violations(page)).toEqual([]);
   } finally {

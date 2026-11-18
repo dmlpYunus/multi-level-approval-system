@@ -8,7 +8,7 @@ import { DEMO_KEYS, addAdmin, announcement, bypassAs, cleanUp, closeUser, expect
 // of their delivery, so these tests need no mail server and no SMS provider.
 
 test("a level-4 announcement reaches its approvers' mailbox and phone, and the mail opens the request", async ({ page, request }) => {
-  // level 4: approver4 and approver5 are its eligible approvers, and the level has SMS
+  // level 4: approver4 and the three at level 5 are its eligible approvers, and the level has SMS
   const sent = await announcement(request, 4);
   try {
     await logInAs(page, 'approver4');
@@ -141,7 +141,11 @@ test('the other admin hears of a bypass in the web app, the mailbox and the phon
   }
 });
 
-test('the admin hears of a request that no approver can decide, in the web app and the mailbox', async ({ admin, request }) => {
+// Not run: the demo can no longer make such a request. Level 5 has three demo approvers, so whoever asks there leaves at least
+// two who may decide, and the demo keeps its own people as shipped: an admin may neither close them, change them nor take
+// their codes away. The backend's MessageDeliveryTests set approver5b and approver5c aside in the database for it, which the
+// e2e cannot do.
+test.fixme('the admin hears of a request that no approver can decide, in the web app and the mailbox', async ({ admin, request }) => {
   // the admin's live stream is proved open before the request: the toast comes from a live event alone
   const probe = await liveStreamOpen(request, admin.getByRole('region', { name: 'Pending requests' }));
   const title = `Bakım duyurusu ${quantity(100_000, 999_999)}`;

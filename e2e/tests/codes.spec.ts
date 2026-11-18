@@ -1,4 +1,4 @@
-import { announcement, approveAs, expect, pendingOrder, shownCode, test, wrongCode } from './support';
+import { announcement, approveAs, expect, pendingOrder, pickRequest, shownCode, test, wrongCode } from './support';
 
 // Levels 4 and 5 ask for the approver's one-time code with every approval, and every bypass asks for the admin's. The
 // demo shows each person's code beside the field, and gives it to its owner alone through the API. A code is accepted
@@ -6,8 +6,8 @@ import { announcement, approveAs, expect, pendingOrder, shownCode, test, wrongCo
 // turn: the time a test may take allows for that.
 test.describe.configure({ timeout: 90_000 });
 
-test('a level-4 announcement is approved by two approvers, each with a code of their own, and its requester sees the outcome', async ({ requester, approver, request }) => {
-  // level 4: a majority of its eligible approvers, who are approver4 and approver5
+test('a level-4 announcement is approved by three approvers, each with a code of their own, and its requester sees the outcome', async ({ requester, approver, request }) => {
+  // level 4: a majority of its four eligible approvers, approver4 and the three at level 5, which is three
   const sent = await announcement(request, 4);
   try {
     // the requester's page was open before the system sent it
@@ -15,7 +15,7 @@ test('a level-4 announcement is approved by two approvers, each with a code of t
     await expect(waiting).toContainText('Toplu duyuru');
 
     const row = approver.getByRole('region', { name: 'Requests awaiting approval' }).locator('tbody tr').filter({ hasText: sent.title });
-    await row.getByRole('button', { name: sent.title }).click();
+    await pickRequest(row.getByRole('button', { name: sent.title }));
 
     // the first approval, on screen: the code stands beside the field, and the approval waits for it
     const panel = approver.locator('g-decision-panel');
@@ -26,8 +26,9 @@ test('a level-4 announcement is approved by two approvers, each with a code of t
     await confirm.click();
     await expect(panel.getByText('Waiting for the other approvers.')).toBeVisible();
 
-    // the second, through the API with the code of the other approver, closes it
+    // the second and the third, through the API, each with the code of its approver: the third closes it
     await approveAs(request, 'approver4', sent.requestId);
+    await approveAs(request, 'approver5b', sent.requestId);
     await expect(waiting).toHaveCount(0);
     await expect(requester.getByRole('region', { name: 'Request history' }).locator('tbody tr').filter({ hasText: sent.title })).toContainText('Approved');
   } finally {
@@ -36,11 +37,11 @@ test('a level-4 announcement is approved by two approvers, each with a code of t
 });
 
 test('a code the server does not accept is told on screen, and the approval goes through with the next one', async ({ approver, request }) => {
-  // level 5: every eligible approver, who is approver5 alone
+  // level 5, which asks for the code: three approvals, of which this is the first
   const sent = await announcement(request, 5);
   try {
-    await approver.getByRole('region', { name: 'Requests awaiting approval' }).locator('tbody tr').filter({ hasText: sent.title })
-      .getByRole('button', { name: sent.title }).click();
+    await pickRequest(approver.getByRole('region', { name: 'Requests awaiting approval' }).locator('tbody tr').filter({ hasText: sent.title })
+      .getByRole('button', { name: sent.title }));
 
     const panel = approver.locator('g-decision-panel');
     await panel.getByRole('button', { name: 'Approve', exact: true }).click();
@@ -65,8 +66,8 @@ test('an admin bypasses an order with a one-time code and a reason, and the audi
   const why = 'The client is waiting on the line';
   const order = await pendingOrder(request);
   try {
-    await admin.getByRole('region', { name: 'Pending requests' }).locator('tbody tr').filter({ hasText: order.amount })
-      .getByRole('button', { name: 'SISE Buy' }).click();
+    await pickRequest(admin.getByRole('region', { name: 'Pending requests' }).locator('tbody tr').filter({ hasText: order.amount })
+      .getByRole('button', { name: 'SISE Buy' }));
     await admin.getByRole('button', { name: 'Approve with bypass…' }).click();
 
     // the bypass needs both, and the code stands beside its field: with neither, and with either one cleared, the button is

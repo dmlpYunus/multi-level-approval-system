@@ -1,4 +1,4 @@
-import { expect, historyRow, pendingRow, placeOrder, quantity, test } from './support';
+import { expect, historyRow, pendingRow, pickRequest, placeOrder, quantity, test } from './support';
 
 test('a request reaches the open queue, is approved, and the trader sees the order executed', async ({ trader, approver }) => {
   // level 1: one approval of any approver
@@ -8,7 +8,7 @@ test('a request reaches the open queue, is approved, and the trader sees the ord
   // the approver's queue was open before the order was sent
   const request = approver.getByRole('region', { name: 'Requests awaiting approval' }).locator('tbody tr').filter({ hasText: amount });
   await expect(request).toContainText('Deniz Yılmaz');
-  await request.getByRole('button', { name: 'ASELS Buy' }).click();
+  await pickRequest(request.getByRole('button', { name: 'ASELS Buy' }));
 
   const panel = approver.locator('g-decision-panel');
   await panel.getByRole('button', { name: 'Approve', exact: true }).click();

@@ -59,7 +59,7 @@ test('an approver cannot open their own request', async ({ page, request }) => {
   const title = `Kendi talebim ${quantity(100_000, 999_999)}`;
   const sent = await systemRequest(request, { level: 1, title, requestedBy: 'approver4' });
   try {
-    // approver4 has no button on the login page
+    // approver4 is none of the demo people of logIn, so they log in with the form
     await logInAs(page, 'approver4');
     await expect(page).toHaveURL(/\/approvals$/);
 

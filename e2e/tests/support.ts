@@ -33,23 +33,50 @@ export async function openDesk(page: Page, role: Role, path: string): Promise<vo
   await expect(page.locator('tbody tr, .rows li, .empty').first()).toBeVisible();
 }
 
-const DEMO: Record<Role, { button: RegExp; home: RegExp }> = {
-  trader: { button: /^Trader/, home: /\/orders$/ },
-  requester: { button: /^Requester/, home: /\/my-requests$/ },
-  approver: { button: /^Approver/, home: /\/approvals$/ },
-  admin: { button: /^Admin/, home: /\/admin$/ }
+/** The two tabs of the login page: the traders and the requesters, and the approvers by level from high to low with the admins after them. */
+export const LOGIN_TABS = { users: 'Users', staff: 'Approvers and admins' } as const;
+
+/** The demo person of each role: the tab of the login page they are on, their name and the page they land on. */
+const DEMO: Record<Role, { tab: string; name: string; home: RegExp }> = {
+  trader: { tab: LOGIN_TABS.users, name: 'Deniz Yılmaz', home: /\/orders$/ },
+  requester: { tab: LOGIN_TABS.users, name: 'Ayşe Şahin', home: /\/my-requests$/ },
+  approver: { tab: LOGIN_TABS.staff, name: 'Elif Demir', home: /\/approvals$/ },
+  admin: { tab: LOGIN_TABS.staff, name: 'Umut Aydın', home: /\/admin$/ }
 };
 
-/** Logs in with the role's demo button, the way a reviewer would. */
-export async function logIn(page: Page, role: Role): Promise<void> {
+/**
+ * Opens the login page on one of its {@link LOGIN_TABS} and returns the list of that tab once people are in it: the page
+ * asks the server for them after it has loaded. Each person is a button named by their name, role and an approver's level
+ * ("Elif Demir, Approver, level 5").
+ */
+export async function loginTab(page: Page, tab: string): Promise<Locator> {
   await page.goto('/login');
-  await page.getByRole('button', { name: DEMO[role].button }).click();
+  await page.getByRole('tab', { name: tab, exact: true }).click();
+  const list = page.getByRole('tabpanel', { name: tab, exact: true });
+  await expect(list.getByRole('button').first()).toBeVisible();
+  return list;
+}
+
+/**
+ * The name of a person's row on the login page: their name, then what they are ("Approver, level 5"), or anything after
+ * the name when that is left out. The name stands on a line of its own, so Chrome reads the comma after it with a space
+ * before it ("Elif Demir , Approver, level 5"), and the name allows for that space.
+ */
+export function personRow(name: string, what?: string): RegExp {
+  const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`^${escape(name)} ?, ${what === undefined ? '' : `${escape(what)}$`}`);
+}
+
+/** Logs in as the role's demo person the way a reviewer would: their tab of the login page, then their row. */
+export async function logIn(page: Page, role: Role): Promise<void> {
+  const list = await loginTab(page, DEMO[role].tab);
+  await list.getByRole('button', { name: personRow(DEMO[role].name) }).click();
   await expect(page).toHaveURL(DEMO[role].home);
 }
 
 /**
- * Logs in with a username and the demo password, the way a person with no demo button does: one of the other demo
- * approvers, or a user an admin added. The caller says where that person lands.
+ * Logs in with the form, with a username and the demo password: as a person who is none of the four of {@link logIn},
+ * such as one of the other demo approvers, or a user an admin added. The caller says where that person lands.
  */
 export async function logInAs(page: Page, username: string): Promise<void> {
   await page.goto('/login');
@@ -82,6 +109,17 @@ export const test = base.extend<Record<Role, Page>>({
   approver: ({ browser, baseURL }, use) => loggedIn(browser, baseURL, 'approver', use),
   admin: ({ browser, baseURL }, use) => loggedIn(browser, baseURL, 'admin', use)
 });
+
+/**
+ * Opens a request from the approver's queue or the admin's pending requests, with the button of its row, and returns once
+ * it is the one on screen. Until then the first request of the list is open, as a sample request of the demo systems
+ * usually is, and its spread is taken away and the picked one's drawn a moment after the click: a field filled in or a
+ * button pressed in that moment would be the first request's, and the test's work would go with it.
+ */
+export async function pickRequest(button: Locator): Promise<void> {
+  await button.click();
+  await expect(button).toHaveAttribute('aria-current', 'true');
+}
 
 /**
  * A quantity between {@code min} and {@code max}. Picked at random so that each order's amount, which is how the
@@ -169,6 +207,52 @@ export async function announcement(api: APIRequestContext, level: number) {
 export type Announcement = Awaited<ReturnType<typeof announcement>>;
 
 /**
+ * The titles of the sample requests each demo system sends, in the order it sends them: the announcement system's for the
+ * demo requester, the online shop's for requester2.
+ */
+export const SAMPLES = {
+  announcement: ['Planlı bakım duyurusu', 'Yeni sürüm duyurusu', 'Hizmet kesintisi duyurusu'],
+  priceChange: ['Hafta sonu kampanyası', 'Sezon sonu indirimi']
+};
+
+/** The key of each demo system, by the code it files its requests under. */
+const DEMO_SYSTEMS: Record<string, string> = { announcement: DEMO_KEYS.announcement, 'price-change': DEMO_KEYS.priceChange };
+
+/** A request as the gate gives it, with the system and the system's own id behind it. */
+type GateRequest = { subject: { type: string; id: string } };
+
+/**
+ * What waits under the two demo systems, as an admin sees it, and the way to cancel it, as each system does, with its key
+ * and its own id. It logs the admin in once, here, and keeps that token: the login of an approver or an admin has each demo
+ * system that has nothing pending send a sample request, so a test that must know what was sent logs in no more than it
+ * means to.
+ */
+export async function demoSystems(api: APIRequestContext) {
+  const headers = await bearer(api, 'admin');
+  const cancelled = async (subject: GateRequest['subject']) => {
+    const key = { Authorization: `Bearer ${DEMO_SYSTEMS[subject.type]}` };
+    expect([204, 409]).toContain((await api.post(`/api/requests/${encodeURIComponent(subject.id)}/cancel`, { headers: key })).status());
+  };
+  const pending = async (): Promise<GateRequest[]> => {
+    const answer = await api.get('/api/approvals', { headers, params: { status: 'PENDING_APPROVAL' } });
+    expect(answer.status()).toBe(200);
+    return (await answer.json() as GateRequest[]).filter(request => Object.hasOwn(DEMO_SYSTEMS, request.subject.type));
+  };
+  return {
+    /** Cancels a request of one of the two by the gate's id. One that has been decided is final already, and stays so. */
+    cancel: async (requestId: string) => {
+      const answer = await api.get(`/api/approvals/${requestId}`, { headers });
+      expect(answer.status()).toBe(200);
+      await cancelled((await answer.json() as GateRequest).subject);
+    },
+    /** Cancels every request that waits under the two. */
+    cancelPending: async () => {
+      for (const request of await pending()) await cancelled(request.subject);
+    }
+  };
+}
+
+/**
  * Proves that the live stream of the page is open, for a test that waits for a toast. A toast comes only from a live event:
  * a list that loads again shows none, and a stream that connects late only resyncs the lists, so an event that was sent
  * before the stream was open is lost. A request posted before that moment never shows its toast, and the test would fail
@@ -220,11 +304,12 @@ export async function cleanUp(...steps: (() => unknown)[]): Promise<void> {
 const NEXT_CODE_WAIT_MS = 35_000;
 
 /**
- * Approves a request as one of the demo approvers, through the API: the second approval of a request that needs two. A
- * request at a level that asks for a one-time code is approved with the approver's current demo code, which the demo
- * gives to its owner alone. An approver who has used the codes of this step and of the next is waited for until the step
- * turns (up to {@link NEXT_CODE_WAIT_MS}), so a test that may call this needs a test timeout above that, as codes.spec.ts
- * sets.
+ * Approves a request as one of the demo approvers, through the API: an approval after the one a test gives on screen, such
+ * as the second of a request at level 3, or the second and the third of one at level 4 or 5, which need three (approver5b
+ * and approver5c are the other two at level 5). A request at a level that asks for a one-time code is approved with the
+ * approver's current demo code, which the demo gives to its owner alone. An approver who has used the codes of this step
+ * and of the next is waited for until the step turns (up to {@link NEXT_CODE_WAIT_MS}), so a test that may call this needs
+ * a test timeout above that, as codes.spec.ts sets.
  */
 export async function approveAs(api: APIRequestContext, username: string, requestId: string): Promise<void> {
   const headers = await bearer(api, username);

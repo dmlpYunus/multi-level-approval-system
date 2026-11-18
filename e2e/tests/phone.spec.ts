@@ -1,6 +1,6 @@
 import type { Locator } from '@playwright/test';
 
-import { DEMO_KEYS, DESKS, announcement, cleanUp, expect, liveStreamOpen, logIn, openCodeField, openDesk, openMailbox, openPhone, quantity, systemRequest, test, type Announcement } from './support';
+import { DEMO_KEYS, DESKS, LOGIN_TABS, announcement, cleanUp, expect, liveStreamOpen, logIn, loginTab, openCodeField, openDesk, openMailbox, openPhone, quantity, systemRequest, test, type Announcement } from './support';
 
 test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
@@ -10,10 +10,12 @@ const overflow = () => document.documentElement.scrollWidth - document.documentE
 /** How far what a drawer holds reaches past its own width; anything above zero scrolls sideways inside it. */
 const drawerOverflow = (drawer: Locator) => drawer.locator('.body').evaluate(body => body.scrollWidth - body.clientWidth);
 
-test('the login page fits a phone screen', async ({ page }) => {
-  await page.goto('/login');
-  expect(await page.evaluate(overflow)).toBe(0);
-});
+for (const tab of Object.values(LOGIN_TABS)) {
+  test(`the login page with the ${tab} tab fits a phone screen`, async ({ page }) => {
+    await loginTab(page, tab);
+    expect(await page.evaluate(overflow)).toBe(0);
+  });
+}
 
 for (const [role, path] of DESKS) {
   test(`${path} fits a phone screen`, async ({ page }) => {

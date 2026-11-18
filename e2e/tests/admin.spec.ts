@@ -1,11 +1,11 @@
-import { expect, historyRow, placeOrder, quantity, test } from './support';
+import { expect, historyRow, pickRequest, placeOrder, quantity, test } from './support';
 
 test('an admin rejects a request with a reason, and the audit trail records it intact', async ({ trader, admin }) => {
   // level 2
   const amount = await placeOrder(trader, { symbol: 'KCHOL', quantity: quantity(10, 49), price: 1012.5 });
 
   const request = admin.getByRole('region', { name: 'Pending requests' }).locator('tbody tr').filter({ hasText: amount });
-  await request.getByRole('button', { name: 'KCHOL Buy' }).click();
+  await pickRequest(request.getByRole('button', { name: 'KCHOL Buy' }));
   await admin.getByLabel(/^Rejection reason/).fill('Above the daily limit agreed with the client');
   await admin.getByRole('button', { name: 'Reject request' }).click();
 
