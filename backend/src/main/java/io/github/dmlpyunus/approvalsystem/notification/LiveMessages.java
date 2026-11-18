@@ -9,9 +9,8 @@ import io.github.dmlpyunus.approvalsystem.approval.ApprovalEvents.DecisionRecord
 import io.github.dmlpyunus.approvalsystem.approval.ApprovalService;
 import io.github.dmlpyunus.approvalsystem.approval.RequestId;
 import io.github.dmlpyunus.approvalsystem.approval.UserId;
-import io.github.dmlpyunus.approvalsystem.audit.AdminChange;
-import io.github.dmlpyunus.approvalsystem.audit.AuditAction;
 import io.github.dmlpyunus.approvalsystem.audit.AuditEvents.EntryAppended;
+import io.github.dmlpyunus.approvalsystem.identity.TokensEnded;
 import io.github.dmlpyunus.approvalsystem.trading.OrderEvents.OrderPlaced;
 import io.github.dmlpyunus.approvalsystem.trading.OrderEvents.OrderStatusChanged;
 import org.springframework.modulith.events.ApplicationModuleListener;
@@ -67,10 +66,6 @@ class LiveMessages {
 	enum Change {
 		SUBMITTED, DECIDED, CLOSED
 	}
-
-	/** The changes after which the person's token is no longer accepted, see {@code identity.ActiveAccountTokens}. */
-	private static final Set<AuditAction> ENDS_TOKENS = Set.of(AuditAction.USER_CLOSED, AuditAction.PASSWORD_RESET,
-			AuditAction.CODE_RESET);
 
 	private final LiveUpdates live;
 	private final ApprovalService approvals;
@@ -142,15 +137,13 @@ class LiveMessages {
 	}
 
 	/**
-	 * An admin change that ends the person's tokens, a closing or a reset of the password or of the code, ends their
-	 * open stream as well: the token it was opened with is no longer accepted. It runs after the change commits, so a
-	 * change that rolls back cuts nothing.
+	 * A change that ends the person's tokens, a closing, a reset of the password or of the code, or their own choice of
+	 * a password, ends their open streams as well: the token they were opened with is no longer accepted. It runs after
+	 * the change commits, so a change that rolls back cuts nothing.
 	 */
 	@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
-	void on(AdminChange change) {
-		if (ENDS_TOKENS.contains(change.action()) && "user".equals(change.target().type())) {
-			live.disconnect(new UserId(UUID.fromString(change.target().id())));
-		}
+	void on(TokensEnded event) {
+		live.disconnect(new UserId(event.userId()));
 	}
 
 	/** A request ended. Its approvers hear it, and so does its requester, whom only the request names. */

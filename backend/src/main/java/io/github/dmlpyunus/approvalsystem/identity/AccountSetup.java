@@ -3,6 +3,7 @@ package io.github.dmlpyunus.approvalsystem.identity;
 import io.github.dmlpyunus.approvalsystem.approval.CodeVerdict;
 import io.github.dmlpyunus.approvalsystem.identity.SetupRefused.Reason;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -48,15 +49,17 @@ class AccountSetup {
 	private final PasswordEncoder passwords;
 	private final OneTimeCodes codes;
 	private final AuthService auth;
+	private final ApplicationEventPublisher events;
 	private final Clock clock;
 	private final boolean demo;
 
-	AccountSetup(AppUserRepository users, PasswordEncoder passwords, OneTimeCodes codes, AuthService auth, Clock clock,
-			@Value("${app.demo.enabled}") boolean demo) {
+	AccountSetup(AppUserRepository users, PasswordEncoder passwords, OneTimeCodes codes, AuthService auth,
+			ApplicationEventPublisher events, Clock clock, @Value("${app.demo.enabled}") boolean demo) {
 		this.users = users;
 		this.passwords = passwords;
 		this.codes = codes;
 		this.auth = auth;
+		this.events = events;
 		this.clock = clock;
 		this.demo = demo;
 	}
@@ -65,7 +68,7 @@ class AccountSetup {
 	 * Gives the person the password they chose, in place of the one they have, and answers with the token they have
 	 * now: for the next step, or with their roles. The moment is noted as the new stamp of the person's credentials, and
 	 * a token is accepted only with exactly that stamp ({@link AppUser#acceptsStamp}), so every token issued before
-	 * ends and the answer's goes on.
+	 * ends and the answer's goes on, and {@link TokensEnded} is published so that what they hold open ends with them.
 	 * <p>
 	 * The account is locked from the moment it is read, as an admin's change of it is, so that the two take turns. A
 	 * password given at the moment an admin resets it is checked against what the reset left, and refused, and does not
@@ -94,6 +97,7 @@ class AccountSetup {
 			throw new IllegalArgumentException("The new password must differ from the current one.");
 		}
 		user.choosePassword(passwords.encode(password), clock.instant());
+		events.publishEvent(new TokensEnded(user.id().value()));
 		return auth.issue(user);
 	}
 

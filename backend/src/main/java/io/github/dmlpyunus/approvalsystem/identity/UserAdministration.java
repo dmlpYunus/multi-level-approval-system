@@ -183,6 +183,7 @@ class UserAdministration {
 		}
 		Instant now = clock.instant();
 		user.close(now);
+		events.publishEvent(new TokensEnded(user.id().value()));
 		// last: the trail holds its lock until this transaction commits
 		events.publishEvent(new AdminChange(adminId, AuditAction.USER_CLOSED, target(user), List.of(), now));
 	}
@@ -221,6 +222,7 @@ class UserAdministration {
 		String oneTimePassword = OneTimePassword.generate();
 		Instant now = clock.instant();
 		user.resetPassword(passwords.encode(oneTimePassword), now);
+		events.publishEvent(new TokensEnded(user.id().value()));
 		// last: the trail holds its lock until this transaction commits
 		events.publishEvent(new AdminChange(adminId, AuditAction.PASSWORD_RESET, target(user), List.of(), now));
 		return oneTimePassword;
@@ -245,6 +247,7 @@ class UserAdministration {
 		codes.reset(user.id());
 		Instant now = clock.instant();
 		user.resetCode(now);
+		events.publishEvent(new TokensEnded(user.id().value()));
 		// last: the trail holds its lock until this transaction commits
 		events.publishEvent(new AdminChange(adminId, AuditAction.CODE_RESET, target(user), List.of(), now));
 	}

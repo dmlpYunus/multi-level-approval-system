@@ -349,10 +349,11 @@ A system sends `POST /api/requests` with its key as `Authorization: Bearer <key>
   - a closed approver is not eligible for new requests, and messages to a closed person are not sent;
   - the pending requests keep their snapshot ([section 2](#2-approvers)).
 - **Opening it again:** the person logs in again. The sessions that ended stay ended.
+- **Choosing a password of their own** ends the person's other sessions as well, as a reset does: an open live stream is closed, and any other call with an older token is refused. The answer carries the token they have now.
 - An admin cannot close their own account, and the last active admin cannot be closed.
 - **In real use only:**
-  - **Reset the password:** the admin is shown a new one-time password once. The old password stops working, the person's sessions end, and they choose a password of their own at their next login.
-  - **Reset the code:** the person's phone is taken away and their sessions end. They link a phone again at their next login, and an approver is not eligible for new requests until they have.
+  - **Reset the password:** the admin is shown a new one-time password once. The old password stops working, the person's sessions end (an open live stream is closed), and they choose a password of their own at their next login.
+  - **Reset the code:** the person's phone is taken away and their sessions end (an open live stream is closed). They link a phone again at their next login, and an approver is not eligible for new requests until they have.
 - While the demo data is on, the demo's own accounts stay as they were shipped: they cannot be changed, closed or reopened. The people an admin adds can.
 - Every change goes into the audit trail ([section 11](#11-audit-trail)).
 

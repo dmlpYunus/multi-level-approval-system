@@ -17,6 +17,7 @@ import io.github.dmlpyunus.approvalsystem.approval.UserId;
 import io.github.dmlpyunus.approvalsystem.audit.AdminChange;
 import io.github.dmlpyunus.approvalsystem.audit.AuditAction;
 import io.github.dmlpyunus.approvalsystem.identity.DemoUsers;
+import io.github.dmlpyunus.approvalsystem.identity.TokensEnded;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -119,37 +120,57 @@ class LiveUpdatesTests {
 	}
 
 	@Test
-	void everyChangeThatEndsTheTokensEndsTheStreamAndNoOtherDoes() throws Exception {
-		// the resets are refused while the demo data is on, so the change is told to the listener as the module tells it
-		for (AuditAction action : List.of(AuditAction.PASSWORD_RESET, AuditAction.CODE_RESET)) {
-			Added person = addUser();
-			try (Live ended = open(person.username())) {
-				liveMessages.on(change(action, person));
-				ended.completes();
-			}
-			finally {
-				closeAdmin(person);
-			}
+	void whateverEndsAPersonsTokensEndsTheirStreamAndNothingElseDoes() throws Exception {
+		// the resets and a person's own password change are refused over HTTP while the demo data is on, so the event
+		// they publish is published here as the identity module publishes it, in a transaction; RealModeTests has each of
+		// the four publish it
+		Added person = addUser();
+		try (Live ended = open(person.username()); Live trader = open("trader")) {
+			transactions.executeWithoutResult(status -> events.publishEvent(new TokensEnded(UUID.fromString(person.id()))));
+
+			ended.completes();
+			assertThat(trader.stays()).isTrue();
 		}
-		for (AuditAction action : List.of(AuditAction.USER_CHANGED, AuditAction.USER_REOPENED, AuditAction.USER_ADDED,
-				AuditAction.RULE_CHANGED)) {
-			Added person = addUser();
-			try (Live open = open(person.username())) {
-				liveMessages.on(change(action, person));
+		finally {
+			closeAdmin(person);
+		}
+		// the trail's entries end nothing by themselves, whatever their action: the identity module says what ends tokens
+		for (AuditAction action : List.of(AuditAction.PASSWORD_RESET, AuditAction.CODE_RESET, AuditAction.USER_CLOSED,
+				AuditAction.USER_CHANGED, AuditAction.USER_REOPENED, AuditAction.USER_ADDED, AuditAction.RULE_CHANGED)) {
+			Added other = addUser();
+			try (Live open = open(other.username())) {
+				transactions.executeWithoutResult(status -> events.publishEvent(change(action, other)));
 				assertThat(open.stays()).isTrue();
 			}
 			finally {
-				closeAdmin(person);
+				closeAdmin(other);
 			}
 		}
 	}
 
 	@Test
-	void aRolledBackCloseLeavesTheStreamOpen() throws Exception {
+	void aPersonsOwnPasswordChangeEndsTheirOtherStreams() throws Exception {
+		// The demo data refuses /api/auth/password (the demo people share their passwords), so the stream is opened in
+		// the demo context and the change is told as AccountSetup.choosePassword tells it: TokensEnded, published in the
+		// transaction of the change. RealModeTests, where the step is allowed, has choosePassword publish exactly that.
+		Added person = addUser();
+		try (Live first = open(person.username()); Live second = open(person.username())) {
+			transactions.executeWithoutResult(status -> events.publishEvent(new TokensEnded(UUID.fromString(person.id()))));
+
+			first.completes();
+			second.completes();
+		}
+		finally {
+			closeAdmin(person);
+		}
+	}
+
+	@Test
+	void aRolledBackChangeLeavesTheStreamOpen() throws Exception {
 		Added person = addUser();
 		try (Live stream = open(person.username())) {
 			transactions.executeWithoutResult(status -> {
-				events.publishEvent(change(AuditAction.USER_CLOSED, person));
+				events.publishEvent(new TokensEnded(UUID.fromString(person.id())));
 				status.setRollbackOnly();
 			});
 

@@ -99,7 +99,7 @@ import java.util.stream.IntStream;
 		"app.first-admin.password=" + RealModeTests.ADMIN_PASSWORD, "app.first-admin.name=" + RealModeTests.ADMIN_NAME,
 		"app.first-admin.email=" + RealModeTests.ADMIN_EMAIL, "app.first-admin.phone=" + RealModeTests.ADMIN_PHONE })
 @AutoConfigureMockMvc
-@Import(RealModeTests.Clocks.class)
+@Import({ RealModeTests.Clocks.class, RealModeTests.EndedTokens.class })
 class RealModeTests {
 
 	/** Neither is the development value, which the backend refuses without the demo data. */
@@ -162,6 +162,7 @@ class RealModeTests {
 	@Autowired TransactionTemplate transactions;
 	@Autowired PlatformTransactionManager transactionManager;
 	@Autowired SteerableClock clock;
+	@Autowired EndedTokens ended;
 
 	/** The admins that a test made to manage users with, who are removed when it ends. */
 	final List<UUID> admins = new ArrayList<>();
@@ -1637,7 +1638,70 @@ class RealModeTests {
 				VALUES (?, ?, 'Demo Person', 'demo@example.com', '+905550000001', 'REQUESTER', TRUE)""", id, username);
 	}
 
+	@Test
+	void everyChangeThatEndsTheTokensPublishesTokensEndedOnceAndReopeningPublishesNone() {
+		String admin = tokenOf(login(linkedAdmin().username(), OWN_PASSWORD));
+		String closed = unique("closed");
+		String closedId = read(post(admin, "/api/admin/users", newUser(closed, "TRADER", null)), "$.user.id");
+		String approver = unique("ended");
+		MvcTestResult added = post(admin, "/api/admin/users", newUser(approver, "APPROVER", 1));
+		String approverId = read(added, "$.user.id");
+
+		// closing, and then opening again, which ends nothing
+		ended.clear();
+		assertThat(post(admin, "/api/admin/users/" + closedId + "/close", null)).hasStatus(HttpStatus.NO_CONTENT);
+		assertThat(ended.of(closedId)).hasSize(1);
+		assertThat(post(admin, "/api/admin/users/" + closedId + "/reopen", null)).hasStatus(HttpStatus.NO_CONTENT);
+		assertThat(ended.of(closedId)).hasSize(1);
+
+		// the two resets
+		ended.clear();
+		assertThat(post(admin, "/api/admin/users/" + approverId + "/reset-password", null)).hasStatusOk();
+		assertThat(ended.of(approverId)).hasSize(1);
+		assertThat(post(admin, "/api/admin/users/" + approverId + "/reset-code", null)).hasStatus(HttpStatus.NO_CONTENT);
+		assertThat(ended.of(approverId)).hasSize(2);
+
+		// the person's own password change
+		String own = unique("own");
+		MvcTestResult ownAdded = post(admin, "/api/admin/users", newUser(own, "TRADER", null));
+		String ownId = read(ownAdded, "$.user.id");
+		String token = tokenOf(login(own, read(ownAdded, "$.oneTimePassword")));
+		ended.clear();
+		assertThat(post(token, "/api/auth/password", passwordChange(read(ownAdded, "$.oneTimePassword"), OWN_PASSWORD)))
+			.hasStatusOk();
+		assertThat(ended.all()).containsExactly(new TokensEnded(UUID.fromString(ownId)));
+		// a password that is refused ends nothing
+		ended.clear();
+		assertThat(post(token, "/api/auth/password", passwordChange("not-the-password", OWN_PASSWORD)))
+			.hasStatus4xxClientError();
+		assertThat(ended.all()).isEmpty();
+	}
+
 	// The clock
+
+	/** What was published as {@link TokensEnded}, in the order it was. */
+	@TestConfiguration(proxyBeanMethods = false)
+	static class EndedTokens {
+
+		private final List<TokensEnded> events = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+		@org.springframework.context.event.EventListener
+		void on(TokensEnded event) {
+			events.add(event);
+		}
+
+		void clear() {
+			events.clear();
+		}
+
+		List<TokensEnded> all() {
+			return List.copyOf(events);
+		}
+
+		List<TokensEnded> of(String userId) {
+			return events.stream().filter(event -> event.userId().toString().equals(userId)).toList();
+		}
+	}
 
 	/** Puts the clock of the application under the control of the tests, which leave it to run unless they hold it. */
 	@TestConfiguration(proxyBeanMethods = false)
