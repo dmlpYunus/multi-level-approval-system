@@ -64,7 +64,11 @@ class EmailConfiguration {
 		properties.setProperty("mail.smtp.writetimeout", millis);
 		// JavaMail builds each Message-ID from this address, and without it asks the network for the host's name,
 		// which can take seconds per e-mail
-		properties.setProperty("mail.from", addressToSendFrom(from).getAddress());
+		// the SMTP greeting names this host with mail.smtp.localhost, and without it asks the network for the host's
+		// name on every send; the sender speaks "smtp" even on port 465, so mail.smtp.* is what it reads
+		String address = addressToSendFrom(from).getAddress();
+		properties.setProperty("mail.from", address);
+		properties.setProperty("mail.smtp.localhost", address.substring(address.lastIndexOf('@') + 1));
 		if (number == TLS_PORT) {
 			properties.setProperty("mail.smtp.ssl.enable", "true");
 		}

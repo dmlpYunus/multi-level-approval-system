@@ -143,6 +143,17 @@ class EmailConfigurationTest {
 	}
 
 	@Test
+	void theGreetingTakesTheSendersDomainAndNoHostLookup() {
+		// the SMTP transport names itself in EHLO with mail.smtp.localhost, and without it asks the network for the host's name
+		// on every send; the sender speaks "smtp" on port 465 too, so mail.smtp.* is what it reads
+		withHost().run(started -> assertThat(started.getBean(JavaMailSenderImpl.class).getJavaMailProperties())
+			.containsEntry("mail.smtp.localhost", "example.com"));
+		withHost("app.notifications.mail.port=465")
+			.run(started -> assertThat(started.getBean(JavaMailSenderImpl.class).getJavaMailProperties())
+				.containsEntry("mail.smtp.localhost", "example.com"));
+	}
+
+	@Test
 	void aMessageIdTakesTheSendersDomainAndNoHostLookup() {
 		withHost().run(started -> {
 			JavaMailSenderImpl sender = started.getBean(JavaMailSenderImpl.class);
