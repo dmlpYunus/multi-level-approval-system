@@ -21,10 +21,11 @@ import { AdminStore } from './admin.store';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (sampleFailed()) { <p class="error" role="alert">{{ i18n.t('admin.sampleFailed') }}</p> }
+    <p class="sr-only" role="status">{{ sent() ? i18n.t('admin.sampleSent', { title: sent()! }) : '' }}</p>
     @if (store.failed()) { <p class="error" role="alert">{{ i18n.t('common.error') }} <button type="button" class="g-btn-sm" (click)="store.load()">{{ i18n.t('common.retry') }}</button></p> }
     <section class="g-panel" aria-labelledby="ap-h">
       <header><h1 id="ap-h">{{ i18n.t('nav.adminPending') }}</h1><span class="aside">{{ i18n.t('admin.sorted') }}</span>
-        @if (config.demo()) { <button type="button" class="g-btn ghost sample" [disabled]="sending()" (click)="sendSample()">{{ i18n.t('admin.sendSample') }}</button> }
+        @if (config.demo()) { <button type="button" class="g-btn-sm" [disabled]="sending()" [attr.aria-busy]="sending()" (click)="sendSample()">{{ i18n.t('admin.sendSample') }}</button> }
       </header>
       @if (store.rows().length) {
         <p-table [rowTrackBy]="trackByApproval" [value]="store.rows()" dataKey="approval.id" styleClass="g-table" [resizableColumns]="true" columnResizeMode="expand" [tableStyle]="{ 'table-layout': 'fixed' }">
@@ -73,8 +74,9 @@ import { AdminStore } from './admin.store';
     }`,
   styles: `
     :host { display: grid; gap: 20px; }
+    /* on a phone the sample button takes the line under the heading */
+    header { flex-wrap: wrap; row-gap: 8px; }
     .error { display: flex; align-items: center; gap: 12px; padding: 8px 12px; background: var(--g-no-tint); color: var(--g-no); border-radius: 4px; font-weight: 600; }
-    .sample { margin-left: 12px; height: 32px; }
     .x { display: inline-flex; flex: none; align-items: center; gap: 3px; color: var(--g-warn); font-weight: 700; font-size: 12px; }
     .x .pi { font-size: 11px; }
     .txt { overflow: hidden; text-overflow: ellipsis; }
@@ -94,6 +96,8 @@ export class AdminPendingPage {
   protected readonly config = inject(AppConfig);
   protected readonly sending = signal(false);
   protected readonly sampleFailed = signal(false);
+  /** The title of the sample just sent, for a screen reader. */
+  protected readonly sent = signal<string | null>(null);
   protected readonly selected = computed(() => this.store.find(this.store.focus()));
   protected readonly selectedList = computed(() => { const s = this.selected(); return s ? [s] : []; });
   protected readonly openable = computed(() => new Set(this.store.pending().map(a => a.id)));
@@ -110,8 +114,13 @@ export class AdminPendingPage {
     if (this.sending()) return;
     this.sending.set(true);
     this.sampleFailed.set(false);
+    this.sent.set(null);
     try {
-      await this.store.sendSample();
+      const sample = await this.store.sendSample();
+      // the request just sent opens in place, as the current one, without waiting for the live stream
+      await this.store.load();
+      if (this.store.find(sample.requestId)) this.store.focus.set(sample.requestId);
+      this.sent.set(sample.title);
     } catch {
       this.sampleFailed.set(true);
     } finally {

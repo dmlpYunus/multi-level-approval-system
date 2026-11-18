@@ -136,11 +136,35 @@ describe('AdminPendingPage', () => {
       const posts = backend.match('/api/admin/sample-requests');
       expect(posts.length).toBe(1);
       expect(button(fixture)!.disabled).toBe(true);
+      expect(button(fixture)!.getAttribute('aria-busy')).toBe('true');
       posts[0].flush({ system: 'Duyuru sistemi', title: 'Bakım duyurusu', requestId: 'r9' }, { status: 201, statusText: 'Created' });
+      await answer('/api/approvals', [orderRequest, priceChange]);
       await settle();
       fixture.detectChanges();
       expect(button(fixture)!.disabled).toBe(false);
+      expect(button(fixture)!.getAttribute('aria-busy')).toBe('false');
       expect(fixture.nativeElement.querySelector('.error')).toBeNull();
+    });
+
+    it('opens the request it sent in place, and tells a screen reader its title', async () => {
+      demo.set(true);
+      const fixture = await render();
+      const status = () => fixture.nativeElement.querySelector('[role="status"]')?.textContent?.trim();
+      expect(rows(fixture)[0].classList).toContain('is-current');
+      expect(status()).toBe('');
+
+      button(fixture)!.click();
+      await settle();
+      backend.expectOne('/api/admin/sample-requests').flush({ system: 'Online mağaza', title: 'Hafta sonu kampanyası', requestId: 'r9' }, { status: 201, statusText: 'Created' });
+      // the list is loaded again at once, with the request just sent in it
+      await answer('/api/approvals', [orderRequest, priceChange, request('r9', { type: 'price-change', id: 'shop-18' }, 'Hafta sonu kampanyası')]);
+      await settle();
+      fixture.detectChanges();
+
+      const current = rows(fixture).filter(row => row.classList.contains('is-current'));
+      expect(current).toHaveLength(1);
+      expect(current[0].textContent).toContain('Hafta sonu kampanyası');
+      expect(status()).toBe('Örnek talep gönderildi: Hafta sonu kampanyası');
     });
 
     it('says when no sample could be sent', async () => {

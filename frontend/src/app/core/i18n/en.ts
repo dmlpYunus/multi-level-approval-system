@@ -111,6 +111,7 @@ export const en: Record<MessageKey, string> = {
   'login.password': 'Password',
   'login.submit': 'Log in',
   'login.failed': 'Wrong username or password.',
+  'login.unavailable': 'The login could not be completed.',
   'login.demoPassword': 'Demo password: demo',
   'login.expired': 'Your session has ended. Log in again.',
 
@@ -316,6 +317,7 @@ export const en: Record<MessageKey, string> = {
   'admin.sorted': 'Sorted by time left',
   'admin.sendSample': 'Send a sample request',
   'admin.sampleFailed': 'The sample request was not sent.',
+  'admin.sampleSent': 'Sample request sent: {title}',
   'admin.eligible': 'Eligible approvers',
   'admin.votes': 'Votes',
   'admin.rejectReason': 'Rejection reason',

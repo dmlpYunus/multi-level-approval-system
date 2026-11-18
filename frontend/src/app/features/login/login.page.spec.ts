@@ -82,6 +82,13 @@ describe('LoginPage', () => {
 
   const el = (fixture: ComponentFixture<LoginPage>) => fixture.nativeElement as HTMLElement;
 
+  /** What a screen reader reads of {@code element}: its text, without what is hidden from it. */
+  function spoken(element: Element): string {
+    const copy = element.cloneNode(true) as Element;
+    copy.querySelectorAll('[aria-hidden="true"]').forEach(hidden => hidden.remove());
+    return copy.textContent!.trim();
+  }
+
   function type(fixture: ComponentFixture<LoginPage>, name: string, typed: string): void {
     const box = el(fixture).querySelector(`input[name="${name}"]`) as HTMLInputElement;
     box.value = typed;
@@ -214,7 +221,9 @@ describe('LoginPage', () => {
       fixture.detectChanges();
       expect(tabs[1].getAttribute('aria-selected')).toBe('true');
       expect(names(fixture)).toEqual(['Elif Demir', 'Mert Kaya', 'Umut Aydın']);
-      expect(el(fixture).querySelector('.urow')!.getAttribute('aria-label')).toBe('Elif Demir, Onaycı, seviye 5');
+      // the row is named by what it shows, the initials aside, so its name holds its visible text
+      expect(el(fixture).querySelector('.urow')!.hasAttribute('aria-label')).toBe(false);
+      expect(spoken(el(fixture).querySelector('.urow')!)).toBe('Elif Demir, Onaycı, seviye 5');
       expect(el(fixture).textContent).toContain('Demo şifresi: demo');
       expect(el(fixture).querySelector('form')).not.toBeNull();
     });
@@ -263,6 +272,72 @@ describe('LoginPage', () => {
       expect(el(fixture).querySelectorAll('[role="tab"]')).toHaveLength(2);
       expect(el(fixture).querySelector('.ulist')!.classList).toContain('loading');
       listPeople();
+    });
+
+    it('marks the row being logged in, and keeps every row and the form waiting for it', async () => {
+      await configure(true);
+      vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+      const fixture = await renderWithPeople();
+      const buttons = () => Array.from(el(fixture).querySelectorAll<HTMLButtonElement>('button.urow, button[type="submit"]'));
+
+      el(fixture).querySelectorAll<HTMLButtonElement>('button.urow')[1].click();
+      fixture.detectChanges();
+
+      expect(buttons().map(b => b.disabled)).toEqual([true, true, true]);
+      expect(buttons().map(b => b.getAttribute('aria-busy'))).toEqual(['false', 'true', 'false']);
+      backend.expectOne('/api/auth/login').flush(answer());
+      await vi.waitFor(() => {
+        fixture.detectChanges();
+        expect(buttons().map(b => b.disabled)).toEqual([false, false, false]);
+      });
+    });
+
+    it('marks the form busy while its own login is on its way', async () => {
+      await configure(true);
+      vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+      const fixture = await renderWithPeople();
+
+      type(fixture, 'username', 'approver5');
+      type(fixture, 'password', 'demo');
+      el(fixture).querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+      fixture.detectChanges();
+
+      expect(el(fixture).querySelector('button[type="submit"]')!.getAttribute('aria-busy')).toBe('true');
+      expect(Array.from(el(fixture).querySelectorAll('button.urow')).map(b => b.getAttribute('aria-busy'))).toEqual(['false', 'false']);
+      backend.expectOne('/api/auth/login').flush(answer());
+      await fixture.whenStable();
+    });
+
+    it.each([
+      ['refuses the username or password', 401, 'Kullanıcı adı ya da şifre hatalı.'],
+      ['refuses a blank one', 400, 'Kullanıcı adı ya da şifre hatalı.'],
+      ['fails', 500, 'Giriş yapılamadı.'],
+      ['cannot be reached', 0, 'Giriş yapılamadı.']
+    ] as const)('says what went wrong when the server %s', async (_, status, text) => {
+      await configure(true);
+      const fixture = await renderWithPeople();
+
+      el(fixture).querySelector<HTMLButtonElement>('button.urow')!.click();
+      const sent = backend.expectOne('/api/auth/login');
+      if (status === 0) sent.error(new ProgressEvent('error'));
+      else sent.flush(null, { status, statusText: 'Error' });
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      expect(el(fixture).querySelector('[role="alert"]')!.textContent!.trim()).toBe(text);
+    });
+
+    it('shows the form alone when the server lists nobody', async () => {
+      await configure(true);
+      const fixture = render();
+      listPeople([]);
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      expect(el(fixture).querySelector('[role="tablist"]')).toBeNull();
+      expect(el(fixture).querySelector('.ulist')).toBeNull();
+      expect(el(fixture).textContent).not.toContain('Demo şifresi');
+      expect(el(fixture).querySelector('form')).not.toBeNull();
     });
 
     it('shows the form alone when the people cannot be loaded', async () => {

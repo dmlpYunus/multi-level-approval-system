@@ -20,10 +20,9 @@
         </div>
         <div class="ulist" id="login-panel" role="tabpanel" [attr.aria-labelledby]="'login-tab-' + tab()" [class.loading]="people() === null">
           @for (p of shown(); track p.username) {
-            <button type="button" class="urow" (click)="demo(p)" [disabled]="busy() !== null" [attr.aria-busy]="busy() === p.username"
-              [attr.aria-label]="p.displayName + ', ' + roleLine(p)">
+            <button type="button" class="urow" (click)="demo(p)" [disabled]="busy()" [attr.aria-busy]="busyRow() === p.username">
               <span class="ini" aria-hidden="true">{{ initials(p) }}</span>
-              <span><b>{{ p.displayName }}</b><small>{{ roleLine(p) }}</small></span>
+              <span><b>{{ p.displayName }}</b><span class="sr-only">, </span><small>{{ roleLine(p) }}</small></span>
               <i class="pi pi-chevron-right" aria-hidden="true"></i>
             </button>
           }
@@ -35,10 +34,10 @@
           <input name="username" autocomplete="username" spellcheck="false" [(ngModel)]="username" required /></label>
         <label><span>{{ i18n.t('login.password') }}</span>
           <input type="password" name="password" autocomplete="current-password" [(ngModel)]="password" required /></label>
-        <button type="submit" class="g-btn primary" [disabled]="busy() !== null">{{ i18n.t('login.submit') }}</button>
+        <button type="submit" class="g-btn primary" [disabled]="busy()" [attr.aria-busy]="busy() && busyRow() === null">{{ i18n.t('login.submit') }}</button>
       </form>
-      @if (failed()) {
-        <p class="error" role="alert">{{ i18n.t('login.failed') }}</p>
+      @if (failure(); as failure) {
+        <p class="error" role="alert">{{ i18n.t(failure) }}</p>
       }
       @if (demoShown()) {
         <p class="hint">{{ i18n.t('login.demoPassword') }}</p>

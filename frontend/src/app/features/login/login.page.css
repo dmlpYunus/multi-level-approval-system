@@ -7,17 +7,25 @@ main { padding: 0 16px; }
 .login-body { padding: 4px 16px 18px; display: grid; gap: 14px; }
 .login-sub { font-size: 13px; font-weight: 600; color: var(--g-muted); }
 .seg { display: flex; border: 1px solid var(--g-field); border-radius: 6px; overflow: hidden; height: 38px; background: var(--g-white); }
-.seg button { flex: 1; border: 0; background: var(--g-white); font: inherit; font-weight: 600; color: var(--g-ink); cursor: pointer; }
+/* a name too long for a narrow phone takes two lines inside its tab */
+.seg button { flex: 1; min-width: 0; padding: 0 4px; border: 0; background: var(--g-white); font: inherit; font-weight: 600; line-height: 1.15; color: var(--g-ink); cursor: pointer; }
 .seg button + button { border-left: 1px solid var(--g-field); }
 .seg button:hover:not([aria-selected="true"]) { background: var(--g-paper); }
 .seg button[aria-selected="true"] { background: var(--g-acc); color: var(--g-white); }
 .seg button:focus-visible { outline-offset: -4px; }
+/* the chosen tab is the one that takes the focus: its ring is white on the accent, as on the Al / Sat control */
+.seg button[aria-selected="true"]:focus-visible { outline-color: var(--g-white); }
 .ulist { display: grid; border: 1px solid var(--g-rule); border-radius: 6px; overflow: hidden; }
-.ulist.loading { min-height: 116px; }
-.urow { display: grid; grid-template-columns: 34px minmax(0, 1fr) 14px; align-items: center; gap: 12px; padding: 9px 12px; background: var(--g-white); border: 0; border-bottom: 1px solid var(--g-rule-soft); text-align: left; font: inherit; color: var(--g-ink); cursor: pointer; }
+/* while the people are on their way, the list keeps the room of the four users the first tab shows, so the form does not move when they arrive */
+.ulist.loading { min-height: calc(4 * 60px + 2px); }
+.urow { display: grid; grid-template-columns: 34px minmax(0, 1fr) 14px; align-items: center; gap: 12px; min-height: 60px; padding: 9px 12px; background: var(--g-white); border: 0; border-bottom: 1px solid var(--g-rule-soft); text-align: left; font: inherit; color: var(--g-ink); cursor: pointer; }
 .urow:last-child { border-bottom: 0; }
 .urow:hover:not(:disabled) { background: var(--g-row-hover); }
-.urow:disabled { cursor: progress; opacity: .6; }
+/* the list clips to its corners, so the ring is drawn inside the row */
+.urow:focus-visible { outline-offset: -2px; }
+/* while a login is on its way the rows wait, as every button does; the one being logged in keeps its strength in the wash that marks this one */
+.urow:disabled { cursor: progress; opacity: .75; }
+.urow[aria-busy="true"] { opacity: 1; background: var(--g-acc-tint); }
 .urow .ini { width: 34px; height: 34px; border-radius: 50%; background: var(--g-avatar); color: var(--g-cover); display: grid; place-items: center; font-weight: 700; font-size: 12.5px; }
 .urow b { display: block; font-size: 14px; }
 .urow small { color: var(--g-muted); font-size: 12.5px; }

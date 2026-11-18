@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -71,7 +72,8 @@ export class LoginPage {
       if (!this.demoAsked() || untracked(() => asked)) return;
       asked = true;
       this.api.demoPeople().subscribe({
-        next: people => this.people.set(people),
+        // an empty list offers nobody to click: the form alone, as when the list cannot be loaded
+        next: people => people.length ? this.people.set(people) : this.peopleFailed.set(true),
         error: () => this.peopleFailed.set(true)
       });
     });
@@ -98,30 +100,38 @@ export class LoginPage {
 
   protected username = '';
   protected password = '';
-  protected readonly busy = signal<string | null>(null);
-  protected readonly failed = signal(false);
+  /** A login is on its way: every row and the form wait for it. */
+  protected readonly busy = signal(false);
+  /** The row whose login is on its way, by its username; null while the form's is. */
+  protected readonly busyRow = signal<string | null>(null);
+  /** What the last login that failed says: the username or password was refused, or the login could not be made at all. */
+  protected readonly failure = signal<'login.failed' | 'login.unavailable' | null>(null);
 
   protected async demo(person: DemoPerson): Promise<void> {
-    await this.logIn(person.username, 'demo');
+    await this.logIn(person.username, 'demo', person.username);
   }
 
   protected async submit(): Promise<void> {
     if (!this.username || !this.password) return;
-    await this.logIn(this.username.trim(), this.password);
+    await this.logIn(this.username.trim(), this.password, null);
   }
 
-  private async logIn(username: string, password: string): Promise<void> {
-    this.busy.set(username);
-    this.failed.set(false);
+  private async logIn(username: string, password: string, row: string | null): Promise<void> {
+    this.busy.set(true);
+    this.busyRow.set(row);
+    this.failure.set(null);
     try {
       const user = await this.auth.login(username, password);
       const setup = this.auth.setup();
       // the steps of the first login come first, whatever page was asked for; the role guard of the page decides the rest
       await this.router.navigateByUrl((!setup && pageOfApp(this.next())) || homeOf(user.role as Role, setup));
-    } catch {
-      this.failed.set(true);
+    } catch (error) {
+      // the server refuses a wrong username or password with 401, and a blank one with 400; anything else is no answer on them
+      const refused = error instanceof HttpErrorResponse && (error.status === 401 || error.status === 400);
+      this.failure.set(refused ? 'login.failed' : 'login.unavailable');
     } finally {
-      this.busy.set(null);
+      this.busy.set(false);
+      this.busyRow.set(null);
     }
   }
 }

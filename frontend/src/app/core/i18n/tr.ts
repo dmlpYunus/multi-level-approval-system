@@ -109,6 +109,7 @@ export const tr = {
   'login.password': 'Şifre',
   'login.submit': 'Giriş yap',
   'login.failed': 'Kullanıcı adı ya da şifre hatalı.',
+  'login.unavailable': 'Giriş yapılamadı.',
   'login.demoPassword': 'Demo şifresi: demo',
   'login.expired': 'Oturumunuz sona erdi. Yeniden giriş yapın.',
 
@@ -314,6 +315,7 @@ export const tr = {
   'admin.sorted': 'Kalan süreye göre sıralı',
   'admin.sendSample': 'Örnek talep gönder',
   'admin.sampleFailed': 'Örnek talep gönderilemedi.',
+  'admin.sampleSent': 'Örnek talep gönderildi: {title}',
   'admin.eligible': 'Yetkili onaycı',
   'admin.votes': 'Oylar',
   'admin.rejectReason': 'Ret gerekçesi',

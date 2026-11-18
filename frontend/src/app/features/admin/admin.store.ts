@@ -1,7 +1,7 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 
-import { ApprovalView, OrderView, RequesterContext, UserSummary } from '../../api/models';
+import { ApprovalView, OrderView, RequesterContext, SentSample, UserSummary } from '../../api/models';
 import { Api } from '../../core/api.service';
 import { refreshOnChange } from '../../core/live.service';
 import { RequestTypes } from '../../core/request-types';
@@ -96,9 +96,9 @@ export class AdminStore {
     }
   }
 
-  /** Has a demo system send a sample request. It reaches the list through the live stream, like any request. */
-  async sendSample(): Promise<void> {
-    await firstValueFrom(this.api.sendSampleRequest());
+  /** Has a demo system send a sample request, and says which one it sent. It reaches the list through the live stream, like any request. */
+  sendSample(): Promise<SentSample> {
+    return firstValueFrom(this.api.sendSampleRequest());
   }
 
   async reject(id: string, reason: string): Promise<void> {
