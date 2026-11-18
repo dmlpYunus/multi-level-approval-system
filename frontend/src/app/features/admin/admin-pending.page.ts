@@ -60,7 +60,7 @@ import { AdminStore } from './admin.store';
                 }
               </span></td>
               <td>{{ i18n.t('counts', { approvals: r.approval.approvals, needed: r.approval.requiredApprovals, rejections: r.approval.rejections }) }}
-                @if (r.approval.quorumReduced) { <span class="x"><i class="pi pi-exclamation-triangle" aria-hidden="true"></i><span class="sr-only">{{ i18n.t('leaf.reduced') }}</span></span> }</td>
+                @if (r.approval.quorumReduced) { <span class="x" [attr.title]="i18n.t('leaf.reduced')"><i class="pi pi-arrow-down" aria-hidden="true"></i><span class="sr-only">{{ i18n.t('leaf.reduced') }}</span></span> }</td>
               <td class="num"><g-countdown [deadline]="r.approval.deadline" /></td>
             </tr>
           </ng-template>

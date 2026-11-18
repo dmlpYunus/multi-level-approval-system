@@ -119,7 +119,9 @@ describe('QueueTable', () => {
     const button = marked.querySelectorAll('td')[2].querySelector('button') as HTMLElement;
     const marks = Array.from(button.querySelectorAll('.x'));
     expect(marks.map(m => m.textContent?.trim())).toEqual(['Dikkat: ortalama tutarın 2,3 katı2,3×', 'Onay sayısı düşürüldü']);
-    expect(marks[1].querySelector('.pi-exclamation-triangle')?.getAttribute('aria-hidden')).toBe('true');
+    expect(marks[1].querySelector('.pi-arrow-down')?.getAttribute('aria-hidden')).toBe('true');
+    expect(marks[0].querySelector('.pi-arrow-down')).toBeNull();
+    expect(marks[1].getAttribute('title')).toBe('Onay sayısı düşürüldü');
     expect(marks[1].querySelector('.sr-only')?.textContent).toBe('Onay sayısı düşürüldü');
     expect(marks[1].compareDocumentPosition(button.querySelector('.txt') as Element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(plain.querySelector('.x')).toBeNull();

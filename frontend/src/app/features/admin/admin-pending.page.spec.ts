@@ -127,7 +127,8 @@ describe('AdminPendingPage', () => {
 
     const [marked, plain] = rows(fixture).map(row => row.querySelectorAll('td')[5]);
     expect(marked.textContent?.replace(/\s+/g, ' ').trim()).toBe('1 / 2 onay, 0 ret Onay sayısı düşürüldü');
-    expect(marked.querySelector('.x .pi-exclamation-triangle')?.getAttribute('aria-hidden')).toBe('true');
+    expect(marked.querySelector('.x .pi-arrow-down')?.getAttribute('aria-hidden')).toBe('true');
+    expect(marked.querySelector('.x')?.getAttribute('title')).toBe('Onay sayısı düşürüldü');
     expect(marked.querySelector('.x .sr-only')?.textContent).toBe('Onay sayısı düşürüldü');
     expect(plain.querySelector('.x')).toBeNull();
     expect(fixture.nativeElement.querySelector('p-table .g-flag')).toBeNull();
