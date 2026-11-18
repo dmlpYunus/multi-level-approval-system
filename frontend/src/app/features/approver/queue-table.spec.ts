@@ -108,6 +108,23 @@ describe('QueueTable', () => {
     expect(plain.querySelector('.x')).toBeNull();
   });
 
+  it('marks a request whose approvals needed were reduced in the button of its row, beside the other warnings and before its text', async () => {
+    const reduced: ApprovalView = { ...orderApproval, eligibleApprovers: 3, requiredApprovals: 2, quorumReduced: true };
+    const fixture = await render([
+      { approval: reduced, order, context: context(2.3) },
+      { approval: priceChange, order: null, context: null }
+    ]);
+
+    const [marked, plain] = body(fixture);
+    const button = marked.querySelectorAll('td')[2].querySelector('button') as HTMLElement;
+    const marks = Array.from(button.querySelectorAll('.x'));
+    expect(marks.map(m => m.textContent?.trim())).toEqual(['Dikkat: ortalama tutarın 2,3 katı2,3×', 'Onay sayısı düşürüldü']);
+    expect(marks[1].querySelector('.pi-exclamation-triangle')?.getAttribute('aria-hidden')).toBe('true');
+    expect(marks[1].querySelector('.sr-only')?.textContent).toBe('Onay sayısı düşürüldü');
+    expect(marks[1].compareDocumentPosition(button.querySelector('.txt') as Element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(plain.querySelector('.x')).toBeNull();
+  });
+
   it('opens a request from the button in its row', async () => {
     const fixture = await render([{ approval: priceChange, order: null, context: null }]);
     const opened: string[] = [];

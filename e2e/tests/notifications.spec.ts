@@ -164,14 +164,14 @@ test('the admin hears of a request whose quorum was reduced, in the web app and 
     await expect(admin).toHaveURL(/\/admin$/);
     await expect(toast).toHaveCount(0);
 
-    // on the admin's desk: the request's approval rule is marked beside its count, and its row is not
+    // on the admin's desk: the request's approval rule is marked beside its count, and so is its row
     const row = admin.getByRole('region', { name: 'Pending requests' }).locator('tbody tr').filter({ hasText: sent.title });
     await pickRequest(row.getByRole('button', { name: sent.title }));
     const facts = admin.locator('g-request-facts');
     await expect(facts.getByRole('heading', { name: sent.title })).toBeVisible();
     await expect(facts.locator('dt', { hasText: 'Approval rule' }).locator('xpath=following-sibling::dd[1]'))
       .toHaveText('2 of 3 eligible approvers Approvals needed reduced');
-    await expect(row).not.toContainText('Approvals needed reduced');
+    await expect(row.locator('.x').filter({ hasText: 'Approvals needed reduced' })).toHaveCount(1);
 
     // in the mailbox, with a link that says where it leads
     const mailbox = await openMailbox(admin);

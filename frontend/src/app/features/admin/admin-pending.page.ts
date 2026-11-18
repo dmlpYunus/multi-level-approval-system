@@ -59,7 +59,8 @@ import { AdminStore } from './admin.store';
                     <b>{{ store.users()[id]?.displayName }}</b> {{ v ? i18n.t(v.verdict === 'APPROVE' ? 'vote.approved' : 'vote.rejected') + ' ' + i18n.time(v.decidedAt) : i18n.t('vote.waiting') }}</span>
                 }
               </span></td>
-              <td>{{ i18n.t('counts', { approvals: r.approval.approvals, needed: r.approval.requiredApprovals, rejections: r.approval.rejections }) }}</td>
+              <td>{{ i18n.t('counts', { approvals: r.approval.approvals, needed: r.approval.requiredApprovals, rejections: r.approval.rejections }) }}
+                @if (r.approval.quorumReduced) { <span class="x"><i class="pi pi-exclamation-triangle" aria-hidden="true"></i><span class="sr-only">{{ i18n.t('leaf.reduced') }}</span></span> }</td>
               <td class="num"><g-countdown [deadline]="r.approval.deadline" /></td>
             </tr>
           </ng-template>

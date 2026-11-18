@@ -121,10 +121,15 @@ describe('AdminPendingPage', () => {
     expect(fixture.nativeElement.querySelector('g-request-spread .g-flag')?.textContent?.trim()).toBe('Yok');
   });
 
-  it('marks a request whose approvals needed were reduced on its leaf, not in its row', async () => {
+  it('marks a request whose approvals needed were reduced beside its count in its row, and on its leaf', async () => {
     const reduced: ApprovalView = { ...orderRequest, eligibleApprovers: 3, requiredApprovals: 2, quorumReduced: true };
     const fixture = await render([reduced, priceChange]);
 
+    const [marked, plain] = rows(fixture).map(row => row.querySelectorAll('td')[5]);
+    expect(marked.textContent?.replace(/\s+/g, ' ').trim()).toBe('1 / 2 onay, 0 ret Onay sayısı düşürüldü');
+    expect(marked.querySelector('.x .pi-exclamation-triangle')?.getAttribute('aria-hidden')).toBe('true');
+    expect(marked.querySelector('.x .sr-only')?.textContent).toBe('Onay sayısı düşürüldü');
+    expect(plain.querySelector('.x')).toBeNull();
     expect(fixture.nativeElement.querySelector('p-table .g-flag')).toBeNull();
     expect(fixture.nativeElement.querySelector('g-request-spread .g-flag')?.textContent?.trim()).toBe('Onay sayısı düşürüldü');
   });
