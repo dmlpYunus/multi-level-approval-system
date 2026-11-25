@@ -123,9 +123,9 @@ class SystemAdministrationTests {
 			assertThat(key).startsWith("mlas_");
 			assertThat(secret).startsWith("whsec_");
 			assertThat(added).bodyJson().extractingPath("$.system").asMap()
-				.containsOnlyKeys("id", "name", "requestType", "code", "webhookUrl", "active", "createdAt", "demo")
+				.containsOnlyKeys("id", "name", "requestTypeTr", "requestTypeEn", "code", "webhookUrl", "active", "createdAt", "demo")
 				.containsEntry("name", "Online mağaza " + code)
-				.containsEntry("requestType", "Fiyat değişikliği")
+				.containsEntry("requestTypeTr", "Fiyat değişikliği")
 				.containsEntry("code", code)
 				.containsEntry("webhookUrl", webhook)
 				.containsEntry("active", true);
@@ -155,7 +155,7 @@ class SystemAdministrationTests {
 			assertThat(list).hasStatusOk();
 			assertThat(list).bodyJson().extractingPath("$[?(@.id == '" + id + "')]").asArray().singleElement()
 				.asInstanceOf(InstanceOfAssertFactories.MAP)
-				.containsOnlyKeys("id", "name", "requestType", "code", "webhookUrl", "active", "createdAt", "demo")
+				.containsOnlyKeys("id", "name", "requestTypeTr", "requestTypeEn", "code", "webhookUrl", "active", "createdAt", "demo")
 				.containsEntry("code", code)
 				.containsEntry("webhookUrl", webhook)
 				.containsEntry("active", true);
@@ -171,10 +171,79 @@ class SystemAdministrationTests {
 				.containsEntry("title", "Online mağaza " + code)
 				.containsEntry("requestId", null);
 			assertThat(changesOf(entry)).containsExactly("name: null -> Online mağaza " + code,
-					"requestType: null -> Fiyat değişikliği", "code: null -> " + code,
+					"requestTypeTr: null -> Fiyat değişikliği", "code: null -> " + code,
 					"webhookUrl: null -> " + webhook);
 			assertThat(entry.toString()).doesNotContain(key, secret, SystemKey.hash(key), "mlas_", "whsec_");
 		}
+	}
+
+	@Test
+	void aSystemAddedWithBothRequestTypesHasBothInTheTrail() {
+		String code = unique("both");
+
+		MvcTestResult added = add("admin", system("Both " + code, "Fiyat değişikliği", "Price change", code, null));
+
+		assertThat(added).hasStatus(HttpStatus.CREATED);
+		assertThat(added).bodyJson().extractingPath("$.system").asMap()
+			.containsEntry("requestTypeTr", "Fiyat değişikliği").containsEntry("requestTypeEn", "Price change");
+		assertThat(changesOf(trailOf(read(added, "$.system.id")).getFirst())).containsExactly(
+				"name: null -> Both " + code, "requestTypeTr: null -> Fiyat değişikliği",
+				"requestTypeEn: null -> Price change", "code: null -> " + code);
+	}
+
+	@Test
+	void aSystemAddedWithOnlyATurkishRequestTypeRecordsNoEnglishOne() {
+		String code = unique("turkish");
+
+		MvcTestResult added = add("admin", system("Turkish " + code, "Talep", code, null));
+
+		assertThat(added).hasStatus(HttpStatus.CREATED);
+		assertThat(added).bodyJson().extractingPath("$.system.requestTypeEn").isNull();
+		assertThat(changesOf(trailOf(read(added, "$.system.id")).getFirst()))
+			.containsExactly("name: null -> Turkish " + code, "requestTypeTr: null -> Talep", "code: null -> " + code);
+	}
+
+	@Test
+	void clearingOneRequestTypeStoresItAsNotGivenAndTheOtherStillShows() {
+		String code = unique("cleared");
+		String id = read(add("admin", system("Cleared " + code, "Fiyat değişikliği", "Price change", code, null)),
+				"$.system.id");
+
+		MvcTestResult changed = change("admin", id, systemChange("Cleared " + code, "Fiyat değişikliği", "  ", null));
+
+		assertThat(changed).hasStatusOk();
+		assertThat(changed).bodyJson().extractingPath("$.requestTypeEn").isNull();
+		assertThat(changesOf(trailOf(id).getFirst())).containsExactly("requestTypeEn: Price change -> null");
+		assertThat(jdbc.queryForObject("SELECT request_type_en FROM connected_system WHERE id = ?::uuid", String.class,
+				id)).isNull();
+		MvcTestResult types = demo.as("admin", mvc.get().uri("/api/request-types"));
+		assertThat(types).bodyJson().extractingPath("$[?(@.type == '" + code + "')].nameTr").asArray()
+			.containsExactly("Fiyat değişikliği");
+		assertThat(types).bodyJson().extractingPath("$[?(@.type == '" + code + "')].nameEn").asArray()
+			.containsExactly((Object) null);
+		assertThat(demo.as("admin", mvc.get().uri("/api/audit/check")))
+			.bodyJson().extractingPath("$.intact").isEqualTo(true);
+	}
+
+	@Test
+	void clearingBothRequestTypesIsRefusedAndChangesNothing() {
+		String code = unique("named");
+		String id = read(add("admin", system("Named " + code, "Fiyat değişikliği", "Price change", code, null)),
+				"$.system.id");
+		long end = endOfTrail();
+
+		assertThat(change("admin", id, systemChange("Renamed " + code, "", "   ", null)))
+			.hasStatus(HttpStatus.BAD_REQUEST);
+		assertThat(change("admin", id, systemChange("Renamed " + code, null, null, null)))
+			.hasStatus(HttpStatus.BAD_REQUEST);
+
+		assertThat(endOfTrail()).isEqualTo(end);
+		assertThat(demo.as("admin", mvc.get().uri(ADMIN_SYSTEMS)))
+			.bodyJson().extractingPath("$[?(@.id == '" + id + "')]").asArray().singleElement()
+			.asInstanceOf(InstanceOfAssertFactories.MAP)
+			.containsEntry("name", "Named " + code)
+			.containsEntry("requestTypeTr", "Fiyat değişikliği")
+			.containsEntry("requestTypeEn", "Price change");
 	}
 
 	@Test
@@ -186,7 +255,7 @@ class SystemAdministrationTests {
 		assertThat(added).hasStatus(HttpStatus.CREATED);
 		assertThat(added).bodyJson().extractingPath("$.system.webhookUrl").isNull();
 		assertThat(changesOf(trailOf(read(added, "$.system.id")).getFirst()))
-			.containsExactly("name: null -> Quiet " + code, "requestType: null -> Talep", "code: null -> " + code);
+			.containsExactly("name: null -> Quiet " + code, "requestTypeTr: null -> Talep", "code: null -> " + code);
 	}
 
 	@Test
@@ -204,7 +273,7 @@ class SystemAdministrationTests {
 		assertThat(list).bodyJson().extractingPath("$[?(@.id == '" + DemoSystems.PRICE_CHANGES + "')]").asArray()
 			.singleElement().asInstanceOf(InstanceOfAssertFactories.MAP)
 			.containsEntry("code", "price-change")
-			.containsEntry("requestType", "Fiyat değişikliği")
+			.containsEntry("requestTypeTr", "Fiyat değişikliği")
 			.containsEntry("webhookUrl", null)
 			.containsEntry("active", true);
 		assertThat(list).bodyJson().extractingPath("$[?(@.id == '" + id + "')].code").asArray().containsExactly(code);
@@ -312,10 +381,10 @@ class SystemAdministrationTests {
 
 		assertThat(changed).hasStatusOk();
 		assertThat(changed).bodyJson().extractingPath("$").asMap()
-			.containsOnlyKeys("id", "name", "requestType", "code", "webhookUrl", "active", "createdAt", "demo")
+			.containsOnlyKeys("id", "name", "requestTypeTr", "requestTypeEn", "code", "webhookUrl", "active", "createdAt", "demo")
 			.containsEntry("id", id)
 			.containsEntry("name", "Yeni ad " + code)
-			.containsEntry("requestType", "Yeni talep")
+			.containsEntry("requestTypeTr", "Yeni talep")
 			.containsEntry("code", code)
 			.containsEntry("webhookUrl", "https://hooks.example.org/gate")
 			.containsEntry("active", true);
@@ -323,7 +392,7 @@ class SystemAdministrationTests {
 		assertThat(demo.as("admin", mvc.get().uri(ADMIN_SYSTEMS)))
 			.bodyJson().extractingPath("$[?(@.id == '" + id + "')].name").asArray().containsExactly("Yeni ad " + code);
 		MvcTestResult types = demo.as("admin", mvc.get().uri("/api/request-types"));
-		assertThat(types).bodyJson().extractingPath("$[?(@.type == '" + code + "')].name").asArray()
+		assertThat(types).bodyJson().extractingPath("$[?(@.type == '" + code + "')].nameTr").asArray()
 			.containsExactly("Yeni talep");
 		assertThat(types).bodyJson().extractingPath("$[?(@.type == '" + code + "')].system").asArray()
 			.containsExactly("Yeni ad " + code);
@@ -335,7 +404,7 @@ class SystemAdministrationTests {
 			.containsEntry("actorId", "00000000-0000-0000-0000-000000000099")
 			.containsEntry("title", "Yeni ad " + code);
 		assertThat(changesOf(entry)).containsExactly("name: Changed " + code + " -> Yeni ad " + code,
-				"requestType: Eski talep -> Yeni talep", "webhookUrl: null -> https://hooks.example.org/gate");
+				"requestTypeTr: Eski talep -> Yeni talep", "webhookUrl: null -> https://hooks.example.org/gate");
 
 		// a webhook that is left out is taken away, and only that is recorded
 		assertThat(change("admin", id, systemChange("Yeni ad " + code, "Yeni talep", null))).hasStatusOk()
@@ -367,7 +436,7 @@ class SystemAdministrationTests {
 		String id = read(add("admin", system("Fixed " + code, "Talep", code, null)), "$.system.id");
 
 		// a body that says otherwise: what it says of the code is not read
-		MvcTestResult changed = change("admin", id, "{\"name\":\"Fixed " + code + "\",\"requestType\":\"Başka talep\","
+		MvcTestResult changed = change("admin", id, "{\"name\":\"Fixed " + code + "\",\"requestTypeTr\":\"Başka talep\","
 				+ "\"webhookUrl\":null,\"code\":\"somebody-else\"}");
 
 		assertThat(changed).hasStatusOk();
@@ -375,7 +444,7 @@ class SystemAdministrationTests {
 		assertThat(jdbc.queryForObject("SELECT code FROM connected_system WHERE id = ?::uuid", String.class, id))
 			.isEqualTo(code);
 		// only the type changed, and the code that was sent is not in the trail
-		assertThat(changesOf(trailOf(id).getFirst())).containsExactly("requestType: Talep -> Başka talep");
+		assertThat(changesOf(trailOf(id).getFirst())).containsExactly("requestTypeTr: Talep -> Başka talep");
 	}
 
 	// Closing and reopening
@@ -519,9 +588,9 @@ class SystemAdministrationTests {
 		assertThat(demo.as("admin", mvc.put().uri(ADMIN_SYSTEMS + "/{id}", id))).hasStatus(HttpStatus.BAD_REQUEST);
 
 		assertThat(endOfTrail()).isEqualTo(end);
-		assertThat(jdbc.queryForMap("SELECT name, request_type, webhook_url FROM connected_system WHERE id = ?::uuid",
+		assertThat(jdbc.queryForMap("SELECT name, request_type_tr, webhook_url FROM connected_system WHERE id = ?::uuid",
 				id))
-			.containsEntry("name", "Limited " + code).containsEntry("request_type", "Talep")
+			.containsEntry("name", "Limited " + code).containsEntry("request_type_tr", "Talep")
 			.containsEntry("webhook_url", WEBHOOK);
 	}
 
@@ -624,9 +693,9 @@ class SystemAdministrationTests {
 		// nothing was recorded, and they are as they were: open, with the details they started with, and with the keys
 		// the README gives
 		assertThat(endOfTrail()).isEqualTo(end);
-		assertThat(jdbc.queryForMap("SELECT name, request_type, webhook_url, key_hash, active FROM connected_system "
+		assertThat(jdbc.queryForMap("SELECT name, request_type_tr, webhook_url, key_hash, active FROM connected_system "
 				+ "WHERE id = ?", DemoSystems.PRICE_CHANGES))
-			.containsEntry("name", "Online mağaza").containsEntry("request_type", "Fiyat değişikliği")
+			.containsEntry("name", "Online mağaza").containsEntry("request_type_tr", "Fiyat değişikliği")
 			.containsEntry("webhook_url", null).containsEntry("key_hash", SystemKey.hash(DemoSystems.PRICE_CHANGES_KEY))
 			.containsEntry("active", true);
 		assertTheKeyWorks(DemoSystems.PRICE_CHANGES_KEY);
@@ -707,10 +776,11 @@ class SystemAdministrationTests {
 	@Test
 	void concurrentChangesRecordWhatEachOneReplaced() throws Exception {
 		String code = unique("raced");
-		AddedSystem added = administration.add(DemoUsers.ADMIN, new NewSystem("Raced " + code, "Talep", code, null));
+		AddedSystem added = administration.add(DemoUsers.ADMIN, new NewSystem("Raced " + code, "Talep", null, code,
+				null));
 		UUID id = added.system().id();
-		SystemChange toFirst = new SystemChange("First " + code, "Talep", null);
-		SystemChange toSecond = new SystemChange("Second " + code, "Talep", null);
+		SystemChange toFirst = new SystemChange("First " + code, "Talep", null, null);
+		SystemChange toSecond = new SystemChange("Second " + code, "Talep", null, null);
 		List<Future<SystemAdminView>> second = new ArrayList<>();
 		try (ExecutorService admins = Executors.newSingleThreadExecutor()) {
 			transactions.executeWithoutResult(first -> {
@@ -815,7 +885,7 @@ class SystemAdministrationTests {
 	@Test
 	void aCodeTakenAtTheSameMomentIsRefused() throws Exception {
 		String code = unique("twice");
-		NewSystem body = new NewSystem("Added " + code, "Talep", code, null);
+		NewSystem body = new NewSystem("Added " + code, "Talep", null, code, null);
 		List<Future<AddedSystem>> second = new ArrayList<>();
 		LoggingSystem logging = LoggingSystem.get(getClass().getClassLoader());
 		logging.setLogLevel(HIBERNATE_JDBC_ERRORS, LogLevel.OFF);
@@ -976,22 +1046,40 @@ class SystemAdministrationTests {
 
 	// The bodies
 
-	private static String system(String name, String requestType, String code, String webhookUrl) {
-		return rawSystem(json(name), json(requestType), json(code), json(webhookUrl));
+	private static String system(String name, String requestTypeTr, String code, String webhookUrl) {
+		return rawSystem(json(name), json(requestTypeTr), json(code), json(webhookUrl));
 	}
 
-	/** The body of an added system, each value as JSON text: a value of null is sent as null. */
-	private static String rawSystem(String name, String requestType, String code, String webhookUrl) {
-		return "{\"name\":" + name + ",\"requestType\":" + requestType + ",\"code\":" + code + ",\"webhookUrl\":"
-				+ webhookUrl + "}";
+	/** An added system with a request type in both languages. */
+	private static String system(String name, String requestTypeTr, String requestTypeEn, String code,
+			String webhookUrl) {
+		return "{\"name\":" + json(name) + ",\"requestTypeTr\":" + json(requestTypeTr) + ",\"requestTypeEn\":"
+				+ json(requestTypeEn) + ",\"code\":" + json(code) + ",\"webhookUrl\":" + json(webhookUrl) + "}";
 	}
 
-	private static String systemChange(String name, String requestType, String webhookUrl) {
-		return rawChange(json(name), json(requestType), json(webhookUrl));
+	/**
+	 * The body of an added system, each value as JSON text: a value of null is sent as null. The request type is the
+	 * Turkish one, and the English one is left out.
+	 */
+	private static String rawSystem(String name, String requestTypeTr, String code, String webhookUrl) {
+		return "{\"name\":" + name + ",\"requestTypeTr\":" + requestTypeTr + ",\"code\":" + code
+				+ ",\"webhookUrl\":" + webhookUrl + "}";
 	}
 
-	private static String rawChange(String name, String requestType, String webhookUrl) {
-		return "{\"name\":" + name + ",\"requestType\":" + requestType + ",\"webhookUrl\":" + webhookUrl + "}";
+	private static String systemChange(String name, String requestTypeTr, String webhookUrl) {
+		return rawChange(json(name), json(requestTypeTr), json(webhookUrl));
+	}
+
+	/** A change with a request type in both languages. */
+	private static String systemChange(String name, String requestTypeTr, String requestTypeEn, String webhookUrl) {
+		return "{\"name\":" + json(name) + ",\"requestTypeTr\":" + json(requestTypeTr) + ",\"requestTypeEn\":"
+				+ json(requestTypeEn) + ",\"webhookUrl\":" + json(webhookUrl) + "}";
+	}
+
+	/** The body of a change, each value as JSON text. The request type is the Turkish one, and the English is left out. */
+	private static String rawChange(String name, String requestTypeTr, String webhookUrl) {
+		return "{\"name\":" + name + ",\"requestTypeTr\":" + requestTypeTr + ",\"webhookUrl\":" + webhookUrl
+				+ "}";
 	}
 
 	/** Text as JSON, quoted: null is sent as null. Nothing here needs escaping. */

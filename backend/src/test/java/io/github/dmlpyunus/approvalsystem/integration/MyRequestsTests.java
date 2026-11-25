@@ -40,7 +40,7 @@ import java.util.UUID;
 class MyRequestsTests {
 
 	/** What a requester is shown of a request: nothing about how it is decided. */
-	static final List<String> SHOWN = List.of("requestId", "type", "kind", "title", "status", "submittedAt",
+	static final List<String> SHOWN = List.of("requestId", "type", "title", "status", "submittedAt",
 			"decideBy");
 
 	@Autowired MockMvcTester mvc;
@@ -79,36 +79,18 @@ class MyRequestsTests {
 		// The one that waits has the time by which it must be decided, the one that was cancelled has not
 		assertThat(mine).bodyJson().extractingPath("$[?(@.requestId == '" + waitingRequest + "')]").asArray()
 			.singleElement().asInstanceOf(MAP)
-			.containsOnlyKeys("requestId", "type", "kind", "title", "status", "submittedAt", "decideBy")
+			.containsOnlyKeys("requestId", "type", "title", "status", "submittedAt", "decideBy")
 			.containsEntry("type", "price-change")
-			.containsEntry("kind", "Fiyat değişikliği")
 			.containsEntry("title", "Kulaklık indirimi %20")
 			.containsEntry("status", "PENDING_APPROVAL")
 			// as the system was told
 			.containsEntry("decideBy", read(waiting, "$.decideBy"));
 		assertThat(mine).bodyJson().extractingPath("$[?(@.requestId == '" + withdrawnRequest + "')]").asArray()
 			.singleElement().asInstanceOf(MAP)
-			.containsOnlyKeys("requestId", "type", "kind", "title", "status", "submittedAt")
+			.containsOnlyKeys("requestId", "type", "title", "status", "submittedAt")
 			.containsEntry("type", "price-change")
-			.containsEntry("kind", "Fiyat değişikliği")
 			.containsEntry("title", "Kulaklık indirimi %25")
 			.containsEntry("status", "CANCELLED");
-	}
-
-	@Test
-	void aTypeNoSystemSendsHasNoKind() {
-		// Not through a system: the gate holds requests about subjects of any type
-		RequestId claim = approvals.submit(SubjectRef.of("expense-claim", fresh()), 1,
-				new UserId(DemoUsers.REQUESTER_2), "Taksi fişi");
-
-		MvcTestResult mine = demo.as("requester2", mvc.get().uri("/api/my-requests"));
-
-		assertThat(mine).hasStatusOk();
-		assertThat(mine).bodyJson().extractingPath("$[?(@.requestId == '" + claim.value() + "')]").asArray()
-			.singleElement().asInstanceOf(MAP)
-			.containsOnlyKeys("requestId", "type", "title", "status", "submittedAt", "decideBy")
-			.containsEntry("type", "expense-claim")
-			.containsEntry("title", "Taksi fişi");
 	}
 
 	@Test
@@ -127,9 +109,11 @@ class MyRequestsTests {
 		// The systems the other tests registered are there too, so the demo ones are looked for, not counted
 		assertThat(types).bodyJson().extractingPath("$[?(@.type == 'price-change')]").asArray()
 			.containsExactly(
-					Map.of("type", "price-change", "name", "Fiyat değişikliği", "system", "Online mağaza"));
+					Map.of("type", "price-change", "nameTr", "Fiyat değişikliği", "nameEn", "Price change",
+							"system", "Online mağaza"));
 		assertThat(types).bodyJson().extractingPath("$[?(@.type == 'announcement')]").asArray()
-			.containsExactly(Map.of("type", "announcement", "name", "Toplu duyuru", "system", "Duyuru sistemi"));
+			.containsExactly(Map.of("type", "announcement", "nameTr", "Toplu duyuru", "nameEn",
+					"Mass announcement", "system", "Duyuru sistemi"));
 		// The people who decide read the names too, and nobody else does
 		assertThat(demo.as("approver5", mvc.get().uri("/api/request-types"))).hasStatusOk();
 		assertThat(demo.as("admin", mvc.get().uri("/api/request-types"))).hasStatusOk();
@@ -142,9 +126,9 @@ class MyRequestsTests {
 		String suffix = UUID.randomUUID().toString().substring(0, 8);
 		// "Aaa" sorts before the demo systems, "Zzz" after them
 		RegisteredSystem closed = systems.register("Aaa kapalı sistem " + suffix, "Kapalı talep " + suffix,
-				"test-a" + suffix, null);
+				"Closed request " + suffix, "test-a" + suffix, null);
 		administration.close(DemoUsers.ADMIN, closed.id());
-		systems.register("Zzz son sistem " + suffix, "Son talep " + suffix, "test-z" + suffix, null);
+		systems.register("Zzz son sistem " + suffix, "Son talep " + suffix, null, "test-z" + suffix, null);
 
 		MvcTestResult types = demo.as("admin", mvc.get().uri("/api/request-types"));
 
@@ -153,8 +137,8 @@ class MyRequestsTests {
 				"Aaa kapalı sistem " + suffix, "Duyuru sistemi", "Online mağaza", "Zzz son sistem " + suffix);
 		// The requests of a closed system go on, and they keep their name
 		assertThat(types).bodyJson().extractingPath("$[?(@.type == 'test-a" + suffix + "')]").asArray()
-			.containsExactly(Map.of("type", "test-a" + suffix, "name", "Kapalı talep " + suffix,
-					"system", "Aaa kapalı sistem " + suffix));
+			.containsExactly(Map.of("type", "test-a" + suffix, "nameTr", "Kapalı talep " + suffix,
+					"nameEn", "Closed request " + suffix, "system", "Aaa kapalı sistem " + suffix));
 	}
 
 	/** A request for requester2 from the price-change system. At level 3 it takes two approvers of level 3 or above. */

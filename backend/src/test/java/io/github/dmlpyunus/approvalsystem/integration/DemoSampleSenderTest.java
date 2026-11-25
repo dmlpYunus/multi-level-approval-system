@@ -85,7 +85,7 @@ class DemoSampleSenderTest {
 	}
 
 	private static ConnectedSystem system(SystemPrincipal principal, String name, String requestType) {
-		return ConnectedSystem.register(principal.id(), name, requestType, principal.code(), null,
+		return ConnectedSystem.register(principal.id(), name, requestType, null, principal.code(), null,
 				SystemKey.hash("mlas_test"), "v1:sealed", NOW);
 	}
 

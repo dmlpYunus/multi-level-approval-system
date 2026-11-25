@@ -21,7 +21,7 @@ import java.util.regex.Pattern;
 @Table(name = "connected_system")
 class ConnectedSystem {
 
-	/** The longest name and request type. */
+	/** The longest name and the longest request type, in either language. */
 	static final int MAX_TEXT_LENGTH = 60;
 
 	/** Taken by the trading demo, whose orders go to the gate without an HTTP key. */
@@ -43,7 +43,9 @@ class ConnectedSystem {
 
 	private String name;
 
-	private String requestType;
+	private String requestTypeTr;
+
+	private String requestTypeEn;
 
 	private String code;
 
@@ -61,11 +63,12 @@ class ConnectedSystem {
 		// for JPA
 	}
 
-	private ConnectedSystem(UUID id, String name, String requestType, String code, URI webhookUrl, String keyHash,
-			String webhookSecret, Instant createdAt) {
+	private ConnectedSystem(UUID id, String name, String requestTypeTr, String requestTypeEn, String code,
+			URI webhookUrl, String keyHash, String webhookSecret, Instant createdAt) {
 		this.id = id;
 		this.name = name;
-		this.requestType = requestType;
+		this.requestTypeTr = requestTypeTr;
+		this.requestTypeEn = requestTypeEn;
 		this.code = code;
 		this.webhookUrl = webhookUrl == null ? null : webhookUrl.toString();
 		this.keyHash = keyHash;
@@ -75,20 +78,28 @@ class ConnectedSystem {
 	}
 
 	/**
-	 * Registers a system. The name is what the system is called, such as "Online mağaza", and the request type what
-	 * its requests are called for an approver, such as "Fiyat değişikliği". The code is what the requests are filed
-	 * under, such as {@code price-change}, and never changes. The system's key comes as its hash, see
-	 * {@link SystemKey#hash(String)}, and its webhook signing secret as sealed by the SecretCipher.
+	 * Registers a system. The name is what the system is called, such as "Online mağaza", and is never translated.
+	 * The request type is what its requests are called for an approver, in Turkish and in English, such as "Fiyat
+	 * değişikliği" and "Price change": at least one of the two is given, and a blank one counts as not given. The
+	 * code is what the requests are filed under, such as {@code price-change}, and never changes. The system's key
+	 * comes as its hash, see {@link SystemKey#hash(String)}, and its webhook signing secret as sealed by the
+	 * SecretCipher.
 	 *
+	 * @param requestTypeTr the request type in Turkish, or null
+	 * @param requestTypeEn the request type in English, or null
 	 * @param webhookUrl where the outcomes go, or null when the system asks for them instead
+	 * @throws IllegalArgumentException when something is not valid, such as neither request type given
 	 */
-	static ConnectedSystem register(UUID id, String name, String requestType, String code, URI webhookUrl,
-			String keyHash, String sealedSecret, Instant now) {
+	static ConnectedSystem register(UUID id, String name, String requestTypeTr, String requestTypeEn, String code,
+			URI webhookUrl, String keyHash, String sealedSecret, Instant now) {
 		Objects.requireNonNull(id, "id");
 		Objects.requireNonNull(keyHash, "keyHash");
 		Objects.requireNonNull(sealedSecret, "sealedSecret");
 		Objects.requireNonNull(now, "now");
-		requireNameAndRequestType(name, requestType);
+		requireName(name);
+		requestTypeTr = requestTypeOrNull(requestTypeTr);
+		requestTypeEn = requestTypeOrNull(requestTypeEn);
+		requireARequestType(requestTypeTr, requestTypeEn);
 		if (code == null || !CODE.matcher(code).matches()) {
 			throw new IllegalArgumentException("The code must have 2 to 40 characters: lower-case letters, digits and "
 					+ "hyphens, starting with a letter, such as price-change");
@@ -97,18 +108,30 @@ class ConnectedSystem {
 			throw new IllegalArgumentException("The code " + RESERVED_CODE + " is reserved for the trading demo");
 		}
 		requireWebhookAddress(webhookUrl);
-		return new ConnectedSystem(id, name, requestType, code, webhookUrl, keyHash, sealedSecret, now);
+		return new ConnectedSystem(id, name, requestTypeTr, requestTypeEn, code, webhookUrl, keyHash, sealedSecret,
+				now);
 	}
 
 	/** The one rule for what a system is called, in a registration and in a change. */
-	private static void requireNameAndRequestType(String name, String requestType) {
+	private static void requireName(String name) {
 		if (isNotText(name)) {
 			throw new IllegalArgumentException(
 					"The name must have 1 to " + MAX_TEXT_LENGTH + " characters, not only spaces");
 		}
-		if (isNotText(requestType)) {
-			throw new IllegalArgumentException(
-					"The request type must have 1 to " + MAX_TEXT_LENGTH + " characters, not only spaces");
+	}
+
+	/** A request type as it is kept: null when it is not given, which is also what a blank one is. */
+	private static String requestTypeOrNull(String requestType) {
+		return requestType == null || requestType.isBlank() ? null : requestType;
+	}
+
+	/** The one rule for what its requests are called, in a registration and in a change: one name at least. */
+	private static void requireARequestType(String requestTypeTr, String requestTypeEn) {
+		boolean tooLong = requestTypeTr != null && requestTypeTr.length() > MAX_TEXT_LENGTH
+				|| requestTypeEn != null && requestTypeEn.length() > MAX_TEXT_LENGTH;
+		if (tooLong || requestTypeTr == null && requestTypeEn == null) {
+			throw new IllegalArgumentException("Give the request type in Turkish, in English or both, each of at most "
+					+ MAX_TEXT_LENGTH + " characters");
 		}
 	}
 
@@ -157,26 +180,34 @@ class ConnectedSystem {
 	}
 
 	/**
-	 * Gives the system the name, the request type and the webhook address given, and says what changed: a
-	 * {@link Change} for each of {@code name}, {@code requestType} and {@code webhookUrl} that is not what it was, in
-	 * that order, with the values as text and null for an address that was not there. It is empty when nothing changed.
-	 * The code is not among them, it never changes. The values are checked as a registration checks them, and the
-	 * system keeps what it had when one of them is not valid.
+	 * Gives the system the name, the two request types and the webhook address given, and says what changed: a
+	 * {@link Change} for each of {@code name}, {@code requestTypeTr}, {@code requestTypeEn} and {@code webhookUrl}
+	 * that is not what it was, in that order, with the values as text and null for a request type or an address that
+	 * was not there, or is not now. It is empty when nothing changed. The code is not among them, it never changes.
+	 * The values are checked as a registration checks them, and the system keeps what it had when one of them is not
+	 * valid.
 	 *
+	 * @param requestTypeTr the request type in Turkish, or null; a blank one is stored as null
+	 * @param requestTypeEn the request type in English, or null; a blank one is stored as null
 	 * @param webhookUrl where the outcomes go, or null when the system asks for them instead
-	 * @throws IllegalArgumentException when the name or the request type is blank or too long, or the address is no
-	 * http or https address with a host, or has a user name or a password
+	 * @throws IllegalArgumentException when the name is blank or too long, neither request type is given or one is too
+	 * long, or the address is no http or https address with a host, or has a user name or a password
 	 */
-	List<Change> change(String name, String requestType, URI webhookUrl) {
-		requireNameAndRequestType(name, requestType);
+	List<Change> change(String name, String requestTypeTr, String requestTypeEn, URI webhookUrl) {
+		requireName(name);
+		String typeTr = requestTypeOrNull(requestTypeTr);
+		String typeEn = requestTypeOrNull(requestTypeEn);
+		requireARequestType(typeTr, typeEn);
 		requireWebhookAddress(webhookUrl);
 		String address = webhookUrl == null ? null : webhookUrl.toString();
 		List<Change> changes = new ArrayList<>();
 		changed(changes, "name", this.name, name);
-		changed(changes, "requestType", this.requestType, requestType);
+		changed(changes, "requestTypeTr", this.requestTypeTr, typeTr);
+		changed(changes, "requestTypeEn", this.requestTypeEn, typeEn);
 		changed(changes, "webhookUrl", this.webhookUrl, address);
 		this.name = name;
-		this.requestType = requestType;
+		this.requestTypeTr = typeTr;
+		this.requestTypeEn = typeEn;
 		this.webhookUrl = address;
 		return changes;
 	}
@@ -207,8 +238,14 @@ class ConnectedSystem {
 		return name;
 	}
 
-	String requestType() {
-		return requestType;
+	/** What the system's requests are called in Turkish, or null when that is not given. */
+	String requestTypeTr() {
+		return requestTypeTr;
+	}
+
+	/** What the system's requests are called in English, or null when that is not given. */
+	String requestTypeEn() {
+		return requestTypeEn;
 	}
 
 	String code() {

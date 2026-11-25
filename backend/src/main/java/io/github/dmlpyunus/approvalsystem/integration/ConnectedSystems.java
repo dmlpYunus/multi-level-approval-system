@@ -67,15 +67,16 @@ public class ConnectedSystems {
 	}
 
 	/**
-	 * Registers a system with a key and a webhook secret made for it, and records nothing in the audit trail:
-	 * {@link SystemAdministration#add} is the way in for an admin, and calls this.
+	 * Registers a system, whose request type is named in Turkish, in English or both, with a key and a webhook secret
+	 * made for it, and records nothing in the audit trail: {@link SystemAdministration#add} is the way in for an
+	 * admin, and calls this.
 	 *
 	 * @throws SystemRefused when the code is taken, also by a closed system
 	 * @throws IllegalArgumentException when something is not valid
 	 */
 	@Transactional
-	RegisteredSystem register(String name, String requestType, String code, URI webhookUrl) {
-		return register(UUID.randomUUID(), name, requestType, code, webhookUrl, SystemKey.generate());
+	RegisteredSystem register(String name, String requestTypeTr, String requestTypeEn, String code, URI webhookUrl) {
+		return register(UUID.randomUUID(), name, requestTypeTr, requestTypeEn, code, webhookUrl, SystemKey.generate());
 	}
 
 	/**
@@ -87,14 +88,15 @@ public class ConnectedSystems {
 	 * @throws IllegalArgumentException when the id is taken, the key has no prefix, or something else is not valid
 	 */
 	@Transactional
-	RegisteredSystem register(UUID id, String name, String requestType, String code, URI webhookUrl, String key) {
+	RegisteredSystem register(UUID id, String name, String requestTypeTr, String requestTypeEn, String code,
+			URI webhookUrl, String key) {
 		String webhookSecret = WebhookSecret.generate();
-		create(id, name, requestType, code, webhookUrl, key, webhookSecret);
+		create(id, name, requestTypeTr, requestTypeEn, code, webhookUrl, key, webhookSecret);
 		return new RegisteredSystem(id, code, key, webhookSecret);
 	}
 
-	private void create(UUID id, String name, String requestType, String code, URI webhookUrl, String key,
-			String webhookSecret) {
+	private void create(UUID id, String name, String requestTypeTr, String requestTypeEn, String code,
+			URI webhookUrl, String key, String webhookSecret) {
 		Objects.requireNonNull(id, "id");
 		Objects.requireNonNull(key, "key");
 		if (!key.startsWith(SystemKey.PREFIX)) {
@@ -104,8 +106,8 @@ public class ConnectedSystems {
 		if (systems.existsById(id)) {
 			throw new IllegalArgumentException("There is a connected system " + id + " already");
 		}
-		ConnectedSystem system = ConnectedSystem.register(id, name, requestType, code, webhookUrl, SystemKey.hash(key),
-				cipher.encrypt(webhookSecret), clock.instant());
+		ConnectedSystem system = ConnectedSystem.register(id, name, requestTypeTr, requestTypeEn, code, webhookUrl,
+				SystemKey.hash(key), cipher.encrypt(webhookSecret), clock.instant());
 		if (systems.existsByCode(code)) {
 			throw codeTaken();
 		}
@@ -155,12 +157,14 @@ public class ConnectedSystems {
 	}
 
 	/**
-	 * What the requests of every system are called, by the name of the system. Closed systems are listed too: their
-	 * pending requests go on, and whoever reads one still needs to know what it is.
+	 * What the requests of every system are called, in both languages as the system has them, by the name of the
+	 * system. Closed systems are listed too: their pending requests go on, and whoever reads one still needs to know
+	 * what it is.
 	 */
 	public List<RequestTypeView> requestTypes() {
 		return systems.findAllByOrderByNameAscCodeAsc().stream()
-			.map(system -> new RequestTypeView(system.code(), system.requestType(), system.name()))
+			.map(system -> new RequestTypeView(system.code(), system.requestTypeTr(), system.requestTypeEn(),
+					system.name()))
 			.toList();
 	}
 

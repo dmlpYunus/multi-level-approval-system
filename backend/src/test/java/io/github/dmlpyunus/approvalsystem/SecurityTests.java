@@ -425,7 +425,7 @@ class SecurityTests {
 		// connected and closed as an admin does it: there is no other way in
 		MvcTestResult added = demo.as("admin", mvc.post().uri("/api/admin/systems")
 			.contentType(MediaType.APPLICATION_JSON)
-			.content("{\"name\":\"Test\",\"requestType\":\"Test talebi\",\"code\":\"test-"
+			.content("{\"name\":\"Test\",\"requestTypeTr\":\"Test talebi\",\"code\":\"test-"
 					+ UUID.randomUUID().toString().substring(0, 8) + "\"}"));
 		assertThat(added).hasStatus(HttpStatus.CREATED);
 		String authorization = "Bearer " + read(added, "$.key");

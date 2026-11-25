@@ -30,15 +30,17 @@ class DemoSystemSeeder {
 	@Order(0)
 	@Transactional
 	void seed() {
-		create(DemoSystems.ANNOUNCEMENTS, "Duyuru sistemi", "Toplu duyuru", "announcement",
+		create(DemoSystems.ANNOUNCEMENTS, "Duyuru sistemi", "Toplu duyuru", "Mass announcement",
+				"announcement",
 				DemoSystems.ANNOUNCEMENTS_KEY);
-		create(DemoSystems.PRICE_CHANGES, "Online mağaza", "Fiyat değişikliği", "price-change",
+		create(DemoSystems.PRICE_CHANGES, "Online mağaza", "Fiyat değişikliği", "Price change",
+				"price-change",
 				DemoSystems.PRICE_CHANGES_KEY);
 	}
 
-	private void create(UUID id, String name, String requestType, String code, String key) {
+	private void create(UUID id, String name, String requestTypeTr, String requestTypeEn, String code, String key) {
 		if (!repository.existsById(id)) {
-			systems.register(id, name, requestType, code, null, key);
+			systems.register(id, name, requestTypeTr, requestTypeEn, code, null, key);
 		}
 	}
 }

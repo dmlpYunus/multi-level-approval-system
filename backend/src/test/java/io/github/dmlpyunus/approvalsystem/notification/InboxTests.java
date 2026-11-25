@@ -82,7 +82,7 @@ class InboxTests {
 					"Talebi açın: ", "/approvals/" + id + "\n");
 		assertThat(english.get("subject")).isEqualTo("Awaiting your approval: Bakım duyurusu");
 		assertThat(text(english)).startsWith("Dear Mert Kaya,\n\nA new request awaits your approval.\n\n")
-			.contains("Type: Toplu duyuru\n", "Request: Bakım duyurusu\n", "Deadline: " + inEnglish + " (UTC+03:00)\n",
+			.contains("Type: Mass announcement\n", "Request: Bakım duyurusu\n", "Deadline: " + inEnglish + " (UTC+03:00)\n",
 					"Open the request: ", "/approvals/" + id + "\n");
 
 		// the same message in both: who it is from and to, when, and where it opens

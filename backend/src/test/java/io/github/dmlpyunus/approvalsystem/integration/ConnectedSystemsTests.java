@@ -3,6 +3,7 @@ package io.github.dmlpyunus.approvalsystem.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import io.github.dmlpyunus.approvalsystem.TestcontainersConfiguration;
 import io.github.dmlpyunus.approvalsystem.identity.DemoUsers;
@@ -42,7 +43,7 @@ class ConnectedSystemsTests {
 
 	@Test
 	void theKeyAndTheSecretAreReadableOnlyAtRegistration() {
-		RegisteredSystem registered = systems.register("Test", "Test talebi", uniqueCode(), null);
+		RegisteredSystem registered = systems.register("Test", "Test talebi", null, uniqueCode(), null);
 
 		var row = jdbc.queryForMap("SELECT * FROM connected_system WHERE id = ?", registered.id());
 		List<String> columns = row.values().stream().map(String::valueOf).toList();
@@ -63,8 +64,8 @@ class ConnectedSystemsTests {
 
 	@Test
 	void everySystemGetsAKeyAndASecretOfItsOwn() {
-		RegisteredSystem first = systems.register("Test", "Test talebi", uniqueCode(), null);
-		RegisteredSystem second = systems.register("Test", "Test talebi", uniqueCode(), null);
+		RegisteredSystem first = systems.register("Test", "Test talebi", null, uniqueCode(), null);
+		RegisteredSystem second = systems.register("Test", "Test talebi", null, uniqueCode(), null);
 
 		assertThat(first.key()).isNotEqualTo(second.key());
 		assertThat(first.webhookSecret()).isNotEqualTo(second.webhookSecret());
@@ -85,31 +86,32 @@ class ConnectedSystemsTests {
 	@Test
 	void aCodeIsUniqueAndTradeOrderIsReserved() {
 		String code = uniqueCode();
-		systems.register("First", "Test talebi", code, null);
+		systems.register("First", "Test talebi", null, code, null);
 
-		assertThatThrownBy(() -> systems.register("Second", "Test talebi", code, null))
+		assertThatThrownBy(() -> systems.register("Second", "Test talebi", null, code, null))
 			.isInstanceOfSatisfying(SystemRefused.class,
 					refused -> assertThat(refused.reason()).isEqualTo(SystemRefused.Reason.CODE_TAKEN))
 			.hasMessage("This code is taken.");
 		assertThatIllegalArgumentException()
-			.isThrownBy(() -> systems.register("Third", "Test talebi", "trade-order", null))
+			.isThrownBy(() -> systems.register("Third", "Test talebi", null, "trade-order", null))
 			.withMessageContaining("trade-order");
 	}
 
 	@Test
 	void registeringAnExistingIdIsRefused() {
-		RegisteredSystem registered = systems.register("Test", "Test talebi", uniqueCode(), null);
+		RegisteredSystem registered = systems.register("Test", "Test talebi", null, uniqueCode(), null);
 		String code = uniqueCode();
 
 		assertThatIllegalArgumentException()
-			.isThrownBy(() -> systems.register(registered.id(), "Other", "Başka talep", code, null, "mlas_another_key"))
+			.isThrownBy(() -> systems.register(registered.id(), "Other", "Başka talep", null, code, null,
+					"mlas_another_key"))
 			.withMessageContaining(registered.id().toString());
 
 		// the system stands as it was: the registration that was refused does not overwrite it, and its key opens it
-		assertThat(jdbc.queryForMap("SELECT name, request_type, code, key_hash FROM connected_system WHERE id = ?",
+		assertThat(jdbc.queryForMap("SELECT name, request_type_tr, code, key_hash FROM connected_system WHERE id = ?",
 				registered.id()))
 			.containsEntry("name", "Test")
-			.containsEntry("request_type", "Test talebi")
+			.containsEntry("request_type_tr", "Test talebi")
 			.containsEntry("code", registered.code())
 			.containsEntry("key_hash", SystemKey.hash(registered.key()));
 		assertThat(systems.authenticate(registered.key())).isPresent();
@@ -127,12 +129,13 @@ class ConnectedSystemsTests {
 	@Test
 	void aKeyThatIsInUseAlreadyIsNotToldAsACodeThatIsTaken() {
 		String key = "mlas_in_use_" + UUID.randomUUID();
-		systems.register(UUID.randomUUID(), "First", "Test talebi", uniqueCode(), null, key);
+		systems.register(UUID.randomUUID(), "First", "Test talebi", null, uniqueCode(), null, key);
 		String code = uniqueCode();
 		LoggingSystem logging = LoggingSystem.get(getClass().getClassLoader());
 		logging.setLogLevel(HIBERNATE_JDBC_ERRORS, LogLevel.OFF);
 		try {
-			assertThatThrownBy(() -> systems.register(UUID.randomUUID(), "Second", "Test talebi", code, null, key))
+			assertThatThrownBy(
+					() -> systems.register(UUID.randomUUID(), "Second", "Test talebi", null, code, null, key))
 				.isInstanceOf(DataIntegrityViolationException.class);
 		}
 		finally {
@@ -162,7 +165,7 @@ class ConnectedSystemsTests {
 
 		// the text is not repeated: it may be a secret that is kept in another form
 		assertThatIllegalArgumentException()
-			.isThrownBy(() -> systems.register(UUID.randomUUID(), "Test", "Test talebi", code, null, key))
+			.isThrownBy(() -> systems.register(UUID.randomUUID(), "Test", "Test talebi", null, code, null, key))
 			.withMessage("A system key starts with mlas_");
 		assertThat(jdbc.queryForObject("SELECT count(*) FROM connected_system WHERE code = ?", Integer.class, code))
 			.isZero();
@@ -170,21 +173,21 @@ class ConnectedSystemsTests {
 
 	@Test
 	void aClosedSystemNoLongerAuthenticates() {
-		RegisteredSystem registered = systems.register("Test", "Test talebi", uniqueCode(), null);
+		RegisteredSystem registered = systems.register("Test", "Test talebi", null, uniqueCode(), null);
 		assertThat(systems.authenticate(registered.key())).isPresent();
 
 		administration.close(DemoUsers.ADMIN, registered.id());
 
 		assertThat(systems.authenticate(registered.key())).isEmpty();
 		// Its code stays with it: no other system takes it over
-		assertThatThrownBy(() -> systems.register("Another", "Test talebi", registered.code(), null))
+		assertThatThrownBy(() -> systems.register("Another", "Test talebi", null, registered.code(), null))
 			.isInstanceOf(SystemRefused.class);
 	}
 
 	@Test
 	void theWebhookOfASystemIsItsAddressAndItsSecretClosedOrNot() {
 		URI address = URI.create("https://shop.example.com/hooks/approval");
-		RegisteredSystem registered = systems.register("Test", "Test talebi", uniqueCode(), address);
+		RegisteredSystem registered = systems.register("Test", "Test talebi", null, uniqueCode(), address);
 
 		assertThat(systems.webhookOf(registered.code())).get().satisfies(target -> {
 			assertThat(target.url()).isEqualTo(address);
@@ -202,7 +205,7 @@ class ConnectedSystemsTests {
 
 	@Test
 	void thereIsNoWebhookWithoutAnAddressOrASystem() {
-		RegisteredSystem registered = systems.register("Test", "Test talebi", uniqueCode(), null);
+		RegisteredSystem registered = systems.register("Test", "Test talebi", null, uniqueCode(), null);
 
 		assertThat(systems.webhookOf(registered.code())).isEmpty();
 		assertThat(systems.webhookOf("no-such-system")).isEmpty();
@@ -215,16 +218,29 @@ class ConnectedSystemsTests {
 			.isEqualTo(new SystemPrincipal(DemoSystems.ANNOUNCEMENTS, "announcement"));
 		assertThat(systems.authenticate(DemoSystems.PRICE_CHANGES_KEY)).get()
 			.isEqualTo(new SystemPrincipal(DemoSystems.PRICE_CHANGES, "price-change"));
-		assertThat(jdbc.queryForMap("SELECT name, request_type, webhook_url FROM connected_system WHERE id = ?",
+		assertThat(jdbc.queryForMap("SELECT name, request_type_tr, request_type_en, webhook_url FROM connected_system "
+				+ "WHERE id = ?",
 				DemoSystems.ANNOUNCEMENTS))
 			.containsEntry("name", "Duyuru sistemi")
-			.containsEntry("request_type", "Toplu duyuru")
+			.containsEntry("request_type_tr", "Toplu duyuru")
+			.containsEntry("request_type_en", "Mass announcement")
 			.containsEntry("webhook_url", null);
-		assertThat(jdbc.queryForMap("SELECT name, request_type, webhook_url FROM connected_system WHERE id = ?",
+		assertThat(jdbc.queryForMap("SELECT name, request_type_tr, request_type_en, webhook_url FROM connected_system "
+				+ "WHERE id = ?",
 				DemoSystems.PRICE_CHANGES))
 			.containsEntry("name", "Online mağaza")
-			.containsEntry("request_type", "Fiyat değişikliği")
+			.containsEntry("request_type_tr", "Fiyat değişikliği")
+			.containsEntry("request_type_en", "Price change")
 			.containsEntry("webhook_url", null);
+	}
+
+	@Test
+	void requestTypesGiveBothNamesOfTheDemoSystems() {
+		assertThat(systems.requestTypes())
+			.extracting(RequestTypeView::type, RequestTypeView::nameTr, RequestTypeView::nameEn,
+					RequestTypeView::system)
+			.contains(tuple("announcement", "Toplu duyuru", "Mass announcement", "Duyuru sistemi"),
+					tuple("price-change", "Fiyat değişikliği", "Price change", "Online mağaza"));
 	}
 
 	@Test

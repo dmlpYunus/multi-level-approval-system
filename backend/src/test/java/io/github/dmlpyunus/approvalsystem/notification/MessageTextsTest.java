@@ -68,8 +68,10 @@ class MessageTextsTest {
 	final MessageTexts texts = textsFor(APP_URL);
 
 	MessageTextsTest() {
-		when(systems.requestTypes()).thenReturn(List.of(new RequestTypeView("price-change", "Fiyat değişikliği", "Online mağaza"),
-				new RequestTypeView("expense", "Expense claim", "Finance")));
+		when(systems.requestTypes()).thenReturn(List.of(
+				new RequestTypeView("price-change", "Fiyat değişikliği", "Price change", "Online mağaza"),
+				new RequestTypeView("expense", null, "Expense claim", "Finance"),
+				new RequestTypeView("announcement", "Toplu duyuru", null, "Duyuru sistemi")));
 	}
 
 	private MessageTexts textsFor(String appUrl) {
@@ -173,17 +175,27 @@ class MessageTextsTest {
 	}
 
 	@Test
-	void aSystemsTypeIsShownAsTheSystemNamesIt() {
-		Message turkishName = message(MessageKind.NEW_REQUEST, Channel.EMAIL, "price-change", TITLE);
-		Message englishName = message(MessageKind.NEW_REQUEST, Channel.EMAIL, "expense", TITLE);
+	void aSystemsTypeIsShownInTheLanguageOfTheMessage() {
+		Message bothNames = message(MessageKind.NEW_REQUEST, Channel.EMAIL, "price-change", TITLE);
 
-		// never translated: a Turkish name stays Turkish in an English message, and an English one in a Turkish message
-		assertThat(texts.render(turkishName, ENGLISH, UTC).text()).contains("Type: Fiyat değişikliği\n");
-		assertThat(texts.render(turkishName, TURKISH, UTC).text()).contains("Tür: Fiyat değişikliği\n");
-		assertThat(texts.render(englishName, TURKISH, UTC).text()).contains("Tür: Expense claim\n");
-		assertThat(texts.render(englishName, ENGLISH, UTC).text()).contains("Type: Expense claim\n");
-		Message sms = message(MessageKind.NEW_REQUEST, Channel.SMS, "price-change", TITLE);
-		assertThat(texts.render(sms, ENGLISH, UTC).text()).contains(". Fiyat değişikliği, deadline ");
+		assertThat(texts.render(bothNames, ENGLISH, UTC).text()).contains("Type: Price change\n");
+		assertThat(texts.render(bothNames, TURKISH, UTC).text()).contains("Tür: Fiyat değişikliği\n");
+		assertThat(texts.render(bothNames, Locale.GERMAN, UTC).text()).contains("Type: Price change\n");
+	}
+
+	@Test
+	void aTypeNamedInOneLanguageOnlyShowsTheNameItHasInTheOther() {
+		Message englishOnly = message(MessageKind.NEW_REQUEST, Channel.EMAIL, "expense", TITLE);
+		Message turkishOnly = message(MessageKind.NEW_REQUEST, Channel.EMAIL, "announcement", TITLE);
+
+		assertThat(texts.render(englishOnly, TURKISH, UTC).text()).contains("Tür: Expense claim\n");
+		assertThat(texts.render(englishOnly, ENGLISH, UTC).text()).contains("Type: Expense claim\n");
+		assertThat(texts.render(turkishOnly, ENGLISH, UTC).text()).contains("Type: Toplu duyuru\n");
+		assertThat(texts.render(turkishOnly, TURKISH, UTC).text()).contains("Tür: Toplu duyuru\n");
+		Message sms = message(MessageKind.NEW_REQUEST, Channel.SMS, "announcement", TITLE);
+		assertThat(texts.render(sms, ENGLISH, UTC).text()).contains(". Toplu duyuru, deadline ");
+		Message priceSms = message(MessageKind.NEW_REQUEST, Channel.SMS, "price-change", TITLE);
+		assertThat(texts.render(priceSms, ENGLISH, UTC).text()).contains(". Price change, deadline ");
 	}
 
 	@Test
@@ -413,7 +425,7 @@ class MessageTextsTest {
 
 		verify(systems, times(1)).requestTypes();
 		assertThat(rendered).hasSize(50);
-		assertThat(rendered.get(0).text()).contains("Type: Fiyat değişikliği\n", "Request: Başlık 0\n");
+		assertThat(rendered.get(0).text()).contains("Type: Price change\n", "Request: Başlık 0\n");
 		assertThat(rendered.get(1).text()).contains("Type: Expense claim\n", "Request: Başlık 1\n");
 	}
 

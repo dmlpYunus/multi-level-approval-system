@@ -21,9 +21,10 @@ import java.util.regex.Pattern;
  * alert, and the e-mail names which. The text is written when it is sent, in the installation's language, and when a
  * test box shows it, in the screen's.
  * <p>
- * An order is an {@code Emir} or an {@code Order}. The request of a connected system is called what the system calls it,
- * as it has it: the name is never translated, nor is a title. A type that no system has any more shows its code. Every
- * language but Turkish is read as English.
+ * An order is an {@code Emir} or an {@code Order}. The request of a connected system is called what the system calls
+ * it in the language of the message, or in the other one when the system gives no name in that one: a title is never
+ * translated, nor is the name of a system. A type that no system has any more shows its code. Every language but
+ * Turkish is read as English.
  */
 @Component
 class MessageTexts {
@@ -90,7 +91,7 @@ class MessageTexts {
 	private Rendered render(Message message, Locale locale, ZoneId zone, TypeNames names) {
 		Language language = locale.getLanguage().equals("tr") ? TURKISH : ENGLISH;
 		Wording wording = language.wording().apply(message.kind());
-		String type = names.of(message.requestType(), language);
+		String type = names.of(message.requestType(), language, locale);
 		String deadline = deadline(message.deadline(), language, zone);
 		String path = path(message);
 		String url = settings.appUrl() + path;
@@ -157,8 +158,11 @@ class MessageTexts {
 
 		private List<RequestTypeView> known;
 
-		/** What a request of the type is called: an order, or what its system calls it, or the code when no system has it. */
-		String of(String type, Language language) {
+		/**
+		 * What a request of the type is called: an order, or what its system calls it in the language of
+		 * {@code locale}, or the code when no system has it.
+		 */
+		String of(String type, Language language, Locale locale) {
 			if (type.equals(OrderEvents.ORDER_SUBJECT_TYPE)) {
 				return language.order();
 			}
@@ -167,7 +171,7 @@ class MessageTexts {
 			}
 			return known.stream()
 				.filter(each -> each.type().equals(type))
-				.map(RequestTypeView::name)
+				.map(each -> each.nameIn(locale))
 				.findFirst()
 				.orElse(type);
 		}

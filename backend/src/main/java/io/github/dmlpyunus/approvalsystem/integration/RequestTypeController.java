@@ -21,8 +21,9 @@ class RequestTypeController {
 	}
 
 	@Operation(summary = "Every request type, by the name of its system",
-			description = "The type a request is filed under, what a request of that type is called and the system "
-					+ "that sends it. Closed systems are listed too. Requesters, approvers and admins only.")
+			description = "The type a request is filed under, what a request of that type is called in Turkish and in "
+					+ "English (either may be missing, not both) and the system that sends it. Closed systems are "
+					+ "listed too. Requesters, approvers and admins only.")
 	@PreAuthorize("hasAnyRole('REQUESTER', 'APPROVER', 'ADMIN')")
 	@GetMapping
 	List<RequestTypeView> requestTypes() {

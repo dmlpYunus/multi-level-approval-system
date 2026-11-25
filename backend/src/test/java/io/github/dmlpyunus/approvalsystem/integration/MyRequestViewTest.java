@@ -1,7 +1,6 @@
 package io.github.dmlpyunus.approvalsystem.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.tuple;
 
 import io.github.dmlpyunus.approvalsystem.approval.ApprovalStatus;
 import io.github.dmlpyunus.approvalsystem.approval.ApprovalView;
@@ -10,22 +9,19 @@ import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 class MyRequestViewTest {
 
 	static final Instant SUBMITTED = Instant.parse("2026-11-04T10:00:00Z");
 	static final Instant DEADLINE = Instant.parse("2026-11-04T10:30:00Z");
-	static final Map<String, String> KINDS = Map.of("price-change", "Fiyat değişikliği");
 
 	@Test
 	void aRequestIsShownAsItsRequesterMayReadIt() {
 		ApprovalView waiting = view(UUID.randomUUID(), "price-change", ApprovalStatus.PENDING_APPROVAL);
 
-		assertThat(MyRequestView.of(waiting, "Fiyat değişikliği")).isEqualTo(new MyRequestView(waiting.id(),
-				"price-change", "Fiyat değişikliği", "Kulaklık indirimi %20", ApprovalStatus.PENDING_APPROVAL,
-				SUBMITTED, DEADLINE));
+		assertThat(MyRequestView.of(waiting)).isEqualTo(new MyRequestView(waiting.id(),
+				"price-change", "Kulaklık indirimi %20", ApprovalStatus.PENDING_APPROVAL, SUBMITTED, DEADLINE));
 	}
 
 	@Test
@@ -33,7 +29,7 @@ class MyRequestViewTest {
 		for (ApprovalStatus status : ApprovalStatus.values()) {
 			ApprovalView request = view(UUID.randomUUID(), "price-change", status);
 
-			MyRequestView shown = MyRequestView.of(request, "Fiyat değişikliği");
+			MyRequestView shown = MyRequestView.of(request);
 
 			assertThat(shown.decideBy()).as(status.name())
 				.isEqualTo(status == ApprovalStatus.PENDING_APPROVAL ? DEADLINE : null);
@@ -41,12 +37,12 @@ class MyRequestViewTest {
 	}
 
 	@Test
-	void aKindIsWhatTheSystemOfTheTypeCallsIt() {
-		List<ApprovalView> requests = List.of(view(UUID.randomUUID(), "price-change", ApprovalStatus.APPROVED),
-				view(UUID.randomUUID(), "expense-claim", ApprovalStatus.APPROVED));
+	void aRequestHasNoNameForItsTypeOnlyTheCode() {
+		List<ApprovalView> requests = List.of(view(UUID.randomUUID(), "price-change", ApprovalStatus.APPROVED));
 
-		assertThat(MyRequestView.listOf(requests, KINDS)).extracting(MyRequestView::type, MyRequestView::kind)
-			.containsExactly(tuple("price-change", "Fiyat değişikliği"), tuple("expense-claim", null));
+		assertThat(MyRequestView.listOf(requests)).extracting(MyRequestView::type).containsExactly("price-change");
+		assertThat(MyRequestView.class.getRecordComponents()).extracting(component -> component.getName())
+			.containsExactly("requestId", "type", "title", "status", "submittedAt", "decideBy");
 	}
 
 	@Test
@@ -61,7 +57,7 @@ class MyRequestViewTest {
 				view(twice, "price-change", ApprovalStatus.CANCELLED),
 				view(settled, "price-change", ApprovalStatus.REJECTED));
 
-		List<MyRequestView> listed = MyRequestView.listOf(read, KINDS);
+		List<MyRequestView> listed = MyRequestView.listOf(read);
 
 		assertThat(listed).extracting(MyRequestView::requestId).containsExactly(twice, waiting, settled);
 		assertThat(listed.getFirst().status()).isEqualTo(ApprovalStatus.PENDING_APPROVAL);

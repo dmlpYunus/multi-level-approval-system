@@ -99,7 +99,7 @@ class SystemAdministration {
 	/**
 	 * Connects a system on behalf of the admin {@code adminId}, with a key and a webhook secret made for it, which are
 	 * in the answer and nowhere else. The system goes into the audit trail with the values it begins with: the name,
-	 * the request type, the code and, if it has one, the webhook address.
+	 * the request type in each language it is given in, the code and, if it has one, the webhook address.
 	 *
 	 * @throws SystemRefused when the code is taken, also by a closed system and also by a system that is added at the
 	 * same moment
@@ -107,8 +107,8 @@ class SystemAdministration {
 	 * reserved
 	 */
 	AddedSystem add(UUID adminId, NewSystem body) {
-		RegisteredSystem registered = registry.register(body.name(), body.requestType(), body.code(),
-				body.webhookUrl());
+		RegisteredSystem registered = registry.register(body.name(), body.requestTypeTr(), body.requestTypeEn(),
+				body.code(), body.webhookUrl());
 		// The system that was just saved is in the persistence context already, so nothing is read here
 		ConnectedSystem system = systems.findById(registered.id()).orElseThrow();
 		AddedSystem added = new AddedSystem(view(system), registered.key(), registered.webhookSecret());
@@ -130,7 +130,8 @@ class SystemAdministration {
 	SystemAdminView change(UUID adminId, UUID id, SystemChange change) {
 		requireNotADemoSystem(id);
 		ConnectedSystem system = locked(id);
-		List<Change> changes = system.change(change.name(), change.requestType(), change.webhookUrl());
+		List<Change> changes = system.change(change.name(), change.requestTypeTr(), change.requestTypeEn(),
+				change.webhookUrl());
 		SystemAdminView changed = view(system);
 		if (!changes.isEmpty()) {
 			// last: the trail holds its lock until this transaction commits
@@ -235,10 +236,19 @@ class SystemAdministration {
 		return new Target("system", system.id().toString(), system.name());
 	}
 
-	/** What a system begins with, after only: an address is among it for a system that has one. */
+	/**
+	 * What a system begins with, after only: a request type in a language is among it for a system that is given one,
+	 * and so is an address for a system that has one.
+	 */
 	private static List<Change> valuesOf(ConnectedSystem system) {
-		List<Change> values = new ArrayList<>(List.of(new Change("name", null, system.name()),
-				new Change("requestType", null, system.requestType()), new Change("code", null, system.code())));
+		List<Change> values = new ArrayList<>(List.of(new Change("name", null, system.name())));
+		if (system.requestTypeTr() != null) {
+			values.add(new Change("requestTypeTr", null, system.requestTypeTr()));
+		}
+		if (system.requestTypeEn() != null) {
+			values.add(new Change("requestTypeEn", null, system.requestTypeEn()));
+		}
+		values.add(new Change("code", null, system.code()));
 		if (system.webhookUrl() != null) {
 			values.add(new Change("webhookUrl", null, system.webhookUrl().toString()));
 		}

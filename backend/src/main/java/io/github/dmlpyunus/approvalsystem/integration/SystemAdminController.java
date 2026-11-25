@@ -37,17 +37,18 @@ class SystemAdminController {
 	}
 
 	@Operation(summary = "Admin: every connected system, by name",
-			description = "Closed systems too. Each has the details an admin keeps (name, request type, code, webhook "
-					+ "address), active, which says whether the system is open, when it was connected, and demo, "
-					+ "which says whether the system is one of the demo itself, to stay as shipped while the demo "
-					+ "data is on. No key, no hash of one and no secret is in it.")
+			description = "Closed systems too. Each has the details an admin keeps (name, request type in Turkish and "
+					+ "in English, code, webhook address), active, which says whether the system is open, when it "
+					+ "was connected, and demo, which says whether the system is one of the demo itself, to stay "
+					+ "as shipped while the demo data is on. No key, no hash of one and no secret is in it.")
 	@GetMapping
 	List<SystemAdminView> adminSystems() {
 		return administration.all();
 	}
 
 	@Operation(summary = "Admin: connect a system",
-			description = "The name and the request type (at most 60 characters each, not only spaces) and the code "
+			description = "The name (at most 60 characters, not only spaces), the request type in Turkish, in English "
+					+ "or both (at most 60 characters each; a blank one counts as not given) and the code "
 					+ "(2 to 40 characters: lower-case letters, digits and hyphens, the first a letter) are needed "
 					+ "(400 otherwise), and the code trade-order is reserved (400). The webhook address is optional: "
 					+ "an http or https address with a host, internal ones too, and without a user name or a password, "
@@ -62,13 +63,13 @@ class SystemAdminController {
 		return administration.add(adminOf(caller), body);
 	}
 
-	@Operation(summary = "Admin: change a system",
-			description = "Gives the system a new name, request type and webhook address, within the limits of "
-					+ "connecting one (400). A webhook address that is left out takes the system's webhook away. The "
-					+ "code never changes: a body that says otherwise is not read for it. With the demo data on, the "
-					+ "systems of the demo itself stay as shipped (409), the systems an admin adds do not. A system "
-					+ "that is not there is not found (404). The change goes into the audit trail with its values "
-					+ "before and after; saving what the system has already records nothing.")
+	@Operation(summary = "Change a system's name, request types or webhook address",
+			description = "Gives the system a new name, request types in Turkish and English, and webhook address, "
+					+ "within the limits of connecting one (400). A webhook address that is left out takes the "
+					+ "system's webhook away. The code never changes: a body that says otherwise is not read for "
+					+ "it. With the demo data on, the systems of the demo itself stay as shipped (409), the systems "
+					+ "an admin adds do not. A system that is not there is not found (404). The change goes into "
+					+ "the audit trail with its values before and after; saving what the system has already records nothing.")
 	@PutMapping("/{id}")
 	SystemAdminView changeSystem(@PathVariable UUID id, @AuthenticationPrincipal Jwt caller,
 			@Valid @RequestBody SystemChange body) {
