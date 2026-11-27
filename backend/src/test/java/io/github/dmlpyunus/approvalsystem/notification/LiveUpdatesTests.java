@@ -111,25 +111,22 @@ class LiveUpdatesTests {
 	@Test
 	void aClosedPersonsOpenStreamEndsAndOthersStayOpen() throws Exception {
 		Added person = addUser();
-		try (Live closed = open(person.username()); Live trader = open("trader")) {
+		// reopened, and closed for good: the database is shared
+		try (Cleanup _ = afterwards(() -> {
+				call("admin", "POST", "/api/admin/users/" + person.id() + "/reopen", null);
+				closeAdmin(person);
+			});
+			Live closed = open(person.username()); Live trader = open("trader")) {
 			call("admin", "POST", "/api/admin/users/" + person.id() + "/close", null);
 
 			closed.completes();
 			// the stream of someone else is still open, and still hears
 			String orderId = read(call("trader", "POST", "/api/orders", LEVEL_3_ORDER), "$.id");
-			try {
+			// the order must not stay pending in the shared database
+			try (Cleanup _ = afterwards(() -> call("trader", "POST", "/api/orders/" + orderId + "/cancel", null))) {
 				trader.next("order", orderId);
 				assertThat(trader.completed()).isFalse();
 			}
-			finally {
-				// the order must not stay pending in the shared database
-				call("trader", "POST", "/api/orders/" + orderId + "/cancel", null);
-			}
-		}
-		finally {
-			// reopened, and closed for good: the database is shared
-			call("admin", "POST", "/api/admin/users/" + person.id() + "/reopen", null);
-			closeAdmin(person);
 		}
 	}
 
@@ -139,24 +136,20 @@ class LiveUpdatesTests {
 		// they publish is published here as the identity module publishes it, in a transaction; RealModeTests has each of
 		// the four publish it
 		Added person = addUser();
-		try (Live ended = open(person.username()); Live trader = open("trader")) {
+		try (Cleanup _ = afterwards(() -> closeAdmin(person));
+			Live ended = open(person.username()); Live trader = open("trader")) {
 			transactions.executeWithoutResult(status -> events.publishEvent(new TokensEnded(UUID.fromString(person.id()))));
 
 			ended.completes();
 			assertThat(trader.stays()).isTrue();
 		}
-		finally {
-			closeAdmin(person);
-		}
 		// a trail's entry ends nothing by itself, whatever its action: the identity module says what ends tokens. One
 		// entry only, by the demo admin, as the trail is the shared database's
 		Added other = addUser();
-		try (Live open = open(other.username())) {
+		try (Cleanup _ = afterwards(() -> closeAdmin(other));
+			Live open = open(other.username())) {
 			transactions.executeWithoutResult(status -> events.publishEvent(change(AuditAction.PASSWORD_RESET, other)));
 			assertThat(open.stays()).isTrue();
-		}
-		finally {
-			closeAdmin(other);
 		}
 	}
 
@@ -165,14 +158,12 @@ class LiveUpdatesTests {
 		// TokensEnded ends every stream of the person, not one of them. It is published here as the identity module
 		// publishes it, in a transaction, since the demo data refuses the password change that publishes it over HTTP.
 		Added person = addUser();
-		try (Live first = open(person.username()); Live second = open(person.username())) {
+		try (Cleanup _ = afterwards(() -> closeAdmin(person));
+			Live first = open(person.username()); Live second = open(person.username())) {
 			transactions.executeWithoutResult(status -> events.publishEvent(new TokensEnded(UUID.fromString(person.id()))));
 
 			first.completes();
 			second.completes();
-		}
-		finally {
-			closeAdmin(person);
 		}
 	}
 
@@ -181,7 +172,10 @@ class LiveUpdatesTests {
 		// the token passed the filter, and the person was closed before the stream was registered: the filter is
 		// stood in for by a ready login, so that the token reaches the code that opens the stream
 		Added person = addUser();
-		try {
+		try (Cleanup _ = afterwards(() -> {
+			call("admin", "POST", "/api/admin/users/" + person.id() + "/reopen", null);
+			closeAdmin(person);
+		})) {
 			Jwt token = jwtDecoder.decode(token(person.username()));
 			call("admin", "POST", "/api/admin/users/" + person.id() + "/close", null);
 			MockMvc mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
@@ -197,25 +191,19 @@ class LiveUpdatesTests {
 			assertThatCode(() -> result.getAsyncResult(2000)).as("the stream is still open").doesNotThrowAnyException();
 			assertThat(result.getResponse().getContentAsString()).as("nothing reached it").isEmpty();
 		}
-		finally {
-			call("admin", "POST", "/api/admin/users/" + person.id() + "/reopen", null);
-			closeAdmin(person);
-		}
 	}
 
 	@Test
 	void aRolledBackChangeLeavesTheStreamOpen() throws Exception {
 		Added person = addUser();
-		try (Live stream = open(person.username())) {
+		try (Cleanup _ = afterwards(() -> closeAdmin(person));
+			Live stream = open(person.username())) {
 			transactions.executeWithoutResult(status -> {
 				events.publishEvent(new TokensEnded(UUID.fromString(person.id())));
 				status.setRollbackOnly();
 			});
 
 			assertThat(stream.stays()).isTrue();
-		}
-		finally {
-			closeAdmin(person);
 		}
 	}
 
@@ -304,7 +292,8 @@ class LiveUpdatesTests {
 	@Test
 	void adminsHearOfABypassButNotTheOneWhoMadeIt() throws Exception {
 		Added second = addAdmin();
-		try (Live admin = open("admin"); Live other = open(second.username()); Live approver3 = open("approver3")) {
+		try (Cleanup _ = afterwards(() -> closeAdmin(second));
+			Live admin = open("admin"); Live other = open(second.username()); Live approver3 = open("approver3")) {
 			String requestId = announce("live-" + UUID.randomUUID());
 			approver3.next("request", requestId, "SUBMITTED");
 			other.next("request", requestId, "SUBMITTED");
@@ -324,9 +313,6 @@ class LiveUpdatesTests {
 			// an approver is no admin: the alert is not theirs
 			approver3.next("request", requestId, "CLOSED");
 			assertNone(approver3, "alert");
-		}
-		finally {
-			closeAdmin(second);
 		}
 	}
 
@@ -401,6 +387,36 @@ class LiveUpdatesTests {
 	}
 
 	/** An admin that another admin added, who logs in at once with the demo data. */
+	/** A cleanup closed with the test's resources, so that its failure is added to the test's own as suppressed. */
+	@FunctionalInterface
+	interface Cleanup extends AutoCloseable {
+
+		@Override
+		void close();
+
+	}
+
+	@FunctionalInterface
+	interface Action {
+
+		void run() throws Exception;
+
+	}
+
+	private static Cleanup afterwards(Action action) {
+		return () -> {
+			try {
+				action.run();
+			}
+			catch (RuntimeException | Error e) {
+				throw e;
+			}
+			catch (Exception e) {
+				throw new IllegalStateException(e);
+			}
+		};
+	}
+
 	record Added(String id, String username) {
 	}
 

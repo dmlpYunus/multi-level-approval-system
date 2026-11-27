@@ -30,8 +30,8 @@ class LiveUpdates {
 
 	/**
 	 * Opens a stream for {@code user} that closes when their token expires, or after {@link #MAX_LIFETIME}. Once it is
-	 * registered {@code tokenStillCounts} is asked, and a stream whose token does not is ended before anything is sent, and a check that fails
-	 * registers nothing.
+	 * registered {@code tokenStillCounts} is asked, and a stream whose token does not is ended before anything is sent,
+	 * and a check that fails registers nothing.
 	 */
 	SseEmitter open(UserId user, boolean admin, Duration tokenLifetime, BooleanSupplier tokenStillCounts) {
 		Duration lifetime = tokenLifetime.compareTo(MAX_LIFETIME) < 0 ? tokenLifetime : MAX_LIFETIME;
