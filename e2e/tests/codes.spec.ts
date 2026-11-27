@@ -12,7 +12,7 @@ test('a level-4 announcement is approved by three approvers, each with a code of
   try {
     // the requester's page was open before the system sent it
     const waiting = requester.getByRole('region', { name: 'Requests awaiting approval' }).locator('tbody tr').filter({ hasText: sent.title });
-    await expect(waiting).toContainText('Toplu duyuru');
+    await expect(waiting).toContainText('Mass announcement');
 
     const row = approver.getByRole('region', { name: 'Requests awaiting approval' }).locator('tbody tr').filter({ hasText: sent.title });
     await pickRequest(row.getByRole('button', { name: sent.title }));

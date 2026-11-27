@@ -19,12 +19,12 @@ test("an approver's login finds a sample from each system in the queue", async (
     // the announcement it sends next for the demo requester, which is Planlı bakım duyurusu or one of the two after it
     const notice = queue.filter({ hasText: anyOf(SAMPLES.announcement) });
     await expect(notice).toHaveCount(1);
-    await expect(notice.getByRole('cell', { name: 'Toplu duyuru', exact: true })).toBeVisible();
+    await expect(notice.getByRole('cell', { name: 'Mass announcement', exact: true })).toBeVisible();
     await expect(notice).toContainText('Ayşe Şahin');
     // and the online shop's next price change, for requester2
     const price = queue.filter({ hasText: anyOf(SAMPLES.priceChange) });
     await expect(price).toHaveCount(1);
-    await expect(price.getByRole('cell', { name: 'Fiyat değişikliği', exact: true })).toBeVisible();
+    await expect(price.getByRole('cell', { name: 'Price change', exact: true })).toBeVisible();
     await expect(price).toContainText('Burak Aksoy');
   } finally {
     await systems.cancelPending();

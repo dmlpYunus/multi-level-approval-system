@@ -7,12 +7,12 @@ test('a request from a connected system is approved by two approvers and its req
   try {
     // the requester's page was open before the system sent it
     const waiting = requester.getByRole('region', { name: 'Requests awaiting approval' }).locator('tbody tr').filter({ hasText: title });
-    await expect(waiting).toContainText('Fiyat değişikliği');
+    await expect(waiting).toContainText('Price change');
     await expect(waiting).toContainText('Awaiting approval');
 
     // in the approver's queue it stands beside orders, with its own type and its title
     const row = approver.getByRole('region', { name: 'Requests awaiting approval' }).locator('tbody tr').filter({ hasText: title });
-    await expect(row.getByRole('cell', { name: 'Fiyat değişikliği', exact: true })).toBeVisible();
+    await expect(row.getByRole('cell', { name: 'Price change', exact: true })).toBeVisible();
     await row.getByRole('button', { name: title }).click();
 
     // opened, it names its system and gives its details in the order they were sent
@@ -46,7 +46,7 @@ test("an approver's queue shows orders and other requests side by side", async (
     try {
       const queue = approver.getByRole('region', { name: 'Requests awaiting approval' }).locator('tbody tr');
       await expect(queue.filter({ hasText: order.amount }).getByRole('cell', { name: 'Order', exact: true })).toBeVisible();
-      await expect(queue.filter({ hasText: title }).getByRole('cell', { name: 'Fiyat değişikliği', exact: true })).toBeVisible();
+      await expect(queue.filter({ hasText: title }).getByRole('cell', { name: 'Price change', exact: true })).toBeVisible();
     } finally {
       await sent.cancel();
     }

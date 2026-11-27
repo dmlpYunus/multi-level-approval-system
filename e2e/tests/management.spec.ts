@@ -53,7 +53,7 @@ test('an admin connects a system and is shown its key once, and closes it', asyn
     await admin.getByRole('link', { name: 'Connected systems', exact: true }).click();
     await admin.getByRole('button', { name: 'Connect system' }).click();
     await admin.getByLabel('Name', { exact: true }).fill(name);
-    await admin.getByLabel('Request type').fill('Test request');
+    await admin.getByLabel('Request type (English)').fill('Test request');
     await admin.getByLabel('Code', { exact: true }).fill(code);
     await admin.getByRole('button', { name: 'Connect', exact: true }).click();
 
@@ -70,6 +70,7 @@ test('an admin connects a system and is shown its key once, and closes it', asyn
     await admin.reload();
     const row = admin.locator('tbody tr').filter({ hasText: code });
     await expect(row).toContainText('Active');
+    await expect(row).toContainText('Test request');
     await expect(admin.getByRole('textbox', { name: 'System key' })).toHaveCount(0);
     await expect(admin.getByRole('textbox', { name: 'Webhook signing secret' })).toHaveCount(0);
     await expect(admin.locator('body')).not.toContainText(shownKey);
