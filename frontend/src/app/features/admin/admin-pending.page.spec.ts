@@ -105,9 +105,9 @@ describe('AdminPendingPage', () => {
 
     const [warned, plain] = rows(fixture);
     const button = warned.querySelectorAll('td')[2].querySelector('button') as HTMLElement;
-    expect(button.querySelector('.x')?.textContent).toContain('Dikkat: ortalama tutarın 2,4 katı');
+    expect(button.querySelector('.g-mark')?.textContent).toContain('Dikkat: ortalama tutarın 2,4 katı');
     expect(button.querySelector('.txt')?.textContent?.trim()).toBe('THYAO Al ₺60.000,00');
-    expect(plain.querySelector('.x')).toBeNull();
+    expect(plain.querySelector('.g-mark')).toBeNull();
   });
 
   it('marks a request that has no eligible approver in its column of eligible approvers, and under the label of its leaf', async () => {
@@ -127,11 +127,11 @@ describe('AdminPendingPage', () => {
 
     const [marked, plain] = rows(fixture).map(row => row.querySelectorAll('td')[5]);
     expect(marked.textContent?.replace(/\s+/g, ' ').trim()).toBe('1 / 2 onay, 0 ret Onay sayısı düşürüldü');
-    expect(marked.querySelector('.x .pi-arrow-down')?.getAttribute('aria-hidden')).toBe('true');
-    expect(marked.querySelector('.x')?.getAttribute('title')).toBe('Onay sayısı düşürüldü');
-    expect(marked.querySelector('.x .sr-only')?.textContent).toBe('Onay sayısı düşürüldü');
-    expect(plain.querySelector('.x')).toBeNull();
-    expect(fixture.nativeElement.querySelector('p-table .g-flag')).toBeNull();
+    expect(marked.querySelector('.g-mark .pi-arrow-down')?.getAttribute('aria-hidden')).toBe('true');
+    expect(marked.querySelector('.g-mark')?.getAttribute('title')).toBe('Onay sayısı düşürüldü');
+    expect(marked.querySelector('.g-mark .sr-only')?.textContent).toBe('Onay sayısı düşürüldü');
+    expect(marked.querySelector('.count > .g-mark')).not.toBeNull();
+    expect(plain.querySelector('.g-mark')).toBeNull();
     expect(fixture.nativeElement.querySelector('g-request-spread .g-flag')?.textContent?.trim()).toBe('Onay sayısı düşürüldü');
   });
 

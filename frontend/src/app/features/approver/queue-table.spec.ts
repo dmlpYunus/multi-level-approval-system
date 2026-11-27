@@ -99,13 +99,13 @@ describe('QueueTable', () => {
 
     const [warned, plain] = body(fixture);
     const button = warned.querySelectorAll('td')[2].querySelector('button') as HTMLElement;
-    const warning = button.querySelector('.x') as HTMLElement;
+    const warning = button.querySelector('.g-mark') as HTMLElement;
     const text = button.querySelector('.txt') as HTMLElement;
     expect(warning.textContent).toContain('Dikkat: ortalama tutarın 2,3 katı');
     expect(warning.textContent).toContain('2,3×');
     expect(warning.compareDocumentPosition(text) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(text.textContent?.trim()).toBe('THYAO Al ₺60.000,00');
-    expect(plain.querySelector('.x')).toBeNull();
+    expect(plain.querySelector('.g-mark')).toBeNull();
   });
 
   it('marks a request whose approvals needed were reduced in the button of its row, beside the other warnings and before its text', async () => {
@@ -117,14 +117,14 @@ describe('QueueTable', () => {
 
     const [marked, plain] = body(fixture);
     const button = marked.querySelectorAll('td')[2].querySelector('button') as HTMLElement;
-    const marks = Array.from(button.querySelectorAll('.x'));
+    const marks = Array.from(button.querySelectorAll('.g-mark'));
     expect(marks.map(m => m.textContent?.trim())).toEqual(['Dikkat: ortalama tutarın 2,3 katı2,3×', 'Onay sayısı düşürüldü']);
     expect(marks[1].querySelector('.pi-arrow-down')?.getAttribute('aria-hidden')).toBe('true');
     expect(marks[0].querySelector('.pi-arrow-down')).toBeNull();
     expect(marks[1].getAttribute('title')).toBe('Onay sayısı düşürüldü');
     expect(marks[1].querySelector('.sr-only')?.textContent).toBe('Onay sayısı düşürüldü');
     expect(marks[1].compareDocumentPosition(button.querySelector('.txt') as Element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(plain.querySelector('.x')).toBeNull();
+    expect(plain.querySelector('.g-mark')).toBeNull();
   });
 
   it('opens a request from the button in its row', async () => {

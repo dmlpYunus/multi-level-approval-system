@@ -47,7 +47,7 @@ import { AdminStore } from './admin.store';
               <td><g-level-badge [level]="r.approval.level" /></td>
               <td>{{ types.kind(r.approval.subject.type) }}</td>
               <td><button type="button" class="g-pick" [attr.aria-current]="r.approval.id === selected()?.approval?.id" (click)="store.focus.set(r.approval.id)">
-                @if (r.context?.ratio >= 2) { <span class="x"><i class="pi pi-exclamation-triangle" aria-hidden="true"></i><span class="sr-only">{{ i18n.t('queue.ratioWarn', { ratio: i18n.number(r.context.ratio, 1) }) }}</span><span aria-hidden="true">{{ i18n.number(r.context.ratio, 1) }}×</span></span> }
+                @if (r.context?.ratio >= 2) { <span class="g-mark"><i class="pi pi-exclamation-triangle" aria-hidden="true"></i><span class="sr-only">{{ i18n.t('queue.ratioWarn', { ratio: i18n.number(r.context.ratio, 1) }) }}</span><span aria-hidden="true">{{ i18n.number(r.context.ratio, 1) }}×</span></span> }
                 <span class="txt">{{ text(r) }}</span></button></td>
               <td>{{ store.users()[r.approval.requesterId]?.displayName }}</td>
               <td class="wrap"><span class="votes">
@@ -59,8 +59,8 @@ import { AdminStore } from './admin.store';
                     <b>{{ store.users()[id]?.displayName }}</b> {{ v ? i18n.t(v.verdict === 'APPROVE' ? 'vote.approved' : 'vote.rejected') + ' ' + i18n.time(v.decidedAt) : i18n.t('vote.waiting') }}</span>
                 }
               </span></td>
-              <td>{{ i18n.t('counts', { approvals: r.approval.approvals, needed: r.approval.requiredApprovals, rejections: r.approval.rejections }) }}
-                @if (r.approval.quorumReduced) { <span class="x" [attr.title]="i18n.t('leaf.reduced')"><i class="pi pi-arrow-down" aria-hidden="true"></i><span class="sr-only">{{ i18n.t('leaf.reduced') }}</span></span> }</td>
+              <td><span class="count">{{ i18n.t('counts', { approvals: r.approval.approvals, needed: r.approval.requiredApprovals, rejections: r.approval.rejections }) }}
+                @if (r.approval.quorumReduced) { <span class="g-mark" [attr.title]="i18n.t('leaf.reduced')"><i class="pi pi-arrow-down" aria-hidden="true"></i><span class="sr-only">{{ i18n.t('leaf.reduced') }}</span></span> }</span></td>
               <td class="num"><g-countdown [deadline]="r.approval.deadline" /></td>
             </tr>
           </ng-template>
@@ -79,8 +79,7 @@ import { AdminStore } from './admin.store';
     /* on a phone the sample button takes the line under the heading */
     header { flex-wrap: wrap; row-gap: 8px; }
     .error { display: flex; align-items: center; gap: 12px; padding: 8px 12px; background: var(--g-no-tint); color: var(--g-no); border-radius: 4px; font-weight: 600; }
-    .x { display: inline-flex; flex: none; align-items: center; gap: 3px; color: var(--g-warn); font-weight: 700; font-size: 12px; }
-    .x .pi { font-size: 11px; }
+    .count { display: inline-flex; align-items: center; gap: 6px; }
     .txt { overflow: hidden; text-overflow: ellipsis; }
     .votes { display: flex; gap: 4px 6px; flex-wrap: wrap; }
     .vote { display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px 1px 5px; border-radius: 4px; font-size: 12px; background: var(--g-paper); white-space: nowrap; color: var(--g-muted); }

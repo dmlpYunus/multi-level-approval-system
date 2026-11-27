@@ -79,6 +79,8 @@
    approvals needed were reduced, one that has no eligible approver. Staff only. */
 .g-flag { display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px 1px 6px; border-radius: 4px; font-size: 12.5px; font-weight: 600; line-height: 20px; color: var(--g-warn); background: var(--g-warn-tint); box-shadow: inset 0 0 0 1px var(--g-warn); }
 .g-flag .pi { font-size: 11px; }
+.g-mark { display: inline-flex; flex: none; align-items: center; gap: 3px; color: var(--g-warn); font-weight: 700; font-size: 12px; }
+.g-mark .pi { font-size: 11px; }
 .g-mut { color: var(--g-muted); font-weight: 400; }
 .g-planned { color: var(--g-muted); font-weight: 400; }
 

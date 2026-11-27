@@ -171,7 +171,7 @@ test('the admin hears of a request whose quorum was reduced, in the web app and 
     await expect(facts.getByRole('heading', { name: sent.title })).toBeVisible();
     await expect(facts.locator('dt', { hasText: 'Approval rule' }).locator('xpath=following-sibling::dd[1]'))
       .toHaveText('2 of 3 eligible approvers Approvals needed reduced');
-    await expect(row.locator('.x').filter({ hasText: 'Approvals needed reduced' })).toHaveCount(1);
+    await expect(row.locator('.g-mark').filter({ hasText: 'Approvals needed reduced' })).toHaveCount(1);
 
     // in the mailbox, with a link that says where it leads
     const mailbox = await openMailbox(admin);
