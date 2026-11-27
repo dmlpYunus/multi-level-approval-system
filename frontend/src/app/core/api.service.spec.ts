@@ -119,21 +119,21 @@ describe('Api', () => {
     });
 
     it('connects one, with the webhook address if it has one', () => {
-      const system = { name: 'Online mağaza', requestType: 'Fiyat değişikliği', code: 'price-change' };
+      const system = { name: 'Online mağaza', requestTypeTr: 'Fiyat değişikliği', requestTypeEn: 'Price change', code: 'price-change' };
 
       expect(sent(api.addSystem({ ...system, webhookUrl: 'https://shop.example.com/hook' }), 'POST', '/api/admin/systems'))
         .toEqual({ ...system, webhookUrl: 'https://shop.example.com/hook' });
     });
 
     it('sends null, never an empty text, for a webhook address left blank', () => {
-      const system = { name: 'Online mağaza', requestType: 'Fiyat değişikliği', code: 'price-change' };
+      const system = { name: 'Online mağaza', requestTypeTr: 'Fiyat değişikliği', requestTypeEn: 'Price change', code: 'price-change' };
 
       expect(sent(api.addSystem({ ...system, webhookUrl: '  ' }), 'POST', '/api/admin/systems')).toEqual({ ...system, webhookUrl: null });
       expect(sent(api.addSystem(system), 'POST', '/api/admin/systems')).toEqual({ ...system, webhookUrl: null });
     });
 
     it('changes one, and a webhook address left blank takes the webhook away', () => {
-      const change = { name: 'Online mağaza', requestType: 'Fiyat değişikliği' };
+      const change = { name: 'Online mağaza', requestTypeTr: 'Fiyat değişikliği', requestTypeEn: 'Price change' };
 
       expect(sent(api.changeSystem('s1', { ...change, webhookUrl: 'https://shop.example.com/hook' }), 'PUT', '/api/admin/systems/s1'))
         .toEqual({ ...change, webhookUrl: 'https://shop.example.com/hook' });

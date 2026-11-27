@@ -49,7 +49,7 @@ const WEBHOOK = new RegExp(String.raw`^https?://${HOST}(?::[0-9]*)?(?:/${PATH})?
  */
 const WITH_USER = /^https?:\/\/[^/?#]*@/i;
 
-type Field = 'name' | 'type' | 'code' | 'webhook';
+type Field = 'name' | 'type-tr' | 'type-en' | 'code' | 'webhook';
 
 /**
  * The fields of a connected system: all of `NewSystem` to connect one, and those of `SystemChange` for a system that is
@@ -75,10 +75,16 @@ type Field = 'name' | 'type' | 'code' | 'webhook';
           @if (checks.shown().name; as message) { <small class="err" id="sf-name-err">{{ i18n.t(message) }}</small> }
         </div>
         <div class="field">
-          <label for="sf-type">{{ i18n.t('col.requestType') }}</label>
-          <input id="sf-type" class="in" type="text" autocomplete="off" maxlength="60" [value]="requestType()" (input)="requestType.set(typed($event))"
-                 [attr.aria-invalid]="checks.invalid('type')" [attr.aria-describedby]="checks.describedBy('type')" />
-          @if (checks.shown().type; as message) { <small class="err" id="sf-type-err">{{ i18n.t(message) }}</small> }
+          <label for="sf-type-tr">{{ i18n.t('col.requestTypeTr') }}</label>
+          <input id="sf-type-tr" class="in" type="text" autocomplete="off" maxlength="60" [value]="requestTypeTr()" (input)="requestTypeTr.set(typed($event))"
+                 [attr.aria-invalid]="checks.invalid('type-tr')" [attr.aria-describedby]="checks.describedBy('type-tr')" />
+          @if (checks.shown()['type-tr']; as message) { <small class="err" id="sf-type-tr-err">{{ i18n.t(message) }}</small> }
+        </div>
+        <div class="field">
+          <label for="sf-type-en">{{ i18n.t('col.requestTypeEn') }}</label>
+          <input id="sf-type-en" class="in" type="text" autocomplete="off" maxlength="60" [value]="requestTypeEn()" (input)="requestTypeEn.set(typed($event))"
+                 [attr.aria-invalid]="checks.invalid('type-en')" [attr.aria-describedby]="checks.describedBy('type-en')" />
+          @if (checks.shown()['type-en']; as message) { <small class="err" id="sf-type-en-err">{{ i18n.t(message) }}</small> }
         </div>
         @if (!system()) {
           <div class="field">
@@ -121,7 +127,8 @@ export class SystemForm {
   protected readonly checks = new FormChecks<Field>({ prefix: 'sf', errors: () => this.errors(), form: () => this.form()?.nativeElement, busy: this.store.busy, closed: this.closed });
 
   protected readonly name = linkedSignal(() => this.system()?.name ?? '');
-  protected readonly requestType = linkedSignal(() => this.system()?.requestType ?? '');
+  protected readonly requestTypeTr = linkedSignal(() => this.system()?.requestTypeTr ?? '');
+  protected readonly requestTypeEn = linkedSignal(() => this.system()?.requestTypeEn ?? '');
   protected readonly code = signal('');
   protected readonly webhook = linkedSignal(() => this.system()?.webhookUrl ?? '');
 
@@ -129,8 +136,11 @@ export class SystemForm {
     const found: Partial<Record<Field, MessageKey>> = {};
     const name = this.name().trim();
     if (!name || name.length > TEXT_MAX) found.name = 'systems.errName';
-    const requestType = this.requestType().trim();
-    if (!requestType || requestType.length > TEXT_MAX) found.type = 'systems.errRequestType';
+    const tr = this.requestTypeTr().trim();
+    const en = this.requestTypeEn().trim();
+    // at least one is given; when both are empty the message is under the Turkish field only
+    if (tr.length > TEXT_MAX || (!tr && !en)) found['type-tr'] = 'systems.errRequestType';
+    if (en.length > TEXT_MAX) found['type-en'] = 'systems.errRequestType';
     if (!this.system()) {
       const code = this.code().trim();
       if (!CODE.test(code)) found.code = 'systems.errCode';
@@ -173,10 +183,15 @@ export class SystemForm {
 
   /** A blank webhook is sent as null: `Api` makes it so, as the server refuses an empty one. */
   private newSystem(): NewSystem {
-    return { name: this.name().trim(), requestType: this.requestType().trim(), code: this.code().trim(), webhookUrl: this.webhook().trim() };
+    return { name: this.name().trim(), ...this.requestTypes(), code: this.code().trim(), webhookUrl: this.webhook().trim() };
   }
 
   private change(): SystemChange {
-    return { name: this.name().trim(), requestType: this.requestType().trim(), webhookUrl: this.webhook().trim() };
+    return { name: this.name().trim(), ...this.requestTypes(), webhookUrl: this.webhook().trim() };
+  }
+
+  /** The request type in each language, null for one left empty. */
+  private requestTypes(): { requestTypeTr: string | null; requestTypeEn: string | null } {
+    return { requestTypeTr: this.requestTypeTr().trim() || null, requestTypeEn: this.requestTypeEn().trim() || null };
   }
 }

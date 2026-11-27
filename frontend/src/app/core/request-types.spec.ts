@@ -3,12 +3,13 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { RequestTypes } from './request-types';
+import { I18n } from './i18n/i18n.service';
+import { RequestTypes, nameIn } from './request-types';
 
 /** What the demo's two systems send. */
 const TYPES = [
-  { type: 'announcement', name: 'Toplu duyuru', system: 'Duyuru sistemi' },
-  { type: 'price-change', name: 'Fiyat değişikliği', system: 'Online mağaza' }
+  { type: 'announcement', nameTr: 'Toplu duyuru', nameEn: 'Mass announcement', system: 'Duyuru sistemi' },
+  { type: 'price-change', nameTr: 'Fiyat değişikliği', nameEn: 'Price change', system: 'Online mağaza' }
 ];
 
 describe('RequestTypes', () => {
@@ -71,5 +72,51 @@ describe('RequestTypes', () => {
     await again;
 
     expect(types.kind('price-change')).toBe('Fiyat değişikliği');
+  });
+
+  it('names a type in the language of the screen, and renames it when the language changes, with no new fetch', async () => {
+    const loaded = types.ensure(['announcement']);
+    backend.expectOne('/api/request-types').flush(TYPES);
+    await loaded;
+    const i18n = TestBed.inject(I18n);
+
+    i18n.setLang('en');
+    expect(types.kind('announcement')).toBe('Mass announcement');
+    i18n.setLang('tr');
+    expect(types.kind('announcement')).toBe('Toplu duyuru');
+    backend.expectNone('/api/request-types');
+  });
+
+  it('shows the name a type has when it has one language only', async () => {
+    const loaded = types.ensure(['only-tr', 'only-en']);
+    backend.expectOne('/api/request-types').flush([
+      { type: 'only-tr', nameTr: 'Yalnız Türkçe', nameEn: null, system: 'A' },
+      { type: 'only-en', nameTr: null, nameEn: 'English only', system: 'B' }
+    ]);
+    await loaded;
+    const i18n = TestBed.inject(I18n);
+
+    i18n.setLang('en');
+    expect(types.kind('only-tr')).toBe('Yalnız Türkçe');
+    expect(types.kind('only-en')).toBe('English only');
+    i18n.setLang('tr');
+    expect(types.kind('only-tr')).toBe('Yalnız Türkçe');
+    expect(types.kind('only-en')).toBe('English only');
+  });
+});
+
+describe('nameIn', () => {
+  it('takes the name of the language, else the other one', () => {
+    expect(nameIn('tr', 'Fiyat değişikliği', 'Price change')).toBe('Fiyat değişikliği');
+    expect(nameIn('en', 'Fiyat değişikliği', 'Price change')).toBe('Price change');
+    expect(nameIn('tr', 'Fiyat değişikliği', null)).toBe('Fiyat değişikliği');
+    expect(nameIn('en', 'Fiyat değişikliği', null)).toBe('Fiyat değişikliği');
+    expect(nameIn('tr', null, 'Price change')).toBe('Price change');
+    expect(nameIn('en', undefined, 'Price change')).toBe('Price change');
+  });
+
+  it('is null when neither name is there', () => {
+    expect(nameIn('tr', null, null)).toBeNull();
+    expect(nameIn('en', undefined, undefined)).toBeNull();
   });
 });

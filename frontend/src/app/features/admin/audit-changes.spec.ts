@@ -116,6 +116,14 @@ describe('audit-changes', () => {
       expect(labels('RULE_CHANGED', 'quorum', 'timeoutSeconds', 'otpRequired', 'smsEnabled')).toEqual(['Kural', 'Süre', 'Kod', 'SMS']);
     });
 
+    it('name the request type of each language, and the one recorded before there were two', () => {
+      const labels = (...fields: string[]) => said('SYSTEM_CHANGED', ...fields.map(field => change(field, 'a', 'b'))).split('; ').map(part => part.split(':')[0]);
+
+      expect(labels('requestType', 'requestTypeTr', 'requestTypeEn')).toEqual(['Talep türü', 'Talep türü (Türkçe)', 'Talep türü (İngilizce)']);
+      english();
+      expect(labels('requestType', 'requestTypeTr', 'requestTypeEn')).toEqual(['Request type', 'Request type (Turkish)', 'Request type (English)']);
+    });
+
     it('name each field in English as well', () => {
       english();
       const labels = (action: string, ...fields: string[]) => said(action, ...fields.map(field => change(field, 'a', 'b'))).split('; ').map(part => part.split(':')[0]);

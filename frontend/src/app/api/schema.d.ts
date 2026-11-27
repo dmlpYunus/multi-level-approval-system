@@ -33,8 +33,8 @@ export interface paths {
         };
         get?: never;
         /**
-         * Admin: change a system
-         * @description Gives the system a new name, request type and webhook address, within the limits of connecting one (400). A webhook address that is left out takes the system's webhook away. The code never changes: a body that says otherwise is not read for it. With the demo data on, the systems of the demo itself stay as shipped (409), the systems an admin adds do not. A system that is not there is not found (404). The change goes into the audit trail with its values before and after; saving what the system has already records nothing.
+         * Change a system's name, request types or webhook address
+         * @description Gives the system a new name, request types in Turkish and English, and webhook address, within the limits of connecting one (400). A webhook address that is left out takes the system's webhook away. The code never changes: a body that says otherwise is not read for it. With the demo data on, the systems of the demo itself stay as shipped (409), the systems an admin adds do not. A system that is not there is not found (404). The change goes into the audit trail with its values before and after; saving what the system has already records nothing.
          */
         put: operations["changeSystem"];
         post?: never;
@@ -455,13 +455,13 @@ export interface paths {
         };
         /**
          * Admin: every connected system, by name
-         * @description Closed systems too. Each has the details an admin keeps (name, request type, code, webhook address), active, which says whether the system is open, when it was connected, and demo, which says whether the system is one of the demo itself, to stay as shipped while the demo data is on. No key, no hash of one and no secret is in it.
+         * @description Closed systems too. Each has the details an admin keeps (name, request type in Turkish and in English, code, webhook address), active, which says whether the system is open, when it was connected, and demo, which says whether the system is one of the demo itself, to stay as shipped while the demo data is on. No key, no hash of one and no secret is in it.
          */
         get: operations["adminSystems"];
         put?: never;
         /**
          * Admin: connect a system
-         * @description The name and the request type (at most 60 characters each, not only spaces) and the code (2 to 40 characters: lower-case letters, digits and hyphens, the first a letter) are needed (400 otherwise), and the code trade-order is reserved (400). The webhook address is optional: an http or https address with a host, internal ones too, and without a user name or a password, which would never be sent (400 otherwise). A code that is taken, also by a closed system, is a 409, also when two admins add it at the same moment. The answer holds the system, its key (mlas_...) and its webhook secret (whsec_...): the only time either is shown. The gate keeps the hash of the key and the secret sealed, and the audit trail never holds either. The change goes into the audit trail with the values the system began with.
+         * @description The name (at most 60 characters, not only spaces), the request type in Turkish, in English or both (at most 60 characters each; a blank one counts as not given) and the code (2 to 40 characters: lower-case letters, digits and hyphens, the first a letter) are needed (400 otherwise), and the code trade-order is reserved (400). The webhook address is optional: an http or https address with a host, internal ones too, and without a user name or a password, which would never be sent (400 otherwise). A code that is taken, also by a closed system, is a 409, also when two admins add it at the same moment. The answer holds the system, its key (mlas_...) and its webhook secret (whsec_...): the only time either is shown. The gate keeps the hash of the key and the secret sealed, and the audit trail never holds either. The change goes into the audit trail with the values the system began with.
          */
         post: operations["connect"];
         delete?: never;
@@ -599,7 +599,7 @@ export interface paths {
         };
         /**
          * Every request type, by the name of its system
-         * @description The type a request is filed under, what a request of that type is called and the system that sends it. Closed systems are listed too. Requesters, approvers and admins only.
+         * @description The type a request is filed under, what a request of that type is called in Turkish and in English (either may be missing, not both) and the system that sends it. Closed systems are listed too. Requesters, approvers and admins only.
          */
         get: operations["requestTypes"];
         put?: never;
@@ -679,7 +679,7 @@ export interface paths {
         };
         /**
          * My requests: the ones awaiting approval, then the last 10 settled
-         * @description The requests waiting for approval, the closest deadline first, then the 10 latest settled ones, the latest submitted first. Of each: its id, its type, what a request of that type is called (missing when no system sends the type), its title, its status, when it was submitted and, while it waits, the time by which it must be decided. Nothing of how a request is decided: no level, approval counts, approvers or reasons.
+         * @description The requests waiting for approval, the closest deadline first, then the 10 latest settled ones, the latest submitted first. Of each: its id, its type (the code; what it is called comes from the request types), its title, its status, when it was submitted and, while it waits, the time by which it must be decided. Nothing of how a request is decided: no level, approval counts, approvers or reasons.
          */
         get: operations["myRequests"];
         put?: never;
@@ -969,7 +969,8 @@ export interface components {
         };
         SystemChange: {
             name: string;
-            requestType: string;
+            requestTypeTr?: string;
+            requestTypeEn?: string;
             /** Format: uri */
             webhookUrl?: string;
         };
@@ -977,7 +978,8 @@ export interface components {
             /** Format: uuid */
             id?: string;
             name?: string;
-            requestType?: string;
+            requestTypeTr?: string;
+            requestTypeEn?: string;
             code?: string;
             /** Format: uri */
             webhookUrl?: string;
@@ -1163,7 +1165,8 @@ export interface components {
         };
         NewSystem: {
             name: string;
-            requestType: string;
+            requestTypeTr?: string;
+            requestTypeEn?: string;
             code: string;
             /** Format: uri */
             webhookUrl?: string;
@@ -1197,7 +1200,8 @@ export interface components {
         };
         RequestTypeView: {
             type?: string;
-            name?: string;
+            nameTr?: string;
+            nameEn?: string;
             system?: string;
         };
         ContextSignal: {
@@ -1219,7 +1223,6 @@ export interface components {
             /** Format: uuid */
             requestId?: string;
             type?: string;
-            kind?: string;
             title?: string;
             /** @enum {string} */
             status?: "PENDING_APPROVAL" | "APPROVED" | "REJECTED" | "EXPIRED" | "CANCELLED";

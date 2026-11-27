@@ -24,8 +24,8 @@ const order: OrderView = {
 };
 const check: ChainCheck = { intact: true, entries: 2, lastHash: '2'.repeat(64), brokenAt: null, checkedAt: '2026-11-04T09:01:00Z' };
 const TYPES = [
-  { type: 'announcement', name: 'Toplu duyuru', system: 'Duyuru sistemi' },
-  { type: 'price-change', name: 'Fiyat değişikliği', system: 'Online mağaza' }
+  { type: 'announcement', nameTr: 'Toplu duyuru', nameEn: 'Mass announcement', system: 'Duyuru sistemi' },
+  { type: 'price-change', nameTr: 'Fiyat değişikliği', nameEn: 'Price change', system: 'Online mağaza' }
 ];
 
 describe('AuditStore', () => {

@@ -4,11 +4,13 @@ import { firstValueFrom } from 'rxjs';
 import { MyRequest } from '../../api/models';
 import { Api } from '../../core/api.service';
 import { refreshOnChange } from '../../core/live.service';
+import { RequestTypes } from '../../core/request-types';
 
 /** The requester's own requests, reloaded the moment one of them opens or closes. */
 @Injectable()
 export class MyRequestsStore {
   private readonly api = inject(Api);
+  private readonly types = inject(RequestTypes);
 
   /** The requests awaiting approval, then up to ten settled ones, as the server sends them. */
   readonly rows = signal<MyRequest[]>([]);
@@ -24,8 +26,10 @@ export class MyRequestsStore {
 
   async load(): Promise<void> {
     try {
-      this.rows.set(await firstValueFrom(this.api.myRequests()));
+      const rows = await firstValueFrom(this.api.myRequests());
+      this.rows.set(rows);
       this.failed.set(false);
+      await this.types.ensure(rows.map(r => r.type));
     } catch {
       this.failed.set(true);
     } finally {

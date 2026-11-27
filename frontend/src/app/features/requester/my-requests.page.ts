@@ -3,6 +3,7 @@ import { TableModule } from 'primeng/table';
 
 import { I18n } from '../../core/i18n/i18n.service';
 import { media } from '../../core/media';
+import { RequestTypes } from '../../core/request-types';
 import { trackByRequestId } from '../../core/track';
 import { StatusChip } from '../../ui/status-chip';
 import { MyRequestsStore } from './my-requests.store';
@@ -36,7 +37,7 @@ import { MyRequestsStore } from './my-requests.store';
             <ng-template #body let-r>
               <tr>
                 <td class="wrap">{{ r.title }}</td>
-                <td>{{ r.kind ?? r.type }}</td>
+                <td>{{ types.kind(r.type) }}</td>
                 <td><g-status-chip [status]="r.status" /></td>
                 <td class="num">{{ r.decideBy ? i18n.time(r.decideBy) : '' }}</td>
               </tr>
@@ -48,7 +49,7 @@ import { MyRequestsStore } from './my-requests.store';
               <li>
                 <span class="txt">{{ r.title }}</span>
                 <g-status-chip [status]="r.status" />
-                <span class="meta">{{ r.kind ?? r.type }}</span>
+                <span class="meta">{{ types.kind(r.type) }}</span>
                 @if (r.decideBy) { <span class="meta when">{{ i18n.t('col.estimate') }} <b>{{ i18n.time(r.decideBy) }}</b></span> }
               </li>
             }
@@ -74,7 +75,7 @@ import { MyRequestsStore } from './my-requests.store';
             <ng-template #body let-r>
               <tr>
                 <td class="wrap">{{ r.title }}</td>
-                <td>{{ r.kind ?? r.type }}</td>
+                <td>{{ types.kind(r.type) }}</td>
                 <td><g-status-chip [status]="r.status" /></td>
                 <td class="num">{{ i18n.day(r.submittedAt) }}</td>
               </tr>
@@ -86,7 +87,7 @@ import { MyRequestsStore } from './my-requests.store';
               <li>
                 <span class="txt">{{ r.title }}</span>
                 <g-status-chip [status]="r.status" />
-                <span class="meta">{{ r.kind ?? r.type }}</span>
+                <span class="meta">{{ types.kind(r.type) }}</span>
                 <span class="meta when">{{ i18n.day(r.submittedAt) }}</span>
               </li>
             }
@@ -114,6 +115,7 @@ import { MyRequestsStore } from './my-requests.store';
 export class MyRequestsPage {
   protected readonly i18n = inject(I18n);
   protected readonly store = inject(MyRequestsStore);
+  protected readonly types = inject(RequestTypes);
   protected readonly phone = media('(max-width: 720px)');
   protected readonly trackByRequestId = trackByRequestId;
 }

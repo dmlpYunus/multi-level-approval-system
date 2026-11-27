@@ -100,15 +100,17 @@ export type AuditEntryView = Omit<Sent<S['AuditEntryView']>, 'action' | 'request
 /** brokenAt is null while the chain is intact; lastHash is null for an empty trail. */
 export type ChainCheck = Omit<Sent<S['ChainCheck']>, 'lastHash' | 'brokenAt'> & { lastHash: string | null; brokenAt: number | null };
 
-/** What the requests of one type are called, and the connected system that sends them. */
-export type RequestType = Sent<S['RequestTypeView']>;
 /**
- * A requester's own request, as the requester sees it: nothing of how it is decided. kind is missing for a type no
- * system sends; decideBy is there only while the request waits for approval.
+ * What the requests of one type are called, in Turkish and in English, and the connected system that sends them. Each name
+ * is null when the system gave none in that language; one of the two is always there.
  */
-export type MyRequest = Omit<Sent<S['MyRequestView']>, 'kind' | 'decideBy' | 'status'> & {
+export type RequestType = Omit<Sent<S['RequestTypeView']>, 'nameTr' | 'nameEn'> & { nameTr: string | null; nameEn: string | null };
+/**
+ * A requester's own request, as the requester sees it: nothing of how it is decided. What its type is called comes from
+ * the request types; decideBy is there only while the request waits for approval.
+ */
+export type MyRequest = Omit<Sent<S['MyRequestView']>, 'decideBy' | 'status'> & {
   status: ApprovalStatus;
-  kind?: string;
   decideBy?: string;
 };
 
@@ -128,14 +130,19 @@ export type AddedUser = Omit<Sent<S['AddedUser']>, 'user' | 'oneTimePassword'> &
 export type ResetPassword = Sent<S['ResetPassword']>;
 
 /**
- * A connected system as an admin sees it, closed or not. webhookUrl is null when the system asks for its outcomes
- * instead; demo says the system is one of the demo's own, which stays as shipped while the demo data is on.
+ * A connected system as an admin sees it, closed or not. requestTypeTr and requestTypeEn are its request type in each
+ * language, null for one it has not been given (at least one is there). webhookUrl is null when the system asks for its
+ * outcomes instead; demo says the system is one of the demo's own, which stays as shipped while the demo data is on.
  */
-export type AdminSystem = Omit<Sent<S['SystemAdminView']>, 'webhookUrl'> & { webhookUrl: string | null };
+export type AdminSystem = Omit<Sent<S['SystemAdminView']>, 'webhookUrl' | 'requestTypeTr' | 'requestTypeEn'> & {
+  requestTypeTr: string | null;
+  requestTypeEn: string | null;
+  webhookUrl: string | null;
+};
 /** What an admin gives to connect a system. The code never changes after; a webhook is optional and null (or missing) for none. */
 export type NewSystem = Omit<S['NewSystem'], 'webhookUrl'> & { webhookUrl?: string | null };
 /** What an admin changes of a system. A missing or null webhookUrl takes the webhook away. */
-export type SystemChange = Omit<S['SystemChange'], 'webhookUrl'> & { webhookUrl?: string | null };
+export type SystemChange = Omit<S['SystemChange'], 'webhookUrl' | 'requestTypeTr' | 'requestTypeEn'> & { requestTypeTr: string | null; requestTypeEn: string | null; webhookUrl?: string | null };
 /** The system that was connected, with its key and its webhook secret: the only time either is shown. */
 export type AddedSystem = Omit<Sent<S['AddedSystem']>, 'system'> & { system: AdminSystem };
 /** The new key and the new webhook secret of a system: the only time either is shown. */

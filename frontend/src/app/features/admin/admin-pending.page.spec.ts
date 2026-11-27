@@ -27,7 +27,7 @@ const order: OrderView = {
 };
 const context: RequesterContext = { requester: null, recent: [], averageAmount: 25000, ratio: 2.4, otherPending: [], signals: [] };
 const users = [{ id: 'u1', username: 'requester', displayName: 'Ayşe Şahin', role: 'REQUESTER', approvalLevel: null, memberSince: '2024-03-04T09:00:00Z' }];
-const TYPES = [{ type: 'price-change', name: 'Fiyat değişikliği', system: 'Online mağaza' }];
+const TYPES = [{ type: 'price-change', nameTr: 'Fiyat değişikliği', nameEn: 'Price change', system: 'Online mağaza' }];
 
 describe('AdminPendingPage', () => {
   let backend: HttpTestingController;

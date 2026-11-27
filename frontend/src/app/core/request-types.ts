@@ -3,8 +3,17 @@ import { firstValueFrom } from 'rxjs';
 
 import { RequestType } from '../api/models';
 import { Api } from './api.service';
+import { Lang } from './format/money';
 import { I18n } from './i18n/i18n.service';
 import { isOrder } from './subject';
+
+/**
+ * A request type's name in {@code lang}: Turkish takes the Turkish name, else the English one; any other language takes
+ * the English name, else the Turkish one. Null when neither is given. The one place the fallback lives.
+ */
+export function nameIn(lang: Lang, tr: string | null | undefined, en: string | null | undefined): string | null {
+  return (lang === 'tr' ? tr || en : en || tr) || null;
+}
 
 /**
  * What each kind of request is called, and which connected system sends it. An order is named here; any other
@@ -28,9 +37,14 @@ export class RequestTypes {
     await this.loading;
   }
 
-  /** What a request of {@code type} is called: an order, or else what its system calls it, or else the type itself. */
+  /**
+   * What a request of {@code type} is called: an order, or else what its system calls it in the language of the screen
+   * (in the other language when it gave none in this one), or else the type itself. It follows the language as it changes.
+   */
   kind(type: string): string {
-    return isOrder({ type }) ? this.i18n.t('kind.order') : this.known().get(type)?.name ?? type;
+    if (isOrder({ type })) return this.i18n.t('kind.order');
+    const known = this.known().get(type);
+    return (known && nameIn(this.i18n.lang(), known.nameTr, known.nameEn)) ?? type;
   }
 
   /** The system that sends requests of {@code type}, or null while that is unknown. */

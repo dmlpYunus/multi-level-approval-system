@@ -24,7 +24,7 @@ const order: OrderView = {
 };
 const orderApproval = approval('r1', { type: 'trade-order', id: 'o1' }, 'THYAO SELL 1000 @ 60.00');
 const priceChange = approval('r2', { type: 'price-change', id: 'shop-17' }, 'Kulaklık indirimi %20');
-const TYPES = [{ type: 'price-change', name: 'Fiyat değişikliği', system: 'Online mağaza' }];
+const TYPES = [{ type: 'price-change', nameTr: 'Fiyat değişikliği', nameEn: 'Price change', system: 'Online mağaza' }];
 
 describe('DecisionsTable', () => {
   let backend: HttpTestingController;

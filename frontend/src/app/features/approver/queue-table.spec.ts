@@ -28,7 +28,7 @@ const context = (ratio: number | null): RequesterContext =>
 const orderApproval = approval('r1', { type: 'trade-order', id: 'o1' }, 'THYAO BUY 1000 @ 60.00');
 const priceChange = approval('r2', { type: 'price-change', id: 'shop-17' }, 'Kulaklık indirimi %20');
 const users = { u1: { id: 'u1', displayName: 'Ayşe Şahin' } as UserSummary };
-const TYPES = [{ type: 'price-change', name: 'Fiyat değişikliği', system: 'Online mağaza' }];
+const TYPES = [{ type: 'price-change', nameTr: 'Fiyat değişikliği', nameEn: 'Price change', system: 'Online mağaza' }];
 
 describe('QueueTable', () => {
   let backend: HttpTestingController;

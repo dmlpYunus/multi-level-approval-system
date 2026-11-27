@@ -6,6 +6,7 @@ import { AddedSystem, AdminSystem } from '../../api/models';
 import { I18n } from '../../core/i18n/i18n.service';
 import { MessageKey } from '../../core/i18n/tr';
 import { media } from '../../core/media';
+import { nameIn } from '../../core/request-types';
 import { trackById } from '../../core/track';
 import { OpenPanel } from './open-panel';
 import { RowActions } from './row-actions';
@@ -102,7 +103,7 @@ const ASKING: Record<Action, { label: MessageKey; finish: MessageKey }> = {
               <ng-template #body let-s>
                 <tr>
                   <td [attr.title]="s.name">{{ s.name }}</td>
-                  <td [attr.title]="s.requestType">{{ s.requestType }}</td>
+                  <td [attr.title]="requestType(s)">{{ requestType(s) }}</td>
                   <td [attr.title]="s.code">{{ s.code }}</td>
                   <td [attr.title]="s.webhookUrl">{{ webhook(s) }}</td>
                   <td><span class="state" [class.off]="!s.active">{{ i18n.t(s.active ? 'systems.active' : 'systems.closed') }}</span></td>
@@ -117,7 +118,7 @@ const ASKING: Record<Action, { label: MessageKey; finish: MessageKey }> = {
               <li>
                 <span class="txt">{{ s.name }}</span>
                 <span class="state" [class.off]="!s.active">{{ i18n.t(s.active ? 'systems.active' : 'systems.closed') }}</span>
-                <span class="meta">{{ i18n.t('col.requestType') }}: {{ s.requestType }}</span>
+                <span class="meta">{{ i18n.t('col.requestType') }}: {{ requestType(s) }}</span>
                 <span class="meta">{{ i18n.t('col.code') }}: {{ s.code }}</span>
                 <span class="meta wide">{{ i18n.t('col.webhook') }}: {{ webhook(s) }}</span>
                 <div class="acts"><ng-container *ngTemplateOutlet="actions; context: { $implicit: s }" /></div>
@@ -143,6 +144,11 @@ export class SystemsPage {
   protected readonly panel = new OpenPanel<Panel>({ busy: this.store.busy, rows: this.rows });
 
   /** Where the outcomes of a system's requests go, or a dash for a system that is asked for them instead. */
+  /** The request type in the language of the screen, in the other one when it has none in this one. */
+  protected requestType(system: AdminSystem): string {
+    return nameIn(this.i18n.lang(), system.requestTypeTr, system.requestTypeEn) ?? '';
+  }
+
   protected webhook(system: AdminSystem): string {
     return system.webhookUrl ?? '–';
   }

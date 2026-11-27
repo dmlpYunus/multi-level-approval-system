@@ -24,8 +24,8 @@ const order = (id: string): OrderView => ({
 });
 const context: RequesterContext = { requester: null, recent: [], averageAmount: null, ratio: null, otherPending: [], signals: [] };
 const TYPES = [
-  { type: 'announcement', name: 'Toplu duyuru', system: 'Duyuru sistemi' },
-  { type: 'price-change', name: 'Fiyat değişikliği', system: 'Online mağaza' }
+  { type: 'announcement', nameTr: 'Toplu duyuru', nameEn: 'Mass announcement', system: 'Duyuru sistemi' },
+  { type: 'price-change', nameTr: 'Fiyat değişikliği', nameEn: 'Price change', system: 'Online mağaza' }
 ];
 
 describe('ApproverStore', () => {

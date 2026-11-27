@@ -34,7 +34,7 @@ const ACTION_TEXT: Record<AdminAction, MessageKey> = {
  */
 const FIELD_LABEL: Record<string, MessageKey> = {
   displayName: 'col.name', username: 'col.username', email: 'col.email', phoneNumber: 'col.phone', role: 'col.role', approvalLevel: 'col.level',
-  name: 'col.name', requestType: 'col.requestType', code: 'col.code', webhookUrl: 'col.webhook',
+  name: 'col.name', requestType: 'col.requestType', requestTypeTr: 'col.requestTypeTr', requestTypeEn: 'col.requestTypeEn', code: 'col.code', webhookUrl: 'col.webhook',
   quorum: 'policies.rule', timeoutSeconds: 'col.timeout', otpRequired: 'col.code', smsEnabled: 'col.sms'
 };
 

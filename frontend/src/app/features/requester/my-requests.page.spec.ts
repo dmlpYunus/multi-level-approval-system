@@ -11,19 +11,22 @@ import { I18n } from '../../core/i18n/i18n.service';
 import { Live, LiveMessage } from '../../core/live.service';
 import { MyRequestsPage } from './my-requests.page';
 
+/** What the demo's price-change system calls its type. */
+const TYPES = [{ type: 'price-change', nameTr: 'Fiyat değişikliği', nameEn: 'Price change', system: 'Online mağaza' }];
+
 const waiting: MyRequest = {
-  requestId: 'r1', type: 'price-change', kind: 'Fiyat değişikliği', title: 'Kulaklık indirimi %20',
+  requestId: 'r1', type: 'price-change', title: 'Kulaklık indirimi %20',
   status: 'PENDING_APPROVAL', submittedAt: '2026-11-04T10:56:00Z', decideBy: '2026-11-04T11:11:00Z'
 };
 const approved: MyRequest = {
-  requestId: 'r1', type: 'price-change', kind: 'Fiyat değişikliği', title: 'Kulaklık indirimi %20',
+  requestId: 'r1', type: 'price-change', title: 'Kulaklık indirimi %20',
   status: 'APPROVED', submittedAt: '2026-11-04T10:56:00Z'
 };
 const withdrawn: MyRequest = {
-  requestId: 'r2', type: 'price-change', kind: 'Fiyat değişikliği', title: 'Kulaklık indirimi %25',
+  requestId: 'r2', type: 'price-change', title: 'Kulaklık indirimi %25',
   status: 'CANCELLED', submittedAt: '2026-11-03T14:20:00Z'
 };
-/** A type no system sends has no kind. */
+/** A type no system sends is named by its code. */
 const claim: MyRequest = {
   requestId: 'r3', type: 'expense-claim', title: 'Taksi fişi', status: 'APPROVED', submittedAt: '2026-11-03T09:00:00Z'
 };
@@ -48,12 +51,19 @@ describe('MyRequestsPage', () => {
     vi.unstubAllGlobals();
   });
 
+  /** Answers the list of requests, and the names of their types that the page then asks for. */
+  async function answer(fixture: { whenStable(): Promise<unknown>; detectChanges(): void }, requests: MyRequest[]): Promise<void> {
+    backend.expectOne('/api/my-requests').flush(requests);
+    await fixture.whenStable();
+    for (const asked of backend.match('/api/request-types')) asked.flush(TYPES);
+    await fixture.whenStable();
+    fixture.detectChanges();
+  }
+
   async function render(requests: MyRequest[] = [waiting, withdrawn]) {
     const fixture = TestBed.createComponent(MyRequestsPage);
     fixture.detectChanges();
-    backend.expectOne('/api/my-requests').flush(requests);
-    await fixture.whenStable();
-    fixture.detectChanges();
+    await answer(fixture, requests);
     return fixture;
   }
 
@@ -116,6 +126,18 @@ describe('MyRequestsPage', () => {
       .toEqual([['Kulaklık indirimi %25', 'Fiyat değişikliği', 'İptal edildi', day]]);
   });
 
+  it('names a type in the language of the screen, from the request types, and renames it when the language changes', async () => {
+    const fixture = await render();
+    const i18n = TestBed.inject(I18n);
+
+    expect(rows(fixture, 'Onay aşamasındaki talepler')[0][1]).toBe('Fiyat değişikliği');
+
+    i18n.setLang('en');
+    fixture.detectChanges();
+    expect(rows(fixture, 'Requests awaiting approval')[0][1]).toBe('Price change');
+    backend.expectNone('/api/request-types');
+  });
+
   it('names a request by its type when no system sends that type', async () => {
     const fixture = await render([claim]);
 
@@ -165,9 +187,7 @@ describe('MyRequestsPage', () => {
     expect(text(fixture)).not.toContain('talebiniz yok.');
     expect(text(fixture)).not.toContain('Sonuçlanan');
 
-    backend.expectOne('/api/my-requests').flush([]);
-    await fixture.whenStable();
-    fixture.detectChanges();
+    await answer(fixture, []);
     expect(text(fixture)).toContain('Onay aşamasında talebiniz yok.');
     expect(text(fixture)).toContain('Sonuçlanan talebiniz yok.');
   });
@@ -194,9 +214,7 @@ describe('MyRequestsPage', () => {
 
     live.next({ kind: 'mine' });
     await new Promise(resolve => setTimeout(resolve, 200));
-    backend.expectOne('/api/my-requests').flush([approved]);
-    await fixture.whenStable();
-    fixture.detectChanges();
+    await answer(fixture, [approved]);
 
     expect(rows(fixture, 'Onay aşamasındaki talepler')).toEqual([]);
     expect(rows(fixture, 'Talep geçmişi').map(row => row.slice(0, 3)))
@@ -214,9 +232,7 @@ describe('MyRequestsPage', () => {
     expect(text(fixture)).not.toContain('talebiniz yok.');
     expect(text(fixture)).not.toContain('Sonuçlanan');
     (fixture.nativeElement.querySelector('button') as HTMLButtonElement).click();
-    backend.expectOne('/api/my-requests').flush([waiting]);
-    await fixture.whenStable();
-    fixture.detectChanges();
+    await answer(fixture, [waiting]);
 
     expect(text(fixture)).not.toContain('Bilgiler alınamadı.');
     expect(rows(fixture, 'Onay aşamasındaki talepler')).toHaveLength(1);

@@ -40,7 +40,7 @@ const order = (id: string, symbol: string, amount: number): OrderView => ({
 const context: RequesterContext = {
   requester: mehmet, recent: [], averageAmount: null, ratio: null, otherPending: [order('o2', 'GARAN', 50000)], signals: []
 };
-const TYPES = [{ type: 'price-change', name: 'Fiyat değişikliği', system: 'Online mağaza' }];
+const TYPES = [{ type: 'price-change', nameTr: 'Fiyat değişikliği', nameEn: 'Price change', system: 'Online mağaza' }];
 
 describe('RequestSpread', () => {
   let backend: HttpTestingController;

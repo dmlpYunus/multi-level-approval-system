@@ -6,6 +6,7 @@ import { providePrimeNG } from 'primeng/config';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AdminSystem } from '../../api/models';
+import { I18n } from '../../core/i18n/i18n.service';
 import { alerts, announced, answer, askAndFinish, buttonIn, buttonsIn, cellsOf, click, el, factsIn, field, finishers, headers, labelsIn, messagesIn, onBackend, panel, rowOf, rows, screen, settle, show, submit, text, type } from '../../ui/page.testing';
 import { SystemsPage } from './systems.page';
 import { SystemsStore } from './systems.store';
@@ -20,17 +21,17 @@ const NEW_KEY = 'mlas_Qd4Wn8Lx2KzTp7VrB5cYa1HdUo9JfGm3SiXe6NtAeRb';
 const NEW_SECRET = 'whsec_Ym9pD2xK5tRwN8vLc3QbHf7JgUe1SaZo4iXt0AuMnCE=';
 
 const system = (fields: Partial<AdminSystem> = {}): AdminSystem => ({
-  id: 's1', name: 'Müşteri sistemi', requestType: 'Kredi limiti', code: 'credit-limit', webhookUrl: null, active: true,
+  id: 's1', name: 'Müşteri sistemi', requestTypeTr: 'Kredi limiti', requestTypeEn: 'Credit limit', code: 'credit-limit', webhookUrl: null, active: true,
   createdAt: '2026-11-05T09:00:00Z', demo: false, ...fields
 });
 
 /** The demo's own systems. */
-const duyuru = system({ id: 's-duyuru', name: 'Duyuru sistemi', requestType: 'Toplu duyuru', code: 'announcement', demo: true });
-const magaza = system({ id: 's-magaza', name: 'Online mağaza', requestType: 'Fiyat değişikliği', code: 'price-change', demo: true });
+const duyuru = system({ id: 's-duyuru', name: 'Duyuru sistemi', requestTypeTr: 'Toplu duyuru', requestTypeEn: 'Mass announcement', code: 'announcement', demo: true });
+const magaza = system({ id: 's-magaza', name: 'Online mağaza', requestTypeTr: 'Fiyat değişikliği', requestTypeEn: 'Price change', code: 'price-change', demo: true });
 /** Systems an admin connected: one with a webhook, one without, one that is closed. */
-const musteri = system({ id: 's-musteri', name: 'Müşteri sistemi', requestType: 'Kredi limiti', code: 'credit-limit', webhookUrl: 'https://crm.sirket.com/hooks/approval' });
-const portal = system({ id: 's-portal', name: 'Portal', requestType: 'Erişim talebi', code: 'access-request' });
-const eski = system({ id: 's-eski', name: 'Eski sistem', requestType: 'Sipariş iptali', code: 'order-cancel', active: false });
+const musteri = system({ id: 's-musteri', name: 'Müşteri sistemi', requestTypeTr: 'Kredi limiti', requestTypeEn: 'Credit limit', code: 'credit-limit', webhookUrl: 'https://crm.sirket.com/hooks/approval' });
+const portal = system({ id: 's-portal', name: 'Portal', requestTypeTr: 'Erişim talebi', requestTypeEn: 'Access request', code: 'access-request' });
+const eski = system({ id: 's-eski', name: 'Eski sistem', requestTypeTr: 'Sipariş iptali', requestTypeEn: 'Order cancellation', code: 'order-cancel', active: false });
 /** The demo's list, in the order of the Turkish alphabet, which is the order the server sends it in. */
 const IN_DEMO = [duyuru, musteri, magaza];
 /** Real use: nothing is the demo's. */
@@ -80,14 +81,15 @@ describe('SystemsPage', () => {
   const secretsIn = (scope: Element | null) => Array.from(scope?.querySelectorAll('g-secret-once .pair') ?? []).map(pair => text(pair));
   const addButton = (fixture: ComponentFixture<unknown>) => el(fixture).querySelector('button[data-focus="add"]') as HTMLButtonElement;
 
-  const NEW_SYSTEM = { name: 'Müşteri sistemi', requestType: 'Kredi limiti', code: 'credit-limit', webhook: 'https://crm.sirket.com/hooks/approval' };
+  const NEW_SYSTEM = { name: 'Müşteri sistemi', requestTypeTr: 'Kredi limiti', requestTypeEn: 'Credit limit', code: 'credit-limit', webhook: 'https://crm.sirket.com/hooks/approval' };
 
   /** Opens the form to connect a system, unless it is open, and fills it as an admin would. */
   function fillAdd(fixture: ComponentFixture<unknown>, values: Partial<typeof NEW_SYSTEM> = {}): void {
     if (!panel(fixture)) click(fixture, addButton(fixture));
     const v = { ...NEW_SYSTEM, ...values };
     type(fixture, 'sf-name', v.name);
-    type(fixture, 'sf-type', v.requestType);
+    type(fixture, 'sf-type-tr', v.requestTypeTr);
+    type(fixture, 'sf-type-en', v.requestTypeEn);
     type(fixture, 'sf-code', v.code);
     type(fixture, 'sf-webhook', v.webhook);
   }
@@ -124,11 +126,25 @@ describe('SystemsPage', () => {
     it('shows the request type as it was recorded, and what a column cuts short in full on hover', async () => {
       const longCode = 'customer-credit-limit-increase-approval';
       const long = 'https://crm.sirket.com/hooks/approval/with/a/path/that/is/long/enough/to/be/cut/short/by/the/column';
-      const fixture = await render([system({ requestType: 'Fiyat DEĞİŞİKLİĞİ', code: longCode, webhookUrl: long })]);
+      const fixture = await render([system({ requestTypeTr: 'Fiyat DEĞİŞİKLİĞİ', code: longCode, webhookUrl: long })]);
 
       expect(rows(fixture)[0].slice(1, 4)).toEqual(['Fiyat DEĞİŞİKLİĞİ', longCode, long]);
       const titles = Array.from(rowOf(fixture, 'Müşteri sistemi').querySelectorAll('td')).map(td => td.getAttribute('title'));
       expect(titles.slice(0, 4)).toEqual(['Müşteri sistemi', 'Fiyat DEĞİŞİKLİĞİ', longCode, long]);
+    });
+
+    it('shows the name in the language of the screen, and the other one when that one is missing', async () => {
+      const fixture = await render([
+        system({ id: 'a', name: 'A', requestTypeTr: 'Yalnız Türkçe', requestTypeEn: null, code: 'aa' }),
+        system({ id: 'b', name: 'B', requestTypeTr: null, requestTypeEn: 'English only', code: 'bb' }),
+        system({ id: 'c', name: 'C', requestTypeTr: 'Fiyat değişikliği', requestTypeEn: 'Price change', code: 'cc' })
+      ]);
+
+      expect(rows(fixture).map(row => row[1])).toEqual(['Yalnız Türkçe', 'English only', 'Fiyat değişikliği']);
+
+      TestBed.inject(I18n).setLang('en');
+      fixture.detectChanges();
+      expect(rows(fixture).map(row => row[1])).toEqual(['Yalnız Türkçe', 'English only', 'Price change']);
     });
 
     it('says Kapalı for a closed system', async () => {
@@ -570,7 +586,7 @@ describe('SystemsPage', () => {
       expect(panel(fixture)!.getAttribute('role')).toBe('region');
       expect(text(panel(fixture)!.querySelector('h2'))).toBe('Sistem bağla');
       expect(panel(fixture)!.getAttribute('aria-labelledby')).toBe(panel(fixture)!.querySelector('h2')!.id);
-      expect(labelsIn(panel(fixture))).toEqual(['Ad', 'Talep türü', 'Kod', 'Webhook adresi (isteğe bağlı)']);
+      expect(labelsIn(panel(fixture))).toEqual(['Ad', 'Talep türü (Türkçe)', 'Talep türü (İngilizce)', 'Kod', 'Webhook adresi (isteğe bağlı)']);
       expect(document.activeElement).toBe(field(fixture, 'sf-name'));
       expect(text(submit(fixture))).toBe('Bağla');
     });
@@ -582,7 +598,7 @@ describe('SystemsPage', () => {
       click(fixture, submit(fixture));
       const sent = call('POST', SYSTEMS);
       expect(sent.request.body).toEqual({
-        name: 'Müşteri sistemi', requestType: 'Kredi limiti', code: 'credit-limit', webhookUrl: 'https://crm.sirket.com/hooks/approval'
+        name: 'Müşteri sistemi', requestTypeTr: 'Kredi limiti', requestTypeEn: 'Credit limit', code: 'credit-limit', webhookUrl: 'https://crm.sirket.com/hooks/approval'
       });
       await answer(sent, ADDED, CREATED);
       await reload(fixture, IN_DEMO);
@@ -604,7 +620,7 @@ describe('SystemsPage', () => {
       click(fixture, submit(fixture));
 
       const sent = call('POST', SYSTEMS);
-      expect(sent.request.body).toEqual({ name: 'Müşteri sistemi', requestType: 'Kredi limiti', code: 'credit-limit', webhookUrl: null });
+      expect(sent.request.body).toEqual({ name: 'Müşteri sistemi', requestTypeTr: 'Kredi limiti', requestTypeEn: 'Credit limit', code: 'credit-limit', webhookUrl: null });
       await answer(sent, { ...ADDED, system: portal }, CREATED);
       await reload(fixture, IN_DEMO);
     });
@@ -862,7 +878,8 @@ describe('SystemsPage', () => {
 
       expect(text(panel(fixture)!.querySelector('h2'))).toBe('Sistemi düzenle');
       expect(field(fixture, 'sf-name').value).toBe('Müşteri sistemi');
-      expect(field(fixture, 'sf-type').value).toBe('Kredi limiti');
+      expect(field(fixture, 'sf-type-tr').value).toBe('Kredi limiti');
+      expect(field(fixture, 'sf-type-en').value).toBe('Credit limit');
       expect(field(fixture, 'sf-webhook').value).toBe('https://crm.sirket.com/hooks/approval');
       expect(field(fixture, 'sf-code')).toBeNull();
       expect(factsIn(panel(fixture))).toEqual({ 'Kod': 'credit-limit' });
@@ -892,14 +909,15 @@ describe('SystemsPage', () => {
       const fixture = await render();
       click(fixture, buttonIn(rowOf(fixture, 'Müşteri sistemi'), 'Düzenle'));
       type(fixture, 'sf-name', 'Müşteri portalı');
-      type(fixture, 'sf-type', 'Limit artışı');
+      type(fixture, 'sf-type-tr', 'Limit artışı');
+      type(fixture, 'sf-type-en', 'Limit increase');
       type(fixture, 'sf-webhook', 'https://crm.sirket.com/hooks/v2');
 
       click(fixture, submit(fixture));
       const sent = call('PUT', `${SYSTEMS}/s-musteri`);
-      expect(sent.request.body).toEqual({ name: 'Müşteri portalı', requestType: 'Limit artışı', webhookUrl: 'https://crm.sirket.com/hooks/v2' });
+      expect(sent.request.body).toEqual({ name: 'Müşteri portalı', requestTypeTr: 'Limit artışı', requestTypeEn: 'Limit increase', webhookUrl: 'https://crm.sirket.com/hooks/v2' });
       await answer(sent, { ...musteri, name: 'Müşteri portalı' });
-      await reload(fixture, [duyuru, { ...musteri, name: 'Müşteri portalı', requestType: 'Limit artışı', webhookUrl: 'https://crm.sirket.com/hooks/v2' }, magaza]);
+      await reload(fixture, [duyuru, { ...musteri, name: 'Müşteri portalı', requestTypeTr: 'Limit artışı', requestTypeEn: 'Limit increase', webhookUrl: 'https://crm.sirket.com/hooks/v2' }, magaza]);
 
       expect(panel(fixture)).toBeNull();
       expect(rows(fixture)[1].slice(0, 4)).toEqual(['Müşteri portalı', 'Limit artışı', 'credit-limit', 'https://crm.sirket.com/hooks/v2']);
@@ -913,7 +931,7 @@ describe('SystemsPage', () => {
 
       click(fixture, submit(fixture));
       const sent = call('PUT', `${SYSTEMS}/s-musteri`);
-      expect(sent.request.body).toEqual({ name: 'Müşteri sistemi', requestType: 'Kredi limiti', webhookUrl: null });
+      expect(sent.request.body).toEqual({ name: 'Müşteri sistemi', requestTypeTr: 'Kredi limiti', requestTypeEn: 'Credit limit', webhookUrl: null });
       await answer(sent, { ...musteri, webhookUrl: null });
       await reload(fixture, [duyuru, { ...musteri, webhookUrl: null }, magaza]);
 

@@ -38,7 +38,7 @@ const order: OrderView = {
   status: 'APPROVED', createdAt: '2026-11-01T00:21:31Z', closedAt: '2026-11-01T00:21:33Z'
 };
 const PRICE_CHANGE = 'a1b2c3d4-0000-4000-8000-000000000042';
-const TYPES = [{ type: 'price-change', name: 'Fiyat değişikliği', system: 'Online mağaza' }];
+const TYPES = [{ type: 'price-change', nameTr: 'Fiyat değişikliği', nameEn: 'Price change', system: 'Online mağaza' }];
 
 describe('AuditPage', () => {
   let backend: HttpTestingController;

@@ -143,8 +143,8 @@
         "tags": [
           "System administration"
         ],
-        "summary": "Admin: change a system",
-        "description": "Gives the system a new name, request type and webhook address, within the limits of connecting one (400). A webhook address that is left out takes the system's webhook away. The code never changes: a body that says otherwise is not read for it. With the demo data on, the systems of the demo itself stay as shipped (409), the systems an admin adds do not. A system that is not there is not found (404). The change goes into the audit trail with its values before and after; saving what the system has already records nothing.",
+        "summary": "Change a system's name, request types or webhook address",
+        "description": "Gives the system a new name, request types in Turkish and English, and webhook address, within the limits of connecting one (400). A webhook address that is left out takes the system's webhook away. The code never changes: a body that says otherwise is not read for it. With the demo data on, the systems of the demo itself stay as shipped (409), the systems an admin adds do not. A system that is not there is not found (404). The change goes into the audit trail with its values before and after; saving what the system has already records nothing.",
         "operationId": "changeSystem",
         "parameters": [
           {
@@ -243,6 +243,16 @@
           "required": true
         },
         "responses": {
+          "200": {
+            "description": "The id was sent before with the same content: the request that was found, and nothing new is opened.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemRequestView"
+                }
+              }
+            }
+          },
           "201": {
             "description": "The request is behind the gate. Location is where it is read.",
             "headers": {
@@ -263,18 +273,18 @@
               }
             }
           },
-          "200": {
-            "description": "The id was sent before with the same content: the request that was found, and nothing new is opened.",
+          "400": {
+            "description": "The body is not valid: a field is missing or blank, a text is over its limit or has a NUL character, or there are more details than allowed.",
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SystemRequestView"
+                  "$ref": "#/components/schemas/ProblemDetail"
                 }
               }
             }
           },
-          "400": {
-            "description": "The body is not valid: a field is missing or blank, a text is over its limit or has a NUL character, or there are more details than allowed.",
+          "401": {
+            "description": "The call carries no valid system key: none, an unknown one, the key of a closed system, or a user's token.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -295,16 +305,6 @@
           },
           "422": {
             "description": "requestedBy is not the username of an active user, or the level has no policy.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetail"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "The call carries no valid system key: none, an unknown one, the key of a closed system, or a user's token.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -353,6 +353,16 @@
           "204": {
             "description": "The request is cancelled."
           },
+          "401": {
+            "description": "The call carries no valid system key: none, an unknown one, the key of a closed system, or a user's token.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
           "404": {
             "description": "The system sent no request with this id.",
             "content": {
@@ -365,16 +375,6 @@
           },
           "409": {
             "description": "The request is no longer waiting for approval.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetail"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "The call carries no valid system key: none, an unknown one, the key of a closed system, or a user's token.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -963,7 +963,7 @@
           "System administration"
         ],
         "summary": "Admin: every connected system, by name",
-        "description": "Closed systems too. Each has the details an admin keeps (name, request type, code, webhook address), active, which says whether the system is open, when it was connected, and demo, which says whether the system is one of the demo itself, to stay as shipped while the demo data is on. No key, no hash of one and no secret is in it.",
+        "description": "Closed systems too. Each has the details an admin keeps (name, request type in Turkish and in English, code, webhook address), active, which says whether the system is open, when it was connected, and demo, which says whether the system is one of the demo itself, to stay as shipped while the demo data is on. No key, no hash of one and no secret is in it.",
         "operationId": "adminSystems",
         "responses": {
           "200": {
@@ -986,7 +986,7 @@
           "System administration"
         ],
         "summary": "Admin: connect a system",
-        "description": "The name and the request type (at most 60 characters each, not only spaces) and the code (2 to 40 characters: lower-case letters, digits and hyphens, the first a letter) are needed (400 otherwise), and the code trade-order is reserved (400). The webhook address is optional: an http or https address with a host, internal ones too, and without a user name or a password, which would never be sent (400 otherwise). A code that is taken, also by a closed system, is a 409, also when two admins add it at the same moment. The answer holds the system, its key (mlas_...) and its webhook secret (whsec_...): the only time either is shown. The gate keeps the hash of the key and the secret sealed, and the audit trail never holds either. The change goes into the audit trail with the values the system began with.",
+        "description": "The name (at most 60 characters, not only spaces), the request type in Turkish, in English or both (at most 60 characters each; a blank one counts as not given) and the code (2 to 40 characters: lower-case letters, digits and hyphens, the first a letter) are needed (400 otherwise), and the code trade-order is reserved (400). The webhook address is optional: an http or https address with a host, internal ones too, and without a user name or a password, which would never be sent (400 otherwise). A code that is taken, also by a closed system, is a 409, also when two admins add it at the same moment. The answer holds the system, its key (mlas_...) and its webhook secret (whsec_...): the only time either is shown. The gate keeps the hash of the key and the secret sealed, and the audit trail never holds either. The change goes into the audit trail with the values the system began with.",
         "operationId": "connect",
         "requestBody": {
           "content": {
@@ -1183,8 +1183,8 @@
               }
             }
           },
-          "404": {
-            "description": "The system sent no request with this id.",
+          "401": {
+            "description": "The call carries no valid system key: none, an unknown one, the key of a closed system, or a user's token.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1193,8 +1193,8 @@
               }
             }
           },
-          "401": {
-            "description": "The call carries no valid system key: none, an unknown one, the key of a closed system, or a user's token.",
+          "404": {
+            "description": "The system sent no request with this id.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1227,7 +1227,7 @@
           "Request types"
         ],
         "summary": "Every request type, by the name of its system",
-        "description": "The type a request is filed under, what a request of that type is called and the system that sends it. Closed systems are listed too. Requesters, approvers and admins only.",
+        "description": "The type a request is filed under, what a request of that type is called in Turkish and in English (either may be missing, not both) and the system that sends it. Closed systems are listed too. Requesters, approvers and admins only.",
         "operationId": "requestTypes",
         "responses": {
           "200": {
@@ -1343,7 +1343,7 @@
           "My requests"
         ],
         "summary": "My requests: the ones awaiting approval, then the last 10 settled",
-        "description": "The requests waiting for approval, the closest deadline first, then the 10 latest settled ones, the latest submitted first. Of each: its id, its type, what a request of that type is called (missing when no system sends the type), its title, its status, when it was submitted and, while it waits, the time by which it must be decided. Nothing of how a request is decided: no level, approval counts, approvers or reasons.",
+        "description": "The requests waiting for approval, the closest deadline first, then the 10 latest settled ones, the latest submitted first. Of each: its id, its type (the code; what it is called comes from the request types), its title, its status, when it was submitted and, while it waits, the time by which it must be decided. Nothing of how a request is decided: no level, approval counts, approvers or reasons.",
         "operationId": "myRequests",
         "responses": {
           "200": {
@@ -1857,7 +1857,13 @@
             "minLength": 0,
             "pattern": "[^\\x00]*"
           },
-          "requestType": {
+          "requestTypeTr": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 0,
+            "pattern": "[^\\x00]*"
+          },
+          "requestTypeEn": {
             "type": "string",
             "maxLength": 60,
             "minLength": 0,
@@ -1869,8 +1875,7 @@
           }
         },
         "required": [
-          "name",
-          "requestType"
+          "name"
         ]
       },
       "SystemAdminView": {
@@ -1883,7 +1888,10 @@
           "name": {
             "type": "string"
           },
-          "requestType": {
+          "requestTypeTr": {
+            "type": "string"
+          },
+          "requestTypeEn": {
             "type": "string"
           },
           "code": {
@@ -2483,7 +2491,13 @@
             "minLength": 0,
             "pattern": "[^\\x00]*"
           },
-          "requestType": {
+          "requestTypeTr": {
+            "type": "string",
+            "maxLength": 60,
+            "minLength": 0,
+            "pattern": "[^\\x00]*"
+          },
+          "requestTypeEn": {
             "type": "string",
             "maxLength": 60,
             "minLength": 0,
@@ -2501,8 +2515,7 @@
         },
         "required": [
           "code",
-          "name",
-          "requestType"
+          "name"
         ]
       },
       "AddedSystem": {
@@ -2583,7 +2596,10 @@
           "type": {
             "type": "string"
           },
-          "name": {
+          "nameTr": {
+            "type": "string"
+          },
+          "nameEn": {
             "type": "string"
           },
           "system": {
@@ -2646,9 +2662,6 @@
             "format": "uuid"
           },
           "type": {
-            "type": "string"
-          },
-          "kind": {
             "type": "string"
           },
           "title": {
