@@ -105,10 +105,10 @@ Two connected systems come with the demo. Their keys are public, like the passwo
 
 | System | Key | Request type | Code | How it sets the level |
 |---|---|---|---|---|
-| Duyuru sistemi | `mlas_demo_announcements_not_a_secret` | Toplu duyuru (mass announcement) | `announcement` | Level 5 above 1.000.000 recipients, level 4 above 100.000 |
-| Online mağaza | `mlas_demo_price_changes_not_a_secret` | Fiyat değişikliği (price change) | `price-change` | Level 3 for a discount over 20% and up to 35% |
+| Duyuru sistemi | `mlas_demo_announcements_not_a_secret` | Mass announcement · Toplu duyuru | `announcement` | Level 5 above 1.000.000 recipients, level 4 above 100.000 |
+| Online mağaza | `mlas_demo_price_changes_not_a_secret` | Price change · Fiyat değişikliği | `price-change` | Level 3 for a discount over 20% and up to 35% |
 
-Each sends its sample requests for its requester, `requester` and `requester2`. A system with nothing pending sends its next sample at startup and whenever an approver or an admin logs in, and the **Send a sample request** button on the admin's Pending requests page sends one more. The samples are in Turkish, and request data is never translated. Neither system has a webhook address.
+Each sends its sample requests for its requester, `requester` and `requester2`. A system with nothing pending sends its next sample at startup and whenever an approver or an admin logs in, and the **Send a sample request** button on the admin's Pending requests page sends one more. The samples' titles are in Turkish and are never translated; every screen shows a request type in its own language. Neither system has a webhook address.
 
 ### Try the demo in two minutes
 
@@ -691,7 +691,7 @@ Swagger UI at `/swagger-ui.html` describes each endpoint with its request, its a
 | `POST` | `/api/admin/users/{id}/reset-code` | admin, real use only | Take a user's linked phone away: `204` |
 | `GET` | `/api/admin/systems` | admin | Every connected system |
 | `POST` | `/api/admin/systems` | admin | Connect a system: `201`, with its key and webhook secret, shown this once |
-| `PUT` | `/api/admin/systems/{id}` | admin | Change a system's name, request type or webhook address |
+| `PUT` | `/api/admin/systems/{id}` | admin | Change a system's name, request types or webhook address |
 | `POST` | `/api/admin/systems/{id}/renew-key` | admin | A new key and a new webhook secret, shown this once |
 | `POST` | `/api/admin/systems/{id}/close` | admin | Close a system: `204` |
 | `POST` | `/api/admin/systems/{id}/reopen` | admin | Open a system again: `204` |
@@ -720,7 +720,7 @@ Swagger UI at `/swagger-ui.html` describes each endpoint with its request, its a
 | End to end | Every role in a real browser against the whole stack: the login tabs, orders, the systems' samples, codes, the test mailbox and phone, the admin pages; axe's automated WCAG 2.2 AA checks on every page; phone width | Playwright, axe |
 | Load | 50 traders sending orders at once | k6 |
 
-The backend has 1,007 tests, the web app 1,179 and the end-to-end suite 68.
+The backend has 1,020 tests, the web app 1,193 and the end-to-end suite 71.
 
 ```bash
 cd backend && ./mvnw verify                 # needs Docker, a few minutes

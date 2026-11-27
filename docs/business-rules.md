@@ -142,7 +142,7 @@ A request that needs no approval (level `0`) asks nobody: it sends no message an
 - It holds the request's type, its title, its deadline and a link, with the recipient's name: no details, no requester, no level and no counts.
 - Approvers decide in the **web app**, after logging in. The **link** opens the request in the web app; for an alert to the admins, it opens the page that deals with it: the pending requests, or the audit trail after a bypass. The link is not signed, and it still requires login.
 - E-mail goes out through the installation's SMTP server (`MAIL_HOST`). SMS goes out through the SMS webhook (`SMS_WEBHOOK_URL`), which is POSTed `{"to": "+90…", "text": "…"}`, or through a sender of one's own. A channel without one sends nothing. The live updates need no setup.
-- Messages are written in the installation's language, English or Turkish (`NOTIFICATION_LANGUAGE`), with the deadline in its time zone (`NOTIFICATION_TIME_ZONE`). The demo's test mailbox and phone show them in the language and the time zone of the screen. The name of a request type and a title are never translated.
+- Messages are written in the installation's language, English or Turkish (`NOTIFICATION_LANGUAGE`), with the deadline in its time zone (`NOTIFICATION_TIME_ZONE`). The demo's test mailbox and phone show them in the language and the time zone of the screen. A request's title and a system's name are never translated.
 - Each recipient gets one message for each channel. A message recorded as sent is not sent again; only a try whose outcome was lost is made again, as the last point says. One that failed is tried again, 30 seconds later and then twice as long each time, up to 10 minutes apart, until another try would come too late: after the deadline for a new request or a reminder, after 24 hours for an alert.
 - A message is not sent once it is of no use: its recipient's account was closed, or it asks for a decision that the request no longer waits for, as the request is no longer pending (approved, rejected, expired or cancelled) or the recipient has decided. An alert to the admins goes out whatever became of the request.
 - A provider that fails or hangs holds up neither the other channel nor a decision.
@@ -267,14 +267,14 @@ A connected system is another application that puts its requests behind the gate
 
 - An admin connects a system with:
   - a **name**, such as "Online mağaza", of at most 60 characters;
-  - a **request type**, what approvers call its requests, such as "Fiyat değişikliği", of at most 60 characters;
+  - a **request type**, what its requests are called, in Turkish, in English or both, such as "Fiyat değişikliği" and "Price change", each of at most 60 characters. A screen or a message shows the name in its own language, or the other one when that one is missing;
   - a **code**, such as `price-change`: 2 to 40 lower-case letters, digits and hyphens, the first a letter. The system's requests are filed under it, and events and webhooks carry it as `type`. It is unique, it never changes, and a closed system keeps it. `trade-order` is reserved for the trading demo;
   - a **webhook address**, optional: an `http` or `https` address with a host, internal ones included, without a user name or a password.
 - **One request type per system.** A request carries no type: the key tells the system, and the system its type.
 - When the system is connected, it gets a **key** and a **webhook signing secret**, shown that once. The key is `mlas_` and 256 random bits, and the database keeps only its SHA-256 hash. The secret is kept encrypted.
 - The key is accepted under `/api/requests` and nowhere else, and nothing else is accepted there, a user's token included.
 - An admin can:
-  - change the name, the request type and the webhook address;
+  - change the name, the request types and the webhook address;
   - **renew the key**: a new key and a new secret together, shown once. The old ones stop working at once;
   - **close** the system, and open it again with the same code and the same key.
 - A closed system's key is refused on every call: it can send no request, ask after none and cancel none. Its pending requests go on, and their outcomes still reach its webhook.
@@ -383,6 +383,6 @@ The demo is the default (`DEMO_DATA=true`). Real use is `DEMO_DATA=false`. The w
   - on the admin's pending requests page, "Send a sample request" has the system that has sent fewer send its next one;
   - samples go through the same path as a system's own call to the API;
   - announcements are at level 4 or 5, price changes at level 3;
-  - samples are in Turkish and hold no personal data. Request data is never translated;
+  - samples are in Turkish and hold no personal data. Their titles are never translated;
   - a closed system, or a system whose requester is closed, sends none.
 - No pending order is ever created by itself. The demo traders have a history of settled orders, and a visitor starts the order flow by placing one as a trader.
