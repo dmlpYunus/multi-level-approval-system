@@ -108,7 +108,7 @@ Demoyla birlikte iki bağlı sistem gelir. Anahtarları, `demo` şifresi gibi he
 | Duyuru sistemi | `mlas_demo_announcements_not_a_secret` | Toplu duyuru · Mass announcement | `announcement` | Alıcı sayısı 1.000.000'u aşarsa seviye 5, 100.000'i aşarsa seviye 4 |
 | Online mağaza | `mlas_demo_price_changes_not_a_secret` | Fiyat değişikliği · Price change | `price-change` | %20'nin üzerinde ve en çok %35 indirimde seviye 3 |
 
-Her sistem örnek taleplerini kendi talep sahibi için gönderir: `requester` ve `requester2`. Bekleyen talebi olmayan bir sistem, sıradaki örneğini açılışta ve bir onaycı ya da yönetici her giriş yaptığında gönderir; yöneticinin Bekleyen talepler sayfasındaki **Örnek talep gönder** düğmesi bir örnek daha gönderir. Örneklerin başlıkları Türkçedir ve hiçbir zaman çevrilmez; her ekran bir talep türünü kendi dilinde gösterir. İki sistemin de webhook adresi yoktur.
+Her sistem örnek taleplerini kendi talep sahibi için gönderir: `requester` ve `requester2`. Bekleyen talebi olmayan bir sistem, sıradaki örneğini açılışta ve bir onaycı ya da yönetici her giriş yaptığında gönderir; yöneticinin Bekleyen talepler sayfasındaki **Örnek talep gönder** düğmesi bir örnek daha gönderir. Örneklerin başlıkları ve ayrıntıları Türkçedir ve hiçbir zaman çevrilmez; her ekran bir talep türünü kendi dilinde gösterir. İki sistemin de webhook adresi yoktur.
 
 ### Demoyu iki dakikada deneyin
 
@@ -691,7 +691,7 @@ Hiçbir kayıt bir şifre, bir anahtar, bir anahtarın hash'i ya da bir sır tut
 | `POST` | `/api/admin/users/{id}/reset-code` | yönetici; yalnızca gerçek kullanım | Kullanıcının bağlı telefonunu kaldırır: `204` |
 | `GET` | `/api/admin/systems` | yönetici | Tüm bağlı sistemler |
 | `POST` | `/api/admin/systems` | yönetici | Sistem bağlar: `201`; anahtarı ve webhook sırrı yalnızca bu seferlik gösterilir |
-| `PUT` | `/api/admin/systems/{id}` | yönetici | Sistemin adını, talep türlerini ya da webhook adresini değiştirir |
+| `PUT` | `/api/admin/systems/{id}` | yönetici | Sistemin adını, talep türünün adlarını ya da webhook adresini değiştirir |
 | `POST` | `/api/admin/systems/{id}/renew-key` | yönetici | Yeni bir anahtar ve yeni bir webhook sırrı; yalnızca bu seferlik gösterilir |
 | `POST` | `/api/admin/systems/{id}/close` | yönetici | Sistemi kapatır: `204` |
 | `POST` | `/api/admin/systems/{id}/reopen` | yönetici | Sistemi yeniden açar: `204` |
@@ -720,7 +720,7 @@ Hiçbir kayıt bir şifre, bir anahtar, bir anahtarın hash'i ya da bir sır tut
 | Uçtan uca | Bütün yığına karşı gerçek bir tarayıcıda her rol: giriş sekmeleri, emirler, sistemlerin örnekleri, kodlar, test e-posta kutusu ve telefonu, yönetici sayfaları; her sayfada axe ile otomatik WCAG 2.2 AA denetimleri; telefon genişliği | Playwright, axe |
 | Yük | Aynı anda emir gönderen 50 yatırımcı | k6 |
 
-Backend'de 1.020, web uygulamasında 1.193, uçtan uca pakette 71 test vardır.
+Backend'de 1.020, web uygulamasında 1.198, uçtan uca pakette 71 test vardır.
 
 ```bash
 cd backend && ./mvnw verify                 # Docker gerekir, birkaç dakika sürer

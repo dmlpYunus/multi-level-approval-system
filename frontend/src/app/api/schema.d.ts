@@ -33,8 +33,8 @@ export interface paths {
         };
         get?: never;
         /**
-         * Change a system's name, request types or webhook address
-         * @description Gives the system a new name, request types in Turkish and English, and webhook address, within the limits of connecting one (400). A webhook address that is left out takes the system's webhook away. The code never changes: a body that says otherwise is not read for it. With the demo data on, the systems of the demo itself stay as shipped (409), the systems an admin adds do not. A system that is not there is not found (404). The change goes into the audit trail with its values before and after; saving what the system has already records nothing.
+         * Admin: change a system's name, its request type's names or its webhook address
+         * @description Gives the system a new name, a request type name in Turkish and in English, and a webhook address, within the limits of connecting one (400). A request type name that is left out is taken away, as long as the other is given; a webhook address that is left out takes the system's webhook away. The code never changes: a body that says otherwise is not read for it. With the demo data on, the systems of the demo itself stay as shipped (409), the systems an admin adds do not. A system that is not there is not found (404). The change goes into the audit trail with its values before and after; saving what the system has already records nothing.
          */
         put: operations["changeSystem"];
         post?: never;

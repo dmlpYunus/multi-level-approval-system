@@ -30,7 +30,7 @@ import { AdminStore } from './admin.store';
       @if (store.rows().length) {
         <p-table [rowTrackBy]="trackByApproval" [value]="store.rows()" dataKey="approval.id" styleClass="g-table" [resizableColumns]="true" columnResizeMode="expand" [tableStyle]="{ 'table-layout': 'fixed' }">
           <ng-template #header>
-            <!-- The widths add up to 1210 pixels: a 1280-pixel window leaves the table 1230, and 1213 beside a scrollbar, so the
+            <!-- The widths add up to 1202 pixels: a 1280-pixel window leaves the table 1230, and 1213 beside a scrollbar, so the
                  time left stays in view -->
             <tr>
               <th pResizableColumn style="width: 118px">{{ i18n.t('col.level') }}</th>
