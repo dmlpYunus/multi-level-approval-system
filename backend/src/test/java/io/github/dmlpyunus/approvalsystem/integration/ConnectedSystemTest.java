@@ -56,7 +56,7 @@ class ConnectedSystemTest {
 	@ParameterizedTest
 	@NullAndEmptySource
 	@ValueSource(strings = { " ", "\t" })
-	void aNameAndARequestTypeAreNotBlank(String text) {
+	void aBlankNameAndNoRequestTypeAtAllAreRefused(String text) {
 		assertThatIllegalArgumentException().isThrownBy(() -> register(text, "Toplu duyuru", "announcement", null));
 		assertThatIllegalArgumentException().isThrownBy(() -> register("Duyuru sistemi", text, "announcement", null));
 	}
@@ -247,7 +247,7 @@ class ConnectedSystemTest {
 	@ParameterizedTest
 	@NullAndEmptySource
 	@ValueSource(strings = { " ", "\t" })
-	void aChangeLeavesNoNameOrRequestTypeBlank(String text) {
+	void aChangeIsRefusedWithABlankNameOrNoRequestTypeAtAll(String text) {
 		ConnectedSystem system = register("Duyuru sistemi", "Toplu duyuru", "announcement", null);
 
 		assertThatIllegalArgumentException().isThrownBy(() -> system.change(text, "Toplu duyuru", null, null));

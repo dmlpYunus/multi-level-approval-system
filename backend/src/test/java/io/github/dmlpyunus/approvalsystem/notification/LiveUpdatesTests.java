@@ -386,18 +386,18 @@ class LiveUpdatesTests {
 				policy, now.plus(Duration.ofMinutes(30)), now, "Fiyat değişikliği", List.of());
 	}
 
-	/** An admin that another admin added, who logs in at once with the demo data. */
 	/** A cleanup closed with the test's resources, so that its failure is added to the test's own as suppressed. */
 	@FunctionalInterface
-	interface Cleanup extends AutoCloseable {
+	private interface Cleanup extends AutoCloseable {
 
 		@Override
 		void close();
 
 	}
 
+	/** What a cleanup does, which may throw a checked exception. */
 	@FunctionalInterface
-	interface Action {
+	private interface Action {
 
 		void run() throws Exception;
 
@@ -411,6 +411,10 @@ class LiveUpdatesTests {
 			catch (RuntimeException | Error e) {
 				throw e;
 			}
+			catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
+				throw new IllegalStateException(e);
+			}
 			catch (Exception e) {
 				throw new IllegalStateException(e);
 			}
@@ -420,6 +424,7 @@ class LiveUpdatesTests {
 	record Added(String id, String username) {
 	}
 
+	/** An admin that another admin added, who logs in at once with the demo data. */
 	private Added addAdmin() throws Exception {
 		String username = "live-" + UUID.randomUUID().toString().substring(0, 8);
 		String added = call("admin", "POST", "/api/admin/users", "{\"displayName\":\"Ikinci Yönetici\",\"username\":\""

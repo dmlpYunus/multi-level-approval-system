@@ -31,11 +31,9 @@ class DemoSystemSeeder {
 	@Transactional
 	void seed() {
 		create(DemoSystems.ANNOUNCEMENTS, "Duyuru sistemi", "Toplu duyuru", "Mass announcement",
-				"announcement",
-				DemoSystems.ANNOUNCEMENTS_KEY);
+				"announcement", DemoSystems.ANNOUNCEMENTS_KEY);
 		create(DemoSystems.PRICE_CHANGES, "Online mağaza", "Fiyat değişikliği", "Price change",
-				"price-change",
-				DemoSystems.PRICE_CHANGES_KEY);
+				"price-change", DemoSystems.PRICE_CHANGES_KEY);
 	}
 
 	private void create(UUID id, String name, String requestTypeTr, String requestTypeEn, String code, String key) {
