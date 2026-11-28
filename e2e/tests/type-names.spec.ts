@@ -9,6 +9,8 @@ test("the approver's queue names the request type in the language of the screen,
   const sent = await announcement(request, 1);
   try {
     await logInAs(page, 'approver5');
+    // a marker that a reload would wipe, to show that the switch renames the types without one
+    await page.evaluate(() => { (window as any).__noReload = true; });
     const row = page.locator('main tbody tr').filter({ hasText: sent.title });
     await expect(row.getByRole('cell', { name: 'Mass announcement', exact: true })).toBeVisible();
 
@@ -17,9 +19,11 @@ test("the approver's queue names the request type in the language of the screen,
     await expect(row.getByRole('cell', { name: 'Toplu duyuru', exact: true })).toBeVisible();
     await expect(row.getByRole('cell', { name: 'Mass announcement', exact: true })).toHaveCount(0);
     await expect(row).toContainText(sent.title);
+    expect(await page.evaluate(() => (window as any).__noReload)).toBe(true);
 
     await page.getByRole('button', { name: 'EN', exact: true }).click();
     await expect(row.getByRole('cell', { name: 'Mass announcement', exact: true })).toBeVisible();
+    expect(await page.evaluate(() => (window as any).__noReload)).toBe(true);
   } finally {
     await sent.cancel();
   }
@@ -31,13 +35,17 @@ test("the requester's My requests names the request type in the language of the 
     // the requester's page was open before the system sent it
     const row = requester.locator('main tbody tr').filter({ hasText: sent.title });
     await expect(row).toContainText('Mass announcement');
+    // a marker that a reload would wipe, to show that the switch renames the types without one
+    await requester.evaluate(() => { (window as any).__noReload = true; });
 
     await requester.getByRole('button', { name: 'TR', exact: true }).click();
     await expect(row).toContainText('Toplu duyuru');
     await expect(row).not.toContainText('Mass announcement');
+    expect(await requester.evaluate(() => (window as any).__noReload)).toBe(true);
 
     await requester.getByRole('button', { name: 'EN', exact: true }).click();
     await expect(row).toContainText('Mass announcement');
+    expect(await requester.evaluate(() => (window as any).__noReload)).toBe(true);
   } finally {
     await sent.cancel();
   }
