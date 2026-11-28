@@ -143,12 +143,12 @@ export class SystemsPage {
   /** The form to connect a system or to change one, or what is handed over: one at a time, above the list. */
   protected readonly panel = new OpenPanel<Panel>({ busy: this.store.busy, rows: this.rows });
 
-  /** Where the outcomes of a system's requests go, or a dash for a system that is asked for them instead. */
   /** The request type in the language of the screen, in the other one when it has none in this one. */
   protected requestType(system: AdminSystem): string {
     return nameIn(this.i18n.lang(), system.requestTypeTr, system.requestTypeEn) ?? '';
   }
 
+  /** Where the outcomes of a system's requests go, or a dash for a system that is asked for them instead. */
   protected webhook(system: AdminSystem): string {
     return system.webhookUrl ?? '–';
   }
