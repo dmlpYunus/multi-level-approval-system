@@ -3,12 +3,14 @@ import { firstValueFrom } from 'rxjs';
 
 import { AddedSystem, AdminSystem, NewSystem, RenewedKey, SystemChange } from '../../api/models';
 import { Api } from '../../core/api.service';
+import { RequestTypes } from '../../core/request-types';
 
 /**
  * Every connected system for the admin, closed ones too, in the order the server sends them (by name, as the Turkish
  * alphabet has it), and what the admin does with them. A change loads the list again, so that the order and what the
- * server now says of the system show. A call that the server turns down fails, for the screen to say why; what a call
- * hands over once, a key and a webhook secret, goes to whoever asked and is kept nowhere here.
+ * server now says of the system show; an add or a change also loads the request types again, so that the desk and the
+ * requests show the names as they now are. A call that the server turns down fails, for the screen to say why; what a
+ * call hands over once, a key and a webhook secret, goes to whoever asked and is kept nowhere here.
  *
  * One thing is changed at a time ({@link busy}). A change that hands a key over returns as soon as the server has
  * answered, and the list follows without holding it up: the key must reach the screen while the screen that asked for it
@@ -17,6 +19,7 @@ import { Api } from '../../core/api.service';
 @Injectable()
 export class SystemsStore {
   private readonly api = inject(Api);
+  private readonly types = inject(RequestTypes);
   private readonly working = signal(false);
   /** How many times the list was asked for: only the answer to the last question is shown. */
   private asked = 0;
@@ -48,6 +51,7 @@ export class SystemsStore {
     return this.mutate(async () => {
       const added = await firstValueFrom(this.api.addSystem(system));
       void this.load();
+      void this.types.refresh();
       return added;
     });
   }
@@ -55,6 +59,7 @@ export class SystemsStore {
   change(id: string, change: SystemChange): Promise<void> {
     return this.mutate(async () => {
       await firstValueFrom(this.api.changeSystem(id, change));
+      void this.types.refresh();
       await this.load();
     });
   }

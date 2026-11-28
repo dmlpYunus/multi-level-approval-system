@@ -27,9 +27,10 @@ export class MyRequestsStore {
   async load(): Promise<void> {
     try {
       const rows = await firstValueFrom(this.api.myRequests());
+      // the names come first, so that the rows are never shown with a type's code
+      await this.types.ensure(rows.map(r => r.type));
       this.rows.set(rows);
       this.failed.set(false);
-      await this.types.ensure(rows.map(r => r.type));
     } catch {
       this.failed.set(true);
     } finally {

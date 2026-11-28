@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { AddedSystem, AdminSystem } from '../../api/models';
 import { I18n } from '../../core/i18n/i18n.service';
+import { RequestTypes } from '../../core/request-types';
 import { alerts, answer, buttonIn, click as press, el, factsIn, field, labelsIn, messagesIn, onBackend, settle, text, type } from '../../ui/page.testing';
 import { SystemForm } from './system-form';
 import { SystemsStore } from './systems.store';
@@ -35,7 +36,10 @@ describe('SystemForm', () => {
 
   beforeEach(() => {
     localStorage.setItem('mlas.lang', 'tr');
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), SystemsStore] });
+    // the store's reload of the request types has its own spec: here it must not add a call to the ones a test expects
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting(), SystemsStore, { provide: RequestTypes, useValue: { refresh: () => Promise.resolve() } }]
+    });
     backend = TestBed.inject(HttpTestingController);
   });
 

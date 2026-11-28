@@ -38,6 +38,14 @@ export class RequestTypes {
   }
 
   /**
+   * Loads the list again, for the names an admin has just added or changed. A list that cannot be fetched keeps the
+   * names as they were and fails nothing.
+   */
+  async refresh(): Promise<void> {
+    await this.load();
+  }
+
+  /**
    * What a request of {@code type} is called: an order, or else what its system calls it in the language of the screen
    * (in the other language when it gave none in this one), or else the type itself. It follows the language as it changes.
    */

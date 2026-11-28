@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AdminSystem } from '../../api/models';
 import { I18n } from '../../core/i18n/i18n.service';
+import { RequestTypes } from '../../core/request-types';
 import { alerts, announced, answer, askAndFinish, buttonIn, buttonsIn, cellsOf, click, el, factsIn, field, finishers, headers, labelsIn, messagesIn, onBackend, panel, rowOf, rows, screen, settle, show, submit, text, type } from '../../ui/page.testing';
 import { SystemsPage } from './systems.page';
 import { SystemsStore } from './systems.store';
@@ -48,7 +49,9 @@ describe('SystemsPage', () => {
     // a browser that gives a clipboard, as every address that is secure does; the tests of one that does not take it away
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: vi.fn().mockResolvedValue(undefined) } });
     TestBed.configureTestingModule({
-      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), providePrimeNG({ theme: 'none' })]
+      // the store's reload of the request types has its own spec: here it must not add a call to the ones a test expects
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), providePrimeNG({ theme: 'none' }),
+        { provide: RequestTypes, useValue: { refresh: () => Promise.resolve() } }]
     });
     backend = TestBed.inject(HttpTestingController);
   });

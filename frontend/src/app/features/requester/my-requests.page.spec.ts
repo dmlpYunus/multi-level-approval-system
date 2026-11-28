@@ -57,6 +57,7 @@ describe('MyRequestsPage', () => {
     await fixture.whenStable();
     for (const asked of backend.match('/api/request-types')) asked.flush(TYPES);
     await fixture.whenStable();
+    await new Promise(resolve => setTimeout(resolve));
     fixture.detectChanges();
   }
 
@@ -136,6 +137,27 @@ describe('MyRequestsPage', () => {
     fixture.detectChanges();
     expect(rows(fixture, 'Requests awaiting approval')[0][1]).toBe('Price change');
     backend.expectNone('/api/request-types');
+  });
+
+  it('shows the name of a type from the first render, never the code', async () => {
+    const fixture = TestBed.createComponent(MyRequestsPage);
+    fixture.detectChanges();
+    backend.expectOne('/api/my-requests').flush([waiting]);
+    await fixture.whenStable();
+    const seen: string[] = [];
+    for (const asked of backend.match('/api/request-types')) {
+      // the rows are not shown before the names are known
+      fixture.detectChanges();
+      seen.push(text(fixture));
+      asked.flush(TYPES);
+    }
+    await fixture.whenStable();
+    await new Promise(resolve => setTimeout(resolve));
+    fixture.detectChanges();
+
+    expect(seen).not.toHaveLength(0);
+    expect(seen.every(shown => !shown.includes('price-change'))).toBe(true);
+    expect(rows(fixture, 'Onay aşamasındaki talepler')[0][1]).toBe('Fiyat değişikliği');
   });
 
   it('names a request by its type when no system sends that type', async () => {

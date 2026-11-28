@@ -87,6 +87,22 @@ describe('RequestTypes', () => {
     backend.expectNone('/api/request-types');
   });
 
+  it('reloads the list on refresh, so that a name an admin changed shows at once, and keeps the names it has when that fails', async () => {
+    const loaded = types.ensure(['price-change']);
+    backend.expectOne('/api/request-types').flush(TYPES);
+    await loaded;
+
+    const refreshed = types.refresh();
+    backend.expectOne('/api/request-types').flush([{ ...TYPES[1], nameTr: 'Fiyat güncellemesi' }]);
+    await refreshed;
+    expect(types.kind('price-change')).toBe('Fiyat güncellemesi');
+
+    const failed = types.refresh();
+    backend.expectOne('/api/request-types').flush(null, { status: 500, statusText: 'Internal Server Error' });
+    await failed;
+    expect(types.kind('price-change')).toBe('Fiyat güncellemesi');
+  });
+
   it('shows the name a type has when it has one language only', async () => {
     const loaded = types.ensure(['only-tr', 'only-en']);
     backend.expectOne('/api/request-types').flush([
