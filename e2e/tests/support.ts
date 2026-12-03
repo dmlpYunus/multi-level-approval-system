@@ -296,6 +296,34 @@ export async function cleanUp(...steps: (() => unknown)[]): Promise<void> {
   if (failures.length) throw failures[0];
 }
 
+/** The status and the JSON body of an answer that {@link nextAnswer} read. */
+export type Answer<T> = { status: number; body: T };
+
+/**
+ * Readies the answer to the page's next `method` request to `path`, for the test to read once the page has sent it; the
+ * page gets the answer as it would anyway. It is read on its way to the page, not from Chrome's record of the response:
+ * Angular's fetch-based HTTP client aborts each request once it has read the answer, and Chrome may then count the request
+ * as cancelled and keep no body of it, so that `response.json()` fails now and then.
+ */
+export async function nextAnswer<T>(page: Page, path: string, method: string): Promise<() => Promise<Answer<T>>> {
+  let read!: (answer: Answer<T>) => void;
+  let failed!: (failure: unknown) => void;
+  const answer = new Promise<Answer<T>>((resolve, reject) => { read = resolve; failed = reject; });
+  // a failure that the test never asks for, as it failed before, is not reported again as an unhandled rejection
+  answer.catch(() => undefined);
+  await page.route(url => url.pathname === path, async route => {
+    if (route.request().method() !== method) return route.fallback();
+    try {
+      const response = await route.fetch();
+      await route.fulfill({ response });
+      read({ status: response.status(), body: await response.json() as T });
+    } catch (failure) {
+      failed(failure);
+    }
+  });
+  return () => answer;
+}
+
 /**
  * The longest a test waits for a code: a code step lasts 30 s, and a person who has used the codes of this step and of
  * the next one is given none until the step turns, so a step and some slack. That is longer than the 30 s Playwright

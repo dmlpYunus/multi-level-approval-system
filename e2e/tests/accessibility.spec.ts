@@ -1,4 +1,4 @@
-import { DESKS, LOGIN_TABS, announcement, cleanUp, demoSystems, expect, logIn, loginTab, openCodeField, openDesk, openMailbox, openPhone, pendingOrder, pickRequest, quantity, systemRequest, test, violations } from './support';
+import { DESKS, LOGIN_TABS, announcement, cleanUp, demoSystems, expect, logIn, loginTab, nextAnswer, openCodeField, openDesk, openMailbox, openPhone, pendingOrder, pickRequest, quantity, systemRequest, test, violations } from './support';
 
 for (const tab of Object.values(LOGIN_TABS)) {
   test(`the login page with the ${tab} tab meets WCAG 2.2 AA`, async ({ page }) => {
@@ -71,10 +71,10 @@ test("the admin's desk, once its button has sent a sample request, meets WCAG 2.
   let sent: { title: string; requestId: string } | undefined;
   try {
     await openDesk(page, 'admin', '/admin');
-    const answer = page.waitForResponse(response => response.url().endsWith('/api/admin/sample-requests') && response.request().method() === 'POST');
+    const answer = await nextAnswer<NonNullable<typeof sent>>(page, '/api/admin/sample-requests', 'POST');
     await page.getByRole('button', { name: 'Send a sample request', exact: true }).click();
-    sent = await (await answer).json();
-    await expect(page.getByRole('status').filter({ hasText: 'Sample request sent' })).toHaveText(`Sample request sent: ${sent!.title}`);
+    sent = (await answer()).body;
+    await expect(page.getByRole('status').filter({ hasText: 'Sample request sent' })).toHaveText(`Sample request sent: ${sent.title}`);
     await expect(page.getByRole('button', { name: 'Send a sample request', exact: true })).toBeEnabled();
     expect(await violations(page)).toEqual([]);
   } finally {

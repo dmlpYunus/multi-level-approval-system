@@ -1,4 +1,4 @@
-import { SAMPLES, announcement, approveAs, cleanUp, demoSystems, expect, logIn, pickRequest, shownCode, test } from './support';
+import { SAMPLES, announcement, approveAs, cleanUp, demoSystems, expect, logIn, nextAnswer, pickRequest, shownCode, test } from './support';
 
 // What the demo has for a reviewer: each demo system sends a sample request when it has nothing pending and an approver or
 // an admin logs in, the admin sends one more from the desk, and a request at level 5 needs every one of its three approvers.
@@ -42,12 +42,12 @@ test('the admin sends a sample request from the desk', async ({ admin, request }
     const before = await rows.allInnerTexts();
     await admin.evaluate(() => { (window as { notReloaded?: boolean }).notReloaded = true; });
 
-    const answer = admin.waitForResponse(response => response.url().endsWith('/api/admin/sample-requests') && response.request().method() === 'POST');
+    const answer = await nextAnswer<NonNullable<typeof sent>>(admin, '/api/admin/sample-requests', 'POST');
     await desk.getByRole('button', { name: 'Send a sample request', exact: true }).click();
-    const response = await answer;
-    expect(response.status()).toBe(201);
-    sent = await response.json();
-    const title = sent!.title;
+    const response = await answer();
+    expect(response.status).toBe(201);
+    sent = response.body;
+    const title = sent.title;
     expect([...SAMPLES.announcement, ...SAMPLES.priceChange]).toContain(title);
 
     // a screen reader is told what was sent, and the row comes without a reload. A sample of the same title may wait
