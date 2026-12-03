@@ -234,30 +234,39 @@ class InboxTests {
 
 	@Test
 	void unreadCountsTheMessagesAndReadingOneEmailLowersTheCount() {
-		int[] before = unread("approver4");
-		String id = announce(4);
-		Map<String, Object> email = awaitMessage("approver4", "email", "", id);
-		Map<String, Object> sms = awaitMessage("approver4", "sms", "", id);
+		// a new approver, whose boxes are empty: a demo one may hold 50 unread e-mails from other tests, and the
+		// count stops at 50
+		Added approver = addUser("APPROVER", 4, "Okunmamış Onaycı");
+		try {
+			String user = approver.username();
+			assertThat(unread(user)).containsExactly(0, 0);
+			String id = announce(4);
+			Map<String, Object> email = awaitMessage(user, "email", "", id);
+			Map<String, Object> sms = awaitMessage(user, "sms", "", id);
 
-		// the request left one e-mail and one text
-		assertThat(unread("approver4")).containsExactly(before[0] + 1, before[1] + 1);
+			// the request left one e-mail and one text
+			assertThat(unread(user)).containsExactly(1, 1);
 
-		assertThat(demo.as("approver4", mvc.post().uri("/api/inbox/email/{id}/read", email.get("id")))).hasStatus(204);
+			assertThat(demo.as(user, mvc.post().uri("/api/inbox/email/{id}/read", email.get("id")))).hasStatus(204);
 
-		assertThat(unread("approver4")).containsExactly(before[0], before[1] + 1);
-		assertThat(awaitMessage("approver4", "email", "", id).get("read")).isEqualTo(true);
-		// the text is not read by reading the e-mail
-		assertThat(awaitMessage("approver4", "sms", "", id).get("read")).isEqualTo(false);
-		// reading it again changes nothing, and is no error
-		assertThat(demo.as("approver4", mvc.post().uri("/api/inbox/email/{id}/read", email.get("id")))).hasStatus(204);
-		assertThat(unread("approver4")).containsExactly(before[0], before[1] + 1);
+			assertThat(unread(user)).containsExactly(0, 1);
+			assertThat(awaitMessage(user, "email", "", id).get("read")).isEqualTo(true);
+			// the text is not read by reading the e-mail
+			assertThat(awaitMessage(user, "sms", "", id).get("read")).isEqualTo(false);
+			// reading it again changes nothing, and is no error
+			assertThat(demo.as(user, mvc.post().uri("/api/inbox/email/{id}/read", email.get("id")))).hasStatus(204);
+			assertThat(unread(user)).containsExactly(0, 1);
 
-		// opening the phone reads all of its texts
-		assertThat(demo.as("approver4", mvc.post().uri("/api/inbox/sms/read"))).hasStatus(204);
+			// opening the phone reads all of its texts
+			assertThat(demo.as(user, mvc.post().uri("/api/inbox/sms/read"))).hasStatus(204);
 
-		assertThat(unread("approver4")).containsExactly(before[0], 0);
-		assertThat(awaitMessage("approver4", "sms", "", id).get("read")).isEqualTo(true);
-		assertThat(sms.get("id")).isEqualTo(awaitMessage("approver4", "sms", "", id).get("id"));
+			assertThat(unread(user)).containsExactly(0, 0);
+			assertThat(awaitMessage(user, "sms", "", id).get("read")).isEqualTo(true);
+			assertThat(sms.get("id")).isEqualTo(awaitMessage(user, "sms", "", id).get("id"));
+		}
+		finally {
+			closeUser(approver);
+		}
 	}
 
 	@Test
