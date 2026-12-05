@@ -641,6 +641,7 @@ No entry holds a password, a key, the hash of a key or a secret. A reminder is n
 | Someone edits history afterwards | Each audit entry stores the hash of the previous one, so any change breaks the chain. The database also refuses to change or delete entries. | [`AuditTrailTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/audit/AuditTrailTests.java) |
 | Message delivered twice | Idempotent consumers: the exchange answers an order it has seen with its first answer, and an order ignores an outcome it already has. A webhook receiver drops a `webhook-id` it has seen. | [`TradeOrderTest`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/trading/TradeOrderTest.java), [`ExchangeSimulator`](exchange-simulator/ExchangeSimulator.java), [`WebhookTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/integration/WebhookTests.java) |
 | Kafka is down, or a listener fails | The event waits in the database and is handed over again, a minute later at first and less often after each failure. | [`EventResubmissionTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/EventResubmissionTests.java) |
+| The backend stops while an event is on its way to a listener | The event is marked failed about five minutes later and handed over again like any other. | [`EventResubmissionTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/EventResubmissionTests.java) |
 | A deployment keeps the development secrets | The backend refuses to start with the development `JWT_SECRET` or `ENCRYPTION_KEY` unless the demo data is on, and the message names the variable. | [`SigningKeyTest`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/identity/SigningKeyTest.java), [`SecretCipherTest`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/secrets/SecretCipherTest.java) |
 | The demo's public passwords and keys in real use | Without the demo data, a database that holds the demo accounts is refused at startup; with it, a database in real use is. | [`RealModeTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/identity/RealModeTests.java) |
 | Backing services reachable from the network | PostgreSQL, Kafka, the exchange simulator and the API are opened on 127.0.0.1 only. | [`docker-compose.yml`](docker-compose.yml) |
@@ -720,7 +721,7 @@ Swagger UI at `/swagger-ui.html` describes each endpoint with its request, its a
 | End to end | Every role in a real browser against the whole stack: the login tabs, orders, the systems' samples, codes, the test mailbox and phone, the admin pages; axe's automated WCAG 2.2 AA checks on every page; phone width | Playwright, axe |
 | Load | 50 traders sending orders at once | k6 |
 
-The backend has 1,020 tests, the web app 1,198 and the end-to-end suite 71.
+The backend has 1,021 tests, the web app 1,198 and the end-to-end suite 71.
 
 ```bash
 cd backend && ./mvnw verify                 # needs Docker, a few minutes

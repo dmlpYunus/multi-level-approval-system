@@ -641,6 +641,7 @@ Hiçbir kayıt bir şifre, bir anahtar, bir anahtarın hash'i ya da bir sır tut
 | Geçmişin sonradan değiştirilmesi | Her denetim kaydı bir öncekinin hash'ini tutar; herhangi bir değişiklik zinciri bozar. Veritabanı kayıtların değiştirilmesini ve silinmesini de reddeder. | [`AuditTrailTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/audit/AuditTrailTests.java) |
 | Mesajın iki kez iletilmesi | Idempotent tüketiciler: borsa daha önce gördüğü bir emre ilk yanıtını verir, emir zaten sahip olduğu bir sonucu yok sayar. Webhook alıcısı daha önce gördüğü bir `webhook-id` değerini atar. | [`TradeOrderTest`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/trading/TradeOrderTest.java), [`ExchangeSimulator`](exchange-simulator/ExchangeSimulator.java), [`WebhookTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/integration/WebhookTests.java) |
 | Kafka'nın kapalı olması ya da bir dinleyicinin hata vermesi | Olay veritabanında bekler ve yeniden iletilir: ilk kez bir dakika sonra, her başarısız denemeden sonra daha seyrek. | [`EventResubmissionTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/EventResubmissionTests.java) |
+| Backend'in bir olayı dinleyicisine iletirken durması | Olay yaklaşık beş dakika sonra başarısız sayılır ve diğerleri gibi yeniden iletilir. | [`EventResubmissionTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/EventResubmissionTests.java) |
 | Bir kurulumun geliştirme sırlarıyla kalması | Demo verisi açık değilse backend, geliştirme `JWT_SECRET` ya da `ENCRYPTION_KEY` değeriyle başlamayı reddeder ve hata mesajı değişkenin adını verir. | [`SigningKeyTest`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/identity/SigningKeyTest.java), [`SecretCipherTest`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/secrets/SecretCipherTest.java) |
 | Demonun herkese açık şifreleri ve anahtarlarının gerçek kullanımda kalması | Demo verisi olmadan, demo hesaplarını tutan bir veritabanı açılışta reddedilir; demo verisiyle de gerçek kullanımdaki bir veritabanı reddedilir. | [`RealModeTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/identity/RealModeTests.java) |
 | Arka plan servislerine ağdan erişilmesi | PostgreSQL, Kafka, borsa simülatörü ve API yalnızca 127.0.0.1'de açılır. | [`docker-compose.yml`](docker-compose.yml) |
@@ -720,7 +721,7 @@ Hiçbir kayıt bir şifre, bir anahtar, bir anahtarın hash'i ya da bir sır tut
 | Uçtan uca | Bütün yığına karşı gerçek bir tarayıcıda her rol: giriş sekmeleri, emirler, sistemlerin örnekleri, kodlar, test e-posta kutusu ve telefonu, yönetici sayfaları; her sayfada axe ile otomatik WCAG 2.2 AA denetimleri; telefon genişliği | Playwright, axe |
 | Yük | Aynı anda emir gönderen 50 yatırımcı | k6 |
 
-Backend'de 1.020, web uygulamasında 1.198, uçtan uca pakette 71 test vardır.
+Backend'de 1.021, web uygulamasında 1.198, uçtan uca pakette 71 test vardır.
 
 ```bash
 cd backend && ./mvnw verify                 # Docker gerekir, birkaç dakika sürer

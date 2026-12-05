@@ -8,8 +8,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.modulith.events.ApplicationModuleListener;
-import org.springframework.modulith.events.IncompleteEventPublications;
+import org.springframework.modulith.events.FailedEventPublications;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
@@ -19,17 +20,20 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
-/** An event its listener failed on is handed to the listener again, so a passing failure does not lose it. */
-@SpringBootTest
+/**
+ * An event its listener failed on is handed to the listener again, so a passing failure does not lose it, and so is
+ * one that a stop left on its way to the listener. The staleness check looks every second here, not every minute.
+ */
+@SpringBootTest(properties = "spring.modulith.events.staleness.check-interval=1s")
 @Import({ TestcontainersConfiguration.class, EventResubmissionTests.FlakyListener.class })
 class EventResubmissionTests {
 
 	static final Duration PATIENCE = Duration.ofSeconds(30);
 
-	@SuppressWarnings("removal") // the type EventResubmission works through, as its comment says
-	@Autowired IncompleteEventPublications publications;
+	@Autowired FailedEventPublications publications;
 	@Autowired ApplicationEventPublisher events;
 	@Autowired TransactionTemplate transactions;
+	@Autowired JdbcTemplate jdbc;
 	@Autowired FlakyListener listener;
 
 	@Test
@@ -39,10 +43,42 @@ class EventResubmissionTests {
 		await().atMost(PATIENCE).until(() -> listener.calls(probe) == 1);
 
 		// the scheduled job is off in tests; this is its run two minutes later
-		new EventResubmission(publications, Clock.offset(Clock.systemUTC(), Duration.ofMinutes(2))).resubmit();
+		resubmitTwoMinutesLater();
 
 		await().atMost(PATIENCE).until(() -> listener.handled(probe));
 		assertThat(listener.calls(probe)).isEqualTo(2);
+	}
+
+	@Test
+	void anEventAStopLeftOnItsWayToTheListenerIsMarkedFailedAndHandedOverAgain() {
+		Probe probe = new Probe(UUID.randomUUID());
+		transactions.executeWithoutResult(status -> events.publishEvent(probe));
+		await().atMost(PATIENCE).until(() -> "FAILED".equals(status(probe)));
+
+		// as a stop leaves it: the listener's attempt began ten minutes ago, the backend went down while it ran, and
+		// nothing marked the outcome
+		jdbc.update("UPDATE event_publication SET status = 'PROCESSING', "
+				+ "publication_date = publication_date - interval '10 minutes', "
+				+ "last_resubmission_date = last_resubmission_date - interval '10 minutes' "
+				+ "WHERE serialized_event LIKE ?",
+				"%" + probe.id() + "%");
+
+		// only the staleness check marks it failed again, past the five minutes that a listener may take
+		await().atMost(PATIENCE).until(() -> "FAILED".equals(status(probe)));
+		resubmitTwoMinutesLater();
+
+		await().atMost(PATIENCE).until(() -> listener.handled(probe));
+		assertThat(listener.calls(probe)).isEqualTo(2);
+	}
+
+	private void resubmitTwoMinutesLater() {
+		new EventResubmission(publications, Clock.offset(Clock.systemUTC(), Duration.ofMinutes(2))).resubmit();
+	}
+
+	/** The status of the probe's publication to the flaky listener. */
+	private String status(Probe probe) {
+		return jdbc.queryForObject("SELECT status FROM event_publication WHERE serialized_event LIKE ?", String.class,
+				"%" + probe.id() + "%");
 	}
 
 	record Probe(UUID id) {

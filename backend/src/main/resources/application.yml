@@ -11,6 +11,16 @@ spring:
       ddl-auto: validate
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+  modulith:
+    events:
+      # An event that a stop left on its way to a listener is marked failed after these times, and so handed over
+      # again by app.events.resubmission. An event waits a moment for its listener's thread, and a listener takes far
+      # less than five minutes, its own timeouts included.
+      staleness:
+        published: 1m
+        processing: 5m
+        resubmitted: 5m
+        check-interval: 1m
   mvc:
     problemdetails:
       enabled: true
@@ -28,8 +38,9 @@ springdoc:
 app:
   events:
     resubmission:
-      # How often events that did not reach a listener (Kafka down, a listener failed) are looked for and handed over
-      # again. Each one waits a minute after publication first, and twice as long after each attempt.
+      # How often events that did not reach a listener (Kafka down, a listener failed, or a stop left them on their way,
+      # see spring.modulith.events.staleness) are looked for and handed over again. Each one waits a minute after
+      # publication first, and twice as long after each attempt.
       interval: 30s
   approval:
     # How often pending requests are checked for a passed deadline
@@ -114,3 +125,9 @@ management:
       # The SMTP server is not the backend's health: one that is down must not turn the health check, and with it
       # docker compose up --wait, red. Its e-mails wait and are tried again.
       enabled: false
+
+logging:
+  level:
+    # The staleness check under spring.modulith.events says at INFO, three times every minute, that it found nothing
+    # stale; its warnings and errors still show
+    org.springframework.modulith.events.core.DefaultEventPublicationRegistry: warn

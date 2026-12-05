@@ -26,7 +26,8 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.modulith.events.IncompleteEventPublications;
+import org.springframework.modulith.events.FailedEventPublications;
+import org.springframework.modulith.events.ResubmissionOptions;
 
 import java.io.IOException;
 import java.time.Duration;
@@ -51,8 +52,7 @@ class WebhookTests {
 	@Autowired ConnectedSystems systems;
 	@Autowired SystemAdministration administration;
 	@Autowired ApprovalService approvals;
-	@SuppressWarnings("removal") // the type EventResubmission works through, as its comment says
-	@Autowired IncompleteEventPublications publications;
+	@Autowired FailedEventPublications publications;
 	@Autowired JdbcTemplate jdbc;
 
 	// Level 1 asks for one approval, from an approver at level 1 or above
@@ -283,11 +283,16 @@ class WebhookTests {
 		return WebhookSignature.sign(secret, call.id(), Long.parseLong(call.timestamp()), call.body());
 	}
 
-	/** Hands the request's granted event over again to the listeners that did not complete it. */
+	/**
+	 * Hands the request's granted event over again to the listeners that failed on it. Every failed publication is
+	 * read, as the scheduled job reads them: the failures of the other tests are older, and a batch could hold only
+	 * them.
+	 */
 	private void resubmit(RequestId request) {
-		publications.resubmitIncompletePublications(
-				publication -> publication.getEvent() instanceof ApprovalGranted granted
-						&& granted.requestId().equals(request));
+		publications.resubmit(ResubmissionOptions.defaults()
+			.withBatchSize(Integer.MAX_VALUE)
+			.withFilter(publication -> publication.getEvent() instanceof ApprovalGranted granted
+					&& granted.requestId().equals(request)));
 	}
 
 	/** Whether the request's webhook was tried and left to be sent again. */
