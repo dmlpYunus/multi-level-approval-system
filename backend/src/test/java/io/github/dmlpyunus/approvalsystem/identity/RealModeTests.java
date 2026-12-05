@@ -126,7 +126,7 @@ class RealModeTests {
 			+ "(-[abcdefghjkmnpqrstuvwxyz23456789]{4}){3}";
 
 	/** The fields of a problem, which every refusal of a value is made of. */
-	static final String[] PROBLEM_FIELDS = { "detail", "instance", "status", "title" };
+	static final String[] PROBLEM_FIELDS = { "detail", "status", "title" };
 
 	static final String FIVE_VARIABLES = "ADMIN_USERNAME, ADMIN_PASSWORD, ADMIN_NAME, ADMIN_EMAIL and ADMIN_PHONE";
 

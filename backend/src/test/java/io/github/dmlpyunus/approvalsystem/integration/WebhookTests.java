@@ -51,6 +51,7 @@ class WebhookTests {
 	@Autowired ConnectedSystems systems;
 	@Autowired SystemAdministration administration;
 	@Autowired ApprovalService approvals;
+	@SuppressWarnings("removal") // the type EventResubmission works through, as its comment says
 	@Autowired IncompleteEventPublications publications;
 	@Autowired JdbcTemplate jdbc;
 

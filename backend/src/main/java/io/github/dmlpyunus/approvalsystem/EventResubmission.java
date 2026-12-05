@@ -19,10 +19,15 @@ import java.time.Instant;
  * Every listener can take the same event twice: an order ignores an outcome it already has, and the exchange answers
  * an order it has seen before with its first answer. A listener that keeps failing is tried again less and less
  * often, and at least once an hour.
+ * <p>
+ * It works through {@link IncompleteEventPublications}, which Modulith 2.2 deprecates for
+ * {@code FailedEventPublications}. That one hands over only the publications marked failed, and one that a stop left
+ * in flight is marked so by a staleness monitor alone, which this application does not run.
  */
 @Configuration(proxyBeanMethods = false)
 @EnableScheduling
 @ConditionalOnBooleanProperty(name = "app.events.resubmission.enabled", matchIfMissing = true)
+@SuppressWarnings("removal") // IncompleteEventPublications, as the last paragraph above says
 class EventResubmission {
 
 	/** How long an event may take before it is handed over again. The wait doubles with each attempt. */

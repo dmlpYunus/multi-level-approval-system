@@ -26,6 +26,7 @@ class EventResubmissionTests {
 
 	static final Duration PATIENCE = Duration.ofSeconds(30);
 
+	@SuppressWarnings("removal") // the type EventResubmission works through, as its comment says
 	@Autowired IncompleteEventPublications publications;
 	@Autowired ApplicationEventPublisher events;
 	@Autowired TransactionTemplate transactions;
