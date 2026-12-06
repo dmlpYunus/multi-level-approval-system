@@ -11,6 +11,7 @@ import io.github.dmlpyunus.approvalsystem.trading.OrderEvents.OrderPlaced;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -95,8 +96,12 @@ public class TradingService {
 		return view(load(orderId));
 	}
 
-	/** The trader's orders waiting for approval and the last {@value #SETTLED_SHOWN} others, newest first. */
-	@Transactional(readOnly = true)
+	/**
+	 * The trader's orders waiting for approval and the last {@value #SETTLED_SHOWN} others, newest first. The two are
+	 * read in two queries, and an order may settle between them: both read the database as it was at the first, so such
+	 * an order is listed once.
+	 */
+	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 	public List<OrderView> ordersOf(UserId trader) {
 		List<TradeOrder> pending = orders.findByTraderIdAndStatusOrderByCreatedAtDesc(trader.value(),
 				OrderStatus.PENDING_APPROVAL);
