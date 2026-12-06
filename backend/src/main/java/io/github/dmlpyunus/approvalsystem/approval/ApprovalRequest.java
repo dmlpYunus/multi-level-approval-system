@@ -59,6 +59,9 @@ public class ApprovalRequest {
 	/** What an admin is told who bypasses their own request. */
 	static final String OWN_BYPASS = "An admin cannot bypass their own request";
 
+	/** What an admin is told who rejects their own request alone. */
+	static final String OWN_REJECTION = "An admin cannot reject their own request alone";
+
 	enum RuleKind {
 		AUTO, COUNT, MAJORITY, ALL
 	}
@@ -248,12 +251,15 @@ public class ApprovalRequest {
 	public void rejectAsAdmin(UserId admin, String reason, Instant now) {
 		requirePendingBeforeDeadline(now);
 		requireReason(reason);
+		if (admin.value().equals(requesterId)) {
+			throw new ApprovalRuleViolation(Violation.OWN_REQUEST, OWN_REJECTION);
+		}
 		status = ApprovalStatus.REJECTED;
 		events.add(new ApprovalRejected(id(), subject, admin, reason, now));
 	}
 
 	public void cancel(UserId user, Instant now) {
-		requirePending();
+		requirePendingBeforeDeadline(now);
 		if (!user.value().equals(requesterId)) {
 			throw new ApprovalRuleViolation(Violation.NOT_REQUESTER, "Only the requester can cancel a request");
 		}
