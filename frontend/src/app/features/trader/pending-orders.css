@@ -22,3 +22,4 @@
 .now .dot::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--g-acc); }
 .steps small { color: var(--g-muted); font-size: 12.5px; }
 @media (max-width: 600px) { .facts { grid-template-columns: 1fr 1fr; } }
+.error { margin: 0; padding: 8px 16px; background: var(--g-no-tint); color: var(--g-no); font-weight: 600; }

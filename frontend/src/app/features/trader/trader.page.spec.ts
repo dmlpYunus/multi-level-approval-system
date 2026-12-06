@@ -101,6 +101,27 @@ describe('TraderPage', () => {
     expect(resend.map((b: HTMLButtonElement) => b.textContent)).toEqual(['Yeniden gönder ASELS']);
   });
 
+  async function cancelRefused(problem: { status: number; body: unknown }) {
+    const fixture = await render();
+    const click = (selector: string) => { (fixture.nativeElement.querySelector(selector) as HTMLButtonElement).click(); fixture.detectChanges(); };
+    click('.js-cancel-p1');
+    click('.js-confirm');
+    backend.expectOne(r => r.method === 'POST' && r.url === '/api/orders/p1/cancel').flush(problem.body, { status: problem.status, statusText: 'Refused' });
+    await new Promise(resolve => setTimeout(resolve));
+    backend.expectOne('/api/orders').flush([pending, rejected]);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    return (fixture.nativeElement.querySelector('[role="alert"]') as HTMLElement | null)?.textContent?.replace(/\s+/g, ' ').trim();
+  }
+
+  it('says the order has expired when its cancellation comes after the deadline, and reloads the orders', async () => {
+    expect(await cancelRefused({ status: 409, body: { violation: 'DEADLINE_PASSED' } })).toBe('Durum: Süresi doldu');
+  });
+
+  it('says the order could not be cancelled when the cancellation fails otherwise', async () => {
+    expect(await cancelRefused({ status: 500, body: {} })).toBe('Emir iptal edilemedi.');
+  });
+
   it('reloads the orders when one of them settles, and only then', async () => {
     await render();
 

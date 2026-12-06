@@ -139,6 +139,7 @@ export const en: Record<MessageKey, string> = {
   'trader.cancel': 'Cancel',
   'trader.cancelAsk': 'The order will be cancelled.',
   'trader.cancelDone': 'Confirm cancellation',
+  'trader.cancelFailed': 'The order could not be cancelled.',
   'trader.selected': 'Selected',
   'trader.status': 'Status',
   'trader.estimate': 'Estimated result time',

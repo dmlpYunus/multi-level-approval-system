@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, inject, input, output, signal } from '@angular/core';
 import { TableModule } from 'primeng/table';
@@ -30,6 +31,8 @@ export class PendingOrders {
   protected readonly phone = media('(max-width: 720px)');
   protected readonly trackById = trackById;
   protected readonly confirming = signal<string | null>(null);
+  /** Why the last cancellation did not go through: the order's time had run out, or any other failure. */
+  protected readonly cancelProblem = signal<'late' | 'failed' | null>(null);
   protected readonly selected = computed(() => {
     const pending = this.store.pending();
     return pending.find(o => o.id === this.selectedId()) ?? pending[0] ?? null;
@@ -43,6 +46,12 @@ export class PendingOrders {
 
   protected async cancel(order: OrderView): Promise<void> {
     this.confirming.set(null);
-    await this.store.cancel(order.id);
+    this.cancelProblem.set(null);
+    try {
+      await this.store.cancel(order.id);
+    } catch (e) {
+      this.cancelProblem.set(e instanceof HttpErrorResponse && e.error?.violation === 'DEADLINE_PASSED' ? 'late' : 'failed');
+      await this.store.load();
+    }
   }
 }

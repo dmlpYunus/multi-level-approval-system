@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 
 import { ApprovalView } from '../../api/models';
+import { Auth } from '../../core/auth/auth.service';
 import { CODE_PROBLEM_TEXT, CodeProblem, codeProblemOf } from '../../core/code-problem';
 import { DemoCode } from '../../core/demo-code';
 import { I18n } from '../../core/i18n/i18n.service';
@@ -11,7 +12,10 @@ import { AdminStore } from './admin.store';
 
 const MIN_REASON = 3;
 
-/** Reject alone with a reason; bypass sits behind a disclosure and takes a reason and the admin's one-time code. */
+/**
+ * Reject alone with a reason; bypass sits behind a disclosure and takes a reason and the admin's one-time code. An
+ * admin's own request offers neither: the server refuses both (OWN_REQUEST), so the screen does not ask for them.
+ */
 @Component({
   selector: 'g-admin-actions',
   imports: [FormsModule, RouterLink, CodeField],
@@ -19,7 +23,7 @@ const MIN_REASON = 3;
   template: `
     @if (approval().status !== 'PENDING_APPROVAL') {
       @if (done(); as outcome) { <p class="ok act" role="status">{{ i18n.t(outcome === 'approved' ? 'admin.approved' : 'admin.rejected') }}</p> }
-    } @else {
+    } @else if (!ownRequest()) {
     <div class="act">
       <label class="field"><span>{{ i18n.t('admin.rejectReason') }} <small>{{ i18n.t('admin.required') }}</small></span>
         <input class="in" [placeholder]="i18n.t('admin.rejectReason')" [ngModel]="reason()" (ngModelChange)="reason.set($event)" [ngModelOptions]="{ standalone: true }" maxlength="500" /></label>
@@ -72,10 +76,12 @@ const MIN_REASON = 3;
 export class AdminActions {
   protected readonly i18n = inject(I18n);
   private readonly store = inject(AdminStore);
+  private readonly auth = inject(Auth);
   private readonly demoCode = inject(DemoCode);
   private readonly injector = inject(Injector);
   private readonly codeField = viewChild(CodeField);
   readonly approval = input.required<ApprovalView>();
+  protected readonly ownRequest = computed(() => this.approval().requesterId === this.auth.user()?.id);
   protected readonly reason = signal('');
   protected readonly bypassReason = signal('');
   protected readonly code = signal('');

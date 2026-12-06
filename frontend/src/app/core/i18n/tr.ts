@@ -137,6 +137,7 @@ export const tr = {
   'trader.cancel': 'İptal et',
   'trader.cancelAsk': 'Emir iptal edilecek.',
   'trader.cancelDone': 'İptali tamamla',
+  'trader.cancelFailed': 'Emir iptal edilemedi.',
   'trader.selected': 'Seçili',
   'trader.status': 'Durum',
   'trader.estimate': 'Tahmini sonuç saati',
