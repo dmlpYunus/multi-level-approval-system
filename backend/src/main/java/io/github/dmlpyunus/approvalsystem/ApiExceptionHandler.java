@@ -15,6 +15,8 @@ import io.github.dmlpyunus.approvalsystem.policy.FixedLevel;
 import io.github.dmlpyunus.approvalsystem.policy.UnknownLevel;
 import io.github.dmlpyunus.approvalsystem.trading.OrderNotPending;
 import io.github.dmlpyunus.approvalsystem.trading.UnknownOrder;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
@@ -28,6 +30,12 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
  */
 @RestControllerAdvice
 class ApiExceptionHandler {
+
+	static final String INVALID_INPUT = "The request is not valid.";
+
+	private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
+
+	private static final String APP_PACKAGE = "io.github.dmlpyunus.approvalsystem.";
 
 	@ExceptionHandler
 	ProblemDetail ruleViolation(ApprovalRuleViolation e) {
@@ -94,15 +102,29 @@ class ApiExceptionHandler {
 		return ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_CONTENT, e.getMessage());
 	}
 
+	/**
+	 * Answers an argument that was refused. The sentence of the exception is the detail only when the app's own
+	 * validation threw it, since those are written for the client. A library that refuses an argument is most likely
+	 * refusing the app's bug, so its sentence stays in the log and the client gets {@link #INVALID_INPUT}.
+	 */
 	@ExceptionHandler
 	ProblemDetail invalidInput(IllegalArgumentException e) {
-		return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
+		if (thrownByTheApp(e)) {
+			return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
+		}
+		log.warn("A library refused an argument", e);
+		return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, INVALID_INPUT);
 	}
 
 	@ExceptionHandler
 	ProblemDetail concurrentChange(ObjectOptimisticLockingFailureException e) {
 		return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
 				"Someone else changed this at the same moment. Reload and try again.");
+	}
+
+	private static boolean thrownByTheApp(Throwable e) {
+		StackTraceElement[] trace = e.getStackTrace();
+		return trace.length > 0 && trace[0].getClassName().startsWith(APP_PACKAGE);
 	}
 
 	/** A refusal that names its reason, as the constant of the enum that the exception holds. */
