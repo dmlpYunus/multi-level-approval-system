@@ -1,7 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { I18n } from './i18n/i18n.service';
 import { Live } from './live.service';
@@ -121,6 +121,38 @@ describe('RequestTypes', () => {
     await Promise.resolve();
 
     expect(types.kind('price-change')).toBe('Fiyat güncellemesi');
+  });
+
+  it('asks for nothing over time, whether the stream is up or down, as there is no timer of its own to keep asking after a sign-out', async () => {
+    const loaded = types.ensure(['price-change']);
+    backend.expectOne('/api/request-types').flush(TYPES);
+    await loaded;
+    live.connected.set(false);
+    vi.useFakeTimers();
+    try {
+      await vi.advanceTimersByTimeAsync(60_000);
+    } finally {
+      vi.useRealTimers();
+    }
+
+    backend.expectNone('/api/request-types');
+  });
+
+  it('shows the answer of the latest fetch when an older one answers after it', async () => {
+    const loaded = types.ensure(['price-change']);
+    backend.expectOne('/api/request-types').flush(TYPES);
+    await loaded;
+
+    const older = types.refresh();
+    const [olderCall] = backend.match('/api/request-types');
+    const newer = types.refresh();
+    const [newerCall] = backend.match('/api/request-types');
+    newerCall.flush([{ ...TYPES[1], nameTr: 'Yeni ad' }]);
+    await newer;
+    olderCall.flush(TYPES);
+    await older;
+
+    expect(types.kind('price-change')).toBe('Yeni ad');
   });
 
   it('asks for nothing on a message while no screen has asked for a name yet', async () => {

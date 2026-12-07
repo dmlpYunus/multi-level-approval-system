@@ -160,6 +160,23 @@ describe('PoliciesPage', () => {
       expect(text(rowOf(fixture, L3).querySelectorAll('td')[2])).toBe('20 dk');
     });
 
+    it('shows the list that was asked for last, whichever answer comes last', async () => {
+      const fixture = await render();
+      live.send({ kind: 'policies' });
+      await quiet();
+      const older = backend.expectOne(POLICIES);
+      live.send({ kind: 'policies' });
+      await quiet();
+      const newer = backend.expectOne(POLICIES);
+
+      newer.flush(LEVELS.map(p => (p.level === 3 ? THREE_IN_TWENTY : p)));
+      await show(fixture);
+      older.flush(LEVELS);
+      await show(fixture);
+
+      expect(text(rowOf(fixture, L3).querySelectorAll('td')[2])).toBe('20 dk');
+    });
+
     it('leaves the form of a level being changed, with what is typed in it, as it is', async () => {
       const fixture = await render();
       edit(fixture, L4);
