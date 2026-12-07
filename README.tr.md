@@ -232,7 +232,7 @@ curl -s -X POST http://localhost:8080/api/requests/maintenance-2026-11-20/cancel
   -H 'Authorization: Bearer mlas_demo_announcements_not_a_secret'
 ```
 
-Bu çağrı bekleyen bir talebi, talebin sahibi adına iptal eder. Yanıt `204` olur; talep artık beklemiyorsa `409`.
+Bu çağrı bekleyen bir talebi, talebin sahibi adına iptal eder. Yanıt `204` olur; talep artık beklemiyorsa ya da son tarihi geçmişse `409`.
 
 ### Sonucu öğrenin: webhook
 
@@ -333,10 +333,10 @@ void on(ApprovalGranted event) {
 - **Yönetim.** Yönetici kullanıcı ekler ve kapatır, sistem bağlar, sistemlerin anahtarlarını yeniler ve sistemleri kapatır, seviyelerin kurallarını değiştirir.
 
 **Demonun rolleri**
-- **Yatırımcı.** Alım ve satım emri verir. Sistem her emrin seviyesini tutarına göre belirler; yatırımcı seviyeyi ne seçer ne de görür. Onay bekleyen bir emri iptal edebilir; süresi dolan ya da gerçekleşmeyen bir emri yeniden gönderebilir. Her emri canlı izler: onay aşamasında, onaylandı, gerçekleşti.
+- **Yatırımcı.** Alım ve satım emri verir. Sistem her emrin seviyesini tutarına göre belirler; yatırımcı seviyeyi ne seçer ne de görür. Onay bekleyen bir emri, son tarihi geçmediği sürece iptal edebilir; süresi dolan ya da gerçekleşmeyen bir emri yeniden gönderebilir. Her emri canlı izler: onay aşamasında, onaylandı, gerçekleşti.
 - **Talep sahibi.** Bağlı sistemlerin kendisi için gönderdiği talepleri Taleplerim'de izler: önce bekleyenler, sonra sonuçlanan son on talep; türü, başlığı, durumu ve son tarihiyle, hiçbir zaman seviye, onay sayısı ya da onaycı olmadan. Liste canlı güncellenir.
 - **Onaycı.** Bir talebi karar gerektirdiği anda, son tarihine geri sayımla görür. Bir emrin yanında, arkasında kimin olduğunu görür: sonuçlanmış son on emrini ve olağandışı bir tutar ya da birkaç parçaya bölünmüş bir emir gibi ipuçlarını. İsteğe bağlı bir gerekçeyle, seviye istiyorsa kodla onaylar ya da reddeder. Diğer oyları yalnızca kendi kararından sonra görür; bir karar geçmişi vardır.
-- **Yönetici.** Bekleyen her talebi, her yetkili onaycının oyuyla izler; yetkili onaycısı olmayan talep işaretlidir. Bir talebi gerekçe ve kodla tek başına onaylar (bypass), kendi talebini asla; diğer yöneticilere bundan haber verilir. Bir talebi gerekçeyle tek başına reddeder. Kullanıcıları, bağlı sistemleri ve seviye kurallarını yönetir, denetim kaydını inceler, zincirini doğrular ve demoda örnek talep gönderir.
+- **Yönetici.** Bekleyen her talebi, her yetkili onaycının oyuyla izler; yetkili onaycısı olmayan talep işaretlidir. Bir talebi gerekçe ve kodla tek başına onaylar (bypass), kendi talebini asla; diğer yöneticilere bundan haber verilir. Bir talebi gerekçeyle tek başına reddeder, kendi talebini asla. Kullanıcıları, bağlı sistemleri ve seviye kurallarını yönetir, denetim kaydını inceler, zincirini doğrular ve demoda örnek talep gönderir.
 
 **Platform**
 - Baştan sona olay tabanlı: ekranlar canlı bir akışı izler, yalnızca akış kesikken sorgular.
@@ -571,7 +571,7 @@ class ProviderSmsSender implements SmsSender {
 
 **Teslimat.** Her alıcıya ve her kanala bir ileti gider. Başarısız olan ileti 30 saniye sonra yeniden denenir; ardından bir, iki, dört dakika sonra ve böyle devam ederek, aralık en çok on dakika olur. Bu, bir sonraki deneme iletinin işe yarayacağı son andan sonraya düşene kadar sürer: talebin son tarihi ya da yöneticilere giden bir uyarının yazılmasından 24 saat sonrası. O zaman vazgeçilir. Gönderilmiş ileti yeniden gönderilmez; yalnızca denemenin sonucu kaybolduysa, örneğin backend gönderimin ortasında durduysa, deneme on dakika sonra yeniden yapılır ve ileti iki kez ulaşabilir. Hesabı bu arada kapatılan birine giden ileti gönderilmez, atılır; bu arada karara bağlanan ya da alıcısının karar verdiği bir talebin yeni talep iletisi veya hatırlatması da atılır. Yöneticilere giden bir uyarı ise talebe ne olduğundan bağımsız olarak gider. Hata veren ya da yanıt vermeyen bir sağlayıcı ne bir kararı ne de öteki kanalı bekletir.
 
-**Saklananlar.** Her ileti, gönderilmiş olsun ya da olmasın, `notification_message` tablosunda bir satır olarak kalır; alıcısının adı ve adresi, talebin türü, başlığı ve son tarihiyle. Bu satırları hiçbir şey silmez.
+**Saklananlar.** Her ileti, gönderilmiş olsun ya da olmasın, `notification_message` tablosunda bir satır olarak kalır; alıcısının adı ve adresi, talebin türü, başlığı ve son tarihiyle. Bir iş, bir satırı yazıldıktan `NOTIFICATION_RETENTION` (varsayılan `90d`) sonra, ileti sonuçlanmışsa (gönderilmiş, vazgeçilmiş ya da atılmış) siler. Hâlâ gönderilmeyi bekleyen bir ileti ne kadar eski olursa olsun silinmez. Test e-posta kutusunun ve telefonunun iletileri de aynı tablonun satırlarıdır.
 
 Başka bir kanal, örneğin bir sohbet uygulaması, iki yerden birinden bağlanır:
 
@@ -584,6 +584,7 @@ Her talebin her adımı, gönderilmesinden her karara ve nasıl sonuçlandığı
 
 - **Motorun kayıtları:** gönderilen bir talep, seviyesi, gereken ve yetkili onaycı sayıları, son tarihi, başlığı ve ayrıntılarıyla; her karar, gerekçesiyle; onaylandı (bypass ise işaretli); reddedildi; süresi doldu; iptal edildi.
 - **Yöneticilerin değişiklikleri:** bir kullanıcı eklendi, değiştirildi, kapatıldı ya da yeniden açıldı; bir şifre ya da kod sıfırlandı; bir seviyenin kuralı değiştirildi; bir sistem bağlandı, değiştirildi, yeni anahtar aldı, kapatıldı ya da yeniden açıldı. Bir değişiklik, önceki ve sonraki değerleri tutar; hiçbir şeyi değiştirmeyen bir değişiklik kayıt yazmaz.
+- **Hesap olayları,** hiçbir talebe bağlı olmayan kayıtlar: `ADMIN_CREATED`, ortam değişkenlerinden oluşturulan ilk yönetici, ve `ADMIN_RECOVERED`, sunucudan kurtarılan bir yönetici; ikisinde de işlemi yapan kişi yoktur (sayfa "Sistem" gösterir). `PASSWORD_CHANGED`, bir kişinin ilk girişte ya da sonradan kendi şifresini belirlemesi; `CODE_LINKED`, bir kişinin telefon bağlaması; `CODE_LOCKED`, art arda çok fazla yanlış koddan sonra kod girişinin kapanması. Kilitlenme kaydedilir, uyarı oluşturmaz.
 
 Hiçbir kayıt bir şifre, bir anahtar, bir anahtarın hash'i ya da bir sır tutmaz. Hatırlatma bir adım değildir ve kaydedilmez. Her kayıt bir öncekinin hash'ini saklar; bu yüzden değiştirilen, silinen ya da yeri değiştirilen bir kayıt zinciri o kayıttan itibaren bozar; veritabanı da kayıtları değiştirmeyi ya da silmeyi zaten reddeder. Yönetici zinciri Denetim kaydı sayfasında doğrular: sayfa her hash'i yeniden hesaplar ve doğrulanamayan ilk kaydı gösterir. Kaydın neden Kafka'dan okunmadığı: [ADR 0001](docs/adr/0001-hash-chained-audit-trail.md) (İngilizce).
 
@@ -636,7 +637,7 @@ Hiçbir kayıt bir şifre, bir anahtar, bir anahtarın hash'i ya da bir sır tut
 | Tek bir kişinin tehlikeli bir talebi geçirmesi | Çok onaycılı quorum. Talep sahipleri kendi taleplerini asla onaylayamaz; bir onaycı kendi talebini listesinde bile bulmaz. | [`ApprovalRequestTest`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/approval/ApprovalRequestTest.java), [`ApiTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/ApiTests.java) |
 | İki onaycının aynı anda karar vermesi | Optimistic locking: kararlardan biri kaydedilir; diğeri reddedilir ve onaycısından sayfayı yenileyip yeniden karar vermesi istenir. Hiçbir karar iki kez sayılmaz. | [`ApprovalServiceTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/approval/ApprovalServiceTests.java) |
 | Onaycılara ulaşılamaması | Talebin süresi dolar ve talep engellenir. Asla otomatik onaylanmaz; süresi dolan bir talep yeniden canlandırılamaz. | [`ApprovalRequestTest`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/approval/ApprovalRequestTest.java), [`ExpiryJobTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/approval/ExpiryJobTests.java) |
-| Yönetici bypass'ının kötüye kullanılması | Zorunlu gerekçe ve yöneticinin kodu, diğer her yöneticiye uyarı ve denetim kaydında işaretli bir kayıt. Yöneticiler kendi taleplerini bypass edemez. | [`ApprovalRequestTest`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/approval/ApprovalRequestTest.java), [`ApiTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/ApiTests.java), [`MessagePlannerTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/notification/MessagePlannerTests.java), [`AuditTrailTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/audit/AuditTrailTests.java) |
+| Yönetici bypass'ının kötüye kullanılması | Zorunlu gerekçe ve yöneticinin kodu, diğer her yöneticiye uyarı ve denetim kaydında işaretli bir kayıt. Yöneticiler kendi taleplerini ne bypass edebilir ne reddedebilir. | [`ApprovalRequestTest`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/approval/ApprovalRequestTest.java), [`ApiTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/ApiTests.java), [`MessagePlannerTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/notification/MessagePlannerTests.java), [`AuditTrailTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/audit/AuditTrailTests.java) |
 | Quorum için yeterli onaycı olmaması | Gereken onay sayısı yetkili onaycıların çoğunluğuna düşer ve her yöneticiye uyarı gider. | [`QuorumTest`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/approval/QuorumTest.java), [`MessagePlannerTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/notification/MessagePlannerTests.java) |
 | Geçmişin sonradan değiştirilmesi | Her denetim kaydı bir öncekinin hash'ini tutar; herhangi bir değişiklik zinciri bozar. Veritabanı kayıtların değiştirilmesini ve silinmesini de reddeder. | [`AuditTrailTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/audit/AuditTrailTests.java) |
 | Mesajın iki kez iletilmesi | Idempotent tüketiciler: borsa daha önce gördüğü bir emre ilk yanıtını verir, emir zaten sahip olduğu bir sonucu yok sayar. Webhook alıcısı daha önce gördüğü bir `webhook-id` değerini atar. | [`TradeOrderTest`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/trading/TradeOrderTest.java), [`ExchangeSimulator`](exchange-simulator/ExchangeSimulator.java), [`WebhookTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/integration/WebhookTests.java) |
@@ -721,7 +722,7 @@ Hiçbir kayıt bir şifre, bir anahtar, bir anahtarın hash'i ya da bir sır tut
 | Uçtan uca | Bütün yığına karşı gerçek bir tarayıcıda her rol: giriş sekmeleri, emirler, sistemlerin örnekleri, kodlar, test e-posta kutusu ve telefonu, yönetici sayfaları; her sayfada axe ile otomatik WCAG 2.2 AA denetimleri; telefon genişliği | Playwright, axe |
 | Yük | Aynı anda emir gönderen 50 yatırımcı | k6 |
 
-Backend'de 1.021, web uygulamasında 1.198, uçtan uca pakette 71 test vardır.
+Backend'de 1.052, web uygulamasında 1.220, uçtan uca pakette 71 test vardır.
 
 ```bash
 cd backend && ./mvnw verify                 # Docker gerekir, birkaç dakika sürer
@@ -771,7 +772,7 @@ multi-level-approval-system/
 
 Tüm ayarlar ortam değişkenlerinden okunur; `.env.example` hepsini varsayılan değerleriyle listeler. Şu ayarlarda geçerli olmayan bir değer backend'in başlamasını engeller ve hata mesajı değişkenin adını verir:
 
-- `APP_URL`, `NOTIFICATION_LANGUAGE`, `NOTIFICATION_TIME_ZONE` ve `SMS_WEBHOOK_URL`;
+- `APP_URL`, `NOTIFICATION_LANGUAGE`, `NOTIFICATION_TIME_ZONE`, `NOTIFICATION_RETENTION` ve `SMS_WEBHOOK_URL`;
 - `MAIL_HOST` verildiğinde `MAIL_PORT` ve `MAIL_FROM`;
 - `ENCRYPTION_KEY` ve demo verisi olmadan geliştirme `JWT_SECRET` değeri;
 - ilk yönetici onlardan oluşturulurken `ADMIN_*` değişkenleri.
@@ -786,6 +787,7 @@ Tüm ayarlar ortam değişkenlerinden okunur; `.env.example` hepsini varsayılan
 | `APP_URL` | `docker-compose.yml`'de `http://localhost:${WEB_PORT}`; makinenizde çalışan backend'de `http://localhost:4200` | Web uygulamasının adresi; e-posta ve SMS'lerdeki bağlantılar bunu açar |
 | `NOTIFICATION_LANGUAGE` | `en` | `en` ya da `tr`: e-posta ve SMS'lerin dili |
 | `NOTIFICATION_TIME_ZONE` | `UTC` | `Europe/Istanbul` gibi bir saat dilimi kimliği: son tarihlerin gösterildiği dilim |
+| `NOTIFICATION_RETENTION` | `90d` | Sıfırdan uzun bir süre, örneğin `90d` ya da `720h`: bir iletinin yazıldığı andan itibaren ne kadar saklanacağı; yalnızca gönderilmiş, vazgeçilmiş ya da atılmış iletiler silinir. Hâlâ gönderilmeyi bekleyen ileti ne kadar eski olursa olsun saklanır |
 | `MAIL_HOST` | verilmemiş | SMTP sunucusu; verilmemişken e-posta gönderilmez |
 | `MAIL_PORT` | `587` | `465` baştan TLS ile konuşur; diğer portlar, sunucu destekliyorsa STARTTLS ile TLS'e geçer, `MAIL_USERNAME` verilmişse STARTTLS zorunludur |
 | `MAIL_USERNAME`, `MAIL_PASSWORD` | verilmemiş | Oturum bilgisi; yalnızca TLS üzerinden kullanılır |
@@ -806,10 +808,25 @@ Demo verisi olmadan (`DEMO_DATA=false`) ilk yönetici dışında kimse yoktur ve
 - **Kendi sırlarınız.** `JWT_SECRET` ve `ENCRYPTION_KEY` değerlerini verin: backend geliştirme değerleriyle başlamayı reddeder ve hata mesajı değişkenin adını verir.
 - **İlk yönetici.** Etkin bir yönetici yokken backend, beş `ADMIN_*` değişkeninin hepsinden bir yönetici oluşturur; biri eksik ya da geçersizse başlamaz. Kullanıcı adı küçük harf, rakam, nokta, alt çizgi ve tireden oluşur; telefon numarası `+905551234567` gibi uluslararası biçimdedir. Etkin bir yönetici olduktan sonra bu değişkenlere gerek kalmaz.
 - **İlk giriş.** `ADMIN_PASSWORD` tek kullanımlık bir şifredir. Yönetici ilk girişte en az 10 karakter, en çok 72 bayt uzunluğunda kendi şifresini belirler ve bir telefon bağlar: authenticator uygulaması bir QR kodunu ya da elle yazılan anahtarı alır, uygulamanın ilk kodu da telefonu bağlar. Yöneticinin eklediği her kişi, yöneticiye bir kez gösterilen tek kullanımlık bir şifre alır ve aynı adımları izler.
-- **Tek yönetici için kurtarma yok.** Şifresini unutan bir yöneticiyi, başka bir yönetici şifresini sıfırlayamıyorsa hiçbir şey kurtarmaz: `ADMIN_*` değişkenleri yalnızca etkin bir yönetici yokken işe yarar. İkinci bir yönetici hesabı bulundurun.
+- **Tek yöneticiyi kurtarmak.** `ADMIN_*` değişkenleri yalnızca etkin bir yönetici yokken işe yarar ve tek yöneticinin şifresini başka bir yönetici sıfırlayamaz. Sunucuda çalıştırılan bir komut sıfırlar: [Tek yöneticiyi kurtarmak](#tek-yöneticiyi-kurtarmak). İkinci bir yönetici hesabı bulundurmak yine de daha basit yoldur.
 - **`ENCRYPTION_KEY` değerini koruyun.** Değiştirmek her mühürlü sırrı okunamaz hale getirir: kodlar artık doğrulanamaz, bu yüzden kod isteyen bir onay ve bir bypass `500` döndürür; webhook'lar da artık imzalanamaz. Anahtarı veritabanının yedekleriyle birlikte saklayın: başka bir anahtar altında geri yüklenen bir yedek, kodlarını ve webhook sırlarını aynı şekilde kaybeder.
 
 E-posta ve SMS, `MAIL_*` ve `SMS_*` ayarlandığında [Bildirimler](#bildirimler) bölümündeki gibi gönderilir.
+
+### Tek yöneticiyi kurtarmak
+
+Şifresini unutan bir yönetici, sunucuda çalıştırılan bir komutla yeni bir tek kullanımlık şifre alır; komut `docker-compose.yml`'in klasöründe, yığının veritabanı çalışırken çalıştırılır. Yalnızca `DEMO_DATA=false` iken işe yarar; yığın hangi ortam ve hangi `-p` proje adıyla başlatıldıysa komuta da aynısını verin.
+
+```bash
+docker compose run --rm --no-deps backend --spring.profiles.active=recovery --app.recover-admin=<username>
+```
+
+Komutu eksiksiz yazın: `recovery` profili olmadan `--app.recover-admin`, ikinci bir tam backend başlatır. Profil web sunucusunu, her işi ve Kafka tüketicisini kapatır; bu yüzden çalışma ileti göndermez, port açmaz ve kendiliğinden biter.
+
+- **Ne yapar.** Yeni bir tek kullanımlık şifreyi standart çıktıya bir kez yazar; eski şifre geçmez, telefonun bağlantısı kaldırılır ve yöneticinin token'ları biter. Yönetici bir sonraki girişte kendi şifresini belirler ve telefonu yeniden bağlar. Hesabı kapalı olan yönetici de şifre alır; başka bir yönetici açana kadar kapalı kalır.
+- **Çıkış kodu.** Şifre yazıldıysa `0`; komut reddettiyse `1` ve standart hataya tek satırlık gerekçe: demo verisi açık ya da bu kullanıcı adına sahip bir yönetici yok.
+- **Çalışan backend'e** haber verilmez. Yöneticinin eski token'ı her çağrıda hemen reddedilir; açık canlı akışı ise en geç token'ının süresi dolduğunda kendiliğinden biter.
+- **Denetim kaydına** işlemi yapan kişi olmadan `ADMIN_RECOVERED` yazılır.
 
 ---
 

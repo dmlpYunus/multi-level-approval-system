@@ -28,6 +28,11 @@
  * login that began before an admin's change was committed, and signed its token after, is ended by it as well, and the
  * token that a person's own password change returns carries the new stamp. While the demo data is on, the accounts of
  * the demo itself stay as shipped.
+ * <p>
+ * Each account event, the first admin, a recovered admin, a chosen password, a linked phone and a locked code entry, is
+ * published as an {@link io.github.dmlpyunus.approvalsystem.audit.AccountEvent} and recorded the same way. An admin who
+ * forgot their password and has no other admin to reset it is recovered by a command run on the server, which gives them
+ * a new one-time password and ends their tokens: see {@code AdminRecovery}.
  */
 @org.springframework.modulith.ApplicationModule(displayName = "Identity")
 package io.github.dmlpyunus.approvalsystem.identity;
