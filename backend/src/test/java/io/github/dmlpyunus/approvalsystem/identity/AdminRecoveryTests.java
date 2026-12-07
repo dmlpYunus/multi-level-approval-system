@@ -4,6 +4,7 @@ import static io.github.dmlpyunus.approvalsystem.DemoLogin.read;
 import static io.github.dmlpyunus.approvalsystem.TestcontainersConfiguration.KAFKA;
 import static io.github.dmlpyunus.approvalsystem.TestcontainersConfiguration.POSTGRES;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.dmlpyunus.approvalsystem.ApprovalSystemApplication;
 import io.github.dmlpyunus.approvalsystem.audit.AuditTrail;
@@ -11,6 +12,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.support.BeanDefinitionRegistry;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -24,6 +26,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.kafka.config.KafkaListenerEndpointRegistry;
+import org.springframework.mock.env.MockEnvironment;
 import org.springframework.modulith.moments.support.Moments;
 import org.springframework.scheduling.config.ScheduledTaskHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -190,7 +193,7 @@ class AdminRecoveryTests {
 		int recovered = recoveredEntries();
 
 		AdminRecovery withTheDemoData = new AdminRecovery(users, administration, events, transactions, clock, context,
-				admin.username(), true);
+				recoveryProfile(), admin.username(), true);
 		assertThat(withTheDemoData.recover()).isEqualTo(AdminRecovery.REFUSED);
 
 		assertThat(output.getErr().lines()).contains(AdminRecovery.DEMO_DATA);
@@ -204,13 +207,16 @@ class AdminRecoveryTests {
 	 * The application as the command starts it: its own settings and the profile's, without the tests' settings, which
 	 * turn the jobs off themselves. It runs beside a backend that is running, on its database, so it opens no port and
 	 * starts nothing that sends, expires, reminds, deletes, consumes or hands events over: of the scheduled tasks only
-	 * the live streams' keep-alive is left, which has no stream to keep alive. Without {@code app.recover-admin} it has
-	 * no recovery to run, so it stays up to be looked at.
+	 * the live streams' keep-alive is left, which has no stream to keep alive. The recovery itself is taken out, as its
+	 * run ends the application and with it these tests.
 	 */
 	@Test
 	void theRecoveryProfileOpensNoPortAndStartsNoJobAndNoConsumer() {
 		try (ConfigurableApplicationContext recovery = new SpringApplicationBuilder(ApprovalSystemApplication.class)
-			.run("--spring.config.location=classpath:/application.yml", "--spring.profiles.active=recovery",
+			.initializers(context -> context.addBeanFactoryPostProcessor(beans -> ((BeanDefinitionRegistry) beans)
+				.removeBeanDefinition("adminRecovery")))
+			.run("--app.recover-admin=anyone", "--spring.config.location=classpath:/application.yml",
+					"--spring.profiles.active=recovery",
 					// should the profile not hold, a port that is free, so that the test fails on what it checks
 					"--server.port=0", "--spring.datasource.url=" + urlOf(newDatabase()),
 					"--spring.datasource.username=" + POSTGRES.getUsername(),
@@ -234,10 +240,32 @@ class AdminRecoveryTests {
 		}
 	}
 
+	@Test
+	void theUsernameWithoutTheRecoveryProfileIsRefusedBeforeAnythingStarts() {
+		assertThatThrownBy(() -> new AdminRecovery(users, administration, events, transactions, clock, context,
+				new MockEnvironment(), "anyone", false))
+			.isInstanceOf(IllegalStateException.class)
+			.hasMessage(AdminRecovery.NO_PROFILE);
+	}
+
+	@Test
+	void theRecoveryProfileWithoutAUsernameIsRefusedWithExitCodeOne(CapturedOutput output) {
+		assertThat(new AdminRecovery.Missing(context).refuse()).isEqualTo(AdminRecovery.REFUSED);
+
+		assertThat(output.getErr().lines()).containsExactly(AdminRecovery.NO_USERNAME);
+	}
+
 	// The command
 
 	private AdminRecovery recoveryOf(String username) {
-		return new AdminRecovery(users, administration, events, transactions, clock, context, username, false);
+		return new AdminRecovery(users, administration, events, transactions, clock, context, recoveryProfile(), username,
+				false);
+	}
+
+	private static MockEnvironment recoveryProfile() {
+		MockEnvironment environment = new MockEnvironment();
+		environment.setActiveProfiles(AdminRecovery.PROFILE);
+		return environment;
 	}
 
 	/** The one one-time password in {@code text}. */

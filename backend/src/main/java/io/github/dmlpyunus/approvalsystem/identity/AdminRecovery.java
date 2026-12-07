@@ -7,11 +7,17 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.SpringApplication;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.annotation.Conditional;
+import org.springframework.context.annotation.ConditionContext;
+import org.springframework.context.annotation.Profile;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
+import org.springframework.core.type.AnnotatedTypeMetadata;
+import org.springframework.context.annotation.Condition;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -38,11 +44,75 @@ import java.util.UUID;
  * code 0 when the admin was given one, and 1, with the reason on a line of standard error, when it was refused: the
  * demo data is on, where the admin has the password of the demo, or no admin has the username. It runs before every
  * other runner, so the run does nothing else.
+ * <p>
+ * The two settings go together, and each without the other is refused. {@code --app.recover-admin} without the
+ * {@code recovery} profile would start a second full backend beside the running one: the constructor fails, before the
+ * port opens or a job or a Kafka consumer starts, and the process ends with a non-zero exit code. The {@code recovery}
+ * profile without {@code --app.recover-admin} has nothing to do: {@link Missing} says so on a line of standard error
+ * and ends the application with exit code 1.
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
-@ConditionalOnProperty("app.recover-admin")
+@Conditional(AdminRecovery.Given.class)
 class AdminRecovery implements ApplicationRunner {
+
+	/** The profile that turns off everything the running backend runs. */
+	static final String PROFILE = "recovery";
+
+	/** The setting that names the admin to recover. */
+	static final String SETTING = "app.recover-admin";
+
+	/** The reason on the failed start, when the username is given without the profile. */
+	static final String NO_PROFILE = "--app.recover-admin needs --spring.profiles.active=recovery: without it this "
+			+ "would start a second backend.";
+
+	/** The reason on standard error, when the profile is active without a username. */
+	static final String NO_USERNAME = "The recovery profile needs --app.recover-admin=<username>.";
+
+	/** Whether a username was given. */
+	static class Given implements Condition {
+
+		@Override
+		public boolean matches(ConditionContext context, AnnotatedTypeMetadata metadata) {
+			String username = context.getEnvironment().getProperty(SETTING);
+			return username != null && !username.isBlank();
+		}
+	}
+
+	/** Whether none was. */
+	static class NotGiven implements Condition {
+
+		@Override
+		public boolean matches(ConditionContext context, AnnotatedTypeMetadata metadata) {
+			return !new Given().matches(context, metadata);
+		}
+	}
+
+	/** The {@code recovery} profile without a username: refused, and the application ends with exit code 1. */
+	@Component
+	@Order(Ordered.HIGHEST_PRECEDENCE)
+	@Profile(PROFILE)
+	@Conditional(NotGiven.class)
+	static class Missing implements ApplicationRunner {
+
+		private final ApplicationContext context;
+
+		Missing(ApplicationContext context) {
+			this.context = context;
+		}
+
+		@Override
+		public void run(ApplicationArguments arguments) {
+			int code = refuse();
+			System.exit(SpringApplication.exit(context, () -> code));
+		}
+
+		/** Prints the reason on standard error, and returns {@link #REFUSED}. */
+		int refuse() {
+			System.err.println(NO_USERNAME);
+			return REFUSED;
+		}
+	}
 
 	/** The exit code when the admin was given a one-time password. */
 	static final int DONE = 0;
@@ -81,8 +151,12 @@ class AdminRecovery implements ApplicationRunner {
 	private final boolean demo;
 
 	AdminRecovery(AppUserRepository users, UserAdministration administration, ApplicationEventPublisher events,
-			TransactionTemplate transactions, Clock clock, ApplicationContext context,
+			TransactionTemplate transactions, Clock clock, ApplicationContext context, Environment environment,
 			@Value("${app.recover-admin}") String username, @Value("${app.demo.enabled}") boolean demo) {
+		// before anything else starts: singletons are created before the port binds, and jobs and consumers start after
+		if (!environment.acceptsProfiles(Profiles.of(PROFILE))) {
+			throw new IllegalStateException(NO_PROFILE);
+		}
 		this.users = users;
 		this.administration = administration;
 		this.events = events;
@@ -117,7 +191,7 @@ class AdminRecovery implements ApplicationRunner {
 			System.err.println(NO_ADMIN.formatted(username));
 			return REFUSED;
 		}
-		Recovered recovered = transactions.execute(status -> recover(admin.get()));
+		Recovered recovered = transactions.execute(status -> giveNewPassword(admin.get()));
 		System.out.println(PRINTED.formatted(username, recovered.oneTimePassword()));
 		if (!recovered.active()) {
 			System.out.println(CLOSED);
@@ -129,7 +203,7 @@ class AdminRecovery implements ApplicationRunner {
 	 * The steps of an admin's reset of the password and of the code, at one moment, on the admin read with a lock, as
 	 * every change reads them; the tokens end once. In the caller's transaction.
 	 */
-	private Recovered recover(UUID id) {
+	private Recovered giveNewPassword(UUID id) {
 		AppUser admin = users.findForUpdateById(id).orElseThrow();
 		Instant now = clock.instant();
 		String oneTimePassword = administration.newOneTimePassword(admin, now);
