@@ -4,6 +4,8 @@ import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { I18n } from './i18n/i18n.service';
+import { Live } from './live.service';
+import { liveStub, quiet } from '../ui/page.testing';
 import { RequestTypes, nameIn } from './request-types';
 
 /** What the demo's two systems send. */
@@ -15,10 +17,11 @@ const TYPES = [
 describe('RequestTypes', () => {
   let backend: HttpTestingController;
   let types: RequestTypes;
+  let live: ReturnType<typeof liveStub>;
 
   beforeEach(() => {
     localStorage.setItem('mlas.lang', 'tr');
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), { provide: Live, useValue: live = liveStub() }] });
     backend = TestBed.inject(HttpTestingController);
     types = TestBed.inject(RequestTypes);
   });
@@ -101,6 +104,30 @@ describe('RequestTypes', () => {
     backend.expectOne('/api/request-types').flush(null, { status: 500, statusText: 'Internal Server Error' });
     await failed;
     expect(types.kind('price-change')).toBe('Fiyat güncellemesi');
+  });
+
+  it('reads the list again when the live stream says the names may have changed, and on no other message', async () => {
+    const loaded = types.ensure(['price-change']);
+    backend.expectOne('/api/request-types').flush(TYPES);
+    await loaded;
+
+    (['users', 'systems', 'policies'] as const).forEach(kind => live.send({ kind }));
+    await quiet();
+    backend.expectNone('/api/request-types');
+
+    live.send({ kind: 'types' });
+    await quiet();
+    backend.expectOne('/api/request-types').flush([{ ...TYPES[1], nameTr: 'Fiyat güncellemesi' }]);
+    await Promise.resolve();
+
+    expect(types.kind('price-change')).toBe('Fiyat güncellemesi');
+  });
+
+  it('asks for nothing on a message while no screen has asked for a name yet', async () => {
+    live.send({ kind: 'types' });
+    await quiet();
+
+    backend.expectNone('/api/request-types');
   });
 
   it('shows the name a type has when it has one language only', async () => {

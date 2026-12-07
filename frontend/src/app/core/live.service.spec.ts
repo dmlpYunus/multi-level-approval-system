@@ -60,6 +60,15 @@ describe('Live', () => {
     expect(await received).toEqual([{ kind: 'resync' }, { kind: 'mine' }]);
   });
 
+  it('tells an admin that users, systems or level rules changed, and every screen that request type names may have', async () => {
+    const service = live(stream(':open\n\nevent:users\ndata:{}\n\nevent:systems\ndata:{}\n\nevent:types\ndata:{}\n\nevent:policies\ndata:{}\n\n'));
+    const received = firstValueFrom(service.changes.pipe(take(5), toArray()));
+
+    service.start();
+
+    expect(await received).toEqual([{ kind: 'resync' }, { kind: 'users' }, { kind: 'systems' }, { kind: 'types' }, { kind: 'policies' }]);
+  });
+
   it('tells an admin of an alert on a request, and a person that their test mailbox or phone changed', async () => {
     const service = live(stream(':open\n\nevent:alert\ndata:{"requestId":"r1","alert":"BYPASS"}\n\nevent:inbox\ndata:{}\n\n'));
     const received = firstValueFrom(service.changes.pipe(take(3), toArray()));

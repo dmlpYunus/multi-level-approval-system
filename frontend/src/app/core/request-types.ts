@@ -3,6 +3,7 @@ import { firstValueFrom } from 'rxjs';
 
 import { RequestType } from '../api/models';
 import { Api } from './api.service';
+import { refreshOnChange } from './live.service';
 import { Lang } from './format/money';
 import { I18n } from './i18n/i18n.service';
 import { isOrder } from './subject';
@@ -25,6 +26,12 @@ export class RequestTypes {
   private readonly i18n = inject(I18n);
   private readonly known = signal<ReadonlyMap<string, RequestType>>(new Map());
   private loading: Promise<void> | null = null;
+  /** Whether the list was ever asked for: before that, no screen shows a name, so the live stream has nothing to keep current. */
+  private asked = false;
+
+  constructor() {
+    refreshOnChange(() => this.asked && this.load(), message => message.kind === 'types');
+  }
 
   /**
    * Fetches the list if a type in {@code types} that is not an order is not known yet. A type the list does not have
@@ -61,6 +68,7 @@ export class RequestTypes {
   }
 
   private async load(): Promise<void> {
+    this.asked = true;
     try {
       const list = await firstValueFrom(this.api.requestTypes());
       this.known.set(new Map(list.map(entry => [entry.type, entry])));

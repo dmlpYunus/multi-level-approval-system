@@ -3,6 +3,7 @@ import { firstValueFrom } from 'rxjs';
 
 import { PolicyChange, PolicyView } from '../../api/models';
 import { Api } from '../../core/api.service';
+import { refreshOnChange } from '../../core/live.service';
 
 /**
  * The time limit of a rule in minutes, from the hours, minutes and seconds it is sent in (`PT1H30M` is 90): 0 for none,
@@ -32,6 +33,7 @@ export class PoliciesStore {
 
   constructor() {
     void this.load();
+    refreshOnChange(() => this.load(), message => message.kind === 'policies');
   }
 
   async load(): Promise<void> {

@@ -3,6 +3,7 @@ import { firstValueFrom } from 'rxjs';
 
 import { AddedUser, AdminUser, NewUser, PolicyView, ResetPassword, UserChange } from '../../api/models';
 import { Api } from '../../core/api.service';
+import { refreshOnChange } from '../../core/live.service';
 
 /** The levels an approver may have: from 1 to the highest level that has a rule (level 0 asks for no approver). */
 function levelsOf(policies: PolicyView[]): number[] {
@@ -36,6 +37,7 @@ export class UsersStore {
 
   constructor() {
     void this.load();
+    refreshOnChange(() => this.load(), message => message.kind === 'users');
   }
 
   async load(): Promise<void> {

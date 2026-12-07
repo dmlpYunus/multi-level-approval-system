@@ -5,7 +5,8 @@ import { providePrimeNG } from 'primeng/config';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { PolicyView, QuorumRule } from '../../api/models';
-import { alerts, announced, answer, buttonIn, buttonsIn, click, el, field, headers, labelsIn, messagesIn, onBackend, pick, rowOf, rows, screen, show, text, tick, type } from '../../ui/page.testing';
+import { Live } from '../../core/live.service';
+import { alerts, announced, answer, buttonIn, buttonsIn, click, el, field, headers, labelsIn, liveStub, messagesIn, onBackend, pick, quiet, rowOf, rows, screen, show, text, tick, type } from '../../ui/page.testing';
 import { PoliciesPage } from './policies.page';
 import { PoliciesStore } from './policies.store';
 
@@ -38,10 +39,11 @@ const L5 = '5Kritik';
 
 describe('PoliciesPage', () => {
   let backend: HttpTestingController;
+  let live: ReturnType<typeof liveStub>;
 
   beforeEach(() => {
     localStorage.setItem('mlas.lang', 'tr');
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), providePrimeNG({ theme: 'none' })] });
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), providePrimeNG({ theme: 'none' }), { provide: Live, useValue: live = liveStub() }] });
     backend = TestBed.inject(HttpTestingController);
   });
 
@@ -139,6 +141,38 @@ describe('PoliciesPage', () => {
 
       expect(text(buttonIn(rowOf(fixture, L3), 'Düzenle'))).toBe('Düzenle Seviye 3 (Orta)');
       expect(buttonIn(rowOf(fixture, L3), 'Düzenle')!.querySelector('.sr-only')).not.toBeNull();
+    });
+  });
+
+  describe('the live stream', () => {
+    it('loads the rules again on a message about level rules and on no other', async () => {
+      const fixture = await render();
+
+      (['users', 'systems', 'types'] as const).forEach(kind => live.send({ kind }));
+      await quiet();
+      backend.expectNone(POLICIES);
+
+      live.send({ kind: 'policies' });
+      await quiet();
+      backend.expectOne(POLICIES).flush(LEVELS.map(p => (p.level === 3 ? THREE_IN_TWENTY : p)));
+      await show(fixture);
+
+      expect(text(rowOf(fixture, L3).querySelectorAll('td')[2])).toBe('20 dk');
+    });
+
+    it('leaves the form of a level being changed, with what is typed in it, as it is', async () => {
+      const fixture = await render();
+      edit(fixture, L4);
+      type(fixture, 'pf-minutes', '25');
+
+      live.send({ kind: 'policies' });
+      await quiet();
+      backend.expectOne(POLICIES).flush(LEVELS.map(p => (p.level === 4 ? level(4, 'High', { type: 'ALL' }, 'PT20M', true, true) : p)));
+      await show(fixture);
+
+      expect(rowOf(fixture, L4).querySelector('form')).not.toBeNull();
+      expect(field(fixture, 'pf-minutes').value).toBe('25');
+      expect(field(fixture, 'pf-kind').value).toBe('MAJORITY');
     });
   });
 

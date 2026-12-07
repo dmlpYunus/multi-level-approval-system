@@ -1,6 +1,10 @@
 import { HttpTestingController, TestRequest } from '@angular/common/http/testing';
+import { signal } from '@angular/core';
 import { ComponentFixture } from '@angular/core/testing';
+import { Subject } from 'rxjs';
 import { vi } from 'vitest';
+
+import { LiveMessage } from '../core/live.service';
 
 /**
  * What the specs of the screens (the admin pages of users, of systems and of the level rules and the forms of each, and the
@@ -167,3 +171,15 @@ export function onBackend(backend: () => HttpTestingController) {
 
   return { call, reload };
 }
+
+/**
+ * A live stream a test speaks for: {@code send} says what the server's stream says, and what listens loads again once
+ * the wait for a burst of messages is over ({@link quiet}). Provide it as {@code Live}: {@code { provide: Live, useValue: live }}.
+ */
+export function liveStub() {
+  const messages = new Subject<LiveMessage>();
+  return { changes: messages.asObservable(), connected: signal(true), send: (message: LiveMessage) => messages.next(message) };
+}
+
+/** Waits out the pause before a screen loads again on a live message. */
+export const quiet = () => new Promise(resolve => setTimeout(resolve, 200));
