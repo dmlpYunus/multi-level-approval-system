@@ -18,6 +18,7 @@ import io.github.dmlpyunus.approvalsystem.approval.CodeVerdict;
 import io.github.dmlpyunus.approvalsystem.approval.RequestId;
 import io.github.dmlpyunus.approvalsystem.approval.SubjectRef;
 import io.github.dmlpyunus.approvalsystem.approval.UserId;
+import io.github.dmlpyunus.approvalsystem.audit.AuditTrail;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -159,6 +160,7 @@ class RealModeTests {
 	@Autowired JwtDecoder jwtDecoder;
 	@Autowired JwtEncoder jwtEncoder;
 	@Autowired FirstAdmin firstAdmin;
+	@Autowired AuditTrail auditTrail;
 	@Autowired UserAdministration administration;
 	@Autowired AccountSetup setup;
 	@Autowired UserCodeRepository userCodes;
@@ -272,7 +274,7 @@ class RealModeTests {
 	@Test
 	void aRestartWithoutTheVariablesStartsFineOnceThereIsAnAdmin() {
 		// the variables may be taken out of the environment after the first start
-		FirstAdmin withoutValues = new FirstAdmin(users, passwords, "", "", "", "", "");
+		FirstAdmin withoutValues = new FirstAdmin(users, passwords, null, null, "", "", "", "", "");
 
 		withoutValues.run(new DefaultApplicationArguments());
 
@@ -321,7 +323,7 @@ class RealModeTests {
 			assertThatIllegalStateException().isThrownBy(() -> firstAdmin.run(new DefaultApplicationArguments()))
 				.withMessage(DEMO_DATABASE);
 			assertThatIllegalStateException()
-				.isThrownBy(() -> new FirstAdmin(users, passwords, "", "", "", "", "")
+				.isThrownBy(() -> new FirstAdmin(users, passwords, null, null, "", "", "", "", "")
 					.run(new DefaultApplicationArguments()))
 				.withMessage(DEMO_DATABASE);
 		}
@@ -691,6 +693,117 @@ class RealModeTests {
 		assertThat(post(token, "/api/auth/code/setup", null)).hasStatus(HttpStatus.UNAUTHORIZED);
 		assertThat(post(token, "/api/auth/code/confirm", codeBody("123456"))).hasStatus(HttpStatus.UNAUTHORIZED);
 		assertThat(login(person.username(), ONE_TIME_PASSWORD)).hasStatus(HttpStatus.UNAUTHORIZED);
+	}
+
+	// Account events in the audit trail
+
+	@Test
+	void theFirstAdminsCreationIsAnEntryWithNoActor() {
+		UUID admin = userIdOf(ADMIN_USERNAME).value();
+
+		assertThat(entriesAbout(admin)).first().satisfies(entry -> assertThat(entry)
+			.containsEntry("action", "ADMIN_CREATED").containsEntry("actor_id", null)
+			.containsEntry("subject_type", "user").containsEntry("title", ADMIN_NAME));
+		assertThat(entriesAbout(admin).stream().filter(entry -> "ADMIN_CREATED".equals(entry.get("action")))).hasSize(1);
+		assertThat(auditTrail.check().intact()).isTrue();
+	}
+
+	@Test
+	void aPasswordOfTheirOwnIsAnEntryWithTheUserAsActor() {
+		AppUser person = saved(AppUser.trader(unique("trader"), "Trader", "trader@example.com", "+905550000001"),
+				ONE_TIME_PASSWORD, true);
+		String token = tokenOf(login(person.username(), ONE_TIME_PASSWORD));
+
+		assertThat(post(token, "/api/auth/password", passwordChange(ONE_TIME_PASSWORD, OWN_PASSWORD))).hasStatusOk();
+
+		assertThat(entriesAbout(person.id().value())).first().satisfies(entry -> {
+			assertThat(entry).containsEntry("action", "PASSWORD_CHANGED")
+				.containsEntry("actor_id", person.id().value()).containsEntry("title", "Trader");
+			assertThat(entry.toString()).doesNotContain(ONE_TIME_PASSWORD, OWN_PASSWORD);
+		});
+		assertThat(auditTrail.check().intact()).isTrue();
+	}
+
+	@Test
+	void aPasswordChoiceThatIsRefusedWritesNoEntry() {
+		AppUser person = saved(AppUser.trader(unique("trader"), "Trader", "trader@example.com", "+905550000001"),
+				ONE_TIME_PASSWORD, true);
+		String token = tokenOf(login(person.username(), ONE_TIME_PASSWORD));
+
+		assertThat(post(token, "/api/auth/password", passwordChange("not-the-password", OWN_PASSWORD)))
+			.hasStatus(HttpStatus.FORBIDDEN);
+		assertThat(post(token, "/api/auth/password", passwordChange(ONE_TIME_PASSWORD, ONE_TIME_PASSWORD)))
+			.hasStatus(HttpStatus.BAD_REQUEST);
+
+		assertThat(entriesAbout(person.id().value())).isEmpty();
+		assertThat(auditTrail.check().intact()).isTrue();
+	}
+
+	@Test
+	void aLinkedPhoneIsAnEntryWithTheUserAsActor() {
+		AppUser approver = saved(AppUser.approver(unique("approver"), "Approver", "approver@example.com",
+				"+905550000002", 2), OWN_PASSWORD, false);
+		String token = tokenOf(login(approver.username(), OWN_PASSWORD));
+		String key = read(post(token, "/api/auth/code/setup", null), "$.key");
+
+		// a wrong code links nothing and writes nothing
+		assertThat(post(token, "/api/auth/code/confirm", codeBody(wrongCodeFor(key)))).hasStatus(HttpStatus.FORBIDDEN);
+		assertThat(entriesAbout(approver.id().value())).isEmpty();
+
+		assertThat(post(token, "/api/auth/code/confirm", codeBody(codeFor(key)))).hasStatusOk();
+
+		assertThat(entriesAbout(approver.id().value())).hasSize(1).first().satisfies(entry -> assertThat(entry)
+			.containsEntry("action", "CODE_LINKED").containsEntry("actor_id", approver.id().value())
+			.containsEntry("title", "Approver"));
+		assertThat(auditTrail.check().intact()).isTrue();
+	}
+
+	@Test
+	void theWrongCodeThatClosesCodeEntryIsOneEntryAndTheRefusedOnesWhileClosedAreNone() {
+		AppUser approver = saved(AppUser.approver(unique("approver"), "Approver", "approver@example.com",
+				"+905550000002", 2), OWN_PASSWORD, false);
+		String token = tokenOf(login(approver.username(), OWN_PASSWORD));
+		String key = read(post(token, "/api/auth/code/setup", null), "$.key");
+
+		for (int attempt = 1; attempt <= 4; attempt++) {
+			assertThat(post(token, "/api/auth/code/confirm", codeBody(wrongCodeFor(key)))).hasStatus(HttpStatus.FORBIDDEN);
+		}
+		assertThat(entriesAbout(approver.id().value())).isEmpty();
+
+		assertThat(post(token, "/api/auth/code/confirm", codeBody(wrongCodeFor(key))))
+			.hasStatus(HttpStatus.TOO_MANY_REQUESTS);
+		assertThat(entriesAbout(approver.id().value())).hasSize(1).first().satisfies(entry -> assertThat(entry)
+			.containsEntry("action", "CODE_LOCKED").containsEntry("actor_id", approver.id().value())
+			.containsEntry("title", "Approver"));
+
+		// closed: the right code and the wrong ones are refused, and none is an entry
+		assertThat(post(token, "/api/auth/code/confirm", codeBody(codeFor(key)))).hasStatus(HttpStatus.TOO_MANY_REQUESTS);
+		assertThat(post(token, "/api/auth/code/confirm", codeBody(wrongCodeFor(key))))
+			.hasStatus(HttpStatus.TOO_MANY_REQUESTS);
+		assertThat(entriesAbout(approver.id().value())).hasSize(1);
+		assertThat(auditTrail.check().intact()).isTrue();
+	}
+
+	@Test
+	void fiveWrongCodesGivenWithADecisionCloseCodeEntryAsOneEntryToo() {
+		UserId person = linkedApprover().id();
+
+		for (int attempt = 1; attempt <= 4; attempt++) {
+			assertThat(codes.verify(person, "000000")).isEqualTo(CodeVerdict.REFUSED);
+		}
+		assertThat(entriesAbout(person.value())).isEmpty();
+		assertThat(codes.verify(person, "000000")).isEqualTo(CodeVerdict.LOCKED);
+		assertThat(codes.verify(person, "000000")).isEqualTo(CodeVerdict.LOCKED);
+
+		assertThat(entriesAbout(person.value())).hasSize(1).first().satisfies(entry -> assertThat(entry)
+			.containsEntry("action", "CODE_LOCKED").containsEntry("actor_id", person.value()));
+	}
+
+	/** The entries of the trail about one user, the latest first, straight from the table. */
+	private List<Map<String, Object>> entriesAbout(UUID user) {
+		return jdbc.queryForList("""
+				SELECT action, actor_id, subject_type, title FROM audit_entry
+				WHERE subject_type = 'user' AND subject_id = ? ORDER BY seq DESC""", user.toString());
 	}
 
 	// The phone
@@ -1093,10 +1206,11 @@ class RealModeTests {
 		assertThat(get(admin, "/api/admin/users")).bodyJson()
 			.extractingPath("$[?(@.id == '" + id + "')].ready").asArray().containsExactly(true);
 
-		assertThat(trailEntries(admin, id)).extracting(entry -> entry.get("action")).containsExactly("CODE_RESET",
-				"USER_ADDED");
-		assertThat(trailEntries(admin, id)).first().satisfies(entry -> assertThat(entry)
-			.containsEntry("changes", List.of()).containsEntry("title", "Added " + username));
+		assertThat(trailEntries(admin, id)).extracting(entry -> entry.get("action")).containsExactly("CODE_LINKED",
+				"CODE_RESET", "CODE_LINKED", "PASSWORD_CHANGED", "USER_ADDED");
+		assertThat(trailEntries(admin, id)).filteredOn(entry -> "CODE_RESET".equals(entry.get("action"))).first()
+			.satisfies(entry -> assertThat(entry).containsEntry("changes", List.of())
+				.containsEntry("title", "Added " + username));
 	}
 
 	@Test

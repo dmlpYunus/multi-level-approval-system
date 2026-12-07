@@ -72,6 +72,14 @@ record AuditFact(String eventKey, Instant occurredAt, AuditAction action, UUID r
 				target.name(), null, change.changes());
 	}
 
+	/** An account event, which records no value. Like an admin's change it gets a key of its own. */
+	static AuditFact accountEvent(AccountEvent event) {
+		AdminChange.Target target = event.target();
+		return new AuditFact("account/" + UUID.randomUUID(), event.occurredAt(), event.action(), null,
+				SubjectRef.of(target.type(), target.id()), event.actorId(), null, null, null, null, null, null, false,
+				target.name(), null, List.of());
+	}
+
 	private static String key(UUID request, String what) {
 		return "request/" + request + "/" + what;
 	}

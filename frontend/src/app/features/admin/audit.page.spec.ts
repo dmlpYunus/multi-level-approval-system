@@ -195,6 +195,19 @@ describe('AuditPage', () => {
       expect(said(row[5])).toBe('Kural: 2 onay → 3 onay; Süre: 15 dk → 20 dk');
     });
 
+    it('shows an account event as an admin change: the person themselves as the actor, or the system when the server acted', async () => {
+      const fixture = await render(intact, [
+        adminChange(3, { action: 'ADMIN_CREATED', actorId: null, subject: { type: 'user', id: 'u-ada' }, title: 'Ada Admin' }),
+        adminChange(2, { action: 'CODE_LOCKED', actorId: 'a', subject: { type: 'user', id: 'u-ayse' }, title: 'Ayşe Şahin' })
+      ]);
+
+      const rows = rowsOf(fixture);
+      expect(rows.map(row => said(row[2]))).toEqual(['Yönetici oluşturuldu', 'Kod girişi kilitlendi']);
+      expect(rows.map(row => said(row[3]))).toEqual(['Sistem', 'Admin']);
+      expect(rows.map(row => said(row[4]))).toEqual(['Kullanıcı: Ada Admin', 'Kullanıcı: Ayşe Şahin']);
+      expect(rows.map(row => said(row[5]))).toEqual(['', '']);
+    });
+
     it('names what was changed in the request column: a user, a system, or a level by its number and not by its recorded name', async () => {
       const fixture = await render(intact, [
         adminChange(4, { action: 'USER_CLOSED', subject: { type: 'user', id: 'u-ayse' }, title: 'Ayşe Şahin' }),

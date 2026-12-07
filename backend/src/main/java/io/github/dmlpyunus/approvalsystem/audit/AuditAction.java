@@ -1,6 +1,6 @@
 package io.github.dmlpyunus.approvalsystem.audit;
 
-/** What an audit entry records: one per event of the approval engine, and one per change an admin made. */
+/** What an audit entry records: one per event of the approval engine, one per change an admin made, and one per account event. */
 public enum AuditAction {
 
 	/** Someone asked for approval. */
@@ -36,6 +36,21 @@ public enum AuditAction {
 
 	/** An admin removed a user's linked phone: the user links one again. */
 	CODE_RESET,
+
+	/** The first admin was created from the environment; nobody acted. */
+	ADMIN_CREATED,
+
+	/** An admin was recovered from the server; nobody acted. */
+	ADMIN_RECOVERED,
+
+	/** A person chose a password of their own, at the first login or later. */
+	PASSWORD_CHANGED,
+
+	/** A person linked a phone. */
+	CODE_LINKED,
+
+	/** Code entry closed after too many wrong codes in a row. */
+	CODE_LOCKED,
 
 	/** An admin changed the rule of a level. */
 	RULE_CHANGED,

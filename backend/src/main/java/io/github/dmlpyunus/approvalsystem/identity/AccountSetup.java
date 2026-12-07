@@ -1,6 +1,9 @@
 package io.github.dmlpyunus.approvalsystem.identity;
 
 import io.github.dmlpyunus.approvalsystem.approval.CodeVerdict;
+import io.github.dmlpyunus.approvalsystem.audit.AccountEvent;
+import io.github.dmlpyunus.approvalsystem.audit.AdminChange.Target;
+import io.github.dmlpyunus.approvalsystem.audit.AuditAction;
 import io.github.dmlpyunus.approvalsystem.identity.SetupRefused.Reason;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
@@ -68,7 +71,8 @@ class AccountSetup {
 	 * Gives the person the password they chose, in place of the one they have, and answers with the token they have
 	 * now: for the next step, or with their roles. The moment is noted as the new stamp of the person's credentials, and
 	 * a token is accepted only with exactly that stamp ({@link AppUser#acceptsStamp}), so every token issued before
-	 * ends and the answer's goes on, and {@link TokensEnded} is published so that what they hold open ends with them.
+	 * ends and the answer's goes on, and {@link TokensEnded} is published so that what they hold open ends with them. The choice is an entry
+	 * of the audit trail, written in the same transaction; the entry never holds a password.
 	 * <p>
 	 * The account is locked from the moment it is read, as an admin's change of it is, so that the two take turns. A
 	 * password given at the moment an admin resets it is checked against what the reset left, and refused, and does not
@@ -98,6 +102,8 @@ class AccountSetup {
 		}
 		user.choosePassword(passwords.encode(password), clock.instant());
 		events.publishEvent(new TokensEnded(user.id().value()));
+		events.publishEvent(new AccountEvent(user.id().value(), AuditAction.PASSWORD_CHANGED,
+				new Target("user", user.id().value().toString(), user.displayName()), clock.instant()));
 		return auth.issue(user);
 	}
 

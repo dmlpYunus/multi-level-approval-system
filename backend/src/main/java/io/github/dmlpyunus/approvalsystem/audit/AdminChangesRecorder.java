@@ -6,7 +6,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Records each change an admin made as the module that made it publishes it, inside that module's transaction, the
+ * Records each change an admin made, and each account event, as the module that made it publishes it, inside that module's transaction, the
  * way {@link EngineEventsRecorder} records the engine's events: the change and its audit entry are committed
  * together or not at all.
  */
@@ -28,5 +28,12 @@ class AdminChangesRecorder {
 	@Transactional(propagation = Propagation.MANDATORY)
 	void on(AdminChange event) {
 		trail.append(AuditFact.adminChange(event));
+	}
+
+	/** Records an account event in the same way, and under the same refusal of a publisher without a transaction. */
+	@EventListener
+	@Transactional(propagation = Propagation.MANDATORY)
+	void on(AccountEvent event) {
+		trail.append(AuditFact.accountEvent(event));
 	}
 }

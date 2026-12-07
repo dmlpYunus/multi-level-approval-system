@@ -3,9 +3,13 @@ package io.github.dmlpyunus.approvalsystem.identity;
 import io.github.dmlpyunus.approvalsystem.approval.CodeVerdict;
 import io.github.dmlpyunus.approvalsystem.approval.CodeVerifier;
 import io.github.dmlpyunus.approvalsystem.approval.UserId;
+import io.github.dmlpyunus.approvalsystem.audit.AccountEvent;
+import io.github.dmlpyunus.approvalsystem.audit.AdminChange.Target;
+import io.github.dmlpyunus.approvalsystem.audit.AuditAction;
 import io.github.dmlpyunus.approvalsystem.identity.SetupRefused.Reason;
 import io.github.dmlpyunus.approvalsystem.secrets.SecretCipher;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -38,14 +42,18 @@ class OneTimeCodes implements CodeVerifier {
 	private static final int TOLERANCE_STEPS = 1;
 
 	private final UserCodeRepository codes;
+	private final AppUserRepository users;
+	private final ApplicationEventPublisher events;
 	private final SecretCipher cipher;
 	private final Clock clock;
 	private final boolean demo;
 	private final SecureRandom random = new SecureRandom();
 
-	OneTimeCodes(UserCodeRepository codes, SecretCipher cipher, Clock clock,
-			@Value("${app.demo.enabled}") boolean demo) {
+	OneTimeCodes(UserCodeRepository codes, AppUserRepository users, ApplicationEventPublisher events,
+			SecretCipher cipher, Clock clock, @Value("${app.demo.enabled}") boolean demo) {
 		this.codes = codes;
+		this.users = users;
+		this.events = events;
 		this.cipher = cipher;
 		this.clock = clock;
 		this.demo = demo;
@@ -72,7 +80,7 @@ class OneTimeCodes implements CodeVerifier {
 		// the other: the second sees what the first made of the code
 		return codes.findForUpdateByUserId(user.value())
 			.filter(UserCode::linked)
-			.map(code -> check(code, given, now))
+			.map(code -> check(user, code, given, now))
 			.orElse(CodeVerdict.REFUSED);
 	}
 
@@ -95,19 +103,20 @@ class OneTimeCodes implements CodeVerifier {
 		if (waiting.isEmpty()) {
 			return CodeVerdict.REFUSED;
 		}
-		CodeVerdict verdict = check(waiting.get(), given, now);
+		CodeVerdict verdict = check(user, waiting.get(), given, now);
 		if (verdict == CodeVerdict.ACCEPTED) {
 			waiting.get().link(now);
+			record(user, AuditAction.CODE_LINKED, now);
 		}
 		return verdict;
 	}
 
 	/**
-	 * The verdict on a code given for a person's {@code code}, which {@link #verify} and {@link #confirm} share: closed
+	 * The verdict on a code given for {@code user}, whose {@code code} it is, which {@link #verify} and {@link #confirm} share: closed
 	 * code entry first, then the right code that is not yet used, the right code that is ({@code USED}), and the wrong
 	 * one. What it learns, a step used or a wrong code, it notes on {@code code}.
 	 */
-	private CodeVerdict check(UserCode code, String given, Instant now) {
+	private CodeVerdict check(UserId user, UserCode code, String given, Instant now) {
 		if (code.lockedAt(now)) {
 			return CodeVerdict.LOCKED;
 		}
@@ -122,7 +131,18 @@ class OneTimeCodes implements CodeVerifier {
 			// A right code that was used: nobody was guessing, so it does not count against the person
 			return CodeVerdict.USED;
 		}
-		return code.refused(now) ? CodeVerdict.LOCKED : CodeVerdict.REFUSED;
+		if (code.refused(now)) {
+			// only the wrong code that closes code entry is an entry: the answers while it is closed return above
+			record(user, AuditAction.CODE_LOCKED, now);
+			return CodeVerdict.LOCKED;
+		}
+		return CodeVerdict.REFUSED;
+	}
+
+	/** Publishes an account event of the person, in the transaction of the check, and as its last step. */
+	private void record(UserId user, AuditAction action, Instant now) {
+		users.findById(user.value()).ifPresent(person -> events.publishEvent(new AccountEvent(user.value(), action,
+				new Target("user", user.value().toString(), person.displayName()), now)));
 	}
 
 	/**
