@@ -144,4 +144,14 @@ interface MessageRepository extends Repository<Message, UUID> {
 			UPDATE notification_message SET read_at = :at
 			WHERE recipient_id = :recipient AND channel = 'SMS' AND read_at IS NULL""", nativeQuery = true)
 	int markTextsRead(UUID recipient, Instant at);
+
+	/**
+	 * Deletes the messages that are settled, that is, not waiting for a sender any more, and were written before
+	 * {@code before}, and tells how many it deleted. A message that waits stays, however old: it is still to be sent.
+	 */
+	@Transactional
+	@Modifying
+	@Query(value = "DELETE FROM notification_message WHERE delivery <> 'WAITING' AND created_at < :before",
+			nativeQuery = true)
+	int deleteSettledBefore(Instant before);
 }

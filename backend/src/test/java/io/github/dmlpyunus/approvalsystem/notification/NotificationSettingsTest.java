@@ -7,18 +7,19 @@ import org.springframework.boot.test.context.ConfigDataApplicationContextInitial
 import org.springframework.boot.test.context.assertj.AssertableApplicationContext;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
+import java.time.Duration;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
 /**
- * The installation's notification settings: the defaults of {@code application.yml}, what the three environment
+ * The installation's notification settings: the defaults of {@code application.yml}, what the four environment
  * variables set, and that a wrong value stops the start with a message that names the variable.
  */
 class NotificationSettingsTest {
 
-	/** Loads {@code application.yml}, where the three variables are read, and registers the settings as the app does. */
+	/** Loads {@code application.yml}, where the variables are read, and registers the settings as the app does. */
 	final ApplicationContextRunner context = new ApplicationContextRunner()
 		.withInitializer(new ConfigDataApplicationContextInitializer())
 		.withUserConfiguration(NotificationConfiguration.class);
@@ -120,10 +121,28 @@ class NotificationSettingsTest {
 	}
 
 	@Test
+	void theRetentionIsNinetyDaysUnlessSet() {
+		context.run(started -> assertThat(started.getBean(NotificationSettings.class).retentionPeriod())
+			.isEqualTo(Duration.ofDays(90)));
+		context.withPropertyValues("NOTIFICATION_RETENTION=720h").run(started -> assertThat(
+				started.getBean(NotificationSettings.class).retentionPeriod()).isEqualTo(Duration.ofDays(30)));
+	}
+
+	@Test
+	void aRetentionThatIsNotAPositiveDurationStopsTheStart() {
+		for (String retention : List.of("0", "0d", "-1d", "", "soon", "90 days")) {
+			context.withPropertyValues("NOTIFICATION_RETENTION=" + retention).run(started -> {
+				assertThat(startFailure(started)).as(retention).contains("NOTIFICATION_RETENTION")
+					.doesNotContain("APP_URL", "NOTIFICATION_LANGUAGE", "NOTIFICATION_TIME_ZONE");
+			});
+		}
+	}
+
+	@Test
 	void everyWrongValueIsNamed() {
-		context.withPropertyValues("APP_URL=ftp://x", "NOTIFICATION_LANGUAGE=de", "NOTIFICATION_TIME_ZONE=Mars/Base")
-			.run(started -> assertThat(startFailure(started)).contains("APP_URL", "NOTIFICATION_LANGUAGE",
-					"NOTIFICATION_TIME_ZONE"));
+		context.withPropertyValues("APP_URL=ftp://x", "NOTIFICATION_LANGUAGE=de", "NOTIFICATION_TIME_ZONE=Mars/Base",
+				"NOTIFICATION_RETENTION=0").run(started -> assertThat(startFailure(started)).contains("APP_URL",
+					"NOTIFICATION_LANGUAGE", "NOTIFICATION_TIME_ZONE", "NOTIFICATION_RETENTION"));
 	}
 
 	/** What the start failed with, the messages of the exception and of everything it was caused by. */

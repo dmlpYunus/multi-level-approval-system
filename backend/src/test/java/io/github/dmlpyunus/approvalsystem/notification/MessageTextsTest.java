@@ -75,7 +75,7 @@ class MessageTextsTest {
 	}
 
 	private MessageTexts textsFor(String appUrl) {
-		return new MessageTexts(systems, new NotificationSettings(appUrl, "en", "UTC"));
+		return new MessageTexts(systems, new NotificationSettings(appUrl, "en", "UTC", "90d"));
 	}
 
 	private static Message message(MessageKind kind, Channel channel, String type, String title) {
