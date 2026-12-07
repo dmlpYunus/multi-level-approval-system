@@ -701,10 +701,10 @@ class RealModeTests {
 	void theFirstAdminsCreationIsAnEntryWithNoActor() {
 		UUID admin = userIdOf(ADMIN_USERNAME).value();
 
-		assertThat(entriesAbout(admin)).first().satisfies(entry -> assertThat(entry)
-			.containsEntry("action", "ADMIN_CREATED").containsEntry("actor_id", null)
-			.containsEntry("subject_type", "user").containsEntry("title", ADMIN_NAME));
-		assertThat(entriesAbout(admin).stream().filter(entry -> "ADMIN_CREATED".equals(entry.get("action")))).hasSize(1);
+		// found by its action: what the first admin does later (a password, a phone) is about them too
+		assertThat(entriesAbout(admin).stream().filter(entry -> "ADMIN_CREATED".equals(entry.get("action"))))
+			.hasSize(1).first().satisfies(entry -> assertThat(entry).containsEntry("actor_id", null)
+				.containsEntry("subject_type", "user").containsEntry("title", ADMIN_NAME));
 		assertThat(auditTrail.check().intact()).isTrue();
 	}
 
