@@ -10,12 +10,14 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * What one event of the approval engine, or one change an admin made, says happened, before it takes its place in the
- * chain. {@code eventKey} names the fact itself: a request has one submission, one decision per approver and one
- * outcome, and the database holds each of them once. {@code details} belong to a submission alone, and a
+ * What one event of the approval engine, one change an admin made, or one account event says happened, before it takes
+ * its place in the chain. {@code eventKey} names the fact itself: a request has one submission, one decision per
+ * approver and one outcome, and the database holds each of them once. {@code details} belong to a submission alone, and
+ * a
  * {@code title} to a submission and to an admin change. An admin change concerns no request: it has no
  * {@code requestId}, its subject is what was changed, its title is the name of that, and {@code changes} are the
- * values before and after.
+ * values before and after. An account event, such as a password chosen or a code entry locked, concerns no request
+ * either: its subject is the user, and its actor is the person, or none when the server acted.
  */
 record AuditFact(String eventKey, Instant occurredAt, AuditAction action, UUID requestId, SubjectRef subject,
 		UUID actorId, Integer level, Integer requiredApprovals, Integer eligibleApprovers, Instant deadline,

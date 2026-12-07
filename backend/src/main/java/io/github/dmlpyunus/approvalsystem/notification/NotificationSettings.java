@@ -16,13 +16,14 @@ import java.util.regex.Pattern;
 
 /**
  * What the installation sets for its messages, from {@code APP_URL}, {@code NOTIFICATION_LANGUAGE} and
- * {@code NOTIFICATION_TIME_ZONE} and {@code NOTIFICATION_RETENTION}: the address of the web app that a message links to, the language the real senders
- * write in and the time zone they show a deadline in, and how long a settled message is kept. A value that is not valid stops the application from starting,
- * and the message names the variable, so that nobody learns from a link that does not open that the address was wrong.
+ * {@code NOTIFICATION_TIME_ZONE} and {@code NOTIFICATION_RETENTION}: the address of the web app that a message links
+ * to, the language the real senders write in and the time zone they show a deadline in, and how long a settled message
+ * is kept. A value that is not valid stops the application from starting, and the message names the variable, so that
+ * nobody learns from a link that does not open that the address was wrong.
  * <p>
- * The four are kept as the text they were set to, so that a refusal can be worded here: a time zone or a duration that is bound to a
- * {@link ZoneId} by the framework fails with a message that does not say which variable it came from. {@link #locale()}
- * and {@link #zone()} are the values to use.
+ * The four are kept as the text they were set to, so that a refusal can be worded here: a time zone or a duration that
+ * is bound to a {@link ZoneId} by the framework fails with a message that does not say which variable it came from.
+ * {@link #locale()} and {@link #zone()} are the values to use.
  *
  * @param appUrl the address of the web app, an absolute {@code http} or {@code https} URL without a trailing
  * {@code /}, so that a path can follow it

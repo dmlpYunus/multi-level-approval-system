@@ -571,7 +571,7 @@ class ProviderSmsSender implements SmsSender {
 
 **Teslimat.** Her alıcıya ve her kanala bir ileti gider. Başarısız olan ileti 30 saniye sonra yeniden denenir; ardından bir, iki, dört dakika sonra ve böyle devam ederek, aralık en çok on dakika olur. Bu, bir sonraki deneme iletinin işe yarayacağı son andan sonraya düşene kadar sürer: talebin son tarihi ya da yöneticilere giden bir uyarının yazılmasından 24 saat sonrası. O zaman vazgeçilir. Gönderilmiş ileti yeniden gönderilmez; yalnızca denemenin sonucu kaybolduysa, örneğin backend gönderimin ortasında durduysa, deneme on dakika sonra yeniden yapılır ve ileti iki kez ulaşabilir. Hesabı bu arada kapatılan birine giden ileti gönderilmez, atılır; bu arada karara bağlanan ya da alıcısının karar verdiği bir talebin yeni talep iletisi veya hatırlatması da atılır. Yöneticilere giden bir uyarı ise talebe ne olduğundan bağımsız olarak gider. Hata veren ya da yanıt vermeyen bir sağlayıcı ne bir kararı ne de öteki kanalı bekletir.
 
-**Saklananlar.** Her ileti, gönderilmiş olsun ya da olmasın, `notification_message` tablosunda bir satır olarak kalır; alıcısının adı ve adresi, talebin türü, başlığı ve son tarihiyle. Bir iş, bir satırı yazıldıktan `NOTIFICATION_RETENTION` (varsayılan `90d`) sonra, ileti sonuçlanmışsa (gönderilmiş, vazgeçilmiş ya da atılmış) siler. Hâlâ gönderilmeyi bekleyen bir ileti ne kadar eski olursa olsun silinmez. Test e-posta kutusunun ve telefonunun iletileri de aynı tablonun satırlarıdır.
+**Saklananlar.** Bir ileti, gönderilmiş olsun ya da olmasın, `notification_message` tablosunda bir satırdır; alıcısının adı ve adresi, talebin türü, başlığı ve son tarihiyle. Bir iş, bir satırı yazıldıktan `NOTIFICATION_RETENTION` (varsayılan `90d`) sonra, ileti sonuçlanmışsa (artık gönderilmeyi beklemeyen her ileti) siler. Hâlâ gönderilmeyi bekleyen bir ileti ne kadar eski olursa olsun silinmez. Test e-posta kutusunun ve telefonunun iletileri de aynı tablonun satırlarıdır.
 
 Başka bir kanal, örneğin bir sohbet uygulaması, iki yerden birinden bağlanır:
 
@@ -584,7 +584,7 @@ Her talebin her adımı, gönderilmesinden her karara ve nasıl sonuçlandığı
 
 - **Motorun kayıtları:** gönderilen bir talep, seviyesi, gereken ve yetkili onaycı sayıları, son tarihi, başlığı ve ayrıntılarıyla; her karar, gerekçesiyle; onaylandı (bypass ise işaretli); reddedildi; süresi doldu; iptal edildi.
 - **Yöneticilerin değişiklikleri:** bir kullanıcı eklendi, değiştirildi, kapatıldı ya da yeniden açıldı; bir şifre ya da kod sıfırlandı; bir seviyenin kuralı değiştirildi; bir sistem bağlandı, değiştirildi, yeni anahtar aldı, kapatıldı ya da yeniden açıldı. Bir değişiklik, önceki ve sonraki değerleri tutar; hiçbir şeyi değiştirmeyen bir değişiklik kayıt yazmaz.
-- **Hesap olayları,** hiçbir talebe bağlı olmayan kayıtlar: `ADMIN_CREATED`, ortam değişkenlerinden oluşturulan ilk yönetici, ve `ADMIN_RECOVERED`, sunucudan kurtarılan bir yönetici; ikisinde de işlemi yapan kişi yoktur (sayfa "Sistem" gösterir). `PASSWORD_CHANGED`, bir kişinin ilk girişte ya da sonradan kendi şifresini belirlemesi; `CODE_LINKED`, bir kişinin telefon bağlaması; `CODE_LOCKED`, art arda çok fazla yanlış koddan sonra kod girişinin kapanması. Kilitlenme kaydedilir, uyarı oluşturmaz.
+- **Hesap olayları,** hiçbir talebe bağlı olmayan kayıtlar: `ADMIN_CREATED`, ortam değişkenlerinden oluşturulan ilk yönetici, ve `ADMIN_RECOVERED`, sunucudan kurtarılan bir yönetici; ikisinde de işlemi yapan bir kişi yoktur (sayfa "Sistem" gösterir). `PASSWORD_CHANGED`, bir kişinin ilk girişte ya da sonradan kendi şifresini belirlemesi; `CODE_LINKED`, bir kişinin telefon bağlaması; `CODE_LOCKED`, art arda çok fazla yanlış koddan sonra kod girişinin kapanması; son üçünde işlemi yapan, ilgili kişidir. Kilitlenme kaydedilir, uyarı oluşturmaz.
 
 Hiçbir kayıt bir şifre, bir anahtar, bir anahtarın hash'i ya da bir sır tutmaz. Hatırlatma bir adım değildir ve kaydedilmez. Her kayıt bir öncekinin hash'ini saklar; bu yüzden değiştirilen, silinen ya da yeri değiştirilen bir kayıt zinciri o kayıttan itibaren bozar; veritabanı da kayıtları değiştirmeyi ya da silmeyi zaten reddeder. Yönetici zinciri Denetim kaydı sayfasında doğrular: sayfa her hash'i yeniden hesaplar ve doğrulanamayan ilk kaydı gösterir. Kaydın neden Kafka'dan okunmadığı: [ADR 0001](docs/adr/0001-hash-chained-audit-trail.md) (İngilizce).
 
@@ -722,7 +722,7 @@ Hiçbir kayıt bir şifre, bir anahtar, bir anahtarın hash'i ya da bir sır tut
 | Uçtan uca | Bütün yığına karşı gerçek bir tarayıcıda her rol: giriş sekmeleri, emirler, sistemlerin örnekleri, kodlar, test e-posta kutusu ve telefonu, yönetici sayfaları; her sayfada axe ile otomatik WCAG 2.2 AA denetimleri; telefon genişliği | Playwright, axe |
 | Yük | Aynı anda emir gönderen 50 yatırımcı | k6 |
 
-Backend'de 1.052, web uygulamasında 1.220, uçtan uca pakette 71 test vardır.
+Backend'de 1.054, web uygulamasında 1.222, uçtan uca pakette 71 test vardır.
 
 ```bash
 cd backend && ./mvnw verify                 # Docker gerekir, birkaç dakika sürer
@@ -787,7 +787,7 @@ Tüm ayarlar ortam değişkenlerinden okunur; `.env.example` hepsini varsayılan
 | `APP_URL` | `docker-compose.yml`'de `http://localhost:${WEB_PORT}`; makinenizde çalışan backend'de `http://localhost:4200` | Web uygulamasının adresi; e-posta ve SMS'lerdeki bağlantılar bunu açar |
 | `NOTIFICATION_LANGUAGE` | `en` | `en` ya da `tr`: e-posta ve SMS'lerin dili |
 | `NOTIFICATION_TIME_ZONE` | `UTC` | `Europe/Istanbul` gibi bir saat dilimi kimliği: son tarihlerin gösterildiği dilim |
-| `NOTIFICATION_RETENTION` | `90d` | Sıfırdan uzun bir süre, örneğin `90d` ya da `720h`: bir iletinin yazıldığı andan itibaren ne kadar saklanacağı; yalnızca gönderilmiş, vazgeçilmiş ya da atılmış iletiler silinir. Hâlâ gönderilmeyi bekleyen ileti ne kadar eski olursa olsun saklanır |
+| `NOTIFICATION_RETENTION` | `90d` | Sıfırdan uzun bir süre, örneğin `90d` ya da `720h`: bir iletinin yazıldığı andan itibaren ne kadar saklanacağı; yalnızca sonuçlanmış (artık gönderilmeyi beklemeyen) iletiler silinir. Hâlâ gönderilmeyi bekleyen ileti ne kadar eski olursa olsun saklanır |
 | `MAIL_HOST` | verilmemiş | SMTP sunucusu; verilmemişken e-posta gönderilmez |
 | `MAIL_PORT` | `587` | `465` baştan TLS ile konuşur; diğer portlar, sunucu destekliyorsa STARTTLS ile TLS'e geçer, `MAIL_USERNAME` verilmişse STARTTLS zorunludur |
 | `MAIL_USERNAME`, `MAIL_PASSWORD` | verilmemiş | Oturum bilgisi; yalnızca TLS üzerinden kullanılır |
@@ -821,12 +821,12 @@ E-posta ve SMS, `MAIL_*` ve `SMS_*` ayarlandığında [Bildirimler](#bildirimler
 docker compose run --rm --no-deps backend --spring.profiles.active=recovery --app.recover-admin=<username>
 ```
 
-Komutu eksiksiz yazın: `recovery` profili olmadan `--app.recover-admin`, ikinci bir tam backend başlatır. Profil web sunucusunu, her işi ve Kafka tüketicisini kapatır; bu yüzden çalışma ileti göndermez, port açmaz ve kendiliğinden biter.
+Komutu eksiksiz yazın: ikisinden biri ötekisi olmadan reddedilir; çıkış kodu `1` olur ve komut daha hiçbir şey yapmadan tek satırlık bir gerekçe verir. Profil web sunucusunu, her işi ve Kafka tüketicisini kapatır; bu yüzden komut ileti göndermez, port açmaz ve kendiliğinden biter.
 
 - **Ne yapar.** Yeni bir tek kullanımlık şifreyi standart çıktıya bir kez yazar; eski şifre geçmez, telefonun bağlantısı kaldırılır ve yöneticinin token'ları biter. Yönetici bir sonraki girişte kendi şifresini belirler ve telefonu yeniden bağlar. Hesabı kapalı olan yönetici de şifre alır; başka bir yönetici açana kadar kapalı kalır.
 - **Çıkış kodu.** Şifre yazıldıysa `0`; komut reddettiyse `1` ve standart hataya tek satırlık gerekçe: demo verisi açık ya da bu kullanıcı adına sahip bir yönetici yok.
 - **Çalışan backend'e** haber verilmez. Yöneticinin eski token'ı her çağrıda hemen reddedilir; açık canlı akışı ise en geç token'ının süresi dolduğunda kendiliğinden biter.
-- **Denetim kaydına** işlemi yapan kişi olmadan `ADMIN_RECOVERED` yazılır.
+- **Denetim kaydına** işlemi yapan bir kişi yoktur; `ADMIN_RECOVERED` yazılır.
 
 ---
 

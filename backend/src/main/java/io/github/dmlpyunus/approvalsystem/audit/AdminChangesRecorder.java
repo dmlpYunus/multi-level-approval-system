@@ -6,9 +6,9 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Records each change an admin made, and each account event, as the module that made it publishes it, inside that module's transaction, the
- * way {@link EngineEventsRecorder} records the engine's events: the change and its audit entry are committed
- * together or not at all.
+ * Records each change an admin made, and each account event, as the module that made it publishes it, inside that
+ * module's transaction, the way {@link EngineEventsRecorder} records the engine's events: the change and its audit
+ * entry are committed together or not at all.
  */
 @Component
 class AdminChangesRecorder {

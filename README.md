@@ -571,7 +571,7 @@ class ProviderSmsSender implements SmsSender {
 
 **Delivery.** One message goes to each recipient and channel. One that fails is tried again after 30 seconds, then after a minute, two, four and so on, up to ten minutes, until the next try would come after the message is of use: the request's deadline, or 24 hours after an alert to the admins was written. It is then given up. A message that was sent is not sent again, unless the outcome of its try was lost, as when the backend stops in the middle of a send: that try is made again after ten minutes, and the message may arrive twice. A message to someone whose account was closed in the meantime is dropped, not sent, and so is a new-request message or a reminder whose request was decided in the meantime, or that its recipient has decided on. An alert to the admins goes out whatever became of the request. A provider that fails or hangs holds up neither a decision nor the other channel.
 
-**What is kept.** Every message stays as a row of the `notification_message` table, sent or not, with its recipient's name and address and the request's type, title and deadline. A job deletes a row `NOTIFICATION_RETENTION` (default `90d`) after it was written, once it is settled: sent, given up or dropped. A message that still waits to be sent is never deleted, however old. The test mailbox's and phone's messages are rows of the same table.
+**What is kept.** A message is a row of the `notification_message` table, sent or not, with its recipient's name and address and the request's type, title and deadline. A job deletes a row `NOTIFICATION_RETENTION` (default `90d`) after it was written, once it is settled: anything that no longer waits to be sent. A message that still waits to be sent is never deleted, however old. The test mailbox's and phone's messages are rows of the same table.
 
 Another channel, a chat for example, connects in one of two places:
 
@@ -584,7 +584,7 @@ Every step of every request, from its submission through each decision to how it
 
 - **The engine's entries:** a request submitted, with its level, the numbers of required and of eligible approvers, its deadline, its title and its details; each decision, with its reason; approved, flagged when it was a bypass; rejected; expired; cancelled.
 - **The admins' changes:** a user added, changed, closed or reopened; a password or a code reset; a level's rule changed; a system connected, changed, given a new key, closed or reopened. A change keeps the values before and after, and a change that changes nothing writes no entry.
-- **Account events,** tied to no request: `ADMIN_CREATED`, the first admin made from the environment, and `ADMIN_RECOVERED`, an admin recovered from the server, both with no actor (the page shows "System"); `PASSWORD_CHANGED`, a person's own choice of a password at the first login or later; `CODE_LINKED`, a person linked a phone; and `CODE_LOCKED`, code entry closed after too many wrong codes. A lock is recorded and raises no alert.
+- **Account events,** tied to no request: `ADMIN_CREATED`, the first admin made from the environment, and `ADMIN_RECOVERED`, an admin recovered from the server, both with no actor (the page shows "System"); `PASSWORD_CHANGED`, a person's own choice of a password at the first login or later; `CODE_LINKED`, a person linked a phone; and `CODE_LOCKED`, code entry closed after too many wrong codes in a row; the last three name the person as the actor. A lock is recorded and raises no alert.
 
 No entry holds a password, a key, the hash of a key or a secret. A reminder is not a step, and is not recorded. Each entry stores the hash of the one before it, so a changed, removed or reordered entry breaks the chain from that entry on, and the database refuses to change or delete entries anyway. The admin checks the chain on the Audit trail page, which recomputes every hash and names the first entry that fails. Why the trail is not read from Kafka: [ADR 0001](docs/adr/0001-hash-chained-audit-trail.md).
 
@@ -722,7 +722,7 @@ Swagger UI at `/swagger-ui.html` describes each endpoint with its request, its a
 | End to end | Every role in a real browser against the whole stack: the login tabs, orders, the systems' samples, codes, the test mailbox and phone, the admin pages; axe's automated WCAG 2.2 AA checks on every page; phone width | Playwright, axe |
 | Load | 50 traders sending orders at once | k6 |
 
-The backend has 1,052 tests, the web app 1,220 and the end-to-end suite 71.
+The backend has 1,054 tests, the web app 1,222 and the end-to-end suite 71.
 
 ```bash
 cd backend && ./mvnw verify                 # needs Docker, a few minutes
@@ -787,7 +787,7 @@ All settings come from environment variables; `.env.example` lists them with the
 | `APP_URL` | `http://localhost:${WEB_PORT}` in `docker-compose.yml`; `http://localhost:4200` for a backend run on the host | The address of the web app, which the links in e-mails and SMS open |
 | `NOTIFICATION_LANGUAGE` | `en` | `en` or `tr`: the language of e-mails and SMS |
 | `NOTIFICATION_TIME_ZONE` | `UTC` | A time zone id, such as `Europe/Istanbul`: the zone their deadlines are shown in |
-| `NOTIFICATION_RETENTION` | `90d` | A duration longer than zero, such as `90d` or `720h`: how long a message is kept after it was written, once it is sent, given up or dropped. A message that still waits to be sent is kept however old |
+| `NOTIFICATION_RETENTION` | `90d` | A duration longer than zero, such as `90d` or `720h`: how long a message is kept after it was written, once it is settled (anything that no longer waits to be sent). A message that still waits to be sent is kept however old |
 | `MAIL_HOST` | unset | The SMTP server; no e-mail is sent while it is unset |
 | `MAIL_PORT` | `587` | `465` speaks TLS from the start; any other port upgrades with STARTTLS when the server offers it, and requires it when `MAIL_USERNAME` is set |
 | `MAIL_USERNAME`, `MAIL_PASSWORD` | unset | The login; used only over TLS |
@@ -821,7 +821,7 @@ An admin who forgot their password gets a new one-time password from a command r
 docker compose run --rm --no-deps backend --spring.profiles.active=recovery --app.recover-admin=<username>
 ```
 
-Give the command whole: `--app.recover-admin` without the `recovery` profile starts a full second backend. The profile turns the web server, every job and the Kafka consumer off, so the run sends no message, opens no port and ends by itself.
+Give the command whole: each of the two without the other is refused, with exit code `1` and a one-line reason, before the run does anything. The profile turns the web server, every job and the Kafka consumer off, so the run sends no message, opens no port and ends by itself.
 
 - **What it does.** It prints a new one-time password once, to standard output; the old password stops working, the phone is unlinked and the admin's tokens end. At the next login the admin chooses a password of their own and links a phone again. An admin whose account is closed gets a password too, and stays closed until another admin opens it.
 - **The exit code.** `0` when the password was printed; `1` when the command refused, with a one-line reason on standard error: the demo data is on, or no admin has the username.

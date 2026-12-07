@@ -17,8 +17,8 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * The job that deletes old messages, run by hand: the job is off in the tests, as the database is shared, and this one turns it on. The
- * messages are written for a person of their own, so that no other test sees them.
+ * The job that deletes old messages, run by hand: the job is off in the tests, as the database is shared, and this one
+ * turns it on. The messages are written for a person of their own, so that no other test sees them.
  */
 @SpringBootTest(properties = "app.notifications.retention-job.enabled=true")
 @Import(TestcontainersConfiguration.class)

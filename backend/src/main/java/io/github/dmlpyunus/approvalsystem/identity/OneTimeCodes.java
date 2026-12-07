@@ -112,9 +112,9 @@ class OneTimeCodes implements CodeVerifier {
 	}
 
 	/**
-	 * The verdict on a code given for {@code user}, whose {@code code} it is, which {@link #verify} and {@link #confirm} share: closed
-	 * code entry first, then the right code that is not yet used, the right code that is ({@code USED}), and the wrong
-	 * one. What it learns, a step used or a wrong code, it notes on {@code code}.
+	 * The verdict on a code given for {@code user}, whose {@code code} it is, which {@link #verify} and {@link #confirm}
+	 * share: closed code entry first, then the right code that is not yet used, the right code that is ({@code USED}), and
+	 * the wrong one. What it learns, a step used or a wrong code, it notes on {@code code}.
 	 */
 	private CodeVerdict check(UserId user, UserCode code, String given, Instant now) {
 		if (code.lockedAt(now)) {

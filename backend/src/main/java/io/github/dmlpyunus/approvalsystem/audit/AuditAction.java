@@ -1,6 +1,9 @@
 package io.github.dmlpyunus.approvalsystem.audit;
 
-/** What an audit entry records: one per event of the approval engine, one per change an admin made, and one per account event. */
+/**
+ * What an audit entry records: one per event of the approval engine, one per change an admin made, and one per account
+ * event.
+ */
 public enum AuditAction {
 
 	/** Someone asked for approval. */

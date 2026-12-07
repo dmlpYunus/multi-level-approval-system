@@ -255,9 +255,9 @@ Every step of every request, every change an admin makes and every account event
 | Admin recovered (`ADMIN_RECOVERED`) | nobody: the recovery command run on the server | the user |
 | Password chosen (`PASSWORD_CHANGED`) | the person, at the first login or later | the user |
 | Phone linked (`CODE_LINKED`) | the person | the user |
-| Code entry locked (`CODE_LOCKED`) | nobody: too many wrong codes in a row | the user |
+| Code entry locked (`CODE_LOCKED`) | the person: too many wrong codes in a row | the user |
 
-- The five account events are not tied to a request. None of them raises an alert: a lock, for one, is only recorded. The audit page shows an entry with no actor as "System".
+- The five account events are not tied to a request. None of them raises an alert: a lock, for one, is only recorded. The audit page shows an entry with no actor, the first two above, as "System".
 - A change that changes nothing writes no entry.
 - An entry never holds a password, a key, the hash of a key or a secret.
 - An entry is written in the same transaction as the step or the change: neither is committed without its entry.
@@ -384,7 +384,7 @@ The demo is the default (`DEMO_DATA=true`). Real use is `DEMO_DATA=false`. The w
 - The demo and real use never share a database. Without the demo data, a database that holds the demo accounts is refused at startup; with it, a database in real use is. Real use starts on an empty database.
 - **The first admin.** In real use, when there is no active admin, the first one is created at startup from `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `ADMIN_NAME`, `ADMIN_EMAIL` and `ADMIN_PHONE`. When one of them is missing or not valid, the backend does not start, and says which. The password is a one-time one: the admin chooses their own and links a phone at the first login. Once an active admin exists, the variables are not needed.
 - **Recovering an admin.** An admin who forgot their password, the only one included, gets a new one-time password from a command run on the server with the stack's database running: `docker compose run --rm --no-deps backend --spring.profiles.active=recovery --app.recover-admin=<username>`. It works only without the demo data, and on an admin whose account is active or closed: it opens no account. The password is printed once, to standard output. The old password stops working, the phone is unlinked, the admin's tokens end, and at their next login they choose a password of their own and link a phone again. The run opens no port and starts no job, no delivery of messages and no Kafka consumer; it ends by itself, with exit code 0 when done and 1 when refused, with a one-line reason. The running backend is not told: the old token is refused at once on every call, and an open live stream of that admin ends by itself, at the latest when its token expires. The entry is `ADMIN_RECOVERED`, with no actor.
-- **Message retention.** A notification message, a test mailbox or phone message included, is deleted `NOTIFICATION_RETENTION` (default `90d`) after it was written, once it is settled: sent, given up or dropped. A message that still waits to be sent is never deleted, however old.
+- **Message retention.** A notification message, a test mailbox or phone message included, is deleted `NOTIFICATION_RETENTION` (default `90d`) after it was written, once it is settled (anything that no longer waits to be sent). A message that still waits to be sent is never deleted, however old.
 - **The demo systems.** "Duyuru sistemi" sends mass announcements (`announcement`) for `requester` (Ayşe Şahin), and "Online mağaza" sends price changes (`price-change`) for `requester2` (Burak Aksoy). While the demo data is on, both stay as they were shipped.
 - **Sample requests:**
   - each demo system that has no request pending sends one at startup, and again when an approver or an admin logs in;
