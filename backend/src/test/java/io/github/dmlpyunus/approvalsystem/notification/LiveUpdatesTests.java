@@ -18,6 +18,7 @@ import io.github.dmlpyunus.approvalsystem.approval.QuorumRule;
 import io.github.dmlpyunus.approvalsystem.approval.RequestId;
 import io.github.dmlpyunus.approvalsystem.approval.SubjectRef;
 import io.github.dmlpyunus.approvalsystem.approval.UserId;
+import io.github.dmlpyunus.approvalsystem.audit.AccountEvent;
 import io.github.dmlpyunus.approvalsystem.audit.AdminChange;
 import io.github.dmlpyunus.approvalsystem.audit.AuditAction;
 import io.github.dmlpyunus.approvalsystem.identity.DemoUsers;
@@ -205,6 +206,80 @@ class LiveUpdatesTests {
 
 			assertThat(stream.stays()).isTrue();
 		}
+	}
+
+	@Test
+	void aChangeToAUserTellsEveryAdminToReadTheUsersAgain() throws Exception {
+		try (Live admin = open("admin"); Live approver = open("approver3")) {
+			transactions.executeWithoutResult(status -> events.publishEvent(targeted(AuditAction.USER_CHANGED, "user")));
+
+			assertThat(admin.next("users")).isEqualTo("users {}");
+			assertNone(approver, "users");
+			assertNone(admin, "systems");
+			assertNone(admin, "policies");
+		}
+	}
+
+	@Test
+	void anAccountEventTellsEveryAdminToReadTheUsersAgain() throws Exception {
+		try (Live admin = open("admin"); Live trader = open("trader")) {
+			transactions.executeWithoutResult(status -> events.publishEvent(new AccountEvent(null,
+					AuditAction.ADMIN_RECOVERED, new AdminChange.Target("user", UUID.randomUUID().toString(), "Live"),
+					Instant.now())));
+
+			assertThat(admin.next("users")).isEqualTo("users {}");
+			assertNone(trader, "users");
+		}
+	}
+
+	@Test
+	void aChangeToASystemTellsAdminsToReadSystemsAndEveryScreenToReadTheTypeNames() throws Exception {
+		try (Live admin = open("admin"); Live approver = open("approver3"); Live requester = open("requester")) {
+			transactions.executeWithoutResult(status -> events.publishEvent(targeted(AuditAction.SYSTEM_CHANGED, "system")));
+
+			assertThat(admin.next("systems")).isEqualTo("systems {}");
+			assertThat(admin.next("types")).isEqualTo("types {}");
+			assertThat(approver.next("types")).isEqualTo("types {}");
+			assertThat(requester.next("types")).isEqualTo("types {}");
+			assertNone(approver, "systems");
+			assertNone(requester, "systems");
+			assertNone(admin, "users");
+		}
+	}
+
+	@Test
+	void aRuleChangeTellsAdminsToReadThePoliciesAgain() throws Exception {
+		try (Live admin = open("admin"); Live approver = open("approver3")) {
+			transactions.executeWithoutResult(status -> events.publishEvent(targeted(AuditAction.RULE_CHANGED, "level")));
+
+			assertThat(admin.next("policies")).isEqualTo("policies {}");
+			assertNone(approver, "policies");
+			assertNone(admin, "types");
+		}
+	}
+
+	@Test
+	void aChangeThatRollsBackSendsNothing() throws Exception {
+		try (Live admin = open("admin"); Live approver = open("approver3")) {
+			transactions.executeWithoutResult(status -> {
+				events.publishEvent(targeted(AuditAction.USER_CHANGED, "user"));
+				events.publishEvent(targeted(AuditAction.SYSTEM_CHANGED, "system"));
+				events.publishEvent(targeted(AuditAction.RULE_CHANGED, "level"));
+				events.publishEvent(new AccountEvent(null, AuditAction.CODE_LOCKED,
+						new AdminChange.Target("user", UUID.randomUUID().toString(), "Live"), Instant.now()));
+				status.setRollbackOnly();
+			});
+
+			for (String name : List.of("users", "systems", "policies", "types")) {
+				assertNone(admin, name);
+				assertNone(approver, name);
+			}
+		}
+	}
+
+	private static AdminChange targeted(AuditAction action, String type) {
+		return new AdminChange(DemoUsers.ADMIN, action, new AdminChange.Target(type, UUID.randomUUID().toString(), "Live"),
+				List.of(), Instant.now());
 	}
 
 	private static AdminChange change(AuditAction action, Added person) {

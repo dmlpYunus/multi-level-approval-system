@@ -68,6 +68,10 @@ class LiveUpdates {
 		send(connection -> connection.user().equals(user), name, data);
 	}
 
+	void toEveryone(String name, Object data) {
+		send(connection -> true, name, data);
+	}
+
 	void toAdmins(String name, Object data) {
 		send(Connection::admin, name, data);
 	}
