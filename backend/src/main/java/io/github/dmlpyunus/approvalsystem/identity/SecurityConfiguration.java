@@ -3,6 +3,8 @@ package io.github.dmlpyunus.approvalsystem.identity;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import jakarta.servlet.DispatcherType;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication.Type;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.authorization.AuthenticatedAuthorizationManager;
@@ -78,7 +80,9 @@ class SecurityConfiguration {
 			AuthenticatedAuthorizationManager.authenticated(),
 			(authentication, request) -> new AuthorizationDecision(hasARole(authentication.get())));
 
+	/** Only where calls come in: the run that recovers an admin is no web application, see {@link AdminRecovery}. */
 	@Bean
+	@ConditionalOnWebApplication(type = Type.SERVLET)
 	SecurityFilterChain apiSecurity(HttpSecurity http, JwtAuthenticationConverter roles, AccountTokens tokens)
 			throws Exception {
 		return http

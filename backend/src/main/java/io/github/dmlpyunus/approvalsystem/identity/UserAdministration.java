@@ -219,10 +219,9 @@ class UserAdministration {
 	String resetPassword(UUID adminId, UUID id) {
 		requireRealUse();
 		AppUser user = locked(id);
-		String oneTimePassword = OneTimePassword.generate();
 		Instant now = clock.instant();
-		user.resetPassword(passwords.encode(oneTimePassword), now);
-		events.publishEvent(new TokensEnded(user.id().value()));
+		String oneTimePassword = newOneTimePassword(user, now);
+		endTokens(user);
 		// last: the trail holds its lock until this transaction commits
 		events.publishEvent(new AdminChange(adminId, AuditAction.PASSWORD_RESET, target(user), List.of(), now));
 		return oneTimePassword;
@@ -244,12 +243,39 @@ class UserAdministration {
 			throw new UserRefused(UserRefused.Reason.NO_PHONE_FOR_ROLE,
 					"Only approvers and admins have a phone linked.");
 		}
-		codes.reset(user.id());
 		Instant now = clock.instant();
-		user.resetCode(now);
-		events.publishEvent(new TokensEnded(user.id().value()));
+		unlinkPhone(user, now);
+		endTokens(user);
 		// last: the trail holds its lock until this transaction commits
 		events.publishEvent(new AdminChange(adminId, AuditAction.CODE_RESET, target(user), List.of(), now));
+	}
+
+	// The steps of the two resets, which the recovery of an admin takes as well, see AdminRecovery. Each takes a user
+	// who was read with a lock in the caller's transaction, and records nothing: the caller records what it did, last.
+
+	/**
+	 * Gives the user a new one-time password, and returns it: this is the only time it is known. The password they had
+	 * no longer logs in, they choose one of their own at their next login, and their credentials change at {@code at},
+	 * which ends the tokens they hold, see {@link AppUser#acceptsStamp}.
+	 */
+	String newOneTimePassword(AppUser user, Instant at) {
+		String oneTimePassword = OneTimePassword.generate();
+		user.resetPassword(passwords.encode(oneTimePassword), at);
+		return oneTimePassword;
+	}
+
+	/**
+	 * Takes the user's phone away, linked or waiting for its first code: their next login asks them to link one again.
+	 * Their credentials change at {@code at}, which ends the tokens they hold, see {@link AppUser#acceptsStamp}.
+	 */
+	void unlinkPhone(AppUser user, Instant at) {
+		codes.reset(user.id());
+		user.resetCode(at);
+	}
+
+	/** Tells whatever holds something open with the user's tokens that they ended, see {@link TokensEnded}. */
+	void endTokens(AppUser user) {
+		events.publishEvent(new TokensEnded(user.id().value()));
 	}
 
 	/** The user, locked until the end of the transaction. Nothing may have read them before. */

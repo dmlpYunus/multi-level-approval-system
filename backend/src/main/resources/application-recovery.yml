@@ -1,0 +1,36 @@
+# The run that recovers an admin, see identity.AdminRecovery:
+#   docker compose run --rm --no-deps backend --spring.profiles.active=recovery --app.recover-admin=<username>
+# It runs beside the backend that is running, on the same database, and ends once the admin is recovered. It opens no
+# port, and starts none of what the running backend runs and would run twice: no job, no delivery of messages, no Kafka
+# consumer, no hand-over of events, no sample request.
+spring:
+  main:
+    web-application-type: none
+  modulith:
+    events:
+      # Modulith has no switch for its staleness check: it runs while any of these three times is set, so they are
+      # unset here. The running backend's check marks what is stale.
+      staleness:
+        published:
+        processing:
+        resubmitted:
+
+app:
+  approval:
+    expiry-job:
+      enabled: false
+    reminder-job:
+      enabled: false
+  execution:
+    enabled: false
+  events:
+    resubmission:
+      enabled: false
+  notifications:
+    delivery:
+      enabled: false
+    retention-job:
+      enabled: false
+  demo:
+    sample-requests:
+      enabled: false
