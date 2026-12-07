@@ -332,7 +332,6 @@ export const tr = {
   'admin.bypassOpen': 'Bypass ile onayla…',
   'admin.bypassReason': 'Bypass gerekçesi',
   'admin.bypass': 'Bypass ile onayla',
-  'admin.bypassNote': 'Yöneticiler kendi taleplerini bypass edemez.',
   'admin.empty': 'Bekleyen talep yok.',
   'admin.trail': 'Talebin denetim kaydı',
 

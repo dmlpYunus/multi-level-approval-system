@@ -334,7 +334,6 @@ export const en: Record<MessageKey, string> = {
   'admin.bypassOpen': 'Approve with bypass…',
   'admin.bypassReason': 'Bypass reason',
   'admin.bypass': 'Approve with bypass',
-  'admin.bypassNote': 'Admins cannot bypass their own requests.',
   'admin.empty': 'No pending requests.',
   'admin.trail': 'Audit trail of this request',
 

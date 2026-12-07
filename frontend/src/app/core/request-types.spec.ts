@@ -162,6 +162,28 @@ describe('RequestTypes', () => {
     backend.expectNone('/api/request-types');
   });
 
+  it('reads the list again when the stream reconnects, so a rename missed while it was down shows', async () => {
+    const loaded = types.ensure(['price-change']);
+    backend.expectOne('/api/request-types').flush(TYPES);
+    await loaded;
+    expect(types.kind('price-change')).toBe('Fiyat değişikliği');
+
+    // renamed while the stream was down: no `types` message came; the reconnection says anything may have changed
+    live.send({ kind: 'resync' });
+    await quiet();
+    backend.expectOne('/api/request-types').flush([{ ...TYPES[1], nameTr: 'Fiyat güncellemesi' }]);
+    await Promise.resolve();
+
+    expect(types.kind('price-change')).toBe('Fiyat güncellemesi');
+  });
+
+  it('asks for nothing on a reconnection while no screen has asked for a name, as when signed out', async () => {
+    live.send({ kind: 'resync' });
+    await quiet();
+
+    backend.expectNone('/api/request-types');
+  });
+
   it('shows the name a type has when it has one language only', async () => {
     const loaded = types.ensure(['only-tr', 'only-en']);
     backend.expectOne('/api/request-types').flush([

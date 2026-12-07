@@ -12,7 +12,10 @@ import { MessageKey } from '../../core/i18n/tr';
 type EngineAction = 'SUBMITTED' | 'DECIDED' | 'APPROVED' | 'REJECTED' | 'EXPIRED' | 'CANCELLED';
 export type AdminAction = Exclude<AuditAction, EngineAction>;
 
-/** What each thing an admin does, or an account does to itself, is called. An action the backend adds is an error here until it has its text. */
+/**
+ * What each thing an admin does, or an account does to itself, is called. An action the backend adds is an error here
+ * until it has its text.
+ */
 const ACTION_TEXT: Record<AdminAction, MessageKey> = {
   USER_ADDED: 'audit.USER_ADDED',
   USER_CHANGED: 'audit.USER_CHANGED',

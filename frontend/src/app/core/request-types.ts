@@ -26,20 +26,23 @@ export class RequestTypes {
   private readonly i18n = inject(I18n);
   private readonly known = signal<ReadonlyMap<string, RequestType>>(new Map());
   private loading: Promise<void> | null = null;
-  /** Whether the list was ever asked for: before that, no screen shows a name, so the live stream has nothing to keep current. */
+  /**
+   * Whether the list was ever asked for: before that, no screen shows a name, so the live stream has nothing to keep
+   * current.
+   */
   private asked = false;
   /** How many times the list was fetched: only the answer to the last fetch is taken in. */
   private fetches = 0;
 
   /**
-   * The names are read again when the live stream says a system changed, and only then: there is no timer of its own, as
-   * this lives as long as the tab does, signed in or not, while the stream only runs for a person who is signed in. A
-   * screen that misses a message while the stream is down loads its own data again on reconnecting, and so asks for names
-   * it does not know.
+   * The names are read again when the live stream says a system changed, and when the stream (re)opens, as a message
+   * may have been missed while it was down; in both cases only once a list has been asked for. There is no timer of its
+   * own, as this lives as long as the tab does, signed in or not, while the stream only runs, and so only says
+   * anything, for a person who is signed in.
    */
   constructor() {
     const subscription = inject(Live).changes.subscribe(message => {
-      if (message.kind === 'types' && this.asked) void this.refresh();
+      if ((message.kind === 'types' || message.kind === 'resync') && this.asked) void this.refresh();
     });
     inject(DestroyRef).onDestroy(() => subscription.unsubscribe());
   }

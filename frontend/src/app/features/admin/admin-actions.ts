@@ -41,7 +41,6 @@ const MIN_REASON = 3;
             <input class="in" [placeholder]="i18n.t('admin.bypassReason')" [ngModel]="bypassReason()" (ngModelChange)="bypassReason.set($event)" [ngModelOptions]="{ standalone: true }" maxlength="500" /></label>
           @if (bypassFailed()) { <p class="err" role="alert">{{ i18n.t('decide.failed') }}</p> }
           <button type="button" class="btn primary" [disabled]="!canBypass() || busy()" (click)="bypass()">{{ i18n.t('admin.bypass') }}</button>
-          <p class="note"><i class="pi pi-bell" aria-hidden="true"></i>{{ i18n.t('admin.bypassNote') }}</p>
         </div>
       }
     </div>
@@ -65,8 +64,6 @@ const MIN_REASON = 3;
     .primary { background: var(--g-acc); color: var(--g-white); }
     .btn:disabled { background: var(--g-rule-soft); color: var(--g-muted); border-color: var(--g-rule); cursor: not-allowed; }
     .bypass { display: grid; gap: 10px; }
-    .note { display: flex; gap: 8px; color: var(--g-muted); font-size: 12.5px; }
-    .note .pi { margin-top: 2px; }
     .ok { color: var(--g-ok); font-weight: 600; }
     .trail { display: inline-flex; align-items: center; gap: 6px; justify-self: start; padding-top: 12px; font-size: 13px; font-weight: 600; }
     .trail .pi { font-size: 12px; }

@@ -139,7 +139,7 @@ describe('AdminActions', () => {
       expect(codeBox(fixture).disabled).toBe(false);
       expect(reasonBox(fixture).disabled).toBe(false);
       expect(el(fixture).textContent).not.toContain('planlandı');
-      expect(text(el(fixture).querySelector('.bypass .note'))).toBe('Yöneticiler kendi taleplerini bypass edemez.');
+      expect(el(fixture).querySelector('.bypass .note')).toBeNull();
     });
 
     it('asks for the code of a request of a level that asks for none as well', async () => {
