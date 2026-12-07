@@ -259,6 +259,17 @@ class LiveUpdatesTests {
 	}
 
 	@Test
+	void anAccountEventOfNoUserTellsNoOne() throws Exception {
+		try (Live admin = open("admin")) {
+			transactions.executeWithoutResult(status -> events.publishEvent(new AccountEvent(null,
+					AuditAction.CODE_LOCKED, new AdminChange.Target("system", UUID.randomUUID().toString(), "Live"),
+					Instant.now())));
+
+			assertNone(admin, "users");
+		}
+	}
+
+	@Test
 	void aChangeThatRollsBackSendsNothing() throws Exception {
 		try (Live admin = open("admin"); Live approver = open("approver3")) {
 			transactions.executeWithoutResult(status -> {

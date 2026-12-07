@@ -167,8 +167,11 @@ class LiveMessages {
 		live.disconnect(new UserId(event.userId()));
 	}
 
-	/** An admin's change to a user, a system or the rule of a level. It runs after the change commits. */
-	@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+	/**
+	 * An admin's change to a user, a system or the rule of a level. It runs after the change commits, and not in the
+	 * admin's request: a stream that stopped reading must not hold up their save.
+	 */
+	@ApplicationModuleListener
 	void on(AdminChange event) {
 		switch (event.target().type()) {
 			case "user" -> live.toAdmins("users", new UsersChanged());
@@ -183,9 +186,11 @@ class LiveMessages {
 	}
 
 	/** A person's account changed without an admin's hand, such as a phone linked: the admins' users list shows it. */
-	@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+	@ApplicationModuleListener
 	void on(AccountEvent event) {
-		live.toAdmins("users", new UsersChanged());
+		if (event.target().type().equals("user")) {
+			live.toAdmins("users", new UsersChanged());
+		}
 	}
 
 	/** A request ended. Its approvers hear it, and so does its requester, whom only the request names. */
