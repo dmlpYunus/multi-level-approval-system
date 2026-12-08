@@ -36,8 +36,8 @@
  * With the demo data, where nobody has a real mailbox or a phone, each approver and admin reads their own messages in
  * a test mailbox and a test phone ({@link InboxController}, which exists only then): the newest 50 of each, written as
  * they would have been sent, in the language and the time zone of the screen, whatever became of their delivery, with
- * the ones that are unread counted. Both work whether or not a real sender is set up, and alongside it. A person is told
- * live, as {@code inbox}, that a message was written for them, once it is committed.
+ * the ones that are unread counted. Both work whether or not a real sender is set up, and alongside it. A person is
+ * told live, as {@code inbox}, that a message was written for them, once it is committed.
  */
 @org.springframework.modulith.ApplicationModule(displayName = "Notifications")
 package io.github.dmlpyunus.approvalsystem.notification;

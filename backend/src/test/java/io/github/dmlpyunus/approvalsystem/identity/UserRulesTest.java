@@ -70,7 +70,8 @@ class UserRulesTest {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = { "ada@example.com", "ada.lovelace+test@example.co.uk", "ADA@EXAMPLE.COM", "o'brien@example.com",
+	@ValueSource(strings = { "ada@example.com", "ada.lovelace+test@example.co.uk", "ADA@EXAMPLE.COM",
+			"o'brien@example.com",
 			"a_b-c@sub.example.org", "x@y.io", "ada@xn--mnchen-3ya.de", "a.b.c.d@a-b.c-d.example", "1@2.34",
 			"user!#$%&'*+/=?^_`{|}~-@example.com" })
 	void anOrdinaryEmailAddressIsValid(String email) {

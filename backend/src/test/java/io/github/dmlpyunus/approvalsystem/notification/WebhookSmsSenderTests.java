@@ -41,8 +41,8 @@ class WebhookSmsSenderTests {
 	static final String PHONE = "+905550000014";
 
 	/** A text with what JSON has to escape: quotes, a backslash, a line break, and letters beyond ASCII. */
-	static final String TEXT = "Onayınızı bekleyen talep: \"Bakım\" \\ duyurusu.\nDuyuru, son tarih 7 Kasım 2026 10:00 (UTC). "
-			+ "http://localhost:4200/approvals/5f9c1d6e";
+	static final String TEXT = "Onayınızı bekleyen talep: \"Bakım\" \\ duyurusu.\n"
+			+ "Duyuru, son tarih 7 Kasım 2026 10:00 (UTC). " + "http://localhost:4200/approvals/5f9c1d6e";
 
 	static final String TOKEN = "sms_token_6JmV0cE2xQ";
 

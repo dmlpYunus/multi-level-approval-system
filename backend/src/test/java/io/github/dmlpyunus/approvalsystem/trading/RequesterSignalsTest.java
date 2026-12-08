@@ -30,7 +30,8 @@ class RequesterSignalsTest {
 	}
 
 	TradeOrder pending(int minutesAgo, String symbol, OrderSide side, int quantity, String price) {
-		TradeOrder order = TradeOrder.place(trader, symbol, side, quantity, new BigDecimal(price), NOW.minus(Duration.ofMinutes(minutesAgo)));
+		TradeOrder order = TradeOrder.place(trader, symbol, side, quantity, new BigDecimal(price),
+				NOW.minus(Duration.ofMinutes(minutesAgo)));
 		order.submittedForApproval(scale.levelFor(order.amount()), new RequestId(UUID.randomUUID()));
 		return order;
 	}

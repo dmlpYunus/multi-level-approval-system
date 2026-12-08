@@ -45,7 +45,8 @@ import java.util.UUID;
 class ErrorDispatchTests {
 
 	/** Where Tomcat logs a request that failed with an exception nothing handled. */
-	static final String CONTAINER_LOGGER = "org.apache.catalina.core.ContainerBase.[Tomcat].[localhost].[/].[dispatcherServlet]";
+	static final String CONTAINER_LOGGER = "org.apache.catalina.core.ContainerBase.[Tomcat].[localhost].[/]"
+			+ ".[dispatcherServlet]";
 
 	@LocalServerPort int port;
 	@Autowired JdbcTemplate jdbc;

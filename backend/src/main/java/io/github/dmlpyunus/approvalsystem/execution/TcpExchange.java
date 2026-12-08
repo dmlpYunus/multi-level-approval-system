@@ -41,7 +41,8 @@ class TcpExchange implements Exchange {
 		return switch (answer[0]) {
 			case "FILLED" -> answer[2];
 			case "REJECTED" -> throw new ExchangeRejected(answer[2]);
-			default -> throw new ExchangeUnavailable("An answer the exchange's protocol does not have: " + String.join("|", answer));
+			default -> throw new ExchangeUnavailable(
+					"An answer the exchange's protocol does not have: " + String.join("|", answer));
 		};
 	}
 
@@ -51,7 +52,8 @@ class TcpExchange implements Exchange {
 		return switch (answer[0]) {
 			case "FILLED" -> Optional.of(answer[2]);
 			case "REJECTED", "UNKNOWN" -> Optional.empty();
-			default -> throw new ExchangeUnavailable("An answer the exchange's protocol does not have: " + String.join("|", answer));
+			default -> throw new ExchangeUnavailable(
+					"An answer the exchange's protocol does not have: " + String.join("|", answer));
 		};
 	}
 

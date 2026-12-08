@@ -84,8 +84,8 @@ class SystemAdministration {
 	}
 
 	/**
-	 * Every system, closed or not, by name in the order of the Turkish alphabet, where Ç, Ğ, İ, Ö, Ş and Ü sit beside
-	 * C, G, I, O, S and U and not after Z; by code where the names are alike.
+	 * Every system, closed or not, by name in the order of the Turkish alphabet, where Ç, Ğ, İ, Ö, Ş and Ü sit
+	 * beside C, G, I, O, S and U and not after Z; by code where the names are alike.
 	 */
 	@Transactional(readOnly = true)
 	List<SystemAdminView> all() {

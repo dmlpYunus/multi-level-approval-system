@@ -35,7 +35,8 @@ public record DemoLogin(MockMvcTester mvc) {
 
 	/** Places an order as the demo trader. Only staff see its approval request, so an admin looks it up. */
 	String approvalRequestOfNewOrder(String order) {
-		String orderId = read(as("trader", mvc.post().uri("/api/orders").contentType(MediaType.APPLICATION_JSON).content(order)), "$.id");
+		String orderId = read(
+				as("trader", mvc.post().uri("/api/orders").contentType(MediaType.APPLICATION_JSON).content(order)), "$.id");
 		return read(as("admin", mvc.get().uri("/api/orders/{id}", orderId)), "$.approvalRequestId");
 	}
 

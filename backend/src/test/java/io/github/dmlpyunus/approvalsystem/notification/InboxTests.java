@@ -75,7 +75,8 @@ class InboxTests {
 		Instant deadline = deadlineOf(id);
 		String inTurkish = DateTimeFormatter.ofPattern("d MMMM uuuu HH:mm", Locale.forLanguageTag("tr"))
 			.format(deadline.atZone(ISTANBUL));
-		String inEnglish = DateTimeFormatter.ofPattern("d MMMM uuuu, HH:mm", Locale.ENGLISH).format(deadline.atZone(ISTANBUL));
+		String inEnglish = DateTimeFormatter.ofPattern("d MMMM uuuu, HH:mm", Locale.ENGLISH)
+			.format(deadline.atZone(ISTANBUL));
 		assertThat(turkish.get("subject")).isEqualTo("Onayınızı bekleyen talep: Bakım duyurusu");
 		assertThat(text(turkish)).startsWith("Sayın Mert Kaya,\n\nOnayınızı bekleyen yeni bir talep var.\n\n")
 			.contains("Tür: Toplu duyuru\n", "Talep: Bakım duyurusu\n", "Son tarih: " + inTurkish + " (UTC+03:00)\n",

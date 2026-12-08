@@ -119,7 +119,8 @@ class SecurityConfiguration {
 	}
 
 	@Bean
-	SecretKey jwtSigningKey(@Value("${app.security.jwt-secret}") String secret, @Value("${app.demo.enabled}") boolean demo) {
+	SecretKey jwtSigningKey(@Value("${app.security.jwt-secret}") String secret,
+			@Value("${app.demo.enabled}") boolean demo) {
 		return signingKey(secret, demo);
 	}
 

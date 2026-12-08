@@ -537,7 +537,9 @@ class ApiTests {
 
 	@Test
 	void aLevelSentByTheTraderIsIgnored() {
-		String orderId = read(placeOrder("{\"symbol\":\"GARAN\",\"side\":\"BUY\",\"quantity\":1000,\"price\":60.00,\"requestedLevel\":5}"), "$.id");
+		String orderId = read(
+				placeOrder("{\"symbol\":\"GARAN\",\"side\":\"BUY\",\"quantity\":1000,\"price\":60.00,\"requestedLevel\":5}"),
+				"$.id");
 
 		assertThat(staffView(orderId)).bodyJson().extractingPath("$.level").isEqualTo(3);
 	}

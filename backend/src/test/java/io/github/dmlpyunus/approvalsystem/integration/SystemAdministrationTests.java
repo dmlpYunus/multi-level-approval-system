@@ -123,7 +123,8 @@ class SystemAdministrationTests {
 			assertThat(key).startsWith("mlas_");
 			assertThat(secret).startsWith("whsec_");
 			assertThat(added).bodyJson().extractingPath("$.system").asMap()
-				.containsOnlyKeys("id", "name", "requestTypeTr", "requestTypeEn", "code", "webhookUrl", "active", "createdAt", "demo")
+				.containsOnlyKeys("id", "name", "requestTypeTr", "requestTypeEn", "code", "webhookUrl", "active",
+						"createdAt", "demo")
 				.containsEntry("name", "Online mağaza " + code)
 				.containsEntry("requestTypeTr", "Fiyat değişikliği")
 				.containsEntry("code", code)
@@ -155,7 +156,8 @@ class SystemAdministrationTests {
 			assertThat(list).hasStatusOk();
 			assertThat(list).bodyJson().extractingPath("$[?(@.id == '" + id + "')]").asArray().singleElement()
 				.asInstanceOf(InstanceOfAssertFactories.MAP)
-				.containsOnlyKeys("id", "name", "requestTypeTr", "requestTypeEn", "code", "webhookUrl", "active", "createdAt", "demo")
+				.containsOnlyKeys("id", "name", "requestTypeTr", "requestTypeEn", "code", "webhookUrl", "active",
+						"createdAt", "demo")
 				.containsEntry("code", code)
 				.containsEntry("webhookUrl", webhook)
 				.containsEntry("active", true);
@@ -381,7 +383,8 @@ class SystemAdministrationTests {
 
 		assertThat(changed).hasStatusOk();
 		assertThat(changed).bodyJson().extractingPath("$").asMap()
-			.containsOnlyKeys("id", "name", "requestTypeTr", "requestTypeEn", "code", "webhookUrl", "active", "createdAt", "demo")
+			.containsOnlyKeys("id", "name", "requestTypeTr", "requestTypeEn", "code", "webhookUrl", "active",
+					"createdAt", "demo")
 			.containsEntry("id", id)
 			.containsEntry("name", "Yeni ad " + code)
 			.containsEntry("requestTypeTr", "Yeni talep")
