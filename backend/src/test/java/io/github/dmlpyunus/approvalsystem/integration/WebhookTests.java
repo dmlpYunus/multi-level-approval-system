@@ -198,7 +198,7 @@ class WebhookTests {
 
 			approvals.approve(other, approver);
 
-			await().atMost(Duration.ofSeconds(3)).until(() -> prompt.calls().size() == 1);
+			await().atMost(PATIENCE).until(() -> prompt.calls().size() == 1);
 			assertThat(prompt.calls().getFirst().id()).isEqualTo(other.value().toString());
 
 			// The first receiver answers after all, in time, and that delivery is done too

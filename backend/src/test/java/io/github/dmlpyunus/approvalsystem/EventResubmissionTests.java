@@ -11,10 +11,12 @@ import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.modulith.events.FailedEventPublications;
+import org.springframework.modulith.events.ResubmissionOptions;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -43,7 +45,7 @@ class EventResubmissionTests {
 		await().atMost(PATIENCE).until(() -> listener.calls(probe) == 1);
 
 		// the scheduled job is off in tests; this is its run two minutes later
-		resubmitTwoMinutesLater();
+		resubmitTwoMinutesLater(probe);
 
 		await().atMost(PATIENCE).until(() -> listener.handled(probe));
 		assertThat(listener.calls(probe)).isEqualTo(2);
@@ -65,14 +67,19 @@ class EventResubmissionTests {
 
 		// only the staleness check marks it failed again, past the five minutes that a listener may take
 		await().atMost(PATIENCE).until(() -> "FAILED".equals(status(probe)));
-		resubmitTwoMinutesLater();
+		resubmitTwoMinutesLater(probe);
 
 		await().atMost(PATIENCE).until(() -> listener.handled(probe));
 		assertThat(listener.calls(probe)).isEqualTo(2);
 	}
 
-	private void resubmitTwoMinutesLater() {
-		new EventResubmission(publications, Clock.offset(Clock.systemUTC(), Duration.ofMinutes(2))).resubmit();
+	private void resubmitTwoMinutesLater(Probe probe) {
+		Instant later = Clock.offset(Clock.systemUTC(), Duration.ofMinutes(2)).instant();
+		// only the probe's publication: another test's failed one is not replayed
+		publications.resubmit(ResubmissionOptions.defaults()
+			.withBatchSize(EventResubmission.EVERY_FAILED_PUBLICATION)
+			.withFilter(publication -> publication.getEvent() instanceof Probe sent && sent.id().equals(probe.id())
+				&& EventResubmission.due(publication, later)));
 	}
 
 	/** The status of the probe's publication to the flaky listener. */

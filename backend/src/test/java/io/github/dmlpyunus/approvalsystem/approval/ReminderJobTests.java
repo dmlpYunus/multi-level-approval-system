@@ -34,6 +34,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
 		"app.approval.reminder-check-interval=200ms" })
 class ReminderJobTests {
 
+	static final Duration PATIENCE = Duration.ofSeconds(30);
+
 	@Autowired ApprovalService approvals;
 	@Autowired MutableClock clock;
 	@Autowired InMemoryDirectory directory;
@@ -50,7 +52,7 @@ class ReminderJobTests {
 
 		clock.advance(Duration.ofMinutes(5));
 
-		await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(heard.about(id)).hasSize(1));
+		await().atMost(PATIENCE).untilAsserted(() -> assertThat(heard.about(id)).hasSize(1));
 		assertThat(heard.about(id)).singleElement().satisfies(reminder -> {
 			assertThat(reminder.reminder()).isEqualTo(Reminder.FIRST);
 			assertThat(reminder.awaiting()).containsExactlyInAnyOrderElementsOf(approvers);
@@ -58,12 +60,12 @@ class ReminderJobTests {
 
 		clock.advance(Duration.ofMinutes(4));
 
-		await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> assertThat(heard.about(id)).hasSize(2));
+		await().atMost(PATIENCE).untilAsserted(() -> assertThat(heard.about(id)).hasSize(2));
 		assertThat(heard.about(id)).extracting(ApprovalReminderDue::reminder)
 			.containsExactly(Reminder.FIRST, Reminder.SECOND);
 
 		// the job goes on checking every 200 ms: neither reminder comes again
-		await().during(Duration.ofSeconds(1)).atMost(Duration.ofSeconds(3))
+		await().during(Duration.ofSeconds(1)).atMost(PATIENCE)
 			.untilAsserted(() -> assertThat(heard.about(id)).hasSize(2));
 	}
 

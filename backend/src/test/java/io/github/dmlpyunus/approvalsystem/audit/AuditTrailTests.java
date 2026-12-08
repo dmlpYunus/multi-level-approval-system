@@ -278,7 +278,7 @@ class AuditTrailTests {
 	}
 
 	static SubjectRef newOrder() {
-		return SubjectRef.of("trade-order", UUID.randomUUID().toString());
+		return SubjectRef.of("audit-subject", UUID.randomUUID().toString());
 	}
 
 	/** The demo admin changes the e-mail and the level of a user who has none. */
