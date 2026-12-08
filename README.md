@@ -779,7 +779,7 @@ All settings come from environment variables; `.env.example` lists them with the
 
 | Variable | Default | What it sets |
 |---|---|---|
-| `DEMO_DATA` | `true` | The demo users, systems, samples, codes on screen and test boxes. `false` is real use: see below |
+| `DEMO_DATA` | `true` | The demo users, systems, samples, codes on screen and test boxes. `true` or `false`; any other value stops the backend. `false` is real use: see below |
 | `JWT_SECRET` | a public development value | The HS256 key that signs access tokens, at least 32 bytes. The development value is refused without the demo data |
 | `TOKEN_LIFETIME` | `1h` | How long an access token lasts |
 | `ENCRYPTION_KEY` | a public development value | The AES-256 key that seals the secrets in the database: 32 bytes in Base64 (`openssl rand -base64 32`). The development value is refused without the demo data |

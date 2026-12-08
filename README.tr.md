@@ -779,7 +779,7 @@ Tüm ayarlar ortam değişkenlerinden okunur; `.env.example` hepsini varsayılan
 
 | Değişken | Varsayılan | Neyi belirler |
 |---|---|---|
-| `DEMO_DATA` | `true` | Demo kullanıcıları, sistemleri, örnekleri, ekranda gösterilen kodlar ve test kutuları. `false` gerçek kullanımdır: aşağıya bakın |
+| `DEMO_DATA` | `true` | Demo kullanıcıları, sistemleri, örnekleri, ekranda gösterilen kodlar ve test kutuları. `true` veya `false`; başka her değer backend'i durdurur. `false` gerçek kullanımdır: aşağıya bakın |
 | `JWT_SECRET` | herkese açık bir geliştirme değeri | Erişim token'larını imzalayan HS256 anahtarı, en az 32 bayt. Geliştirme değeri demo verisi olmadan reddedilir |
 | `TOKEN_LIFETIME` | `1h` | Bir erişim token'ının ne kadar geçerli olduğu |
 | `ENCRYPTION_KEY` | herkese açık bir geliştirme değeri | Veritabanındaki sırları mühürleyen AES-256 anahtarı: Base64'te 32 bayt (`openssl rand -base64 32`). Geliştirme değeri demo verisi olmadan reddedilir |
