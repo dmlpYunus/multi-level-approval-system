@@ -188,7 +188,9 @@ class WebhookTests {
 
 			approvals.approve(held, approver);
 
-			// The decision does not wait for the receiver, which has 10 seconds to answer
+			// The decision does not wait for the receiver, which holds its answer for up to 15 seconds. This bound stays
+			// at 5 seconds, below the 30 seconds of the waits: it says the decision did not wait, not that something
+			// arrived in time
 			assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(5));
 			// The delivery is under way, and stays so
 			await().atMost(PATIENCE).until(() -> hanging.calls().size() == 1);
