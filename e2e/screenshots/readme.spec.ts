@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, test, type APIRequestContext, type Browser, type Locator, type Page } from '@playwright/test';
-import { SAMPLES, loginTab, personRow, pickRequest, typeNumber } from '../tests/support';
+import { SAMPLES, bearer, loginTab, personRow, pickRequest, typeNumber } from '../tests/support';
 
 /**
  * The README's screenshots and the GIF at its top, in English (docs/images) and in Turkish (docs/images/tr), taken
@@ -255,11 +255,6 @@ async function decide(api: APIRequestContext, approver: string, order: Order): P
 
 async function status(api: APIRequestContext, order: Order): Promise<string> {
   return (await (await api.get(`/api/orders/${order.id}`, { headers: await bearer(api, order.trader) })).json()).status;
-}
-
-async function bearer(api: APIRequestContext, username: string): Promise<Record<string, string>> {
-  const login = await api.post('/api/auth/login', { data: { username, password: 'demo' } });
-  return { Authorization: `Bearer ${(await login.json()).accessToken}` };
 }
 
 /**

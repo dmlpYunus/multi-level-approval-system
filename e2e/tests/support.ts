@@ -445,8 +445,13 @@ async function settled(drawer: Locator): Promise<Locator> {
   return drawer;
 }
 
-async function bearer(api: APIRequestContext, username: string): Promise<Record<string, string>> {
+/**
+ * The header of a demo user signed in through the API. A refused sign-in fails the test here, under the user's name,
+ * rather than at the next request, which would go out without a token and be refused for a reason that hides this one.
+ */
+export async function bearer(api: APIRequestContext, username: string): Promise<Record<string, string>> {
   const login = await api.post('/api/auth/login', { data: { username, password: 'demo' } });
+  expect(login.ok(), `${username} could not sign in: ${login.status()} ${await login.text()}`).toBe(true);
   return { Authorization: `Bearer ${(await login.json()).accessToken}` };
 }
 
