@@ -35,7 +35,7 @@ import { RowActions } from './row-actions';
     <section class="g-panel" aria-labelledby="pol-h">
       <header><h1 id="pol-h">{{ i18n.t('nav.policies') }}</h1></header>
       <div class="sr-only" aria-live="polite">{{ rows.announcement() }}</div>
-      @if (store.failed()) { <p class="error" role="alert">{{ i18n.t('common.error') }} <button type="button" class="g-btn-sm" (click)="store.load()">{{ i18n.t('common.retry') }}</button></p> }
+      @if (store.failed()) { <p class="g-error" role="alert">{{ i18n.t('common.error') }} <button type="button" class="g-btn-sm" (click)="store.load()">{{ i18n.t('common.retry') }}</button></p> }
       @if (store.policies().length) {
         @if (!phone()) {
           <div class="g-scroll" role="region" tabindex="0" [attr.aria-label]="i18n.t('nav.policies')">

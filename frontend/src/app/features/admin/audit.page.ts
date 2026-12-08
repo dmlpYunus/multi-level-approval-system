@@ -55,7 +55,7 @@ const ICONS: Record<string, string> = { user: 'pi-user', system: 'pi-link', leve
       @if (store.request(); as r) {
         <div class="only"><span>{{ i18n.t('audit.only', { ref: ref(r) }) }}</span><button type="button" class="g-btn-sm" (click)="only(null)">{{ i18n.t('audit.all') }}</button></div>
       }
-      @if (store.failed()) { <p class="error" role="alert">{{ i18n.t('common.error') }} <button type="button" class="g-btn-sm" (click)="store.load()">{{ i18n.t('common.retry') }}</button></p> }
+      @if (store.failed()) { <p class="g-error" role="alert">{{ i18n.t('common.error') }} <button type="button" class="g-btn-sm" (click)="store.load()">{{ i18n.t('common.retry') }}</button></p> }
       @if (store.entries().length) {
         <div class="g-scroll" role="region" tabindex="0" [attr.aria-label]="i18n.t('nav.audit')">
           <p-table [rowTrackBy]="trackBySeq" [value]="store.entries()" dataKey="seq" styleClass="g-table" [tableStyle]="{ 'table-layout': 'fixed', 'min-width': '1360px' }">
@@ -125,7 +125,7 @@ const ICONS: Record<string, string> = { user: 'pi-user', system: 'pi-link', leve
     .state.ok { color: var(--g-ok); }
     .state.no { color: var(--g-no); }
     .only { display: flex; align-items: center; gap: 12px; margin: 0 16px 12px; font-weight: 600; }
-    .error { display: flex; align-items: center; gap: 12px; margin: 0 16px 12px; padding: 8px 12px; background: var(--g-no-tint); color: var(--g-no); border-radius: 4px; font-weight: 600; }
+    .g-error { margin: 0 16px 12px; }
     .when { font-variant-numeric: tabular-nums; }
     .ev { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
     .ev .pi { font-size: 11px; color: var(--g-muted); }
