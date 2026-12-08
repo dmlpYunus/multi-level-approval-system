@@ -2,6 +2,8 @@ package io.github.dmlpyunus.approvalsystem.integration;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication.Type;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
@@ -23,8 +25,11 @@ import java.io.IOException;
  * The security of {@code /api/requests}: connected systems send their key as a bearer token, and nothing else is
  * accepted there, not even a user's token. This chain is tried first; the identity module's chain, which takes
  * users' tokens, stays in charge of every other URL.
+ * <p>
+ * It is there only where calls come in: the run that recovers an admin on the server is no web application.
  */
 @Configuration(proxyBeanMethods = false)
+@ConditionalOnWebApplication(type = Type.SERVLET)
 class SystemKeySecurity {
 
 	/** Writes a ProblemDetail the way Spring MVC does. The entry point answers before MVC is reached. */

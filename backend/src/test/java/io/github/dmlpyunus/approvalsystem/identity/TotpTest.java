@@ -70,7 +70,8 @@ class TotpTest {
 
 	@ParameterizedTest
 	@NullAndEmptySource
-	@ValueSource(strings = { " ", " \t\n ", "48291", "4829131", "482 913 1", "482-913", "48291a", "٤٨٢٩١٣", "482\u200B913" })
+	@ValueSource(strings = { " ", " \t\n ", "48291", "4829131", "482 913 1", "482-913", "48291a", "٤٨٢٩١٣",
+			"482\u200B913" })
 	void anythingElseIsNoCode(String typed) {
 		assertThat(Totp.typedCode(typed)).isEmpty();
 	}

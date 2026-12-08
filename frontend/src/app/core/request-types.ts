@@ -1,8 +1,9 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { DestroyRef, Injectable, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 
 import { RequestType } from '../api/models';
 import { Api } from './api.service';
+import { Live } from './live.service';
 import { Lang } from './format/money';
 import { I18n } from './i18n/i18n.service';
 import { isOrder } from './subject';
@@ -25,6 +26,26 @@ export class RequestTypes {
   private readonly i18n = inject(I18n);
   private readonly known = signal<ReadonlyMap<string, RequestType>>(new Map());
   private loading: Promise<void> | null = null;
+  /**
+   * Whether the list was ever asked for: before that, no screen shows a name, so the live stream has nothing to keep
+   * current.
+   */
+  private asked = false;
+  /** How many times the list was fetched: only the answer to the last fetch is taken in. */
+  private fetches = 0;
+
+  /**
+   * The names are read again when the live stream says a system changed, and when the stream (re)opens, as a message
+   * may have been missed while it was down; in both cases only once a list has been asked for. There is no timer of its
+   * own, as this lives as long as the tab does, signed in or not, while the stream only runs, and so only says
+   * anything, for a person who is signed in.
+   */
+  constructor() {
+    const subscription = inject(Live).changes.subscribe(message => {
+      if ((message.kind === 'types' || message.kind === 'resync') && this.asked) void this.refresh();
+    });
+    inject(DestroyRef).onDestroy(() => subscription.unsubscribe());
+  }
 
   /**
    * Fetches the list if a type in {@code types} that is not an order is not known yet. A type the list does not have
@@ -61,8 +82,12 @@ export class RequestTypes {
   }
 
   private async load(): Promise<void> {
+    this.asked = true;
+    const fetch = ++this.fetches;
     try {
       const list = await firstValueFrom(this.api.requestTypes());
+      // a later fetch began meanwhile: its answer is the one to show, however late this one comes
+      if (fetch !== this.fetches) return;
       this.known.set(new Map(list.map(entry => [entry.type, entry])));
     } catch {
       // the names stay unknown

@@ -7,8 +7,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AdminSystem } from '../../api/models';
 import { I18n } from '../../core/i18n/i18n.service';
+import { Live } from '../../core/live.service';
 import { RequestTypes } from '../../core/request-types';
-import { alerts, announced, answer, askAndFinish, buttonIn, buttonsIn, cellsOf, click, el, factsIn, field, finishers, headers, labelsIn, messagesIn, onBackend, panel, rowOf, rows, screen, settle, show, submit, text, type } from '../../ui/page.testing';
+import { alerts, announced, answer, askAndFinish, buttonIn, buttonsIn, cellsOf, click, el, factsIn, field, finishers, headers, labelsIn, messagesIn, liveStub, onBackend, panel, quiet, rowOf, rows, screen, settle, show, submit, text, type } from '../../ui/page.testing';
 import { SystemsPage } from './systems.page';
 import { SystemsStore } from './systems.store';
 
@@ -43,6 +44,7 @@ const ADDED = { system: musteri, key: KEY, webhookSecret: SECRET };
 
 describe('SystemsPage', () => {
   let backend: HttpTestingController;
+  let live: ReturnType<typeof liveStub>;
 
   beforeEach(() => {
     localStorage.setItem('mlas.lang', 'tr');
@@ -51,7 +53,7 @@ describe('SystemsPage', () => {
     TestBed.configureTestingModule({
       // the store's reload of the request types has its own spec: here it must not add a call to the ones a test expects
       providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), providePrimeNG({ theme: 'none' }),
-        { provide: RequestTypes, useValue: { refresh: () => Promise.resolve() } }]
+        { provide: RequestTypes, useValue: { refresh: () => Promise.resolve() } }, { provide: Live, useValue: live = liveStub() }]
     });
     backend = TestBed.inject(HttpTestingController);
   });
@@ -203,6 +205,70 @@ describe('SystemsPage', () => {
       await reload(fixture, [duyuru, { ...musteri, active: false }, magaza]);
 
       expect(rows(fixture)[1][4]).toBe('Kapalı');
+    });
+  });
+
+  describe('the live stream', () => {
+    it('loads the list again on a message about systems and on no other', async () => {
+      const fixture = await render([duyuru, magaza]);
+
+      (['users', 'policies', 'types'] as const).forEach(kind => live.send({ kind }));
+      await quiet();
+      backend.expectNone(SYSTEMS);
+
+      live.send({ kind: 'systems' });
+      await quiet();
+      backend.expectOne(SYSTEMS).flush([duyuru, musteri, magaza]);
+      await show(fixture);
+
+      expect(rows(fixture).map(row => row[0])).toEqual(['Duyuru sistemi', 'Müşteri sistemi', 'Online mağaza']);
+    });
+
+    it('leaves the form to connect a system, and what is typed in it, as it is', async () => {
+      const fixture = await render([duyuru]);
+      fillAdd(fixture);
+
+      live.send({ kind: 'systems' });
+      await quiet();
+      backend.expectOne(SYSTEMS).flush([duyuru, magaza]);
+      await show(fixture);
+
+      expect(panel(fixture)).not.toBeNull();
+      expect(field(fixture, 'sf-name').value).toBe(NEW_SYSTEM.name);
+      expect(field(fixture, 'sf-code').value).toBe(NEW_SYSTEM.code);
+      expect(rows(fixture).map(row => row[0])).toEqual(['Duyuru sistemi', 'Online mağaza']);
+    });
+
+    it('leaves the key that is on the screen where it is', async () => {
+      const fixture = await render([duyuru]);
+      fillAdd(fixture);
+      click(fixture, submit(fixture));
+      await finishAdd(fixture, ADDED, [duyuru, musteri]);
+      const shown = secretsIn(panel(fixture));
+      expect(shown.join(' ')).toContain(KEY);
+
+      live.send({ kind: 'systems' });
+      await quiet();
+      backend.expectOne(SYSTEMS).flush([duyuru, musteri, magaza]);
+      await show(fixture);
+
+      expect(secretsIn(panel(fixture))).toEqual(shown);
+      expect(rows(fixture).map(row => row[0])).toEqual(['Duyuru sistemi', 'Müşteri sistemi', 'Online mağaza']);
+    });
+
+    it('leaves the form of a row being changed with what is typed in it, also when the row is gone from the list', async () => {
+      const fixture = await render([duyuru, portal]);
+      click(fixture, buttonIn(rowOf(fixture, 'Portal'), 'Düzenle'));
+      type(fixture, 'sf-name', 'Portal Yeni');
+
+      live.send({ kind: 'systems' });
+      await quiet();
+      backend.expectOne(SYSTEMS).flush([duyuru]);
+      await show(fixture);
+
+      expect(rows(fixture).map(row => row[0])).toEqual(['Duyuru sistemi']);
+      expect(panel(fixture)).not.toBeNull();
+      expect(field(fixture, 'sf-name').value).toBe('Portal Yeni');
     });
   });
 

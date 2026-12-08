@@ -74,8 +74,8 @@ const ASKING: Record<Action, { label: MessageKey; finish: MessageKey }> = {
         <button type="button" class="g-btn-sm add" data-focus="add" [disabled]="store.busy()" (click)="openAdd()">{{ i18n.t('systems.add') }}</button>
       </header>
       <div class="sr-only" aria-live="polite">{{ rows.announcement() }}</div>
-      @if (store.failed()) { <p class="error" role="alert">{{ i18n.t('common.error') }} <button type="button" class="g-btn-sm" (click)="store.load()">{{ i18n.t('common.retry') }}</button></p> }
-      @if (rows.problem(); as p) { <p class="error" role="alert">{{ p.name }}: {{ i18n.t(p.text) }}</p> }
+      @if (store.failed()) { <p class="g-error" role="alert">{{ i18n.t('common.error') }} <button type="button" class="g-btn-sm" (click)="store.load()">{{ i18n.t('common.retry') }}</button></p> }
+      @if (rows.problem(); as p) { <p class="g-error" role="alert">{{ p.name }}: {{ i18n.t(p.text) }}</p> }
       @for (p of panel.open(); track key(p)) {
         <div class="panel" data-focus="panel" role="region" tabindex="-1" aria-labelledby="system-panel-h">
           <h2 id="system-panel-h">{{ i18n.t(title(p)) }}</h2>

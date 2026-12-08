@@ -6,8 +6,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * Which channels have a message written, and which have a real sender. The e-mail sender is there when the installation
- * has a mail host, and the SMS sender when a {@link SmsSender} bean is. The demo data keeps both channels whatever is set
- * up, for the test boxes, which show what would be sent.
+ * has a mail host, and the SMS sender when a {@link SmsSender} bean is. The demo data keeps both channels whatever is
+ * set up, for the test boxes, which show what would be sent.
  */
 @Component
 class Channels {

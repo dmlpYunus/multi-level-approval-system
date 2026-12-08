@@ -129,9 +129,9 @@ public class TradingService {
 
 	OrderView view(TradeOrder order) {
 		RequestId request = order.approvalRequest();
-		return new OrderView(order.id(), order.trader().value(), order.symbol(), order.side(), order.quantity(), order.price(), order.amount(),
-				order.level(), request == null ? null : request.value(), order.status(), order.createdAt(), decideBy(request),
-				order.closedAt());
+		return new OrderView(order.id(), order.trader().value(), order.symbol(), order.side(), order.quantity(),
+				order.price(), order.amount(), order.level(), request == null ? null : request.value(), order.status(),
+				order.createdAt(), decideBy(request), order.closedAt());
 	}
 
 	/** The request's deadline while the engine still waits for decisions. */

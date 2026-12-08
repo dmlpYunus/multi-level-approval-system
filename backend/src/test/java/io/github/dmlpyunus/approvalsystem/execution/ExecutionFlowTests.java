@@ -33,7 +33,8 @@ import java.util.concurrent.atomic.AtomicInteger;
  * Approved orders travel through Kafka to the exchange and back, with an exchange whose answers the test decides.
  * Its consumers would also execute the orders of tests that run after it, so they stop when it ends.
  */
-@SpringBootTest(properties = { "app.execution.enabled=true", "app.execution.attempts=3", "app.execution.first-retry=100ms" })
+@SpringBootTest(properties = { "app.execution.enabled=true", "app.execution.attempts=3",
+		"app.execution.first-retry=100ms" })
 @Import({ TestcontainersConfiguration.class, ExecutionFlowTests.Scripted.class })
 class ExecutionFlowTests {
 

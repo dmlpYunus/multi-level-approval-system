@@ -168,7 +168,7 @@ describe('AdminPendingPage', () => {
       fixture.detectChanges();
       expect(button(fixture)!.disabled).toBe(false);
       expect(button(fixture)!.getAttribute('aria-busy')).toBe('false');
-      expect(fixture.nativeElement.querySelector('.error')).toBeNull();
+      expect(fixture.nativeElement.querySelector('.g-error')).toBeNull();
     });
 
     it('leaves the open request and a half-typed reason as they are, and tells a screen reader the title it sent', async () => {
@@ -206,7 +206,7 @@ describe('AdminPendingPage', () => {
       await settle();
       fixture.detectChanges();
 
-      expect(fixture.nativeElement.querySelector('.error')?.textContent).toContain('Örnek talep gönderilemedi.');
+      expect(fixture.nativeElement.querySelector('.g-error')?.textContent).toContain('Örnek talep gönderilemedi.');
       expect(button(fixture)!.disabled).toBe(false);
     });
   });

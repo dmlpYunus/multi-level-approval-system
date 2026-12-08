@@ -48,6 +48,8 @@ class AuthService {
 	private final ApplicationEventPublisher events;
 	private final Clock clock;
 	private final Duration tokenLifetime;
+	/** A hash of a random value, made with the real encoder, that a login for no one is checked against. */
+	private final String unknownUserHash;
 
 	AuthService(AppUserRepository users, OneTimeCodes codes, PasswordEncoder passwords, JwtEncoder jwt,
 			ApplicationEventPublisher events, Clock clock,
@@ -59,6 +61,7 @@ class AuthService {
 		this.events = events;
 		this.clock = clock;
 		this.tokenLifetime = tokenLifetime;
+		this.unknownUserHash = passwords.encode(UUID.randomUUID().toString());
 	}
 
 	/**
@@ -66,15 +69,21 @@ class AuthService {
 	 * holds is wrong whoever it is given for: nobody may choose one, and BCrypt would read only its first bytes, so a
 	 * longer one would log in as the password it starts with. It is not checked at all.
 	 * <p>
+	 * A username that is not there, or is closed, is checked against a hash all the same, so the time a refusal takes
+	 * does not tell it from a wrong password.
+	 * <p>
 	 * A login that gets a token is published as {@link LoggedIn}, and one that is refused is not.
 	 */
 	Optional<IssuedToken> logIn(String username, String password) {
 		if (!UserRules.fitsTheHash(password)) {
 			return Optional.empty();
 		}
-		Optional<IssuedToken> token = users.findByUsername(username)
-			.filter(AppUser::canLogIn)
-			.filter(user -> passwords.matches(password, user.passwordHash()))
+		Optional<AppUser> user = users.findByUsername(username).filter(AppUser::canLogIn);
+		if (user.isEmpty()) {
+			passwords.matches(password, unknownUserHash);
+			return Optional.empty();
+		}
+		Optional<IssuedToken> token = user.filter(found -> passwords.matches(password, found.passwordHash()))
 			.map(this::issue);
 		token.ifPresent(issued -> events.publishEvent(new LoggedIn(issued.user().id(), issued.user().role())));
 		return token;

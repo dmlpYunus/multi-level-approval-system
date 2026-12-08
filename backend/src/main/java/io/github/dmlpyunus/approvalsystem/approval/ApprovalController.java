@@ -61,8 +61,9 @@ class ApprovalController {
 		return approvals.decidedBy(userOf(caller), since);
 	}
 
-	@Operation(summary = "A request and its progress", description = "Votes appear once the caller has decided; admins see everything. "
-			+ "An approver's own request is not found.")
+	@Operation(summary = "A request and its progress",
+			description = "Votes appear once the caller has decided; admins see everything. "
+					+ "An approver's own request is not found.")
 	@PreAuthorize("hasAnyRole('APPROVER', 'ADMIN')")
 	@GetMapping("/{id}")
 	ApprovalView get(@PathVariable UUID id, @AuthenticationPrincipal Jwt caller, Authentication auth) {

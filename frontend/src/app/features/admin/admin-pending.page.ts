@@ -20,9 +20,9 @@ import { AdminStore } from './admin.store';
   providers: [AdminStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    @if (sampleFailed()) { <p class="error" role="alert">{{ i18n.t('admin.sampleFailed') }}</p> }
+    @if (sampleFailed()) { <p class="g-error" role="alert">{{ i18n.t('admin.sampleFailed') }}</p> }
     <p class="sr-only" role="status">{{ sent() ? i18n.t('admin.sampleSent', { title: sent()! }) : '' }}</p>
-    @if (store.failed()) { <p class="error" role="alert">{{ i18n.t('common.error') }} <button type="button" class="g-btn-sm" (click)="store.load()">{{ i18n.t('common.retry') }}</button></p> }
+    @if (store.failed()) { <p class="g-error" role="alert">{{ i18n.t('common.error') }} <button type="button" class="g-btn-sm" (click)="store.load()">{{ i18n.t('common.retry') }}</button></p> }
     <section class="g-panel" aria-labelledby="ap-h">
       <header><h1 id="ap-h">{{ i18n.t('nav.adminPending') }}</h1><span class="aside">{{ i18n.t('admin.sorted') }}</span>
         @if (config.demo()) { <button type="button" class="g-btn-sm" [disabled]="sending()" [attr.aria-busy]="sending()" (click)="sendSample()">{{ i18n.t('admin.sendSample') }}</button> }
@@ -78,7 +78,6 @@ import { AdminStore } from './admin.store';
     :host { display: grid; gap: 20px; }
     /* on a phone the sample button takes the line under the heading */
     header { flex-wrap: wrap; row-gap: 8px; }
-    .error { display: flex; align-items: center; gap: 12px; padding: 8px 12px; background: var(--g-no-tint); color: var(--g-no); border-radius: 4px; font-weight: 600; }
     .count { display: inline-flex; align-items: center; gap: 6px; }
     .txt { overflow: hidden; text-overflow: ellipsis; }
     .votes { display: flex; gap: 4px 6px; flex-wrap: wrap; }

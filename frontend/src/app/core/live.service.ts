@@ -15,6 +15,14 @@ export type LiveMessage =
   | { kind: 'alert'; requestId: string; alert: 'BYPASS' | 'QUORUM_REDUCED' | 'NO_APPROVER' }
   /** For approvers and admins, with the demo data: their test mailbox or phone has a new message. */
   | { kind: 'inbox' }
+  /** For admins: a user changed, by an admin or by a person's own account event. */
+  | { kind: 'users' }
+  /** For admins: a connected system was added, changed, closed, reopened or given a new key. */
+  | { kind: 'systems' }
+  /** For everyone: the request type names may have changed, as a system did. */
+  | { kind: 'types' }
+  /** For admins: a level's rule changed. */
+  | { kind: 'policies' }
   /** The stream (re)opened: anything may have changed while it was closed. */
   | { kind: 'resync' };
 
@@ -111,6 +119,7 @@ export class Live {
       if (event === 'request') this.messages.next({ kind: 'request', requestId: body.requestId, change: body.change });
       else if (event === 'order') this.messages.next({ kind: 'order', orderId: body.orderId });
       else if (event === 'mine') this.messages.next({ kind: 'mine' });
+      else if (event === 'users' || event === 'systems' || event === 'types' || event === 'policies') this.messages.next({ kind: event });
       else if (event === 'audit') this.messages.next({ kind: 'audit', seq: body.seq });
       else if (event === 'alert') this.messages.next({ kind: 'alert', requestId: body.requestId, alert: body.alert });
       else if (event === 'inbox') this.messages.next({ kind: 'inbox' });

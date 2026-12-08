@@ -27,9 +27,9 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Turns the engine's events into one stored message for each person and channel they are to be told by: the approvers of
- * a new request, those who have not decided when time runs out, and the other admins when an admin bypasses or when a
- * request cannot be decided by the approvers it asked for. Nothing is sent here. Who hears what is the table of the
+ * Turns the engine's events into one stored message for each person and channel they are to be told by: the approvers
+ * of a new request, those who have not decided when time runs out, and the other admins when an admin bypasses or when
+ * a request cannot be decided by the approvers it asked for. Nothing is sent here. Who hears what is the table of the
  * design, and a message is kept only for a person whose account is open and for a channel that {@link Channels#keeps}.
  * <p>
  * An event may be handed over more than once, and the listeners run after the engine's transaction has committed, each
@@ -73,7 +73,9 @@ class MessagePlanner {
 		}
 	}
 
-	/** An approver of a new request is told of it, and so are the admins when the quorum gave way or nobody is eligible. */
+	/**
+	 * An approver of a new request is told of it, and so are the admins when the quorum gave way or nobody is eligible.
+	 */
 	@ApplicationModuleListener
 	void on(ApprovalRequested event) {
 		// an automatic request is granted at once: there is nothing to decide, so nobody is asked

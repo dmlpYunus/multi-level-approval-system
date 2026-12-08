@@ -34,7 +34,8 @@ import java.util.UUID;
  * them, and only that. It exists only with the demo data, as the demo seeders do, where nobody has a real mailbox or a
  * phone to read their messages on.
  */
-@Tag(name = "Test mailbox and phone", description = "The e-mails and SMS messages of the demo, for the people they are for")
+@Tag(name = "Test mailbox and phone",
+		description = "The e-mails and SMS messages of the demo, for the people they are for")
 @RestController
 @ConditionalOnBooleanProperty(name = "app.demo.enabled", matchIfMissing = true)
 @RequestMapping("/api/inbox")
@@ -75,7 +76,8 @@ class InboxController {
 	ResponseEntity<List<InboxMessage>> list(
 			@Parameter(description = "The box: email or sms", schema = @Schema(allowableValues = { "email", "sms" }))
 			@PathVariable String channel,
-			@Parameter(description = "The language of the texts", schema = @Schema(allowableValues = { "en", "tr" }, defaultValue = "en"))
+			@Parameter(description = "The language of the texts",
+					schema = @Schema(allowableValues = { "en", "tr" }, defaultValue = "en"))
 			@RequestParam(defaultValue = "en") String lang,
 			@Parameter(description = "The time zone the deadline is shown in, such as Europe/Istanbul")
 			@RequestParam(defaultValue = "UTC") String zone,

@@ -103,10 +103,10 @@ class SecurityTests {
 	void expiredTokensAreUnauthorized() {
 		Instant now = Instant.now();
 
-		assertThat(mvc.get().uri("/api/orders").header(HttpHeaders.AUTHORIZATION, "Bearer " + traderToken(now.plusSeconds(600))))
-			.hasStatusOk();
-		assertThat(mvc.get().uri("/api/orders").header(HttpHeaders.AUTHORIZATION, "Bearer " + traderToken(now.minusSeconds(600))))
-			.hasStatus(HttpStatus.UNAUTHORIZED);
+		assertThat(mvc.get().uri("/api/orders").header(HttpHeaders.AUTHORIZATION,
+				"Bearer " + traderToken(now.plusSeconds(600)))).hasStatusOk();
+		assertThat(mvc.get().uri("/api/orders").header(HttpHeaders.AUTHORIZATION,
+				"Bearer " + traderToken(now.minusSeconds(600)))).hasStatus(HttpStatus.UNAUTHORIZED);
 	}
 
 	@Test
@@ -134,7 +134,8 @@ class SecurityTests {
 	@Test
 	void tradersCannotSeeTheApprovalQueue() {
 		assertThat(demo.as("trader", mvc.get().uri("/api/approvals/pending"))).hasStatus(HttpStatus.FORBIDDEN);
-		assertThat(demo.as("trader", mvc.get().uri("/api/approvals?status=PENDING_APPROVAL"))).hasStatus(HttpStatus.FORBIDDEN);
+		assertThat(demo.as("trader", mvc.get().uri("/api/approvals?status=PENDING_APPROVAL")))
+			.hasStatus(HttpStatus.FORBIDDEN);
 	}
 
 	@Test

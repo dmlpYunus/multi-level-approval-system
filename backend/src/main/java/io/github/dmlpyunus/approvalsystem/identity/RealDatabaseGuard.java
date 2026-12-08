@@ -9,8 +9,8 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Refuses a database that is in real use when the demo data is on, the mirror of what {@link FirstAdmin} does for a
  * database that holds the demo data when it is off. The demo data is on unless it is said not to be, so a restart of a
- * real installation that forgot to say so would give its database the demo accounts, with the passwords and keys that are
- * written in the README, and the demo systems.
+ * real installation that forgot to say so would give its database the demo accounts, with the passwords and keys that
+ * are written in the README, and the demo systems.
  * <p>
  * A database is in real use when it has users and none of them is a {@link DemoUsers demo user}. An empty database
  * starts, and so does one that holds the demo accounts and the people an admin added to them. It is a runner, and

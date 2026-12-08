@@ -521,9 +521,9 @@ class OneTimeCodesTests {
 	void theDemoCodeIsNotGivenWithoutTheDemoData() {
 		UserId person = linkedPerson();
 
-		assertThat(new OneTimeCodes(userCodes, cipher, clock, true).demoCode(person))
+		assertThat(new OneTimeCodes(userCodes, users, null, cipher, clock, true).demoCode(person))
 			.contains(codeOf(person, step()));
-		assertThat(new OneTimeCodes(userCodes, cipher, clock, false).demoCode(person)).isEmpty();
+		assertThat(new OneTimeCodes(userCodes, users, null, cipher, clock, false).demoCode(person)).isEmpty();
 	}
 
 	@Test

@@ -28,6 +28,11 @@ describe('audit-changes', () => {
       ['USER_REOPENED', 'Kullanıcı yeniden açıldı', 'User reopened'],
       ['PASSWORD_RESET', 'Şifre sıfırlandı', 'Password reset'],
       ['CODE_RESET', 'Kod sıfırlandı', 'Code reset'],
+      ['ADMIN_CREATED', 'Yönetici oluşturuldu', 'Admin created'],
+      ['ADMIN_RECOVERED', 'Yönetici kurtarıldı', 'Admin recovered'],
+      ['PASSWORD_CHANGED', 'Şifre değiştirildi', 'Password changed'],
+      ['CODE_LINKED', 'Telefon bağlandı', 'Phone linked'],
+      ['CODE_LOCKED', 'Kod girişi kilitlendi', 'Code entry locked'],
       ['RULE_CHANGED', 'Kural değiştirildi', 'Rule changed'],
       ['SYSTEM_ADDED', 'Sistem bağlandı', 'System connected'],
       ['SYSTEM_CHANGED', 'Sistem değiştirildi', 'System changed'],
@@ -36,8 +41,8 @@ describe('audit-changes', () => {
       ['SYSTEM_REOPENED', 'Sistem yeniden açıldı', 'System reopened']
     ];
 
-    it('is named for each of the twelve things an admin does', () => {
-      expect(NAMES).toHaveLength(12);
+    it('is named for each of the seventeen things an admin or an account does', () => {
+      expect(NAMES).toHaveLength(17);
       for (const [action, turkish] of NAMES) expect(adminActionText(i18n, action), action).toBe(turkish);
     });
 

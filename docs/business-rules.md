@@ -66,7 +66,7 @@ Let `E` be the number of eligible approvers. The required number of approvals `R
 - **Approved:** as soon as the number of approvals reaches `R`, the request is approved and may **run immediately**. It leaves the queues of the approvers who had not decided, and an e-mail or SMS still waiting to ask them for a decision is not sent.
 - **Rejected:** as soon as approval becomes mathematically impossible, the request is rejected without waiting for the deadline. That happens when `rejections > E − R`.
 - Decisions on a request that is no longer pending, or whose deadline has passed, are refused.
-- Only the requester can **cancel** a request, and only while it is pending: a trader cancels their own order ([section 10](#10-trading-demo)), and a connected system cancels on behalf of the person it asked for ([section 12](#12-connected-systems)).
+- Only the requester can **cancel** a request, and only while it is pending and before its deadline: a trader cancels their own order ([section 10](#10-trading-demo)), and a connected system cancels on behalf of the person it asked for ([section 12](#12-connected-systems)). Once the deadline has passed, a cancellation is refused (409, `DEADLINE_PASSED`), as a decision is; the request then expires.
 
 ### What an approver sees before deciding
 
@@ -108,7 +108,7 @@ The requester learns the state of their request, not how the vote is going. They
   - **all other admins are notified immediately**, by e-mail, by SMS and in the app;
   - the entry is **flagged as a bypass** in the audit trail.
 - An admin cannot bypass a request they submitted themselves.
-- An admin can also **reject** any pending request on their own, with a mandatory reason. No code is asked.
+- An admin can also **reject** any pending request on their own, with a mandatory reason. No code is asked. An admin cannot reject a request they submitted themselves (403, `OWN_REQUEST`), and the admin desk offers neither the bypass nor the rejection on an admin's own request.
 - Admins cannot approve **expired** requests. A new request has to be submitted.
 - There is **no break-glass** access beyond admin bypass.
 
@@ -183,7 +183,7 @@ These rules belong to the demo domain, not to the engine.
 
 - The severity level comes from the order's total amount (quantity × price).
 - An order asks for approval with a title such as `GARAN BUY 1000 @ 60.00`, and its symbol, side, quantity, price and amount as details.
-- A trader may cancel an order while it is pending approval. The request closes: it leaves the approvers' queues at once, a request an approver has open shows that it was cancelled, and the e-mails and SMS that ask approvers for a decision on it and have not gone out are not sent.
+- A trader may cancel an order while it is pending approval and its deadline has not passed. The request closes: it leaves the approvers' queues at once, a request an approver has open shows that it was cancelled, and the e-mails and SMS that ask approvers for a decision on it and have not gone out are not sent.
 - **Requester context.** Next to an order, approvers and admins see who placed it, to judge whether the order is normal for that person:
   - **who:** name, role and since when they have used the system;
   - **recent orders:** their last 10 settled orders with amount, status and date;
@@ -234,7 +234,7 @@ With the default policies, a riskier request never needs fewer approvals:
 
 ## 11. Audit trail
 
-Every step of every request, and every change an admin makes, is written to the audit trail, in order:
+Every step of every request, every change an admin makes and every account event is written to the audit trail, in order:
 
 | Entry | Who | What it keeps |
 |---|---|---|
@@ -251,7 +251,13 @@ Every step of every request, and every change an admin makes, is written to the 
 | System added | the admin | the system, and the values it begins with |
 | System changed | the admin | the system, and the values before and after |
 | System given a new key, closed or reopened | the admin | the system |
+| Admin created (`ADMIN_CREATED`) | nobody: the first admin, made from the environment | the user |
+| Admin recovered (`ADMIN_RECOVERED`) | nobody: the recovery command run on the server | the user |
+| Password chosen (`PASSWORD_CHANGED`) | the person, at the first login or later | the user |
+| Phone linked (`CODE_LINKED`) | the person | the user |
+| Code entry locked (`CODE_LOCKED`) | the person: too many wrong codes in a row | the user |
 
+- The five account events are not tied to a request. None of them raises an alert: a lock, for one, is only recorded. The audit page shows an entry with no actor, the first two above, as "System".
 - A change that changes nothing writes no entry.
 - An entry never holds a password, a key, the hash of a key or a secret.
 - An entry is written in the same transaction as the step or the change: neither is committed without its entry.
@@ -297,7 +303,7 @@ A system sends `POST /api/requests` with its key as `Authorization: Bearer <key>
 - **The same id again.** The gate keeps a fingerprint of each request: its level, `requestedBy`, title and details, in order. The same id with the same fingerprint opens nothing new: the answer is 200 with the request found, so a call whose answer was lost can be sent again. The same id with another fingerprint is 409. The same id from another system is another request.
 - To try again after its request expired, a system sends a new id.
 - `GET /api/requests/{id}` answers with the status and, while the request is pending, its deadline.
-- `POST /api/requests/{id}/cancel` cancels a pending request on behalf of the person it is for. A request that is no longer pending answers 409.
+- `POST /api/requests/{id}/cancel` cancels a pending request on behalf of the person it is for. A request that is no longer pending, or whose deadline has passed, answers 409.
 - A system finds only its own requests: another system's request is not found (404).
 
 ### Learning the outcome
@@ -377,6 +383,8 @@ The demo is the default (`DEMO_DATA=true`). Real use is `DEMO_DATA=false`. The w
 - The test mailbox and phone work whenever the demo data is on. A real sender works when it is set up. Both can be on at once.
 - The demo and real use never share a database. Without the demo data, a database that holds the demo accounts is refused at startup; with it, a database in real use is. Real use starts on an empty database.
 - **The first admin.** In real use, when there is no active admin, the first one is created at startup from `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `ADMIN_NAME`, `ADMIN_EMAIL` and `ADMIN_PHONE`. When one of them is missing or not valid, the backend does not start, and says which. The password is a one-time one: the admin chooses their own and links a phone at the first login. Once an active admin exists, the variables are not needed.
+- **Recovering an admin.** An admin who forgot their password, the only one included, gets a new one-time password from a command run on the server with the stack's database running: `docker compose run --rm --no-deps backend --spring.profiles.active=recovery --app.recover-admin=<username>`. It works only without the demo data, and on an admin whose account is active or closed: it opens no account. The password is printed once, to standard output. The old password stops working, the phone is unlinked, the admin's tokens end, and at their next login they choose a password of their own and link a phone again. The run opens no port and starts no job, no delivery of messages and no Kafka consumer; it ends by itself, with exit code 0 when done and 1 when refused, with a one-line reason. The running backend is not told: the old token is refused at once on every call, and an open live stream of that admin ends by itself, at the latest when its token expires. The entry is `ADMIN_RECOVERED`, with no actor.
+- **Message retention.** A notification message, a test mailbox or phone message included, is deleted `NOTIFICATION_RETENTION` (default `90d`) after it was written, once it is settled (anything that no longer waits to be sent). A message that still waits to be sent is never deleted, however old.
 - **The demo systems.** "Duyuru sistemi" sends mass announcements (`announcement`) for `requester` (Ayşe Şahin), and "Online mağaza" sends price changes (`price-change`) for `requester2` (Burak Aksoy). While the demo data is on, both stay as they were shipped.
 - **Sample requests:**
   - each demo system that has no request pending sends one at startup, and again when an approver or an admin logs in;

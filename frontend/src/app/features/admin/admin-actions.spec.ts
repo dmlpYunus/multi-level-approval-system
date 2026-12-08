@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { ApprovalView, UserSummary } from '../../api/models';
 import { AppConfig } from '../../core/app-config';
+import { Auth } from '../../core/auth/auth.service';
 import { I18n } from '../../core/i18n/i18n.service';
 import { AdminActions } from './admin-actions';
 import { AdminStore } from './admin.store';
@@ -95,6 +96,25 @@ describe('AdminActions', () => {
     type(fixture, reasonBox(fixture), reason);
   }
 
+  describe('an admin\'s own request', () => {
+    it('offers neither the rejection nor the bypass, only the trail', async () => {
+      TestBed.inject(Auth).user.set({ id: 'u1', username: 'admin', displayName: 'Admin', role: 'ADMIN' } as never);
+      const fixture = await render();
+
+      expect(el(fixture).querySelector('.btn.danger')).toBeNull();
+      expect(toggle(fixture)).toBeNull();
+      expect(el(fixture).querySelector('.trail')).not.toBeNull();
+    });
+
+    it('still offers both on the request of somebody else', async () => {
+      TestBed.inject(Auth).user.set({ id: 'u9', username: 'admin', displayName: 'Admin', role: 'ADMIN' } as never);
+      const fixture = await render();
+
+      expect(el(fixture).querySelector('.btn.danger')).not.toBeNull();
+      expect(toggle(fixture)).not.toBeNull();
+    });
+  });
+
   describe('the bypass form', () => {
     it('stays behind its button until it is asked for', async () => {
       const fixture = await render();
@@ -119,7 +139,7 @@ describe('AdminActions', () => {
       expect(codeBox(fixture).disabled).toBe(false);
       expect(reasonBox(fixture).disabled).toBe(false);
       expect(el(fixture).textContent).not.toContain('planlandı');
-      expect(text(el(fixture).querySelector('.bypass .note'))).toBe('Yöneticiler kendi taleplerini bypass edemez.');
+      expect(el(fixture).querySelector('.bypass .note')).toBeNull();
     });
 
     it('asks for the code of a request of a level that asks for none as well', async () => {

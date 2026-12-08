@@ -14,7 +14,8 @@ import java.util.List;
 
 class SeverityPolicyTest {
 
-	static final ApprovalPolicy TWO_APPROVALS = new ApprovalPolicy(new QuorumRule.Count(2), Duration.ofMinutes(30), true, false);
+	static final ApprovalPolicy TWO_APPROVALS = new ApprovalPolicy(new QuorumRule.Count(2), Duration.ofMinutes(30), true,
+			false);
 
 	@Test
 	void keepsThePolicyItWasGiven() {
@@ -57,10 +58,12 @@ class SeverityPolicyTest {
 	void changeWritesEachKindOfQuorumAsText() {
 		SeverityPolicy policy = new SeverityPolicy(3, "Medium", TWO_APPROVALS);
 
-		assertThat(policy.change(asking(new QuorumRule.Majority()))).containsExactly(new Change("quorum", "COUNT 2", "MAJORITY"));
+		assertThat(policy.change(asking(new QuorumRule.Majority())))
+			.containsExactly(new Change("quorum", "COUNT 2", "MAJORITY"));
 		assertThat(policy.change(asking(new QuorumRule.All()))).containsExactly(new Change("quorum", "MAJORITY", "ALL"));
 		assertThat(policy.change(asking(new QuorumRule.Count(1)))).containsExactly(new Change("quorum", "ALL", "COUNT 1"));
-		assertThat(policy.change(asking(new QuorumRule.Count(4)))).containsExactly(new Change("quorum", "COUNT 1", "COUNT 4"));
+		assertThat(policy.change(asking(new QuorumRule.Count(4))))
+			.containsExactly(new Change("quorum", "COUNT 1", "COUNT 4"));
 		assertThat(policy.toApprovalPolicy().quorum()).isEqualTo(new QuorumRule.Count(4));
 	}
 

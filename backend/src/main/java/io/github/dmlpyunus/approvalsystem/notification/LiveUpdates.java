@@ -68,6 +68,10 @@ class LiveUpdates {
 		send(connection -> connection.user().equals(user), name, data);
 	}
 
+	void toEveryone(String name, Object data) {
+		send(connection -> true, name, data);
+	}
+
 	void toAdmins(String name, Object data) {
 		send(Connection::admin, name, data);
 	}
@@ -100,7 +104,8 @@ class LiveUpdates {
 	}
 
 	private void send(Predicate<Connection> to, String name, Object data) {
-		connections.stream().filter(to).forEach(connection -> send(connection, () -> SseEmitter.event().name(name).data(data)));
+		connections.stream().filter(to)
+			.forEach(connection -> send(connection, () -> SseEmitter.event().name(name).data(data)));
 	}
 
 	/** An event can be written once only, so each connection gets its own. */

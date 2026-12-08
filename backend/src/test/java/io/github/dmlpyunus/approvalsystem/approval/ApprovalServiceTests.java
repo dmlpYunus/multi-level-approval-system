@@ -354,6 +354,27 @@ class ApprovalServiceTests {
 	}
 
 	@Test
+	void anAdminsOwnRequestIsNotRejectedAloneAndNoCodeIsAsked() {
+		RequestId id = approvals.submit(ORDER, 3, requester, TITLE);
+		codes.give(requester, "123456");
+
+		assertViolation(() -> approvals.rejectAsAdmin(id, requester, "Changed my mind"), Violation.OWN_REQUEST);
+		assertThat(codes.asked()).isEmpty();
+		assertThat(approvals.statusOf(id)).isEqualTo(ApprovalStatus.PENDING_APPROVAL);
+	}
+
+	@Test
+	void aRequestIsNotCancelledAtOrAfterItsDeadline() {
+		RequestId id = approvals.submit(ORDER, 3, requester, TITLE);
+
+		clock.advance(Duration.ofMinutes(30));
+		assertViolation(() -> approvals.cancel(id, requester), Violation.DEADLINE_PASSED);
+		clock.advance(Duration.ofSeconds(1));
+		assertViolation(() -> approvals.cancel(id, requester), Violation.DEADLINE_PASSED);
+		assertThat(approvals.statusOf(id)).isEqualTo(ApprovalStatus.PENDING_APPROVAL);
+	}
+
+	@Test
 	void aDecisionOnOnesOwnRequestNeverReachesTheDecision() {
 		// level 3 as setUp made it, which asks for no code: the refusal does not depend on the code
 		RequestId id = approvals.submit(ORDER, 3, requester, TITLE);
@@ -473,7 +494,8 @@ class ApprovalServiceTests {
 		assertThat(approvals.remindDue()).doesNotContain(id);
 
 		List<ApprovalReminderDue> reminders = new ArrayList<>();
-		events.ofType(ApprovalReminderDue.class).matching(reminder -> reminder.requestId().equals(id)).forEach(reminders::add);
+		events.ofType(ApprovalReminderDue.class).matching(reminder -> reminder.requestId().equals(id))
+			.forEach(reminders::add);
 		assertThat(reminders).extracting(ApprovalReminderDue::reminder).containsExactly(Reminder.FIRST, Reminder.SECOND);
 		assertThat(reminders).allSatisfy(reminder -> {
 			assertThat(reminder.awaiting()).containsExactlyInAnyOrderElementsOf(approvers.subList(1, 4));

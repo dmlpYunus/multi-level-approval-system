@@ -64,11 +64,11 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 /**
- * Who is told what, planned from the engine's events and read back from the table. The demo data is on, the mail host is
- * set and there is no SMS sender, so an e-mail waits to be sent and a text has no sender. The database is shared with
- * the other tests: every test works on a request of its own and looks at the rows of that request only, and an
- * approver or an admin that another test left behind is among the recipients, so the recipients are compared with
- * who is eligible or active, and the demo people are checked by name.
+ * Who is told what, planned from the engine's events and read back from the table. The demo data is on, the mail host
+ * is set and there is no SMS sender, so an e-mail waits to be sent and a text has no sender. The database is shared
+ * with the other tests: every test works on a request of its own and looks at the rows of that request only, and an
+ * approver or an admin that another test left behind is among the recipients, so the recipients are compared with who
+ * is eligible or active, and the demo people are checked by name.
  * <p>
  * The events of the engine are driven through the services: an announcement or an order, a decision, a bypass. The
  * reminder is published by hand in a transaction, since the job that publishes it is off in tests. What no demo can
@@ -239,7 +239,8 @@ class MessagePlannerTests {
 				.containsExactlyInAnyOrder("EMAIL", "SMS");
 		}
 		assertThat(rowOf(second, DemoUsers.APPROVER_LEVEL_4, "SMS").address()).isEqualTo("+905550000014");
-		assertThat(rowOf(second, DemoUsers.APPROVER_LEVEL_4, "SMS").eventKey()).isEqualTo(level3.value() + "/SECOND_REMINDER");
+		assertThat(rowOf(second, DemoUsers.APPROVER_LEVEL_4, "SMS").eventKey())
+			.isEqualTo(level3.value() + "/SECOND_REMINDER");
 		// the first one was not touched by the second
 		assertThat(rows(level3, "FIRST_REMINDER")).hasSize(2);
 
@@ -442,8 +443,9 @@ class MessagePlannerTests {
 	void eachPersonWhoGotAMessageIsToldOnceAndOnlyWhenTheMessagesAreCommitted() {
 		LiveUpdates live = mock(LiveUpdates.class);
 		MessagePlanner planner = plannerThatWrites(true, true, live);
-		ApprovalRequested event = requested(RequestId.random(), Set.of(DemoUsers.APPROVER_LEVEL_4, DemoUsers.APPROVER_LEVEL_5),
-				new Quorum(2, 2, false, false), true, "Bakım duyurusu");
+		ApprovalRequested event = requested(RequestId.random(),
+				Set.of(DemoUsers.APPROVER_LEVEL_4, DemoUsers.APPROVER_LEVEL_5), new Quorum(2, 2, false, false), true,
+				"Bakım duyurusu");
 
 		transactions.executeWithoutResult(status -> {
 			planner.on(event);
@@ -520,7 +522,8 @@ class MessagePlannerTests {
 	private MessagePlanner plannerThatWrites(boolean demoData, boolean isNew, LiveUpdates live) {
 		MessageRepository written = mock(MessageRepository.class);
 		when(written.addIfNew(any())).thenReturn(isNew);
-		Channels channels = new Channels(demoData, "mail.test", new StaticListableBeanFactory().getBeanProvider(SmsSender.class));
+		Channels channels = new Channels(demoData, "mail.test",
+				new StaticListableBeanFactory().getBeanProvider(SmsSender.class));
 		return new MessagePlanner(written, contacts, channels, mock(ApprovalService.class), Clock.systemUTC(), live);
 	}
 
@@ -569,7 +572,9 @@ class MessagePlannerTests {
 		assertThat(bypassed).hasStatus(204);
 	}
 
-	/** Publishes the reminder the job would, in a transaction, so that it is heard after the commit as the engine's are. */
+	/**
+	 * Publishes the reminder the job would, in a transaction, so that it is heard after the commit as the engine's are.
+	 */
 	private void remind(ApprovalView request, Reminder reminder, boolean smsEnabled, UUID... awaiting) {
 		ApprovalReminderDue event = new ApprovalReminderDue(new RequestId(request.id()), request.subject(), reminder,
 				Set.of(awaiting).stream().map(UserId::new).collect(Collectors.toSet()), smsEnabled, request.deadline(),

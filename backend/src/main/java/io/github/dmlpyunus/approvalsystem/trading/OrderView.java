@@ -15,14 +15,16 @@ import java.util.UUID;
  * @param closedAt when the order stopped waiting for approval; null while it waits
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
-public record OrderView(UUID id, UUID traderId, String symbol, OrderSide side, int quantity, BigDecimal price, BigDecimal amount,
-		Integer level, UUID approvalRequestId, OrderStatus status, Instant createdAt, Instant decideBy, Instant closedAt) {
+public record OrderView(UUID id, UUID traderId, String symbol, OrderSide side, int quantity, BigDecimal price,
+		BigDecimal amount, Integer level, UUID approvalRequestId, OrderStatus status, Instant createdAt, Instant decideBy,
+		Instant closedAt) {
 
 	/**
 	 * The trader sees neither the level nor the approval request. Knowing the level, and so the thresholds,
 	 * would let them split an order to stay below one.
 	 */
 	public OrderView forTrader() {
-		return new OrderView(id, traderId, symbol, side, quantity, price, amount, null, null, status, createdAt, decideBy, closedAt);
+		return new OrderView(id, traderId, symbol, side, quantity, price, amount, null, null, status, createdAt, decideBy,
+				closedAt);
 	}
 }

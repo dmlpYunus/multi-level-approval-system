@@ -14,7 +14,7 @@ import { TraderStore } from './trader.store';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <h1 class="title">{{ i18n.t('nav.orders') }}</h1>
-    @if (store.failed()) { <p class="error" role="alert">{{ i18n.t('common.error') }} <button type="button" class="g-btn-sm" (click)="store.load()">{{ i18n.t('common.retry') }}</button></p> }
+    @if (store.failed()) { <p class="g-error" role="alert">{{ i18n.t('common.error') }} <button type="button" class="g-btn-sm" (click)="store.load()">{{ i18n.t('common.retry') }}</button></p> }
     <g-new-order (placed)="select($event)" />
     <div class="row">
       <g-pending-orders [selectedId]="selectedId()" (selectedIdChange)="selectedId.set($event)" />
@@ -24,7 +24,6 @@ import { TraderStore } from './trader.store';
     :host { display: grid; gap: 20px; }
     .title { margin-bottom: -6px; }
     .row { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 20px; align-items: start; }
-    .error { display: flex; align-items: center; gap: 12px; padding: 8px 12px; background: var(--g-no-tint); color: var(--g-no); border-radius: 4px; font-weight: 600; }
     @media (max-width: 1100px) { .row { grid-template-columns: 1fr; } }
     @media (max-width: 720px) { :host { padding: 16px; } }
   `

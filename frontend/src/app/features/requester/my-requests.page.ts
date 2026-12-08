@@ -20,7 +20,7 @@ import { MyRequestsStore } from './my-requests.store';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <h1 class="title">{{ i18n.t('nav.myRequests') }}</h1>
-    @if (store.failed()) { <p class="error" role="alert">{{ i18n.t('common.error') }} <button type="button" class="g-btn-sm" (click)="store.load()">{{ i18n.t('common.retry') }}</button></p> }
+    @if (store.failed()) { <p class="g-error" role="alert">{{ i18n.t('common.error') }} <button type="button" class="g-btn-sm" (click)="store.load()">{{ i18n.t('common.retry') }}</button></p> }
     <section class="g-panel" aria-labelledby="pend-h">
       <header><h2 id="pend-h">{{ i18n.t('mine.pending') }}</h2></header>
       @if (store.pending().length) {
@@ -100,7 +100,6 @@ import { MyRequestsStore } from './my-requests.store';
   styles: `
     :host { display: grid; gap: 20px; }
     .title { margin-bottom: -6px; }
-    .error { display: flex; align-items: center; gap: 12px; padding: 8px 12px; background: var(--g-no-tint); color: var(--g-no); border-radius: 4px; font-weight: 600; }
     .rows { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--g-rule); }
     .rows li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; align-items: start; padding: 10px 16px; border-bottom: 1px solid var(--g-rule-soft); }
     .rows li:last-child { border-bottom: 0; }

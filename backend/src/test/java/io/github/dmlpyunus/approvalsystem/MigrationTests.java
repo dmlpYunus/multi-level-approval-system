@@ -2,9 +2,11 @@ package io.github.dmlpyunus.approvalsystem;
 
 import static io.github.dmlpyunus.approvalsystem.TestcontainersConfiguration.POSTGRES;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
@@ -88,6 +90,40 @@ class MigrationTests {
 				SELECT is_nullable FROM information_schema.columns
 				WHERE table_schema = 'upgrade_check' AND table_name = 'audit_entry' AND column_name = 'request_id'
 				""", String.class)).isEqualTo("YES");
+	}
+
+	@Test
+	void systemsFromBeforeTypeNamesKeepTheirNameAsTheTurkishOne() {
+		jdbc.execute("DROP SCHEMA IF EXISTS " + SCHEMA + " CASCADE");
+		flyway("18").migrate();
+		// the two demo systems, which the migration knows by their ids, and a system an admin connected
+		String connected = """
+				INSERT INTO upgrade_check.connected_system (id, name, request_type, code, key_hash, webhook_secret,
+						active, created_at)
+				VALUES (?::uuid, ?, ?, ?, ?, 'secret', true, '2026-11-01T10:00:00Z')
+				""";
+		jdbc.update(connected, "00000000-0000-0000-0000-0000000000a1", "Duyuru sistemi", "Toplu duyuru",
+				"announcement", "a".repeat(64));
+		jdbc.update(connected, "00000000-0000-0000-0000-0000000000a2", "Online mağaza", "Fiyat değişikliği",
+				"price-change", "b".repeat(64));
+		jdbc.update(connected, "5d1c3f7e-0000-4000-8000-0000000000c1", "Kargo", "Kargo iadesi", "cargo",
+				"c".repeat(64));
+
+		flyway("latest").migrate();
+
+		String names = "SELECT request_type_tr, request_type_en FROM upgrade_check.connected_system WHERE code = ?";
+		assertThat(jdbc.queryForMap(names, "announcement")).containsEntry("request_type_tr", "Toplu duyuru")
+			.containsEntry("request_type_en", "Mass announcement");
+		assertThat(jdbc.queryForMap(names, "price-change")).containsEntry("request_type_tr", "Fiyat değişikliği")
+			.containsEntry("request_type_en", "Price change");
+		assertThat(jdbc.queryForMap(names, "cargo")).containsEntry("request_type_tr", "Kargo iadesi")
+			.containsEntry("request_type_en", null);
+		// either name may be left out, but not both
+		String noTurkishName = "UPDATE upgrade_check.connected_system SET request_type_tr = NULL WHERE code = ?";
+		assertThat(jdbc.update(noTurkishName, "announcement")).isOne();
+		assertThatThrownBy(() -> jdbc.update(noTurkishName, "cargo"))
+			.isInstanceOf(DataIntegrityViolationException.class)
+			.hasMessageContaining("connected_system_request_type_named");
 	}
 
 	/** The application's migrations, up to {@code target}, applied to the schema of this test. */

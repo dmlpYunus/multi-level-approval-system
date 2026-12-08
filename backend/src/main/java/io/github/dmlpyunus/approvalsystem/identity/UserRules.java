@@ -12,7 +12,9 @@ import java.util.regex.Pattern;
  */
 final class UserRules {
 
-	/** Three to 32 characters: lower-case letters, digits, dots, underscores and hyphens, the first a letter or a digit. */
+	/**
+	 * Three to 32 characters: lower-case letters, digits, dots, underscores and hyphens, the first a letter or a digit.
+	 */
 	static final String USERNAME = "[a-z0-9][a-z0-9._-]{2,31}";
 
 	/** The international form: a plus sign, then 8 to 15 digits, the first not a zero. */

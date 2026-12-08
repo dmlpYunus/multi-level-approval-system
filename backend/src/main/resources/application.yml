@@ -96,6 +96,14 @@ app:
     language: ${NOTIFICATION_LANGUAGE:en}
     # The time zone their deadlines are shown in: any zone id, such as Europe/Istanbul
     time-zone: ${NOTIFICATION_TIME_ZONE:UTC}
+    # How long a message is kept once it is settled, which is anything that no longer waits to be sent; a message that
+    # still waits is never deleted. A duration longer than zero, such as 90d or 720h
+    retention: ${NOTIFICATION_RETENTION:90d}
+    retention-job:
+      # Switched off by a recovery run, and by the tests
+      enabled: true
+    # How long the job that deletes old messages waits after a run before it looks again
+    retention-check-interval: 1h
     mail:
       # The SMTP server e-mails go out through; while it is unset, no e-mail is sent. Port 465 speaks TLS from the
       # start, and any other port upgrades with STARTTLS when the server offers it; without a user name, a server that

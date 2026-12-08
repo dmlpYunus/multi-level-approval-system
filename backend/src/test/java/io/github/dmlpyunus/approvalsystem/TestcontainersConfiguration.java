@@ -22,7 +22,8 @@ public class TestcontainersConfiguration {
 
 	public static final KafkaContainer KAFKA = new KafkaContainer(DockerImageName.parse("apache/kafka-native:4.3.2"));
 
-	public static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer(DockerImageName.parse("postgres:18-alpine"));
+	public static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer(
+			DockerImageName.parse("postgres:18-alpine"));
 
 	static {
 		// Spring keeps every test context it has started, each with a pool of ten connections: more than PostgreSQL's

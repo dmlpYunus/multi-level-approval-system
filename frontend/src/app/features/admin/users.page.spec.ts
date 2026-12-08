@@ -7,7 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AdminUser, PolicyView } from '../../api/models';
 import { AppConfig } from '../../core/app-config';
-import { alerts, announced, answer, askAndFinish, buttonIn, buttonsIn, cellsOf, click, el, factsIn, field, finishers, headers, labelsIn, messagesIn, onBackend, panel, pick, rowOf, rows, screen, settle, show, submit, text, type } from '../../ui/page.testing';
+import { Live } from '../../core/live.service';
+import { alerts, announced, answer, askAndFinish, buttonIn, buttonsIn, cellsOf, click, el, factsIn, field, finishers, headers, labelsIn, messagesIn, liveStub, onBackend, panel, pick, quiet, rowOf, rows, screen, settle, show, submit, text, type } from '../../ui/page.testing';
 import { UsersPage } from './users.page';
 import { UsersStore } from './users.store';
 
@@ -45,6 +46,7 @@ const IN_REAL_USE = [ada, ayse, burak, cem];
 
 describe('UsersPage', () => {
   let backend: HttpTestingController;
+  let live: ReturnType<typeof liveStub>;
 
   beforeEach(() => {
     localStorage.setItem('mlas.lang', 'tr');
@@ -52,7 +54,7 @@ describe('UsersPage', () => {
     // a browser that gives a clipboard, as every address that is secure does; the tests of one that does not take it away
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: vi.fn().mockResolvedValue(undefined) } });
     TestBed.configureTestingModule({
-      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), providePrimeNG({ theme: 'none' })]
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), providePrimeNG({ theme: 'none' }), { provide: Live, useValue: live = liveStub() }]
     });
     backend = TestBed.inject(HttpTestingController);
   });
@@ -120,6 +122,76 @@ describe('UsersPage', () => {
     sessionStorage.setItem('mlas.token', JSON.stringify('t0ken'));
     sessionStorage.setItem('mlas.user', JSON.stringify({ id: admin.id, username: admin.username, displayName: admin.displayName, role: admin.role, approvalLevel: null }));
   }
+
+  describe('the live stream', () => {
+    it('loads the list again on a message about users and on no other', async () => {
+      const fixture = await render([ada, burak], { demo: false });
+
+      (['systems', 'policies', 'types'] as const).forEach(kind => live.send({ kind }));
+      live.send({ kind: 'audit', seq: 1 });
+      await quiet();
+      backend.expectNone(USERS);
+
+      live.send({ kind: 'users' });
+      await quiet();
+      backend.expectOne(USERS).flush([ada, burak, ayse]);
+      await show(fixture);
+
+      expect(rows(fixture).map(row => row[0])).toEqual(['Ada Admin', 'Burak Kaya', 'Ayşe Şahin']);
+    });
+
+    it('leaves the form to add a user, and what is typed in it, as it is', async () => {
+      const fixture = await render([ada], { demo: false });
+      fillAdd(fixture);
+
+      live.send({ kind: 'users' });
+      await quiet();
+      backend.expectOne(USERS).flush([ada, burak]);
+      await show(fixture);
+
+      expect(text(panel(fixture)!.querySelector('h2'))).toBe('Kullanıcı ekle');
+      expect(field(fixture, 'uf-name').value).toBe(NEW_APPROVER.name);
+      expect(field(fixture, 'uf-email').value).toBe(NEW_APPROVER.email);
+      expect(rows(fixture).map(row => row[0])).toEqual(['Ada Admin', 'Burak Kaya']);
+    });
+
+    it('leaves the one-time password that is on the screen where it is', async () => {
+      const fixture = await render([ada], { demo: false });
+      fillAdd(fixture);
+      click(fixture, submit(fixture));
+      await finishAdd(fixture, { user: { ...ayse, ready: false }, oneTimePassword: ONE_TIME }, [ada, { ...ayse, ready: false }]);
+
+      live.send({ kind: 'users' });
+      await quiet();
+      backend.expectOne(USERS).flush([ada, { ...ayse, ready: false }, burak]);
+      await show(fixture);
+
+      expect(text(panel(fixture)!.querySelector('h2'))).toBe('Kullanıcı eklendi');
+      expect(text(panel(fixture)!.querySelector('.secret'))).toContain(ONE_TIME);
+      expect(rows(fixture).map(row => row[0])).toEqual(['Ada Admin', 'Ayşe Şahin', 'Burak Kaya']);
+    });
+
+    it('leaves the form of a row being changed with what is typed in it, also when the row is gone from the list', async () => {
+      const fixture = await render([ada, burak], { demo: false });
+      click(fixture, buttonIn(rowOf(fixture, 'Burak Kaya'), 'Düzenle'));
+      type(fixture, 'uf-name', 'Burak Kaya Yeni');
+
+      live.send({ kind: 'users' });
+      await quiet();
+      backend.expectOne(USERS).flush([ada, { ...burak, displayName: 'Burak Kaya Yeni' }]);
+      await show(fixture);
+      expect(field(fixture, 'uf-name').value).toBe('Burak Kaya Yeni');
+
+      live.send({ kind: 'users' });
+      await quiet();
+      backend.expectOne(USERS).flush([ada]);
+      await show(fixture);
+
+      expect(rows(fixture).map(row => row[0])).toEqual(['Ada Admin']);
+      expect(panel(fixture)).not.toBeNull();
+      expect(field(fixture, 'uf-name').value).toBe('Burak Kaya Yeni');
+    });
+  });
 
   describe('the list', () => {
     it('is headed Kullanıcılar, and lists everyone with their role, in the order the server sends', async () => {

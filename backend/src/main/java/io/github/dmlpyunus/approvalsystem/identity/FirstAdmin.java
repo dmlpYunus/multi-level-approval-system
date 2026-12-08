@@ -1,15 +1,20 @@
 package io.github.dmlpyunus.approvalsystem.identity;
 
+import io.github.dmlpyunus.approvalsystem.audit.AccountEvent;
+import io.github.dmlpyunus.approvalsystem.audit.AdminChange.Target;
+import io.github.dmlpyunus.approvalsystem.audit.AuditAction;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -38,17 +43,22 @@ class FirstAdmin implements ApplicationRunner {
 
 	private final AppUserRepository users;
 	private final PasswordEncoder passwords;
+	private final ApplicationEventPublisher events;
+	private final Clock clock;
 	private final String username;
 	private final String password;
 	private final String name;
 	private final String email;
 	private final String phone;
 
-	FirstAdmin(AppUserRepository users, PasswordEncoder passwords, @Value("${app.first-admin.username:}") String username,
+	FirstAdmin(AppUserRepository users, PasswordEncoder passwords, ApplicationEventPublisher events, Clock clock,
+			@Value("${app.first-admin.username:}") String username,
 			@Value("${app.first-admin.password:}") String password, @Value("${app.first-admin.name:}") String name,
 			@Value("${app.first-admin.email:}") String email, @Value("${app.first-admin.phone:}") String phone) {
 		this.users = users;
 		this.passwords = passwords;
+		this.events = events;
+		this.clock = clock;
 		this.username = username;
 		this.password = password;
 		this.name = name;
@@ -79,6 +89,8 @@ class FirstAdmin implements ApplicationRunner {
 		admin.changePassword(passwords.encode(password));
 		admin.requirePasswordChange();
 		users.save(admin);
+		events.publishEvent(new AccountEvent(null, AuditAction.ADMIN_CREATED,
+				new Target("user", admin.id().value().toString(), admin.displayName()), clock.instant()));
 		log.info("Created the first admin {}, who chooses a password of their own at the first login", username);
 	}
 

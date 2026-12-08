@@ -7,8 +7,8 @@ import io.github.dmlpyunus.approvalsystem.approval.ApprovalController.Bypass;
 import org.junit.jupiter.api.Test;
 
 /**
- * What the bodies of a decision print when they are logged. Spring MVC logs the bodies it reads at DEBUG level, and these
- * hold a one-time code, which must not be written in clear.
+ * What the bodies of a decision print when they are logged. Spring MVC logs the bodies it reads at DEBUG level, and
+ * these hold a one-time code, which must not be written in clear.
  */
 class DecisionBodiesTest {
 

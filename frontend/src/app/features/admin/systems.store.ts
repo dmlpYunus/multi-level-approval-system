@@ -3,6 +3,7 @@ import { firstValueFrom } from 'rxjs';
 
 import { AddedSystem, AdminSystem, NewSystem, RenewedKey, SystemChange } from '../../api/models';
 import { Api } from '../../core/api.service';
+import { refreshOnChange } from '../../core/live.service';
 import { RequestTypes } from '../../core/request-types';
 
 /**
@@ -31,6 +32,7 @@ export class SystemsStore {
 
   constructor() {
     void this.load();
+    refreshOnChange(() => this.load(), message => message.kind === 'systems');
   }
 
   async load(): Promise<void> {

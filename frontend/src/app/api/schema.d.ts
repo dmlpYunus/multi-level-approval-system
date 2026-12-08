@@ -1273,7 +1273,7 @@ export interface components {
             /** Format: date-time */
             recordedAt?: string;
             /** @enum {string} */
-            action?: "SUBMITTED" | "DECIDED" | "APPROVED" | "REJECTED" | "EXPIRED" | "CANCELLED" | "USER_ADDED" | "USER_CHANGED" | "USER_CLOSED" | "USER_REOPENED" | "PASSWORD_RESET" | "CODE_RESET" | "RULE_CHANGED" | "SYSTEM_ADDED" | "SYSTEM_CHANGED" | "SYSTEM_KEY_RENEWED" | "SYSTEM_CLOSED" | "SYSTEM_REOPENED";
+            action?: "SUBMITTED" | "DECIDED" | "APPROVED" | "REJECTED" | "EXPIRED" | "CANCELLED" | "USER_ADDED" | "USER_CHANGED" | "USER_CLOSED" | "USER_REOPENED" | "PASSWORD_RESET" | "CODE_RESET" | "ADMIN_CREATED" | "ADMIN_RECOVERED" | "PASSWORD_CHANGED" | "CODE_LINKED" | "CODE_LOCKED" | "RULE_CHANGED" | "SYSTEM_ADDED" | "SYSTEM_CHANGED" | "SYSTEM_KEY_RENEWED" | "SYSTEM_CLOSED" | "SYSTEM_REOPENED";
             /** Format: uuid */
             requestId?: string;
             subject?: components["schemas"]["SubjectRef"];

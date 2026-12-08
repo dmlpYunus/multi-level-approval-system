@@ -632,6 +632,16 @@ class ApprovalRequestTest {
 		}
 
 		@Test
+		void anAdminCannotRejectTheirOwnRequestAlone() {
+			ApprovalRequest request = submit(new All(), approvers(2));
+			request.pullEvents();
+
+			assertViolation(() -> request.rejectAsAdmin(requester, "I am also an admin", NOW), Violation.OWN_REQUEST);
+			assertThat(request.status()).isEqualTo(ApprovalStatus.PENDING_APPROVAL);
+			assertThat(request.pullEvents()).isEmpty();
+		}
+
+		@Test
 		void bypassAfterTheDeadlineIsRefused() {
 			ApprovalRequest request = submit(new All(), approvers(2));
 
@@ -725,6 +735,18 @@ class ApprovalRequestTest {
 			ApprovalRequest request = submit(new Count(1), approvers(2));
 
 			assertViolation(() -> request.cancel(admin, NOW), Violation.NOT_REQUESTER);
+		}
+
+		@Test
+		void aRequestCannotBeCancelledOnceItsDeadlineHasPassed() {
+			ApprovalRequest request = submit(new Count(1), approvers(2));
+			request.pullEvents();
+
+			assertViolation(() -> request.cancel(requester, request.deadline()), Violation.DEADLINE_PASSED);
+			assertViolation(() -> request.cancel(requester, request.deadline().plusSeconds(1)),
+					Violation.DEADLINE_PASSED);
+			assertThat(request.status()).isEqualTo(ApprovalStatus.PENDING_APPROVAL);
+			assertThat(request.pullEvents()).isEmpty();
 		}
 
 		@Test

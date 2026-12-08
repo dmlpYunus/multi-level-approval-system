@@ -21,8 +21,8 @@ import java.util.UUID;
 import java.util.stream.IntStream;
 
 /**
- * The texts of the messages: the subject and the opening line of each kind in both languages, the body, the SMS, how the
- * type and the deadline read, and where the link goes.
+ * The texts of the messages: the subject and the opening line of each kind in both languages, the body, the SMS, how
+ * the type and the deadline read, and where the link goes.
  */
 class MessageTextsTest {
 
@@ -75,7 +75,7 @@ class MessageTextsTest {
 	}
 
 	private MessageTexts textsFor(String appUrl) {
-		return new MessageTexts(systems, new NotificationSettings(appUrl, "en", "UTC"));
+		return new MessageTexts(systems, new NotificationSettings(appUrl, "en", "UTC", "90d"));
 	}
 
 	private static Message message(MessageKind kind, Channel channel, String type, String title) {
@@ -159,11 +159,13 @@ class MessageTextsTest {
 		Rendered english = texts.render(sms, ENGLISH, UTC);
 
 		assertThat(turkish.subject()).isNull();
-		assertThat(turkish.text()).isEqualTo("Son tarih yaklaşıyor: AKBNK 100 adet alış. Emir, son tarih 6 Kasım 2026 14:11 (UTC). "
-				+ "https://approvals.example.com/approvals/7c1d2f0e-3b5a-4c8d-9e1f-2a3b4c5d6e7f");
+		assertThat(turkish.text()).isEqualTo(
+				"Son tarih yaklaşıyor: AKBNK 100 adet alış. Emir, son tarih 6 Kasım 2026 14:11 (UTC). "
+						+ "https://approvals.example.com/approvals/7c1d2f0e-3b5a-4c8d-9e1f-2a3b4c5d6e7f");
 		assertThat(english.subject()).isNull();
-		assertThat(english.text()).isEqualTo("Deadline approaching: AKBNK 100 adet alış. Order, deadline 6 November 2026, 14:11 (UTC). "
-				+ "https://approvals.example.com/approvals/7c1d2f0e-3b5a-4c8d-9e1f-2a3b4c5d6e7f");
+		assertThat(english.text()).isEqualTo(
+				"Deadline approaching: AKBNK 100 adet alış. Order, deadline 6 November 2026, 14:11 (UTC). "
+						+ "https://approvals.example.com/approvals/7c1d2f0e-3b5a-4c8d-9e1f-2a3b4c5d6e7f");
 	}
 
 	@Test
@@ -431,7 +433,8 @@ class MessageTextsTest {
 
 	@Test
 	void aListIsWrittenAsEachMessageOfItWouldBeOnItsOwnInTheOrderGiven() {
-		List<Message> list = List.of(email(MessageKind.BYPASS), message(MessageKind.NEW_REQUEST, Channel.SMS, "price-change", TITLE),
+		List<Message> list = List.of(email(MessageKind.BYPASS),
+				message(MessageKind.NEW_REQUEST, Channel.SMS, "price-change", TITLE),
 				message(MessageKind.FIRST_REMINDER, Channel.EMAIL, "gone", "Başka bir talep"));
 
 		for (Locale locale : List.of(TURKISH, ENGLISH)) {

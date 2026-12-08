@@ -322,4 +322,18 @@ describe('MyRequestsPage', () => {
       expect(fixture.nativeElement.querySelectorAll('table')).toHaveLength(2);
     });
   });
+
+  it('shows the name of a type as an admin has just changed it, with no reload', async () => {
+    const fixture = await render([waiting]);
+    expect(fixture.nativeElement.textContent).toContain('Fiyat değişikliği');
+
+    live.next({ kind: 'types' });
+    await new Promise(resolve => setTimeout(resolve, 200));
+    backend.expectOne('/api/request-types').flush([{ ...TYPES[0], nameTr: 'Fiyat güncellemesi' }]);
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain('Fiyat güncellemesi');
+    expect(fixture.nativeElement.textContent).not.toContain('Fiyat değişikliği');
+  });
 });

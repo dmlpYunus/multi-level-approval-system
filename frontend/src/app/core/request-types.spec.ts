@@ -1,9 +1,11 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { I18n } from './i18n/i18n.service';
+import { Live } from './live.service';
+import { liveStub, quiet } from '../ui/page.testing';
 import { RequestTypes, nameIn } from './request-types';
 
 /** What the demo's two systems send. */
@@ -15,10 +17,11 @@ const TYPES = [
 describe('RequestTypes', () => {
   let backend: HttpTestingController;
   let types: RequestTypes;
+  let live: ReturnType<typeof liveStub>;
 
   beforeEach(() => {
     localStorage.setItem('mlas.lang', 'tr');
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), { provide: Live, useValue: live = liveStub() }] });
     backend = TestBed.inject(HttpTestingController);
     types = TestBed.inject(RequestTypes);
   });
@@ -101,6 +104,84 @@ describe('RequestTypes', () => {
     backend.expectOne('/api/request-types').flush(null, { status: 500, statusText: 'Internal Server Error' });
     await failed;
     expect(types.kind('price-change')).toBe('Fiyat güncellemesi');
+  });
+
+  it('reads the list again when the live stream says the names may have changed, and on no other message', async () => {
+    const loaded = types.ensure(['price-change']);
+    backend.expectOne('/api/request-types').flush(TYPES);
+    await loaded;
+
+    (['users', 'systems', 'policies'] as const).forEach(kind => live.send({ kind }));
+    await quiet();
+    backend.expectNone('/api/request-types');
+
+    live.send({ kind: 'types' });
+    await quiet();
+    backend.expectOne('/api/request-types').flush([{ ...TYPES[1], nameTr: 'Fiyat güncellemesi' }]);
+    await Promise.resolve();
+
+    expect(types.kind('price-change')).toBe('Fiyat güncellemesi');
+  });
+
+  it('asks for nothing over time, whether the stream is up or down, as there is no timer of its own to keep asking after a sign-out', async () => {
+    const loaded = types.ensure(['price-change']);
+    backend.expectOne('/api/request-types').flush(TYPES);
+    await loaded;
+    live.connected.set(false);
+    vi.useFakeTimers();
+    try {
+      await vi.advanceTimersByTimeAsync(60_000);
+    } finally {
+      vi.useRealTimers();
+    }
+
+    backend.expectNone('/api/request-types');
+  });
+
+  it('shows the answer of the latest fetch when an older one answers after it', async () => {
+    const loaded = types.ensure(['price-change']);
+    backend.expectOne('/api/request-types').flush(TYPES);
+    await loaded;
+
+    const older = types.refresh();
+    const [olderCall] = backend.match('/api/request-types');
+    const newer = types.refresh();
+    const [newerCall] = backend.match('/api/request-types');
+    newerCall.flush([{ ...TYPES[1], nameTr: 'Yeni ad' }]);
+    await newer;
+    olderCall.flush(TYPES);
+    await older;
+
+    expect(types.kind('price-change')).toBe('Yeni ad');
+  });
+
+  it('asks for nothing on a message while no screen has asked for a name yet', async () => {
+    live.send({ kind: 'types' });
+    await quiet();
+
+    backend.expectNone('/api/request-types');
+  });
+
+  it('reads the list again when the stream reconnects, so a rename missed while it was down shows', async () => {
+    const loaded = types.ensure(['price-change']);
+    backend.expectOne('/api/request-types').flush(TYPES);
+    await loaded;
+    expect(types.kind('price-change')).toBe('Fiyat değişikliği');
+
+    // renamed while the stream was down: no `types` message came; the reconnection says anything may have changed
+    live.send({ kind: 'resync' });
+    await quiet();
+    backend.expectOne('/api/request-types').flush([{ ...TYPES[1], nameTr: 'Fiyat güncellemesi' }]);
+    await Promise.resolve();
+
+    expect(types.kind('price-change')).toBe('Fiyat güncellemesi');
+  });
+
+  it('asks for nothing on a reconnection while no screen has asked for a name, as when signed out', async () => {
+    live.send({ kind: 'resync' });
+    await quiet();
+
+    backend.expectNone('/api/request-types');
   });
 
   it('shows the name a type has when it has one language only', async () => {

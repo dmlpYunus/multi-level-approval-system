@@ -18,7 +18,7 @@ import { RequestSpread } from './request-spread';
   providers: [ApproverStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    @if (store.failed()) { <p class="error" role="alert">{{ i18n.t('common.error') }} <button type="button" class="g-btn-sm" (click)="store.load()">{{ i18n.t('common.retry') }}</button></p> }
+    @if (store.failed()) { <p class="g-error" role="alert">{{ i18n.t('common.error') }} <button type="button" class="g-btn-sm" (click)="store.load()">{{ i18n.t('common.retry') }}</button></p> }
     @if (phone() && id()) {
       @for (s of selectedList(); track s.approval.id) {
         <g-request-spread [approval]="s.approval" [order]="s.order" [context]="s.context" [users]="store.users()" [phone]="true" [openable]="openable()" (opened)="open($event)" />
@@ -39,7 +39,6 @@ import { RequestSpread } from './request-spread';
     }`,
   styles: `
     :host { display: grid; gap: 20px; }
-    .error { display: flex; align-items: center; gap: 12px; padding: 8px 12px; background: var(--g-no-tint); color: var(--g-no); border-radius: 4px; font-weight: 600; }
     .missing { padding: 16px; background: var(--g-leaf); border: 1px solid var(--g-rule); border-radius: 6px; }
     @media (max-width: 720px) { :host { gap: 12px; } g-queue-table, g-decisions-table { margin: 12px; } }
   `

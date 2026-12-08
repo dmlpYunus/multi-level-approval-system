@@ -9,6 +9,8 @@ import io.github.dmlpyunus.approvalsystem.approval.ApprovalEvents.DecisionRecord
 import io.github.dmlpyunus.approvalsystem.approval.ApprovalService;
 import io.github.dmlpyunus.approvalsystem.approval.RequestId;
 import io.github.dmlpyunus.approvalsystem.approval.UserId;
+import io.github.dmlpyunus.approvalsystem.audit.AccountEvent;
+import io.github.dmlpyunus.approvalsystem.audit.AdminChange;
 import io.github.dmlpyunus.approvalsystem.audit.AuditEvents.EntryAppended;
 import io.github.dmlpyunus.approvalsystem.identity.TokensEnded;
 import io.github.dmlpyunus.approvalsystem.trading.OrderEvents.OrderPlaced;
@@ -25,7 +27,10 @@ import java.util.UUID;
  * Turns the modules' events into live messages for the people they concern: a request's eligible approvers
  * and every admin hear about the request, whoever sent it hears when it opens and when it closes, a trader hears
  * about their own orders, admins about the audit trail. Admins also hear of what they are told of by e-mail or SMS: a
- * bypass by another admin, a quorum that was reduced, a request that nobody may approve. The {@code inbox} message,
+ * bypass by another admin, a quorum that was reduced, a request that nobody may approve. Every admin is told when a
+ * user, a connected system or the rule of a level changed ({@code users}, {@code systems}, {@code policies}), so that
+ * their lists are read again, and every open stream when a system changed ({@code types}), as the type names come from
+ * the systems. These are sent only once the change has committed. The {@code inbox} message,
  * which tells a person that a message was written for them, is sent by {@link MessagePlanner}, after it has committed
  * the message.
  */
@@ -50,6 +55,22 @@ class LiveMessages {
 
 	/** The {@code inbox} message: a message was written for the person, for their test box. It names nothing of it. */
 	record InboxChanged() {
+	}
+
+	/** The {@code users} message, for admins. It names nothing: the app loads the users again. */
+	record UsersChanged() {
+	}
+
+	/** The {@code systems} message, for admins. It names nothing: the app loads the systems again. */
+	record SystemsChanged() {
+	}
+
+	/** The {@code policies} message, for admins. It names nothing: the app loads the rules again. */
+	record PoliciesChanged() {
+	}
+
+	/** The {@code types} message, for everyone. It names nothing: the app loads the type names again. */
+	record TypesChanged() {
 	}
 
 	/**
@@ -144,6 +165,32 @@ class LiveMessages {
 	@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
 	void on(TokensEnded event) {
 		live.disconnect(new UserId(event.userId()));
+	}
+
+	/**
+	 * An admin's change to a user, a system or the rule of a level. It runs after the change commits, and not in the
+	 * admin's request: a stream that stopped reading must not hold up their save.
+	 */
+	@ApplicationModuleListener
+	void on(AdminChange event) {
+		switch (event.target().type()) {
+			case "user" -> live.toAdmins("users", new UsersChanged());
+			case "system" -> {
+				live.toAdmins("systems", new SystemsChanged());
+				live.toEveryone("types", new TypesChanged());
+			}
+			case "level" -> live.toAdmins("policies", new PoliciesChanged());
+			default -> {
+			}
+		}
+	}
+
+	/** A person's account changed without an admin's hand, such as a phone linked: the admins' users list shows it. */
+	@ApplicationModuleListener
+	void on(AccountEvent event) {
+		if (event.target().type().equals("user")) {
+			live.toAdmins("users", new UsersChanged());
+		}
 	}
 
 	/** A request ended. Its approvers hear it, and so does its requester, whom only the request names. */

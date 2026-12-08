@@ -13,7 +13,7 @@ class CodeControllerTest {
 	/** Only whether the controller becomes a bean is looked at, so the codes it is given are never asked. */
 	final ApplicationContextRunner context = new ApplicationContextRunner()
 		.withBean(Clock.class, Clock::systemUTC)
-		.withBean(OneTimeCodes.class, () -> new OneTimeCodes(null, null, Clock.systemUTC(), true))
+		.withBean(OneTimeCodes.class, () -> new OneTimeCodes(null, null, null, null, Clock.systemUTC(), true))
 		.withUserConfiguration(CodeController.class);
 
 	@Test

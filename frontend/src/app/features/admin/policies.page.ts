@@ -30,12 +30,12 @@ import { RowActions } from './row-actions';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ng-template #actions let-p>
-      <button type="button" class="g-btn-sm" [attr.data-focus]="'edit-' + p.level" [disabled]="store.busy()" (click)="edit(p.level)">{{ i18n.t('policies.edit') }}<span class="sr-only"> {{ levelName(p.level) }}</span></button>
+      <button type="button" class="g-btn-sm" [attr.data-focus]="'edit-' + p.level" [disabled]="store.busy()" (click)="edit(p)">{{ i18n.t('policies.edit') }}<span class="sr-only"> {{ levelName(p.level) }}</span></button>
     </ng-template>
     <section class="g-panel" aria-labelledby="pol-h">
       <header><h1 id="pol-h">{{ i18n.t('nav.policies') }}</h1></header>
       <div class="sr-only" aria-live="polite">{{ rows.announcement() }}</div>
-      @if (store.failed()) { <p class="error" role="alert">{{ i18n.t('common.error') }} <button type="button" class="g-btn-sm" (click)="store.load()">{{ i18n.t('common.retry') }}</button></p> }
+      @if (store.failed()) { <p class="g-error" role="alert">{{ i18n.t('common.error') }} <button type="button" class="g-btn-sm" (click)="store.load()">{{ i18n.t('common.retry') }}</button></p> }
       @if (store.policies().length) {
         @if (!phone()) {
           <div class="g-scroll" role="region" tabindex="0" [attr.aria-label]="i18n.t('nav.policies')">
@@ -54,7 +54,7 @@ import { RowActions } from './row-actions';
                 @if (panel.current()?.level === p.level) {
                   <tr class="editing">
                     <td><g-level-badge [level]="p.level" /></td>
-                    <td class="wrap" colspan="5"><g-policy-form [policy]="p" (saved)="saved(p.level)" (closed)="panel.close()" /></td>
+                    <td class="wrap" colspan="5"><g-policy-form [policy]="panel.current()!.policy" (saved)="saved(p.level)" (closed)="panel.close()" /></td>
                   </tr>
                 } @else {
                   <tr>
@@ -75,7 +75,7 @@ import { RowActions } from './row-actions';
               @if (panel.current()?.level === p.level) {
                 <li class="editing">
                   <span class="txt wide"><g-level-badge [level]="p.level" /></span>
-                  <g-policy-form class="wide" [policy]="p" (saved)="saved(p.level)" (closed)="panel.close()" />
+                  <g-policy-form class="wide" [policy]="panel.current()!.policy" (saved)="saved(p.level)" (closed)="panel.close()" />
                 </li>
               } @else {
                 <li>
@@ -103,8 +103,12 @@ export class PoliciesPage {
   protected readonly phone = media('(max-width: 720px)');
   /** How a row ended, for a reader of the screen, which cannot hear a row change; and the cursor going back to the button of the row. */
   protected readonly rows = new RowActions<never>({ busy: this.store.busy, failure: 'policies.saveFailed' });
-  /** The level whose row is a form: one at a time, and the cursor goes back to its Düzenle when it is closed. */
-  protected readonly panel = new OpenPanel<{ level: number }>({ busy: this.store.busy, rows: this.rows });
+  /**
+   * The level whose row is a form, with the rule it had when the form opened: one at a time, and the cursor goes back to its
+   * Düzenle when it is closed. The form is given that rule, not the row of the list, so that a list that is loaded again
+   * while it is open does not take what is typed in it away.
+   */
+  protected readonly panel = new OpenPanel<{ level: number; policy: PolicyView }>({ busy: this.store.busy, rows: this.rows });
 
   /** Level 0 always passes without approval: its rule cannot change, so it has no Düzenle. */
   protected editable(p: PolicyView): boolean {
@@ -130,10 +134,10 @@ export class PoliciesPage {
    * Opens the form of a level in its row, which takes the one that was open back. Not while a save is on its way: a press
    * that comes then opens nothing and takes nothing back, the last announcement included.
    */
-  protected edit(level: number): void {
+  protected edit(policy: PolicyView): void {
     if (this.store.busy()) return;
     this.rows.announcement.set('');
-    this.panel.show({ level }, `edit-${level}`);
+    this.panel.show({ level: policy.level, policy }, `edit-${policy.level}`);
   }
 
   /** The rule was saved: the row is the level as the server has it, the form closes, and the cursor goes back to Düzenle. */

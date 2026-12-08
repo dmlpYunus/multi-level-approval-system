@@ -152,7 +152,8 @@ class MessageDeliveryTests {
 		assertThat(to.getPersonal()).isEqualTo("Zeynep Çelik");
 		assertThat(mail.getFrom()).containsExactly(new InternetAddress(FROM));
 		assertThat(mail.getSubject()).isEqualTo("Onayınızı bekleyen talep: " + title);
-		assertThat((String) mail.getContent()).startsWith("Sayın Zeynep Çelik,\n\nOnayınızı bekleyen yeni bir talep var.")
+		assertThat((String) mail.getContent())
+			.startsWith("Sayın Zeynep Çelik,\n\nOnayınızı bekleyen yeni bir talep var.")
 			.contains("\nTalep: " + title + "\n")
 			.contains("\nTalebi açın: http://localhost:4200/approvals/" + id.value() + "\n")
 			.endsWith("Bu iletiyi yanıtlamayın.");
@@ -567,7 +568,9 @@ class MessageDeliveryTests {
 		}
 	}
 
-	/** Adds a user who logs in at once, as the demo data has it. The test closes them, so that no other test meets them. */
+	/**
+	 * Adds a user who logs in at once, as the demo data has it. The test closes them, so that no other test meets them.
+	 */
 	private Added addUser(String role, Integer level, String displayName) {
 		String username = "delivery-" + UUID.randomUUID().toString().substring(0, 8);
 		MvcTestResult added = demo.as("admin", mvc.post().uri("/api/admin/users")
