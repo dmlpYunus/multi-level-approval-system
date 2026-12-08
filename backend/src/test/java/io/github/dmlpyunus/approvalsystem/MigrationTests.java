@@ -2,9 +2,11 @@ package io.github.dmlpyunus.approvalsystem;
 
 import static io.github.dmlpyunus.approvalsystem.TestcontainersConfiguration.POSTGRES;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
@@ -88,6 +90,34 @@ class MigrationTests {
 				SELECT is_nullable FROM information_schema.columns
 				WHERE table_schema = 'upgrade_check' AND table_name = 'audit_entry' AND column_name = 'request_id'
 				""", String.class)).isEqualTo("YES");
+	}
+
+	@Test
+	void systemsFromBeforeTypeNamesKeepTheirNameAsTheTurkishOne() {
+		jdbc.execute("DROP SCHEMA IF EXISTS " + SCHEMA + " CASCADE");
+		flyway("18").migrate();
+		// the demo announcement system as the seeder made it, and a system an admin connected
+		String connected = """
+				INSERT INTO upgrade_check.connected_system (id, name, request_type, code, key_hash, webhook_secret,
+						active, created_at)
+				VALUES (?::uuid, ?, ?, ?, ?, 'secret', true, '2026-11-01T10:00:00Z')
+				""";
+		jdbc.update(connected, "00000000-0000-0000-0000-0000000000a1", "Duyuru", "Toplu duyuru", "announcements",
+				"a".repeat(64));
+		jdbc.update(connected, "5d1c3f7e-0000-4000-8000-0000000000c1", "Kargo", "Kargo iadesi", "cargo",
+				"b".repeat(64));
+
+		flyway("latest").migrate();
+
+		String names = "SELECT request_type_tr, request_type_en FROM upgrade_check.connected_system WHERE code = ?";
+		assertThat(jdbc.queryForMap(names, "announcements")).containsEntry("request_type_tr", "Toplu duyuru")
+			.containsEntry("request_type_en", "Mass announcement");
+		assertThat(jdbc.queryForMap(names, "cargo")).containsEntry("request_type_tr", "Kargo iadesi")
+			.containsEntry("request_type_en", null);
+		// a system keeps at least one of the two names
+		assertThatThrownBy(() -> jdbc
+			.update("UPDATE upgrade_check.connected_system SET request_type_tr = NULL WHERE code = 'cargo'"))
+			.isInstanceOf(DataIntegrityViolationException.class);
 	}
 
 	/** The application's migrations, up to {@code target}, applied to the schema of this test. */
