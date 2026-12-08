@@ -63,7 +63,7 @@ class DemoUserSeeder {
 
 		List.of(DemoUsers.APPROVER_LEVEL_5, DemoUsers.APPROVER_LEVEL_5_B, DemoUsers.APPROVER_LEVEL_5_C,
 				DemoUsers.APPROVER_LEVEL_4, DemoUsers.APPROVER_LEVEL_3, DemoUsers.APPROVER_LEVEL_2, DemoUsers.ADMIN)
-				.forEach(this::linkCode);
+			.forEach(this::linkCode);
 	}
 
 	private void create(UUID id, AppUser user, String memberSince) {

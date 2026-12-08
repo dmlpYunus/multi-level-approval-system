@@ -89,10 +89,11 @@ import java.util.stream.IntStream;
  * own and link their phone at their first login. Runs against a database of its own, empty and migrated, because the
  * other tests share one that holds the demo people.
  * <p>
- * The first admin is the first admin of the database: only {@link #theFirstAdminComesFromTheEnvironment} logs in as
- * them. Everyone else in these tests is saved through the repository, as an admin's new user will be, and with a
- * one-time password when they have steps to take. The admin who manages users in these tests is one of those, and
- * is removed with the test, so that the first admin is the only admin there is for the tests that count them.
+ * The first admin is the first admin of the database: only
+ * {@link Startup#theFirstAdminComesFromTheEnvironment} logs in as them. Everyone else in these tests is saved through
+ * the repository, as an admin's new user will be, and with a one-time password when they have steps to take. The admin
+ * who manages users in these tests is one of those, and is removed with the test, so that the first admin is the only
+ * admin there is for the tests that count them.
  * <p>
  * The sample requests of the demo systems are on, as they are outside the tests: without the demo data nothing is sent
  * all the same.
@@ -187,8 +188,8 @@ class RealModeTests {
 	}
 
 	/**
-	 * The first admin comes from the environment at startup, and a database that does not match the demo setting is
-	 * refused.
+	 * The first admin comes from the environment at startup, a database that does not match the demo setting is
+	 * refused, and without the demo data there are no demo people and an approver who has not linked is not eligible.
 	 */
 	@Nested
 	class Startup {

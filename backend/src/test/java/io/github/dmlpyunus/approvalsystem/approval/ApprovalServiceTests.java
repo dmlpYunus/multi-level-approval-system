@@ -495,7 +495,7 @@ class ApprovalServiceTests {
 
 		List<ApprovalReminderDue> reminders = new ArrayList<>();
 		events.ofType(ApprovalReminderDue.class).matching(reminder -> reminder.requestId().equals(id))
-				.forEach(reminders::add);
+			.forEach(reminders::add);
 		assertThat(reminders).extracting(ApprovalReminderDue::reminder).containsExactly(Reminder.FIRST, Reminder.SECOND);
 		assertThat(reminders).allSatisfy(reminder -> {
 			assertThat(reminder.awaiting()).containsExactlyInAnyOrderElementsOf(approvers.subList(1, 4));

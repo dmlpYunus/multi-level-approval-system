@@ -105,7 +105,7 @@ class LiveUpdates {
 
 	private void send(Predicate<Connection> to, String name, Object data) {
 		connections.stream().filter(to)
-				.forEach(connection -> send(connection, () -> SseEmitter.event().name(name).data(data)));
+			.forEach(connection -> send(connection, () -> SseEmitter.event().name(name).data(data)));
 	}
 
 	/** An event can be written once only, so each connection gets its own. */
