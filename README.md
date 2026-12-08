@@ -722,7 +722,7 @@ Swagger UI at `/swagger-ui.html` describes each endpoint with its request, its a
 | End to end | Every role in a real browser against the whole stack: the login tabs, orders, the systems' samples, codes, the test mailbox and phone, the admin pages; axe's automated WCAG 2.2 AA checks on every page; phone width | Playwright, axe |
 | Load | 50 traders sending orders at once | k6 |
 
-The backend has 1,054 tests, the web app 1,222 and the end-to-end suite 71.
+The backend has 1,055 tests, the web app 1,222 and the end-to-end suite 71.
 
 ```bash
 cd backend && ./mvnw verify                 # needs Docker, a few minutes
