@@ -62,7 +62,7 @@
         </ol>
       </div>
     }
-  } @else if (store.loaded()) {
+  } @else if (store.ready()) {
     <p class="empty">{{ i18n.t('trader.noPending') }}</p>
   }
 </section>

@@ -210,4 +210,24 @@ describe('AdminPendingPage', () => {
       expect(button(fixture)!.disabled).toBe(false);
     });
   });
+
+  it('shows the banner and not the empty sentence when the first load failed, and the sentence when it came back empty', async () => {
+    const failing = TestBed.createComponent(AdminPendingPage);
+    await settle();
+    backend.expectOne(r => r.url === '/api/approvals').flush(null, { status: 500, statusText: 'Server Error' });
+    await settle();
+    failing.detectChanges();
+    expect(failing.nativeElement.querySelector('.g-error')).not.toBeNull();
+    expect(failing.nativeElement.textContent).not.toContain('Bekleyen talep yok.');
+  });
+
+  it('says there are no pending requests once the list has loaded empty', async () => {
+    const fixture = TestBed.createComponent(AdminPendingPage);
+    await answer('/api/approvals', []);
+    await answer('/api/users', users as UserSummary[]);
+    await settle();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('.empty')?.textContent).toContain('Bekleyen talep yok.');
+  });
 });

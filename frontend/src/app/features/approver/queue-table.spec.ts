@@ -136,4 +136,13 @@ describe('QueueTable', () => {
 
     expect(opened).toEqual(['r2']);
   });
+
+  it('says the queue is empty only once it has loaded', async () => {
+    const fixture = await render([]);
+    expect(fixture.nativeElement.querySelector('.empty')?.textContent).toContain('Onayınızı bekleyen talep yok');
+
+    fixture.componentRef.setInput('loaded', false);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.empty')).toBeNull();
+  });
 });

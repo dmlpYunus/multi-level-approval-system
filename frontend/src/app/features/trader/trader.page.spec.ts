@@ -133,4 +133,42 @@ describe('TraderPage', () => {
     await new Promise(resolve => setTimeout(resolve, 200));
     backend.expectOne('/api/orders').flush([{ ...pending, status: 'APPROVED', closedAt: '2026-10-31T10:58:00Z' }, rejected]);
   });
+
+  describe('when the orders could not be loaded', () => {
+    it('shows the banner and neither empty sentence', async () => {
+      const fixture = TestBed.createComponent(TraderPage);
+      fixture.detectChanges();
+      backend.expectOne('/api/orders').flush(null, { status: 500, statusText: 'Server Error' });
+      await fixture.whenStable();
+      fixture.detectChanges();
+      const text: string = fixture.nativeElement.textContent;
+
+      expect(fixture.nativeElement.querySelector('.g-error')?.textContent).toContain('Bilgiler alınamadı.');
+      expect(text).not.toContain('Onay bekleyen emriniz yok.');
+      expect(text).not.toContain('Henüz emriniz yok.');
+    });
+
+    it('says the empty sentences once the orders have loaded', async () => {
+      const text: string = (await render([])).nativeElement.textContent;
+
+      expect(text).toContain('Onay bekleyen emriniz yok.');
+      expect(text).toContain('Henüz emriniz yok.');
+    });
+  });
+
+  it('says on the row that an order could not be sent again, and lets it be tried again', async () => {
+    const failed: OrderView = { ...rejected, id: 'h3', symbol: 'ASELS', status: 'FAILED' };
+    const fixture = await render([failed]);
+    const resend = () => [...fixture.nativeElement.querySelectorAll('button')]
+      .find((b: HTMLButtonElement) => b.textContent?.includes('Yeniden gönder')) as HTMLButtonElement;
+
+    resend().click();
+    backend.expectOne(r => r.method === 'POST' && r.url === '/api/orders').flush(null, { status: 500, statusText: 'Server Error' });
+    await new Promise(resolve => setTimeout(resolve));
+    fixture.detectChanges();
+
+    const alert = fixture.nativeElement.querySelector('table [role="alert"], .rows [role="alert"]') as HTMLElement;
+    expect(alert.textContent).toContain('Emir gönderilemedi.');
+    expect(resend().disabled).toBe(false);
+  });
 });

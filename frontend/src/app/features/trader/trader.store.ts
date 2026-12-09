@@ -13,6 +13,8 @@ export class TraderStore {
   readonly orders = signal<OrderView[]>([]);
   readonly loaded = signal(false);
   readonly failed = signal(false);
+  /** Whether a load has ended well: the one rule for saying a list is empty, which a failed load does not show. */
+  readonly ready = computed(() => this.loaded() && !this.failed());
   readonly pending = computed(() => this.orders().filter(o => o.status === 'PENDING_APPROVAL'));
   readonly settled = computed(() => this.orders().filter(o => o.status !== 'PENDING_APPROVAL').slice(0, 10));
 

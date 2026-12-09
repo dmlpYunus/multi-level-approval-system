@@ -20,6 +20,8 @@ export class AdminStore {
   readonly users = signal<Record<string, UserSummary>>({});
   readonly loaded = signal(false);
   readonly failed = signal(false);
+  /** Whether a load has ended well: the one rule for saying a list is empty, which a failed load does not show. */
+  readonly ready = computed(() => this.loaded() && !this.failed());
   /** The request on screen. It stays after it leaves the pending list, so its outcome shows in place. */
   readonly focus = signal<string | null>(null);
   /** The request on screen once it closed. */

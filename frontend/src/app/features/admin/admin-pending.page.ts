@@ -65,7 +65,7 @@ import { AdminStore } from './admin.store';
             </tr>
           </ng-template>
         </p-table>
-      } @else if (store.loaded()) {
+      } @else if (store.ready()) {
         <p class="empty">{{ i18n.t('admin.empty') }}</p>
       }
     </section>

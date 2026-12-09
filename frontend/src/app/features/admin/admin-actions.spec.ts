@@ -364,6 +364,18 @@ describe('AdminActions', () => {
       expect(alerts(fixture)).toEqual(['Too many wrong codes. Try again later.']);
     });
 
+    it('says the time for deciding has run out when the deadline has passed', async () => {
+      const fixture = await render();
+      await fill(fixture);
+
+      submit(fixture).click();
+      backend.expectOne(BYPASS).flush({ violation: 'DEADLINE_PASSED' }, CONFLICT);
+      await settle();
+      fixture.detectChanges();
+
+      expect(alerts(fixture)).toEqual(['Bu talep için karar verme süresi doldu.']);
+    });
+
     it('says the decision could not be recorded for any other failure, and does not blame the code', async () => {
       const fixture = await render();
       await fill(fixture);
