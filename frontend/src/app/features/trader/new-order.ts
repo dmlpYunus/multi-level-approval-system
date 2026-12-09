@@ -14,6 +14,9 @@ import { CounterfoilStrip } from '../../ui/counterfoil-strip';
 import { TraderStore } from './trader.store';
 
 const SYMBOL = /^[A-Z]{3,6}$/;
+/** The server's limits, from `trading/PlaceOrder.java`: quantity `@Max(1_000_000_000)`, price `@Digits(integer = 7, fraction = 2)`. */
+const MAX_QUANTITY = 1_000_000_000;
+const MAX_PRICE = 9_999_999.99;
 
 /** The blank cheque leaf on top, the trader's counterfoil torn along the perforation below. */
 @Component({
@@ -46,19 +49,28 @@ export class NewOrder {
     const e: Partial<Record<'symbol' | 'quantity' | 'price', MessageKey>> = {};
     if (!SYMBOL.test(this.symbol())) e.symbol = 'trader.invalidSymbol';
     const q = this.quantity();
-    if (q == null || q < 1 || !Number.isInteger(q)) e.quantity = 'trader.invalidQuantity';
+    if (q == null || q < 1 || q > MAX_QUANTITY || !Number.isInteger(q)) e.quantity = 'trader.invalidQuantity';
     const p = this.price();
-    if (p == null || p <= 0 || Math.round(p * 100) !== p * 100) e.price = 'trader.invalidPrice';
+    if (p == null || p <= 0 || p > MAX_PRICE || !hasTwoDecimalsAtMost(p)) e.price = 'trader.invalidPrice';
     return e;
   });
+  /** The limits, formatted for the interface language, for the field errors' text. */
+  protected readonly limits = computed(() => ({
+    maxQuantity: this.i18n.number(MAX_QUANTITY), maxPrice: this.i18n.number(MAX_PRICE, 2)
+  }));
+  /** After a send the fields are empty; Send stays disabled until a new valid order is entered. */
+  protected readonly sentOnce = signal(false);
   protected readonly valid = computed(() => Object.keys(this.errors()).length === 0);
   protected readonly leaf = computed(() => ({
     amount: this.amount(), date: this.i18n.t('common.today'), symbol: this.symbol() || '—', side: this.side(),
     label: this.i18n.t('trader.legendNew')
   }));
 
-  protected onSymbol(value: string): void {
-    this.symbol.set(value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 6));
+  /** The box shows exactly the cleaned symbol that will be sent, even when the signal's value did not change. */
+  protected onSymbol(box: HTMLInputElement): void {
+    const cleaned = box.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 6);
+    if (box.value !== cleaned) box.value = cleaned;
+    this.symbol.set(cleaned);
     this.result.set(null);
   }
 
@@ -74,6 +86,10 @@ export class NewOrder {
       const order = await this.store.place({ symbol: this.symbol(), side: this.side(), quantity: this.quantity()!, price: this.price()! });
       this.result.set(order.status === 'PENDING_APPROVAL' ? 'sent' : 'sentDone');
       this.attempted.set(false);
+      this.symbol.set('');
+      this.quantity.set(null);
+      this.price.set(null);
+      this.sentOnce.set(true);
       this.placed.emit(order);
     } catch {
       this.result.set('failed');
@@ -81,4 +97,10 @@ export class NewOrder {
       this.sending.set(false);
     }
   }
+}
+
+/** Whether the price has at most two decimals; compared in whole cents with a tolerance, never by float equality. */
+function hasTwoDecimalsAtMost(price: number): boolean {
+  const cents = price * 100;
+  return Math.abs(Math.round(cents) - cents) < 1e-6;
 }

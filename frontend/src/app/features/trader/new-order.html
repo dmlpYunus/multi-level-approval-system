@@ -4,7 +4,7 @@
     <form class="form" ngNoForm novalidate (submit)="$event.preventDefault(); send()">
       <div class="fields">
         <label class="field"><span>{{ i18n.t('trader.symbol') }}</span>
-          <input pInputText name="symbol" [ngModelOptions]="{ standalone: true }" autocomplete="off" [ngModel]="symbol()" (ngModelChange)="onSymbol($event)"
+          <input pInputText name="symbol" [ngModelOptions]="{ standalone: true }" autocomplete="off" [ngModel]="symbol()" (input)="onSymbol($any($event.target))"
                  [attr.aria-invalid]="attempted() && !!errors().symbol" aria-describedby="sym-err" />
           @if (attempted() && errors().symbol) { <small class="err" id="sym-err">{{ i18n.t(errors().symbol!) }}</small> }
         </label>
@@ -15,12 +15,12 @@
         <label class="field"><span>{{ i18n.t('trader.quantity') }}</span>
           <p-inputnumber [fluid]="true" name="quantity" [ngModelOptions]="{ standalone: true }" [ngModel]="quantity()" (ngModelChange)="quantity.set($event); touched()" [min]="1" [useGrouping]="true"
                          [locale]="i18n.locale()" [invalid]="attempted() && !!errors().quantity" />
-          @if (attempted() && errors().quantity) { <small class="err">{{ i18n.t(errors().quantity!) }}</small> }
+          @if (attempted() && errors().quantity) { <small class="err">{{ i18n.t(errors().quantity!, limits()) }}</small> }
         </label>
         <label class="field"><span>{{ i18n.t('trader.price', { symbol: i18n.symbol() }) }}</span>
           <p-inputnumber [fluid]="true" name="price" [ngModelOptions]="{ standalone: true }" [ngModel]="price()" (ngModelChange)="price.set($event); touched()" mode="decimal" [minFractionDigits]="2"
                          [maxFractionDigits]="2" [locale]="i18n.locale()" [invalid]="attempted() && !!errors().price" />
-          @if (attempted() && errors().price) { <small class="err">{{ i18n.t(errors().price!) }}</small> }
+          @if (attempted() && errors().price) { <small class="err">{{ i18n.t(errors().price!, limits()) }}</small> }
         </label>
       </div>
       <div class="sum">
@@ -33,7 +33,7 @@
           @default { <p class="note"><i class="pi pi-shield" aria-hidden="true"></i>{{ i18n.t('trader.notice') }}</p> }
         }
         </div>
-        <div class="foot"><p-button type="submit" [label]="i18n.t('trader.send')" [loading]="sending()" /></div>
+        <div class="foot"><p-button type="submit" [label]="i18n.t('trader.send')" [disabled]="sentOnce() && !valid()" [loading]="sending()" /></div>
       </div>
     </form>
   </div>
