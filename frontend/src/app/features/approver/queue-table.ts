@@ -62,7 +62,7 @@ import { Row } from '../../core/request-subjects';
                 <span class="meta">{{ types.kind(r.approval.subject.type) }}</span>
                 <span class="meta when"><g-countdown [deadline]="r.approval.deadline" [suffix]="true" /></span>
                 <span class="meta wide">{{ i18n.t('col.requester') }} <b>{{ users()[r.approval.requesterId]?.displayName }}</b></span>
-                <span class="meta wide">{{ i18n.t('col.votes') }} <b>{{ i18n.counts(r.approval) }}</b></span>
+                <span class="meta wide"><b>{{ i18n.counts(r.approval) }}</b></span>
               </li>
             }
           </ul>

@@ -258,7 +258,7 @@ export class AuditPage {
     parts.push(e.requiredApprovals
       ? this.i18n.t('leaf.ruleValue', { required: e.requiredApprovals, eligible: e.eligibleApprovers ?? 0 })
       : this.i18n.t('audit.noApproval'));
-    if (e.deadline) parts.push(this.i18n.t('audit.deadline', { time: this.i18n.when(e.deadline) }));
+    if (e.deadline) parts.push(this.i18n.t('audit.deadline', { time: this.i18n.dayTime(e.deadline) }));
     return parts.join(', ');
   }
 

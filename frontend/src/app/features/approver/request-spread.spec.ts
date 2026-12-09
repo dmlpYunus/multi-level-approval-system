@@ -137,7 +137,7 @@ describe('RequestSpread', () => {
       expect(pairs(facts)).toEqual([
         ['Talep sahibi', 'Ayşe Şahin'],
         ['Sistem', 'Online mağaza'],
-        ['Gönderim saati', time(priceChange.submittedAt)],
+        ['Gönderim', time(priceChange.submittedAt)],
         ['Onay kuralı', '2 / 2 yetkili onaycı'],
         ['Son tarih', time(priceChange.deadline)],
         ['Doğrulama', 'Gerekmez']
@@ -196,7 +196,7 @@ describe('RequestSpread', () => {
       const fixture = render({ approval: { ...priceChange, subject: { type: 'expense-claim', id: 'e-1' } }, users });
 
       const [facts] = fixture.nativeElement.querySelectorAll('g-request-facts dl');
-      expect(pairs(facts).map(([label]) => label)).toEqual(['Talep sahibi', 'Gönderim saati', 'Onay kuralı', 'Son tarih', 'Doğrulama']);
+      expect(pairs(facts).map(([label]) => label)).toEqual(['Talep sahibi', 'Gönderim', 'Onay kuralı', 'Son tarih', 'Doğrulama']);
       expect(text(fixture.nativeElement.querySelector('g-request-facts h2'))).toContain('expense-claim');
     });
 
@@ -348,7 +348,7 @@ describe('RequestSpread', () => {
       expect(el.querySelector('g-signals')).not.toBeNull();
       expect(el.querySelector('g-request-facts')).toBeNull();
       expect(pairs(el.querySelector('.leaf dl.facts') ?? undefined).map(([label]) => label))
-        .toEqual(['Talep sahibi', 'Gönderim saati', 'Onay kuralı', 'Son tarih', 'Doğrulama']);
+        .toEqual(['Talep sahibi', 'Gönderim', 'Onay kuralı', 'Son tarih', 'Doğrulama']);
       expect(el.querySelector('g-person-card button')).not.toBeNull();
     });
 

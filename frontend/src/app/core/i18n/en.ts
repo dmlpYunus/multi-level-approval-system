@@ -199,6 +199,8 @@ export const en: Record<MessageKey, string> = {
 
   'counts': '{approvals} / {needed} approvals, {rejections} rejections',
   'counts.one': '{approvals} / 1 approval, {rejections} rejections',
+  'counts.reject1': '{approvals} / {needed} approvals, 1 rejection',
+  'counts.one.reject1': '{approvals} / 1 approval, 1 rejection',
 
   'queue.sorted': 'Sorted by time left',
   'queue.order': '{symbol} {side} {amount}',

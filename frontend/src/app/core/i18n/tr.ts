@@ -197,6 +197,8 @@ export const tr = {
 
   'counts': '{approvals} / {needed} onay, {rejections} ret',
   'counts.one': '{approvals} / 1 onay, {rejections} ret',
+  'counts.reject1': '{approvals} / {needed} onay, 1 ret',
+  'counts.one.reject1': '{approvals} / 1 onay, 1 ret',
 
   'queue.sorted': 'Kalan süreye göre sıralı',
   'queue.order': '{symbol} {side} {amount}',
@@ -259,7 +261,7 @@ export const tr = {
 
   'leaf.requester': 'Talep sahibi',
   'leaf.system': 'Sistem',
-  'leaf.submitted': 'Gönderim saati',
+  'leaf.submitted': 'Gönderim',
   'leaf.rule': 'Onay kuralı',
   'leaf.ruleValue': '{required} / {eligible} yetkili onaycı',
   'leaf.reduced': 'Onay sayısı düşürüldü',

@@ -91,6 +91,16 @@ describe('AuditPage', () => {
     expect(fixture.nativeElement.textContent).toMatch(/son tarih \d{1,2} \S+ \d{2}:\d{2}/);
   });
 
+  it('gives the date with the time of a request deadline, even when it is today', async () => {
+    const now = new Date();
+    const fixture = await render({ intact: true, entries: 1, lastHash: '1'.repeat(64), brokenAt: null, checkedAt: now.toISOString() },
+      [entry(1, { action: 'SUBMITTED', actorId: 't', level: 3, requiredApprovals: 2, eligibleApprovers: 3, deadline: now.toISOString() })]);
+    const day = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'short' }).format(now);
+    const time = new Intl.DateTimeFormat('tr-TR', { hour: '2-digit', minute: '2-digit' }).format(now);
+
+    expect(fixture.nativeElement.textContent).toContain(`son tarih ${day} ${time}`);
+  });
+
   it('shows who did what, with the reasons and the bypass flagged', async () => {
     const fixture = await render({ intact: true, entries: 3, lastHash: '3'.repeat(64), brokenAt: null, checkedAt: '2026-11-01T00:22:00Z' });
     const text: string = fixture.nativeElement.textContent;

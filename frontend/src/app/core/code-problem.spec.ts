@@ -108,8 +108,8 @@ describe('codeRefusalText', () => {
   });
 
   it('says the day too when that is not today, as a lock of up to a day can end tomorrow', () => {
-    expect(words('tr', new Date(2026, 11, 10, 9, 5))).toBe('Kod girişi kapalı. Açılış saati: Yarın 09:05.');
-    expect(words('en', new Date(2026, 11, 10, 9, 5))).toBe('Code entry is closed until Tomorrow 09:05.');
+    expect(words('tr', new Date(2026, 11, 10, 9, 5))).toBe('Kod girişi kapalı. Açılış saati: yarın 09:05.');
+    expect(words('en', new Date(2026, 11, 10, 9, 5))).toBe('Code entry is closed until tomorrow 09:05.');
     expect(words('en', new Date(2026, 11, 12, 9, 5))).toBe('Code entry is closed until 12 Dec 09:05.');
   });
 

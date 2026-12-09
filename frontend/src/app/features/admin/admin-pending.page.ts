@@ -88,7 +88,7 @@ import { AdminStore } from './admin.store';
                 <span class="meta">{{ types.kind(r.approval.subject.type) }}</span>
                 <span class="meta when"><g-countdown [deadline]="r.approval.deadline" [suffix]="true" /></span>
                 <span class="meta wide">{{ i18n.t('col.requester') }} <b>{{ store.users()[r.approval.requesterId]?.displayName }}</b></span>
-                <span class="meta wide">{{ i18n.t('col.votes') }} <b class="count">{{ i18n.counts(r.approval) }}
+                <span class="meta wide"><b class="count">{{ i18n.counts(r.approval) }}
                   @if (r.approval.quorumReduced) { <span class="g-mark" [attr.title]="i18n.t('leaf.reduced')"><i class="pi pi-arrow-down" aria-hidden="true"></i><span class="sr-only">{{ i18n.t('leaf.reduced') }}</span></span> }</b></span>
                 @if (r.approval.adminOnly || r.approval.eligibleApproverIds?.length) {
                   <span class="meta wide"><ng-container *ngTemplateOutlet="voteChips; context: { $implicit: r }" /></span>

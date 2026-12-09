@@ -312,7 +312,8 @@ describe('AdminPendingPage', () => {
       expect(flat(first)).toContain('THYAO Al ₺60.000,00');
       expect(flat(first)).toContain('Emir');
       expect(flat(first)).toContain('Talep sahibi Ayşe Şahin');
-      expect(flat(first)).toContain('Onay 1 / 2 onay, 0 ret');
+      expect(flat(first)).toContain('1 / 2 onay, 0 ret')
+      expect(flat(first)).not.toContain('Onay 1 / 2');
       expect(first.querySelector('g-level-badge')).not.toBeNull();
       expect(first.querySelector('g-countdown')).not.toBeNull();
       expect(first.querySelector('.g-mark')?.textContent).toContain('2,4');
