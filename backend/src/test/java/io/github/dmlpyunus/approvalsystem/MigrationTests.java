@@ -255,6 +255,46 @@ class MigrationTests {
 		assertThatThrownBy(() -> jdbc.update(alert, "change-3", "BYPASS", "Ikinci Yönetici"))
 			.isInstanceOf(DataIntegrityViolationException.class)
 			.hasMessageContaining("notification_message_about");
+		// and never both: an alert of a change with a request is refused, and so is a message of a request that says
+		// who made a change
+		String both = """
+				INSERT INTO upgrade_check.notification_message (id, event_key, kind, channel, recipient_id,
+					recipient_name, address, request_id, request_type, request_title, deadline, actor_name, action,
+					target_type, target_name, created_at, delivery, give_up_at)
+				VALUES (gen_random_uuid(), ?, ?, 'EMAIL', '00000000-0000-0000-0000-000000000016'::uuid, 'Umut Aydın',
+					'admin@example.com', ?::uuid, 'announcement', 'Bakım duyurusu', now() + interval '30 minutes',
+					'Ikinci Yönetici', 'USER_ADDED', 'user', 'Zeynep Çelik', now(), 'WAITING',
+					now() + interval '1 day')
+				""";
+		assertThatThrownBy(() -> jdbc.update(both, "both-1", "ADMIN_ACTION", request))
+			.isInstanceOf(DataIntegrityViolationException.class)
+			.hasMessageContaining("notification_message_about");
+		assertThatThrownBy(() -> jdbc.update(both, "both-2", "BYPASS", request))
+			.isInstanceOf(DataIntegrityViolationException.class)
+			.hasMessageContaining("notification_message_about");
+		// one fact too many is enough: a request's id on an alert, an admin's name on a message of a request
+		String alertWithARequest = """
+				INSERT INTO upgrade_check.notification_message (id, event_key, kind, channel, recipient_id,
+					recipient_name, address, request_id, actor_name, action, target_type, target_name, created_at,
+					delivery, give_up_at)
+				VALUES (gen_random_uuid(), 'both-3', 'ADMIN_ACTION', 'SMS', '00000000-0000-0000-0000-000000000016'::uuid,
+					'Umut Aydın', '+905550000016', ?::uuid, 'Ikinci Yönetici', 'USER_ADDED', 'user', 'Zeynep Çelik',
+					now(), 'NO_SENDER', now() + interval '1 day')
+				""";
+		assertThatThrownBy(() -> jdbc.update(alertWithARequest, request))
+			.isInstanceOf(DataIntegrityViolationException.class)
+			.hasMessageContaining("notification_message_about");
+		String requestWithAnActor = """
+				INSERT INTO upgrade_check.notification_message (id, event_key, kind, channel, recipient_id,
+					recipient_name, address, request_id, request_type, request_title, deadline, actor_name, created_at,
+					delivery, give_up_at)
+				VALUES (gen_random_uuid(), 'both-4', 'NEW_REQUEST', 'EMAIL', '00000000-0000-0000-0000-000000000014'::uuid,
+					'Mert Kaya', 'approver4@example.com', ?::uuid, 'announcement', 'Bakım duyurusu',
+					now() + interval '30 minutes', 'Ikinci Yönetici', now(), 'WAITING', now() + interval '30 minutes')
+				""";
+		assertThatThrownBy(() -> jdbc.update(requestWithAnActor, request))
+			.isInstanceOf(DataIntegrityViolationException.class)
+			.hasMessageContaining("notification_message_about");
 	}
 
 	/** The application's migrations, up to {@code target}, applied to the schema of this test. */

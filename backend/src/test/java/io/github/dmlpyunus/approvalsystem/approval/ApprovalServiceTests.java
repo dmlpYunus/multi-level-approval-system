@@ -16,6 +16,7 @@ import jakarta.persistence.EntityManager;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.hibernate.Session;
 import org.hibernate.SessionEventListener;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -33,6 +34,7 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -77,6 +79,12 @@ class ApprovalServiceTests {
 	@Autowired StubCodes codes;
 	@Autowired WhileExpiring whileExpiring;
 
+	/**
+	 * After every deadline this class gives, and before every one that is due in the real now: what a test leaves pending
+	 * is expired as of this moment, see {@link #expireWhatIsLeftPending}.
+	 */
+	static final Instant LEFT_BEHIND = Instant.parse("2026-06-01T00:00:00Z");
+
 	final UserId requester = UserId.random();
 	List<UserId> approvers;
 
@@ -87,6 +95,20 @@ class ApprovalServiceTests {
 		directory.set(3, Set.copyOf(approvers));
 		policies.set(3, new ApprovalPolicy(new Count(2), Duration.ofMinutes(30), false, false));
 		codes.reset();
+	}
+
+	/**
+	 * The database is shared with the other test classes, whose requests are due in the real now, and a list of pending
+	 * requests holds the 200 most urgent. A request this class leaves pending would be due in 2026, ahead of every other
+	 * test's, and take one of those places for the rest of the run, so none is left: the clock is moved past every
+	 * deadline this class gives, and the requests that are due then are expired.
+	 */
+	@AfterEach
+	void expireWhatIsLeftPending() {
+		clock.set(LEFT_BEHIND);
+		approvals.expireDue();
+		assertThat(jdbc.queryForObject("SELECT count(*) FROM approval_request WHERE status = 'PENDING_APPROVAL' "
+				+ "AND deadline < ?", Long.class, Timestamp.from(LEFT_BEHIND))).as("pending requests left behind").isZero();
 	}
 
 	@Test
