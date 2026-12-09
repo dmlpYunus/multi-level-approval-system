@@ -65,6 +65,7 @@ export class RequestSpread {
   protected readonly pending = computed(() => this.approval().status === 'PENDING_APPROVAL');
   protected readonly ref = computed(() => shortRef(this.approval().id));
   protected readonly requester = computed(() => {
+    // the lookup can miss (the requester is not among the users the screen knows), whatever the record type says
     const listed = this.users()[this.approval().requesterId] as UserSummary | undefined;
     return this.context()?.requester ?? listed ?? null;
   });

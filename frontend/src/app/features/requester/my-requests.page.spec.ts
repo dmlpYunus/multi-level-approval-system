@@ -31,14 +31,28 @@ const claim: MyRequest = {
   requestId: 'r3', type: 'expense-claim', title: 'Taksi fişi', status: 'APPROVED', submittedAt: '2026-11-03T09:00:00Z'
 };
 
+const DAY = new Date('2026-11-04T09:00:00Z');
+
+/** The day the fixtures' results are due, so their times read as today's; real timers run as they do. */
+function dayClock(): void {
+  vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true });
+  vi.setSystemTime(DAY);
+}
+
+/**
+ * A clock that only the test moves, Date and timers alike: the store's debounce compares the clock with its own
+ * target, so a wait is passed by advancing it, and not by a real timer that a loaded run can be late for.
+ */
+function ownClock(): void {
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'], now: DAY });
+}
+
 describe('MyRequestsPage', () => {
   let backend: HttpTestingController;
   let live: Subject<LiveMessage>;
 
   beforeEach(() => {
-    // the day the fixtures' results are due, so their times read as today's
-    vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true });
-    vi.setSystemTime(new Date('2026-11-04T09:00:00Z'));
+    dayClock();
     localStorage.setItem('mlas.lang', 'tr');
     live = new Subject<LiveMessage>();
     TestBed.configureTestingModule({
@@ -232,14 +246,16 @@ describe('MyRequestsPage', () => {
 
   it('reloads the requests when one of them opens or closes, and only then', async () => {
     const fixture = await render([waiting]);
+    ownClock();
 
     live.next({ kind: 'order', orderId: 'o1' });
     live.next({ kind: 'request', requestId: 'r1', change: 'DECIDED' });
-    await new Promise(resolve => setTimeout(resolve, 200));
+    await vi.advanceTimersByTimeAsync(200);
     backend.expectNone('/api/my-requests');
 
     live.next({ kind: 'mine' });
-    await new Promise(resolve => setTimeout(resolve, 200));
+    await vi.advanceTimersByTimeAsync(200);
+    dayClock();
     await answer(fixture, [approved]);
 
     expect(rows(fixture, 'Onay aşamasındaki talepler')).toEqual([]);
@@ -330,9 +346,11 @@ describe('MyRequestsPage', () => {
   it('shows the name of a type as an admin has just changed it, with no reload', async () => {
     const fixture = await render([waiting]);
     expect(fixture.nativeElement.textContent).toContain('Fiyat değişikliği');
+    ownClock();
 
     live.next({ kind: 'types' });
-    await new Promise(resolve => setTimeout(resolve, 200));
+    await vi.advanceTimersByTimeAsync(200);
+    dayClock();
     backend.expectOne('/api/request-types').flush([{ ...TYPES[0], nameTr: 'Fiyat güncellemesi' }]);
     await fixture.whenStable();
     fixture.detectChanges();
