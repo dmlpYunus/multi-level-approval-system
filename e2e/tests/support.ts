@@ -380,7 +380,7 @@ export async function shownCode(field: Locator): Promise<string> {
 /**
  * Types the admin's code into the code field in {@code scope}, a form or the question of a row, as the demo shows it beside
  * the field: the changes of an admin that ask for it are adding an approver or an admin and opening the account of one
- * again, a reset, a level's rule, connecting a system and renewing its key. It waits for a code as {@link shownCode} does,
+ * again, a reset, a level's rule, connecting a system, opening a closed system again and renewing its key. It waits for a code as {@link shownCode} does,
  * so a test that calls it needs a test timeout above {@link NEXT_CODE_WAIT_MS}.
  */
 export async function typeShownCode(scope: Locator): Promise<void> {

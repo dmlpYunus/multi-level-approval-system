@@ -43,7 +43,7 @@ import { AdminStore } from './admin.store';
     @if (store.failed()) { <p class="g-error" role="alert">{{ i18n.t('common.error') }} <button type="button" class="g-btn-sm" (click)="store.load()">{{ i18n.t('common.retry') }}</button></p> }
     <section class="g-panel" aria-labelledby="ap-h">
       <header><h1 id="ap-h">{{ i18n.t('nav.adminPending') }}</h1><span class="aside">{{ i18n.t('admin.sorted') }}</span>
-        @if (capped()) { <span class="aside">{{ i18n.t('admin.capped', { count: limit }) }}</span> }
+        @if (store.capped()) { <span class="aside">{{ i18n.t('admin.capped', { count: limit }) }}</span> }
         @if (config.demo()) { <button type="button" class="g-btn-sm" [disabled]="sending()" [attr.aria-busy]="sending()" (click)="sendSample()">{{ i18n.t('admin.sendSample') }}</button> }
       </header>
       @if (store.rows().length) {
@@ -137,8 +137,6 @@ export class AdminPendingPage {
   protected readonly selectedList = computed(() => { const s = this.selected(); return s ? [s] : []; });
   protected readonly openable = computed(() => new Map(this.store.pending().map(a => [a.subject.id, a.id])));
   protected readonly limit = LIST_LIMIT;
-  /** Whether the list is as long as the server gives: there may be more pending, the least urgent, which it leaves out. */
-  protected readonly capped = computed(() => this.store.pending().length >= LIST_LIMIT);
 
   constructor() {
     // the first request opens, and stays open while others arrive or it closes

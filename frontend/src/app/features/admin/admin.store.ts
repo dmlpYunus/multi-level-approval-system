@@ -2,7 +2,7 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 
 import { ApprovalView, SentSample } from '../../api/models';
-import { Api } from '../../core/api.service';
+import { Api, LIST_LIMIT } from '../../core/api.service';
 import { Latest } from '../../core/latest';
 import { refreshOnChange } from '../../core/live.service';
 import { RequestSubjects, Row, peopleOf } from '../../core/request-subjects';
@@ -21,6 +21,8 @@ export class AdminStore {
   readonly orders = this.subjects.orders;
   readonly contexts = this.subjects.contexts;
   readonly users = this.directory.users;
+  /** Whether the last load that ended well was as long as the server gives: it may hold more, the least urgent. */
+  readonly capped = signal(false);
   readonly loaded = signal(false);
   readonly failed = signal(false);
   /** Whether a load has ended well: the one rule for saying a list is empty, which a failed load does not show. */
@@ -52,6 +54,7 @@ export class AdminStore {
       if (!load.apply()) return;
       // set together, so the request on screen never drops out
       this.pending.set(pending);
+      this.capped.set(pending.length >= LIST_LIMIT);
       this.extra.set(extra);
       this.failed.set(false);
     } catch {
