@@ -51,16 +51,16 @@ class MessageTexts {
 	private static final Language TURKISH = new Language(
 			DateTimeFormatter.ofPattern("d MMMM uuuu HH:mm", Locale.forLanguageTag("tr")), "Emir", "Sayın ", "Tür:",
 			"Talep:", "Son tarih:", "son tarih", "Bu iletiyi yanıtlamayın.", MessageTexts::turkish,
-			Locale.forLanguageTag("tr"), "Al", "Sat",
+			new OrderWords(Locale.forLanguageTag("tr"), "Al", "Sat"),
 			new AdminWords("İşlem:", "Yönetici:", "Kullanıcı", "Sistem", "Seviye", MessageTexts::turkishChange,
 					"Bir yönetici, bir kullanıcının e-posta adresini ya da telefon numarasını değiştirdi.",
 					"Bir yönetici, bir kullanıcının hesabını kapattı."));
 
 	private static final Language ENGLISH = new Language(DateTimeFormatter.ofPattern("d MMMM uuuu, HH:mm", Locale.ENGLISH),
 			"Order", "Dear ", "Type:", "Request:", "Deadline:", "deadline", "Do not reply to this message.",
-			MessageTexts::english, Locale.ENGLISH, "Buy", "Sell", new AdminWords("Action:", "Admin:", "User", "System", "Level",
-					MessageTexts::englishChange, "An admin changed a user's e-mail address or phone number.",
-					"An admin closed a user's account."));
+			MessageTexts::english, new OrderWords(Locale.ENGLISH, "Buy", "Sell"),
+			new AdminWords("Action:", "Admin:", "User", "System", "Level", MessageTexts::englishChange,
+					"An admin changed a user's e-mail address or phone number.", "An admin closed a user's account."));
 
 	/**
 	 * A message as it is written: the subject, which an SMS does not have, the text, and the link as a path within the
@@ -77,18 +77,22 @@ class MessageTexts {
 	private record Wording(String subjectLead, String opening, String openLabel) {
 	}
 
+	/** How an order is told: the language its amount is written in, and what its two sides are called. */
+	private record OrderWords(Locale numbers, String buy, String sell) {
+	}
+
 	/**
 	 * What a language has: how a deadline is written, the words around what the message holds, how the amount of an
 	 * order is written and what its sides are called, and what it says of an admin's change.
 	 */
 	private record Language(DateTimeFormatter deadlineFormat, String order, String greeting, String typeLabel,
 			String requestLabel, String deadlineLabel, String smsDeadline, String noReply,
-			Function<MessageKind, Wording> wording, Locale numbers, String buy, String sell, AdminWords admin) {
+			Function<MessageKind, Wording> wording, OrderWords orderWords, AdminWords admin) {
 
 		/** An order as the screens tell it, by its symbol, its side and what it comes to: {@code ASELS Al ₺60.000,00}. */
 		String order(OrderTitle title) {
-			DecimalFormat amount = new DecimalFormat("#,##0.00", DecimalFormatSymbols.getInstance(numbers));
-			return title.symbol() + " " + (title.side() == OrderSide.BUY ? buy : sell) + " ₺"
+			DecimalFormat amount = new DecimalFormat("#,##0.00", DecimalFormatSymbols.getInstance(orderWords.numbers()));
+			return title.symbol() + " " + (title.side() == OrderSide.BUY ? orderWords.buy() : orderWords.sell()) + " ₺"
 					+ amount.format(title.amount());
 		}
 	}

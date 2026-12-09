@@ -107,6 +107,24 @@ describe('Alerts', () => {
     expect(toast).toHaveBeenCalledWith({ title: 'Yetkili onaycı yok: ASELS Al ₺60.000,00', open: '/admin' });
   });
 
+  it('shows nothing when the person logs out while the order loads', async () => {
+    const loading = new Subject<OrderView>();
+    approval.mockReturnValue(orderRequest());
+    order.mockReturnValue(loading);
+    user.set({ id: 'u1', role: 'APPROVER' });
+    TestBed.inject(Alerts).start();
+    changes.next(submitted);
+    await settle();
+
+    TestBed.inject(Alerts).stop();
+    loading.next(orderView);
+    loading.complete();
+    await settle();
+
+    expect(toast).not.toHaveBeenCalled();
+    expect(notice).not.toHaveBeenCalled();
+  });
+
   it('keeps the title an order was sent with when the order cannot be loaded', async () => {
     approval.mockReturnValue(orderRequest());
     order.mockReturnValue(throwError(() => new Error('offline')));

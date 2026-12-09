@@ -24,11 +24,15 @@ public record OrderTitle(String symbol, OrderSide side, int quantity, BigDecimal
 	/** The facts of {@code title}, or nothing when it is not a title of {@link #text()}. */
 	public static Optional<OrderTitle> read(String title) {
 		Matcher match = TITLE.matcher(title.strip());
-		if (!match.matches() || match.group(3).length() > 9) {
+		if (!match.matches()) {
 			return Optional.empty();
 		}
-		return Optional.of(new OrderTitle(match.group(1), OrderSide.valueOf(match.group(2)),
-				Integer.parseInt(match.group(3)), new BigDecimal(match.group(4))));
+		try {
+			return Optional.of(new OrderTitle(match.group(1), OrderSide.valueOf(match.group(2)),
+					Integer.parseInt(match.group(3)), new BigDecimal(match.group(4))));
+		} catch (NumberFormatException tooLarge) {
+			return Optional.empty();
+		}
 	}
 
 	/** What the order comes to: the quantity at the price. */

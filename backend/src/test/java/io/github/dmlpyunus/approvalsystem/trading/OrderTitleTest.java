@@ -19,6 +19,16 @@ class OrderTitleTest {
 	}
 
 	@Test
+	void theLargestAndTheSmallestLegalOrdersReadBack() {
+		OrderTitle largest = new OrderTitle("GARAN", OrderSide.BUY, 1_000_000_000, new BigDecimal("9999999.99"));
+		OrderTitle smallest = new OrderTitle("X", OrderSide.SELL, 1, new BigDecimal("0.01"));
+
+		assertThat(largest.text()).isEqualTo("GARAN BUY 1000000000 @ 9999999.99");
+		assertThat(OrderTitle.read(largest.text())).contains(largest);
+		assertThat(OrderTitle.read(smallest.text())).contains(smallest);
+	}
+
+	@Test
 	void whatIsNotATitleOfAnOrderReadsAsNothing() {
 		assertThat(OrderTitle.read("AKBNK 100 adet alış")).isEmpty();
 		assertThat(OrderTitle.read("GARAN BUY 1000 @ 60")).isEmpty();

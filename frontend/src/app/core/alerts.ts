@@ -49,14 +49,20 @@ export class Alerts {
     if (!user) return;
     if (user.role === 'APPROVER' && message.kind === 'request' && message.change === 'SUBMITTED') {
       const request = await this.load(message.requestId, user.id);
-      if (request) this.newRequest(message.requestId, request, await this.text(request));
+      const text = request ? await this.text(request) : '';
+      if (request && this.stillFor(user.id)) this.newRequest(message.requestId, request, text);
     } else if (user.role === 'ADMIN' && message.kind === 'alert' && Object.hasOwn(ALERTS, message.alert)) {
       const request = await this.load(message.requestId, user.id);
-      if (request) {
-        const title = this.i18n.t(ALERTS[message.alert].title, { title: await this.text(request) });
-        this.toasts.show({ title, open: ALERTS[message.alert].open });
+      const text = request ? await this.text(request) : '';
+      if (request && this.stillFor(user.id)) {
+        this.toasts.show({ title: this.i18n.t(ALERTS[message.alert].title, { title: text }), open: ALERTS[message.alert].open });
       }
     }
+  }
+
+  /** Whether the stream is still heard, and by the same person: what loads for one is not shown to the next. */
+  private stillFor(by: string): boolean {
+    return this.listening !== null && this.auth.user()?.id === by;
   }
 
   private newRequest(id: string, request: ApprovalView, text: string): void {
@@ -88,7 +94,7 @@ export class Alerts {
   private async load(id: string, by: string): Promise<ApprovalView | null> {
     try {
       const request = await firstValueFrom(this.api.approval(id));
-      return this.listening && this.auth.user()?.id === by ? request : null;
+      return this.stillFor(by) ? request : null;
     } catch {
       return null;
     }
