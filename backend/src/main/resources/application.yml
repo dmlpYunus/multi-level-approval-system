@@ -69,6 +69,9 @@ app:
       # With the demo data, each demo system that has no request pending sends a sample request on startup and when
       # an approver or an admin logs in. The admin's button sends one either way.
       enabled: true
+  one-time-password:
+    # How long a one-time password an admin hands over works. The first admin's, which the operator chose, does not end.
+    lifetime: ${ONE_TIME_PASSWORD_LIFETIME:72h}
   first-admin:
     # Without the demo data, the admin the system starts with when it has no active admin. All five are needed then,
     # or the backend refuses to start. The admin chooses a password of their own and links a phone at the first login,

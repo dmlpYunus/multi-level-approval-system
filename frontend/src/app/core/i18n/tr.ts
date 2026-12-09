@@ -110,6 +110,7 @@ export const tr = {
   'login.submit': 'Giriş yap',
   'login.failed': 'Kullanıcı adı ya da şifre hatalı.',
   'login.unavailable': 'Giriş yapılamadı.',
+  'login.oneTimePasswordExpired': 'Tek kullanımlık şifrenizin süresi doldu. Yöneticinizden yeni bir şifre isteyin.',
   'login.demoPassword': 'Demo şifresi: demo',
   'login.expired': 'Oturumunuz sona erdi. Yeniden giriş yapın.',
 

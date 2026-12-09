@@ -17,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.text.Collator;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -72,10 +73,12 @@ class UserAdministration {
 	private final ApplicationEventPublisher events;
 	private final Clock clock;
 	private final boolean demo;
+	private final Duration oneTimePasswordLifetime;
 
 	UserAdministration(AppUserRepository users, OneTimeCodes codes, PasswordEncoder passwords,
 			ApprovalPolicyProvider levels, ApplicationEventPublisher events, Clock clock,
-			@Value("${app.demo.enabled}") boolean demo) {
+			@Value("${app.demo.enabled}") boolean demo,
+			@Value("${app.one-time-password.lifetime}") Duration oneTimePasswordLifetime) {
 		this.users = users;
 		this.codes = codes;
 		this.passwords = passwords;
@@ -83,6 +86,7 @@ class UserAdministration {
 		this.events = events;
 		this.clock = clock;
 		this.demo = demo;
+		this.oneTimePasswordLifetime = oneTimePasswordLifetime;
 	}
 
 	/**
@@ -120,7 +124,7 @@ class UserAdministration {
 		String oneTimePassword = demo ? null : OneTimePassword.generate();
 		user.changePassword(passwords.encode(demo ? DemoUsers.PASSWORD : oneTimePassword));
 		if (!demo) {
-			user.requirePasswordChange();
+			user.requirePasswordChange(now.plus(oneTimePasswordLifetime));
 		}
 		save(user);
 		if (demo && user.givesCodes()) {
@@ -256,11 +260,12 @@ class UserAdministration {
 	/**
 	 * Gives the user a new one-time password, and returns it: this is the only time it is known. The password they had
 	 * no longer logs in, they choose one of their own at their next login, and their credentials change at {@code at},
-	 * which ends the tokens they hold, see {@link AppUser#acceptsStamp}.
+	 * which ends the tokens they hold, see {@link AppUser#acceptsStamp}. The password stops working after the lifetime
+	 * that {@code app.one-time-password.lifetime} sets.
 	 */
 	String newOneTimePassword(AppUser user, Instant at) {
 		String oneTimePassword = OneTimePassword.generate();
-		user.resetPassword(passwords.encode(oneTimePassword), at);
+		user.resetPassword(passwords.encode(oneTimePassword), at, at.plus(oneTimePasswordLifetime));
 		return oneTimePassword;
 	}
 

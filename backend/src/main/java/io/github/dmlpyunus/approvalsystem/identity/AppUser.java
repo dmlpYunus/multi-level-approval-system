@@ -54,6 +54,8 @@ class AppUser {
 
 	private Instant credentialsChangedAt;
 
+	private Instant oneTimePasswordExpiresAt;
+
 	private Instant createdAt;
 
 	protected AppUser() {
@@ -181,10 +183,11 @@ class AppUser {
 	 * hold ends, see {@link #acceptsStamp}.
 	 *
 	 * @param encodedOneTimePassword an already encoded password, never a plain one
+	 * @param expiresAt when the one-time password stops working, see {@link #oneTimePasswordExpiredAt}
 	 */
-	void resetPassword(String encodedOneTimePassword, Instant at) {
+	void resetPassword(String encodedOneTimePassword, Instant at, Instant expiresAt) {
 		changePassword(encodedOneTimePassword);
-		requirePasswordChange();
+		requirePasswordChange(expiresAt);
 		stampCredentials(at);
 	}
 
@@ -216,7 +219,27 @@ class AppUser {
 	 * their next login. Until they do, their token has no roles, see {@link AuthService#issue}.
 	 */
 	void requirePasswordChange() {
+		requirePasswordChange(null);
+	}
+
+	/**
+	 * Notes that the password the person has is a one-time one that stops working at {@code expiresAt}: from then on a
+	 * login with it is refused, and an admin gives them a new one. The first admin's, which the operator chose, has no
+	 * end, see {@link #requirePasswordChange()}.
+	 *
+	 * @param expiresAt when the password stops working; null when it never does
+	 */
+	void requirePasswordChange(Instant expiresAt) {
 		this.passwordChangeRequired = true;
+		this.oneTimePasswordExpiresAt = expiresAt;
+	}
+
+	/**
+	 * Whether the person still has a one-time password to replace, and it stopped working at or before {@code now}. A
+	 * password the person chose has no end, and neither has a one-time one that has no moment noted.
+	 */
+	boolean oneTimePasswordExpiredAt(Instant now) {
+		return passwordChangeRequired && oneTimePasswordExpiresAt != null && !now.isBefore(oneTimePasswordExpiresAt);
 	}
 
 	/**
@@ -228,6 +251,7 @@ class AppUser {
 	void choosePassword(String encodedPassword, Instant at) {
 		changePassword(encodedPassword);
 		this.passwordChangeRequired = false;
+		this.oneTimePasswordExpiresAt = null;
 		stampCredentials(at);
 	}
 
@@ -300,6 +324,11 @@ class AppUser {
 
 	boolean passwordChangeRequired() {
 		return passwordChangeRequired;
+	}
+
+	/** When the person's one-time password stops working, or null when they have none or theirs never does. */
+	Instant oneTimePasswordExpiresAt() {
+		return oneTimePasswordExpiresAt;
 	}
 
 	/**

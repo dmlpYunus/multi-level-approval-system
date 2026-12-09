@@ -2,6 +2,7 @@ package io.github.dmlpyunus.approvalsystem;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.dmlpyunus.approvalsystem.identity.LoginRefused;
 import io.github.dmlpyunus.approvalsystem.identity.SetupRefused;
 import io.github.dmlpyunus.approvalsystem.identity.UserRefused;
 import io.github.dmlpyunus.approvalsystem.integration.SystemRefused;
@@ -29,6 +30,11 @@ class RefusalReasonsTest {
 		assertThat(SetupRefused.Reason.values()).extracting(Enum::name)
 			.containsExactly("NO_ACCOUNT", "DEMO_DATA", "WRONG_PASSWORD", "CODE_LINKED", "CODE_NOT_FOR_ROLE",
 					"CODE_SETUP_RACE", "CODE_REFUSED", "CODE_USED", "CODE_LOCKED");
+	}
+
+	@Test
+	void theReasonOfALoginRefusedIsTheOneTheLoginPageWords() {
+		assertThat(LoginRefused.Reason.values()).extracting(Enum::name).containsExactly("ONE_TIME_PASSWORD_EXPIRED");
 	}
 
 	@Test

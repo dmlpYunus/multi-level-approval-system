@@ -1363,6 +1363,86 @@ class RealModeTests {
 		}
 	}
 
+	/** A one-time password works for the lifetime that is set, 72 hours, and never after it; a chosen one never ends. */
+	@Nested
+	class OneTimePasswordExpiry {
+
+		@Test
+		void anExpiredOneTimePasswordIsRefusedWithItsReason() {
+			AppUser person = saved(AppUser.requester(unique("requester"), "Requester", "requester@example.com",
+					"+905550000021"), OWN_PASSWORD, false);
+			UUID admin = linkedAdmin().id().value();
+			Instant given = Instant.now();
+			clock.hold(given);
+			String oneTimePassword = administration.resetPassword(admin, person.id().value());
+
+			clock.hold(given.plus(Duration.ofHours(71)));
+			assertThat(login(person.username(), oneTimePassword)).hasStatusOk();
+
+			clock.hold(given.plus(Duration.ofHours(72)).plusSeconds(1));
+			MvcTestResult expired = login(person.username(), oneTimePassword);
+			assertThat(expired).hasStatus(HttpStatus.UNAUTHORIZED);
+			assertThat(expired).bodyJson().extractingPath("$.reason").isEqualTo("ONE_TIME_PASSWORD_EXPIRED");
+		}
+
+		@Test
+		void aWrongPasswordStaysAPlainRefusalAfterTheExpiry() throws Exception {
+			AppUser person = saved(AppUser.requester(unique("requester"), "Requester", "requester@example.com",
+					"+905550000021"), OWN_PASSWORD, false);
+			UUID admin = linkedAdmin().id().value();
+			Instant given = Instant.now();
+			clock.hold(given);
+			administration.resetPassword(admin, person.id().value());
+
+			clock.hold(given.plus(Duration.ofHours(73)));
+			MvcTestResult wrong = login(person.username(), "not-the-one-time-password");
+			MvcTestResult unknown = login(unique("nobody"), "not-the-one-time-password");
+
+			assertThat(wrong).hasStatus(HttpStatus.UNAUTHORIZED);
+			assertThat(wrong).bodyJson().doesNotHavePath("$.reason");
+			assertThat(wrong.getResponse().getContentAsString()).isEqualTo(unknown.getResponse().getContentAsString());
+		}
+
+		@Test
+		void aChosenPasswordDoesNotExpire() {
+			AppUser person = saved(AppUser.requester(unique("requester"), "Requester", "requester@example.com",
+					"+905550000021"), OWN_PASSWORD, false);
+			UUID admin = linkedAdmin().id().value();
+			Instant given = Instant.now();
+			clock.hold(given);
+			String oneTimePassword = administration.resetPassword(admin, person.id().value());
+			String token = read(login(person.username(), oneTimePassword), "$.accessToken");
+			assertThat(post(token, "/api/auth/password", passwordChange(oneTimePassword, OWN_PASSWORD))).hasStatusOk();
+
+			clock.hold(given.plus(Duration.ofDays(400)));
+			assertThat(login(person.username(), OWN_PASSWORD)).hasStatusOk();
+			assertThat(jdbc.queryForObject("SELECT one_time_password_expires_at FROM app_user WHERE id = ?",
+					OffsetDateTime.class, person.id().value())).isNull();
+		}
+
+		@Test
+		void theFirstAdminsPasswordDoesNotExpire() {
+			assertThat(jdbc.queryForObject("SELECT password_change_required FROM app_user WHERE username = ?",
+					Boolean.class, ADMIN_USERNAME)).isNotNull();
+			assertThat(jdbc.queryForObject("SELECT one_time_password_expires_at FROM app_user WHERE username = ?",
+					OffsetDateTime.class, ADMIN_USERNAME)).isNull();
+		}
+
+		@Test
+		void aUserAnAdminAddsHasAOneTimePasswordThatExpires() {
+			UUID admin = linkedAdmin().id().value();
+			Instant added = Instant.now();
+			clock.hold(added);
+			var user = administration.add(admin, new NewUser("Added", unique("added"), "added@example.com",
+					"+905550000031", Role.REQUESTER, null));
+
+			clock.hold(added.plus(Duration.ofHours(73)));
+			MvcTestResult login = login(user.user().username(), user.oneTimePassword());
+			assertThat(login).hasStatus(HttpStatus.UNAUTHORIZED);
+			assertThat(login).bodyJson().extractingPath("$.reason").isEqualTo("ONE_TIME_PASSWORD_EXPIRED");
+		}
+	}
+
 	/** The credentials a token is issued against, and the changes that end the tokens issued before them. */
 	@Nested
 	class TokenEndings {

@@ -194,6 +194,23 @@ class MigrationTests {
 			.isInstanceOf(DataIntegrityViolationException.class);
 	}
 
+	@Test
+	void passwordsFromBeforeTheExpiryNeverExpire() {
+		jdbc.execute("DROP SCHEMA IF EXISTS " + SCHEMA + " CASCADE");
+		flyway("21").migrate();
+		jdbc.update("""
+				INSERT INTO upgrade_check.app_user (id, username, display_name, email, phone_number, role, active,
+					password_change_required)
+				VALUES ('5d1c3f7e-0000-4000-8000-0000000000f2'::uuid, 'waiting', 'Waiting', 'w@example.com',
+					'+900000000000', 'TRADER', true, true)
+				""");
+
+		flyway("latest").migrate();
+
+		assertThat(jdbc.queryForObject("SELECT one_time_password_expires_at FROM upgrade_check.app_user", Object.class))
+			.isNull();
+	}
+
 	/** The application's migrations, up to {@code target}, applied to the schema of this test. */
 	private Flyway flyway(String target) {
 		return Flyway.configure().dataSource(database).schemas(SCHEMA).locations("classpath:db/migration")

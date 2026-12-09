@@ -2,6 +2,7 @@ package io.github.dmlpyunus.approvalsystem;
 
 import io.github.dmlpyunus.approvalsystem.approval.ApprovalRuleViolation;
 import io.github.dmlpyunus.approvalsystem.approval.UnknownApprovalRequest;
+import io.github.dmlpyunus.approvalsystem.identity.LoginRefused;
 import io.github.dmlpyunus.approvalsystem.identity.SetupRefused;
 import io.github.dmlpyunus.approvalsystem.identity.UnknownUser;
 import io.github.dmlpyunus.approvalsystem.identity.UserRefused;
@@ -25,8 +26,8 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 /**
  * Turns business rule violations into RFC 9457 problem responses. The engine's carry the name of the rule in
- * {@code violation}, and the refusals of users, setup steps and systems carry theirs in {@code reason}: a client words
- * each one itself, and does not read the English of the detail.
+ * {@code violation}, and the refusals of users, logins, setup steps and systems carry theirs in {@code reason}: a
+ * client words each one itself, and does not read the English of the detail.
  */
 @RestControllerAdvice
 class ApiExceptionHandler {
@@ -59,6 +60,11 @@ class ApiExceptionHandler {
 			case CODE_LOCKED -> HttpStatus.TOO_MANY_REQUESTS;
 		};
 		return refusal(status, e.getMessage(), e.reason());
+	}
+
+	@ExceptionHandler
+	ProblemDetail loginRefused(LoginRefused e) {
+		return refusal(HttpStatus.UNAUTHORIZED, e.getMessage(), e.reason());
 	}
 
 	@ExceptionHandler

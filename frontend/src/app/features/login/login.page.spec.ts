@@ -375,6 +375,25 @@ describe('LoginPage', () => {
       expect(Array.from(el(fixture).querySelectorAll('input[aria-invalid], input[aria-describedby]'))).toEqual([]);
     });
 
+    it('says that a one-time password has expired, in both languages, when the server names that reason', async () => {
+      await configure(false);
+      const fixture = render();
+      await fixture.whenStable();
+
+      type(fixture, 'username', 'ada.admin');
+      type(fixture, 'password', 'one-time');
+      el(fixture).querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+      backend.expectOne('/api/auth/login').flush({ reason: 'ONE_TIME_PASSWORD_EXPIRED' }, { status: 401, statusText: 'Unauthorized' });
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      const alert = () => el(fixture).querySelector('[role="alert"]')!.textContent!.trim();
+      expect(alert()).toBe('Tek kullanımlık şifrenizin süresi doldu. Yöneticinizden yeni bir şifre isteyin.');
+      TestBed.inject(I18n).setLang('en');
+      fixture.detectChanges();
+      expect(alert()).toBe('Your one-time password has expired. Ask your admin for a new one.');
+    });
+
     it('shows the form alone when the server lists nobody', async () => {
       await configure(true);
       const fixture = render();

@@ -112,6 +112,7 @@ export const en: Record<MessageKey, string> = {
   'login.submit': 'Log in',
   'login.failed': 'Wrong username or password.',
   'login.unavailable': 'The login could not be completed.',
+  'login.oneTimePasswordExpired': 'Your one-time password has expired. Ask your admin for a new one.',
   'login.demoPassword': 'Demo password: demo',
   'login.expired': 'Your session has ended. Log in again.',
 

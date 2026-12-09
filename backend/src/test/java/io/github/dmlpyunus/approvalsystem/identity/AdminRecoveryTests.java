@@ -43,6 +43,8 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -141,6 +143,18 @@ class AdminRecoveryTests {
 		// the token they had ends
 		assertThat(me(token)).hasStatus(HttpStatus.UNAUTHORIZED);
 		assertThat(auditTrail.check().intact()).isTrue();
+	}
+
+	@Test
+	void recoveryGivesAPasswordThatExpires(CapturedOutput output) {
+		AppUser admin = linkedAdmin();
+		Instant before = Instant.now();
+
+		assertThat(recoveryOf(admin.username()).recover()).isEqualTo(AdminRecovery.DONE);
+
+		Instant expires = jdbc.queryForObject("SELECT one_time_password_expires_at FROM app_user WHERE id = ?",
+				OffsetDateTime.class, admin.id().value()).toInstant();
+		assertThat(expires).isBetween(before.plus(Duration.ofHours(72)), Instant.now().plus(Duration.ofHours(72)));
 	}
 
 	@Test

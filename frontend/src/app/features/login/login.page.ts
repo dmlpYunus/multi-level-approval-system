@@ -105,7 +105,7 @@ export class LoginPage {
   /** The row whose login is on its way, by its username; null while the form's is. */
   protected readonly busyRow = signal<string | null>(null);
   /** What the last login that failed says: the username or password was refused, or the login could not be made at all. */
-  protected readonly failure = signal<'login.failed' | 'login.unavailable' | null>(null);
+  protected readonly failure = signal<'login.failed' | 'login.unavailable' | 'login.oneTimePasswordExpired' | null>(null);
   /** The server refused the username and password typed in the form: both fields are marked so until either is typed in again or the next login starts. */
   protected readonly refused = signal(false);
 
@@ -131,7 +131,9 @@ export class LoginPage {
     } catch (error) {
       // the server refuses a wrong username or password with 401, and a blank one with 400; anything else is no answer on them
       const refused = error instanceof HttpErrorResponse && (error.status === 401 || error.status === 400);
-      this.failure.set(refused ? 'login.failed' : 'login.unavailable');
+      // a right one-time password whose time is over is told as that, the only refusal that says more than the 401
+      const expired = refused && error.error?.reason === 'ONE_TIME_PASSWORD_EXPIRED';
+      this.failure.set(expired ? 'login.oneTimePasswordExpired' : refused ? 'login.failed' : 'login.unavailable');
       // a row's login sends none of what the form holds, so only the form's own refusal is about its fields
       this.refused.set(refused && row === null);
     } finally {
