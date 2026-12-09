@@ -1,5 +1,6 @@
 /**
- * Users, their roles and approval levels, and the one-time codes that approvers and admins give with a decision.
+ * Users, their roles and approval levels, and the one-time codes that approvers and admins give with a decision, and
+ * admins with a change that asks for one.
  * Tells the approval engine who may approve, and checks the codes it is given, and tells the module that sends messages
  * how to reach the people with an open account, admins included.
  * <p>
@@ -18,7 +19,9 @@
  * demo accounts is refused, and with it a database that is in real use is, before anything is seeded.
  * <p>
  * Admins add, change, close and reopen users, and without the demo data give a person a new one-time password or take
- * their linked phone away. Each change is published as an {@link io.github.dmlpyunus.approvalsystem.audit.AdminChange},
+ * their linked phone away. Adding an approver or an admin, and both resets, ask for the admin's one-time code, which is
+ * checked after everything else that could refuse the change, so that a change that is bound to fail neither uses it up
+ * nor counts it. Each change is published as an {@link io.github.dmlpyunus.approvalsystem.audit.AdminChange},
  * which the audit trail records in the same transaction, with the values before and after where there are some, and
  * never a password or a key. Whoever changes a user locks them first, and closing a user locks the active admins too,
  * so that the system is never left without one. A token counts only while its person has an open account and has not

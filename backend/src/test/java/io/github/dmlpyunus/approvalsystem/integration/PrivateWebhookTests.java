@@ -3,6 +3,7 @@ package io.github.dmlpyunus.approvalsystem.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
+import io.github.dmlpyunus.approvalsystem.DemoCodes;
 import io.github.dmlpyunus.approvalsystem.DemoLogin;
 import io.github.dmlpyunus.approvalsystem.TestcontainersConfiguration;
 import io.github.dmlpyunus.approvalsystem.approval.ApprovalService;
@@ -25,6 +26,7 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -43,24 +45,35 @@ class PrivateWebhookTests {
 	@Autowired ConnectedSystems systems;
 	@Autowired ApprovalService approvals;
 
+	/** The address is refused before the admin's code is looked at: the code is not used up for it. */
 	@Test
 	void aSystemIsNotSavedWithAPrivateWebhookAddress() {
 		DemoLogin demo = new DemoLogin(mvc);
-		for (String address : List.of("http://127.0.0.1:9000/hook", "http://localhost:8080/hook", "http://[::1]/hook",
-				"http://169.254.169.254/latest/meta-data", "http://10.1.2.3:9000/approval")) {
-			MvcTestResult added = demo.as("admin", mvc.post().uri(ADMIN_SYSTEMS).contentType(MediaType.APPLICATION_JSON)
-				.content(body(unique("private"), address)));
+		DemoCodes.forget("admin");
+		try {
+			String code = DemoCodes.current(demo, "admin");
+			Map<String, Object> before = DemoCodes.stateOf("admin");
+			for (String address : List.of("http://127.0.0.1:9000/hook", "http://localhost:8080/hook",
+					"http://[::1]/hook", "http://169.254.169.254/latest/meta-data", "http://10.1.2.3:9000/approval")) {
+				MvcTestResult added = demo.as("admin", mvc.post().uri(ADMIN_SYSTEMS)
+					.contentType(MediaType.APPLICATION_JSON).content(body(unique("private"), address))
+					.header(DemoCodes.HEADER, code));
 
-			assertThat(added).as(address).hasStatus(HttpStatus.BAD_REQUEST);
-			assertThat(added).bodyJson().extractingPath("$.detail").asString().contains("webhook address");
+				assertThat(added).as(address).hasStatus(HttpStatus.BAD_REQUEST);
+				assertThat(added).bodyJson().extractingPath("$.detail").asString().contains("webhook address");
+			}
+			assertThat(DemoCodes.stateOf("admin")).isEqualTo(before);
+		}
+		finally {
+			DemoCodes.forget("admin");
 		}
 	}
 
 	@Test
 	void aSystemIsNotChangedToAPrivateWebhookAddress() {
 		DemoLogin demo = new DemoLogin(mvc);
-		MvcTestResult added = demo.as("admin", mvc.post().uri(ADMIN_SYSTEMS).contentType(MediaType.APPLICATION_JSON)
-			.content(body(unique("public"), "https://shop.example.com/hooks/approval")));
+		MvcTestResult added = demo.withCode("admin", mvc.post().uri(ADMIN_SYSTEMS)
+			.contentType(MediaType.APPLICATION_JSON).content(body(unique("public"), "https://shop.example.com/hooks/approval")));
 		assertThat(added).hasStatus(HttpStatus.CREATED);
 		String systemId = com.jayway.jsonpath.JsonPath.read(content(added), "$.system.id");
 
@@ -70,6 +83,20 @@ class PrivateWebhookTests {
 
 		assertThat(changed).hasStatus(HttpStatus.BAD_REQUEST);
 		assertThat(changed).bodyJson().extractingPath("$.detail").asString().contains("webhook address");
+	}
+
+	/** A system that is not there is looked for before its new address is checked: not found, whatever the address. */
+	@Test
+	void anUnknownSystemIsNotFoundWhateverItsNewAddress() {
+		DemoLogin demo = new DemoLogin(mvc);
+		String nobody = UUID.randomUUID().toString();
+
+		MvcTestResult changed = demo.as("admin", mvc.put().uri(ADMIN_SYSTEMS + "/{id}", nobody)
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"name\":\"Sistem\",\"requestTypeTr\":\"Talep\",\"webhookUrl\":\"http://127.0.0.1:9000/hook\"}"));
+
+		assertThat(changed).hasStatus(HttpStatus.NOT_FOUND);
+		assertThat(changed).bodyJson().extractingPath("$.detail").isEqualTo("No system with id " + nobody);
 	}
 
 	@Test

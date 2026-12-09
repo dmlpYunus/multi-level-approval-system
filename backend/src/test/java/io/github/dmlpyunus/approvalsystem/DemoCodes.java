@@ -12,11 +12,14 @@ import java.io.UnsupportedEncodingException;
 import java.util.Map;
 
 /**
- * The one-time code a demo person gives with a decision, read the way the web app reads it. Public, for the tests of
- * other packages. The codes of the demo people belong to every test, so what a test used is forgotten here when it
- * leaves the person without a code.
+ * The one-time code a demo person gives with a decision or an admin's change, read the way the web app reads it.
+ * Public, for the tests of other packages. The codes of the demo people belong to every test, so what a test used is
+ * forgotten here when it leaves the person without a code.
  */
 public final class DemoCodes {
+
+	/** The header that an admin's change that asks for their code carries it in. */
+	public static final String HEADER = "X-One-Time-Code";
 
 	/** The database of the whole test run, so that no test context is needed to reach it. */
 	private static final JdbcTemplate JDBC = new JdbcTemplate(new DriverManagerDataSource(
@@ -54,6 +57,21 @@ public final class DemoCodes {
 	public static Map<String, Object> stateOf(String username) {
 		return JDBC.queryForMap("SELECT last_step, failures, locked_until FROM user_code "
 				+ "WHERE user_id = (SELECT id FROM app_user WHERE username = ?)", username);
+	}
+
+	/** Six digits that are not {@code code}: the last digit changed, which no neighbouring step is likely to show. */
+	public static String wrongLike(String code) {
+		char last = code.charAt(code.length() - 1);
+		return code.substring(0, code.length() - 1) + (char) ('0' + (last - '0' + 1) % 10);
+	}
+
+	/**
+	 * Refused for its code, with {@code violation}: 429 for {@code CODE_LOCKED}, 403 for {@code CODE_REFUSED} and
+	 * {@code CODE_USED}.
+	 */
+	public static void assertRefusedFor(MvcTestResult answer, String violation) {
+		assertThat(answer).hasStatus(violation.equals("CODE_LOCKED") ? HttpStatus.TOO_MANY_REQUESTS : HttpStatus.FORBIDDEN);
+		assertThat(answer).bodyJson().extractingPath("$.violation").isEqualTo(violation);
 	}
 
 	/** The code in the answer of the demo endpoint, or null while the server accepts none. */

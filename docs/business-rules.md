@@ -39,6 +39,7 @@ Each severity level has its own policy. Admins change the rule of every level bu
 | `smsEnabled` | Approvers are also told by SMS of a new request and of the first reminder. | On or off. |
 
 - A change applies to the requests submitted after it. A pending request keeps the policy it was submitted under.
+- A change asks for the admin's one-time code ([section 14](#14-one-time-codes)).
 - Each change goes into the audit trail with the values before and after. Saving the rule a level already has records nothing.
 
 ### Required approvals
@@ -283,6 +284,7 @@ A connected system is another application that puts its requests behind the gate
   - change the name, the request type's names and the webhook address;
   - **renew the key**: a new key and a new secret together, shown once. The old ones stop working at once;
   - **close** the system, and open it again with the same code and the same key.
+- Connecting a system and renewing its key ask for the admin's one-time code ([section 14](#14-one-time-codes)).
 - A closed system's key is refused on every call: it can send no request, ask after none and cancel none. Its pending requests go on, and their outcomes still reach its webhook.
 - Renewing the key or closing the system changes no pending request.
 - A key that cannot be checked at all, as when the database cannot be reached, is answered 503, not 401: the system tries again later instead of taking its key for revoked.
@@ -332,13 +334,15 @@ A system sends `POST /api/requests` with its key as `Authorization: Bearer <key>
 - A code is a TOTP code (RFC 6238): HMAC-SHA1, 6 digits, steps of 30 seconds. The server works it out itself, from a secret it shares with the person's phone, and calls no outside service.
 - **When a code is asked:**
   - when an approver approves at a level with `otpRequired` (4 and 5 by default);
-  - on every bypass, whatever the request's level.
-- Rejecting asks for none, an admin's rejection included.
-- The code is checked on the server, in the same call as the decision. Calling the API directly does not skip it.
+  - on every bypass, whatever the request's level;
+  - when an admin adds an approver or an admin, resets a password or a code, changes the rule of a level, connects a system or renews a system's key. A stolen password alone does not make an approver, take an account over, weaken a level or connect a system.
+- Rejecting asks for none, an admin's rejection included, and neither do adding a trader or a requester and an admin's other changes.
+- The code is checked on the server, in the same call as the decision or the change; an admin's change takes it in the `X-One-Time-Code` header. Calling the API directly does not skip it.
 - The code of the current step is accepted, and so is the code of the step before or after it, for a phone whose clock is a little off. Spaces in a code are ignored.
 - **One use.** A code is accepted once. After it, that code and every earlier one are refused as used, and the next code is needed. A used code is not counted as a wrong one.
 - **The lock.** Five wrong codes in a row close code entry for that person for five minutes, to the right code too. A right code starts the count again.
 - A decision that cannot be made is refused before the code is looked at, so the code is neither used up nor counted: a request that is not pending or is past its deadline, an approver who is not eligible or has decided already, or a person's own request. A code that is accepted stays used even when the decision then fails, for example because the request was decided meanwhile. A wrong code stays counted whatever becomes of the decision.
+- An admin's change that cannot be made is refused the same way, before the code is looked at: a value that is not valid, a user, a level or a system that is not there, level 0, a username or a system's code that is taken, a system of the demo, a reset with the demo data on, or a code reset for someone who has no phone. A code that is accepted stays used when the change then fails, for example because another admin took the same username at the same moment.
 - Only approvers and admins have codes. The secrets are made by the server and kept encrypted, and nobody is shown one after it is set up.
 - **In the demo,** every approver and admin has a code that is ready. The screen shows the current code beside the field. It comes from an endpoint that exists only with the demo data and gives each person their own code alone.
 - **In real use,** an approver or an admin links a phone at their first login: an authenticator app takes a QR code, or a key typed by hand, and the first right code links it. No other screen opens until then. Linking follows the same rules: the tolerance, one use and the lock. A linked phone is not replaced by a new setup; an admin takes it away with a code reset ([section 15](#15-user-management)).
@@ -347,6 +351,7 @@ A system sends `POST /api/requests` with its key as `Authorization: Bearer <key>
 
 - The roles are Trader, Requester, Approver and Admin.
 - An admin adds a user with a name (at most 80 characters), a username (3 to 32 lower-case letters, digits, dots, underscores and hyphens, the first a letter or a digit, unique), an e-mail address (at most 120 characters), a phone number in international form (`+90…`), a role and, for an approver, an approval level.
+- Adding an approver or an admin asks for the admin's one-time code ([section 14](#14-one-time-codes)); adding a trader or a requester does not.
 - An admin can change a user's name, e-mail address, phone number and approval level. The username and the role never change.
 - In the demo, a user an admin adds logs in at once with the password `demo`, with a code that is ready. In real use, the admin is shown a one-time password once. At their first login the person chooses a password of their own, of at least 10 characters and at most 72 bytes, and an approver or an admin links a phone.
 - **Closing an account:**
@@ -360,6 +365,7 @@ A system sends `POST /api/requests` with its key as `Authorization: Bearer <key>
   - **Choosing a new password** (the demo refuses this step, as its people share a password) ends the person's other sessions, as a reset does: an open live stream is closed, and any other call with an older token is refused. The session that chose it goes on with the token in the answer.
   - **Reset the password:** the admin is shown a new one-time password once. The old password stops working, the person's sessions end (an open live stream is closed), and they choose a password of their own at their next login.
   - **Reset the code:** the person's phone is taken away and their sessions end (an open live stream is closed). They link a phone again at their next login, and an approver is not eligible for new requests until they have.
+  - Both resets ask for the admin's one-time code ([section 14](#14-one-time-codes)).
 - While the demo data is on, the demo's own accounts stay as they were shipped: they cannot be changed, closed or reopened. The people an admin adds can.
 - Every change goes into the audit trail ([section 11](#11-audit-trail)).
 

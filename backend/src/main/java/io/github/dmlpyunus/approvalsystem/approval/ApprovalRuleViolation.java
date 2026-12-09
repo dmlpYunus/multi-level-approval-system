@@ -1,6 +1,9 @@
 package io.github.dmlpyunus.approvalsystem.approval;
 
-/** Thrown when an action on an approval request breaks one of the business rules. */
+/**
+ * Thrown when an action on an approval request breaks one of the business rules, and when the one-time code that a
+ * decision or an admin's change asks for is not accepted, see {@link CodeVerifier#requireAccepted}.
+ */
 public class ApprovalRuleViolation extends RuntimeException {
 
 	public enum Violation {
@@ -18,7 +21,7 @@ public class ApprovalRuleViolation extends RuntimeException {
 		REASON_REQUIRED,
 		/** Only the requester may do this. */
 		NOT_REQUESTER,
-		/** The one-time code the decision needs is missing or wrong. */
+		/** The one-time code the decision or the admin's change needs is missing or wrong. */
 		CODE_REFUSED,
 		/** The one-time code is right but was used before, it or a later one: the next code is needed. */
 		CODE_USED,

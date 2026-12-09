@@ -510,12 +510,12 @@ class LiveUpdatesTests {
 	record Added(String id, String username) {
 	}
 
-	/** An admin that another admin added, who logs in at once with the demo data. */
+	/** An admin that another admin added, with their code, who logs in at once with the demo data. */
 	private Added addAdmin() throws Exception {
 		String username = "live-" + UUID.randomUUID().toString().substring(0, 8);
-		String added = call("admin", "POST", "/api/admin/users", "{\"displayName\":\"Ikinci Yönetici\",\"username\":\""
-				+ username + "\",\"email\":\"" + username + "@example.com\",\"phoneNumber\":\"+905550000123\","
-				+ "\"role\":\"ADMIN\",\"approvalLevel\":null}");
+		String added = send(token("admin"), "POST", "/api/admin/users", "{\"displayName\":\"Ikinci Yönetici\","
+				+ "\"username\":\"" + username + "\",\"email\":\"" + username + "@example.com\",\"phoneNumber\":"
+				+ "\"+905550000123\",\"role\":\"ADMIN\",\"approvalLevel\":null}", demoCode("admin"));
 		return new Added(read(added, "$.user.id"), username);
 	}
 
@@ -565,11 +565,19 @@ class LiveUpdatesTests {
 
 	/** A call with a bearer token: a user's, or the key of a connected system. */
 	private String send(String bearer, String method, String path, String json) throws Exception {
+		return send(bearer, method, path, json, null);
+	}
+
+	/** A call with a bearer token and, unless it is null, an admin's one-time code in the header that asks for it. */
+	private String send(String bearer, String method, String path, String json, String code) throws Exception {
 		HttpRequest.Builder request = HttpRequest.newBuilder(uri(path))
 			.header("Authorization", "Bearer " + bearer)
 			.method(method, json == null ? BodyPublishers.noBody() : BodyPublishers.ofString(json));
 		if (json != null) {
 			request.header("Content-Type", "application/json");
+		}
+		if (code != null) {
+			request.header(DemoCodes.HEADER, code);
 		}
 		HttpResponse<String> response = http.send(request.build(), BodyHandlers.ofString());
 		assertThat(response.statusCode()).as("%s %s", method, path).isBetween(200, 299);

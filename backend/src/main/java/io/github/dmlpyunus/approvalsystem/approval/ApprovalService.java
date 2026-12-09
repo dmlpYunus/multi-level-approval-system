@@ -300,29 +300,9 @@ public class ApprovalService {
 			return read;
 		});
 		if (asksForCode.test(request)) {
-			requireAccepted(person, code);
+			CodeVerifier.requireAccepted(codes, person, code);
 		}
 		transactions.executeWithoutResult(status -> update(id, decision));
-	}
-
-	/** Fails unless the verifier accepts the code. Anything but a plain acceptance is a refusal. */
-	private void requireAccepted(UserId person, String code) {
-		// no code is no attempt: the verifier counts the codes it is given, and this one was not given
-		if (code == null || code.isBlank()) {
-			throw new ApprovalRuleViolation(Violation.CODE_REFUSED, "A one-time code is required");
-		}
-		CodeVerdict verdict = codes.verify(person, code);
-		if (verdict == CodeVerdict.LOCKED) {
-			throw new ApprovalRuleViolation(Violation.CODE_LOCKED,
-					"Too many wrong one-time codes in a row: code entry is closed for a while");
-		}
-		if (verdict == CodeVerdict.USED) {
-			throw new ApprovalRuleViolation(Violation.CODE_USED,
-					"The one-time code was used already: the next one is needed");
-		}
-		if (verdict != CodeVerdict.ACCEPTED) {
-			throw new ApprovalRuleViolation(Violation.CODE_REFUSED, "The one-time code was not accepted");
-		}
 	}
 
 	/**

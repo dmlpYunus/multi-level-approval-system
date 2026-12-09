@@ -417,7 +417,7 @@ class InboxTests {
 	/** Adds a user who logs in at once, as the demo data has it. The caller closes them: the database is shared. */
 	private Added addUser(String role, Integer level, String displayName) {
 		String username = "inbox-" + UUID.randomUUID().toString().substring(0, 8);
-		MvcTestResult added = demo.as("admin", mvc.post().uri("/api/admin/users")
+		MvcTestResult added = demo.withCode("admin", mvc.post().uri("/api/admin/users")
 			.contentType(MediaType.APPLICATION_JSON)
 			.content("{\"displayName\":\"" + displayName + "\",\"username\":\"" + username + "\",\"email\":\"" + username
 					+ "@example.com\",\"phoneNumber\":\"" + PHONE + "\",\"role\":\"" + role + "\",\"approvalLevel\":"

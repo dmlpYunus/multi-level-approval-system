@@ -12,6 +12,7 @@ import static org.assertj.core.api.Assumptions.assumeThat;
 import com.jayway.jsonpath.JsonPath;
 import com.jayway.jsonpath.PathNotFoundException;
 import io.github.dmlpyunus.approvalsystem.ApprovalSystemApplication;
+import io.github.dmlpyunus.approvalsystem.DemoCodes;
 import io.github.dmlpyunus.approvalsystem.TestTokens;
 import io.github.dmlpyunus.approvalsystem.approval.ApprovalService;
 import io.github.dmlpyunus.approvalsystem.approval.CodeVerdict;
@@ -19,6 +20,7 @@ import io.github.dmlpyunus.approvalsystem.approval.RequestId;
 import io.github.dmlpyunus.approvalsystem.approval.SubjectRef;
 import io.github.dmlpyunus.approvalsystem.approval.UserId;
 import io.github.dmlpyunus.approvalsystem.audit.AuditTrail;
+import io.github.dmlpyunus.approvalsystem.secrets.SecretCipher;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Nested;
@@ -170,6 +172,7 @@ class RealModeTests {
 	@Autowired PlatformTransactionManager transactionManager;
 	@Autowired SteerableClock clock;
 	@Autowired EndedTokens ended;
+	@Autowired SecretCipher cipher;
 
 	/** The admins that a test made to manage users with, who are removed when it ends. */
 	final List<UUID> admins = new ArrayList<>();
@@ -1055,7 +1058,7 @@ class RealModeTests {
 			String admin = tokenOf(login(linkedAdmin().username(), OWN_PASSWORD));
 			String username = unique("added");
 
-			MvcTestResult added = post(admin, "/api/admin/users", newUser(username, "APPROVER", 2));
+			MvcTestResult added = postWithCode(admin, "/api/admin/users", newUser(username, "APPROVER", 2));
 
 			assertThat(added).hasStatus(HttpStatus.CREATED);
 			// a password is not kept by a browser or a proxy
@@ -1144,12 +1147,12 @@ class RealModeTests {
 		void aResetPasswordEndsTheSessions() {
 			String admin = tokenOf(login(linkedAdmin().username(), OWN_PASSWORD));
 			String username = unique("reset");
-			MvcTestResult added = post(admin, "/api/admin/users", newUser(username, "APPROVER", 2));
+			MvcTestResult added = postWithCode(admin, "/api/admin/users", newUser(username, "APPROVER", 2));
 			String id = read(added, "$.user.id");
 			String session = completeSetup(username, read(added, "$.oneTimePassword"));
 			assertThat(get(session, "/api/approvals/pending")).hasStatusOk();
 
-			MvcTestResult reset = post(admin, "/api/admin/users/" + id + "/reset-password", null);
+			MvcTestResult reset = postWithCode(admin, "/api/admin/users/" + id + "/reset-password", null);
 
 			assertThat(reset).hasStatusOk();
 			assertThat(reset.getResponse().getHeader(HttpHeaders.CACHE_CONTROL)).contains("no-store");
@@ -1172,7 +1175,7 @@ class RealModeTests {
 			assertThat(get(completeSetup(username, fresh), "/api/approvals/pending")).hasStatusOk();
 
 			// each reset makes a one-time password of its own
-			assertThat(read(post(admin, "/api/admin/users/" + id + "/reset-password", null), "$.oneTimePassword"))
+			assertThat(read(postWithCode(admin, "/api/admin/users/" + id + "/reset-password", null), "$.oneTimePassword"))
 				.matches(ONE_TIME_PASSWORD_FORMAT).isNotEqualTo(fresh);
 
 			// the trail says who did it, and not what the password is
@@ -1187,7 +1190,7 @@ class RealModeTests {
 		void aResetCodeMakesTheApproverIneligibleUntilLinked() {
 			String admin = tokenOf(login(linkedAdmin().username(), OWN_PASSWORD));
 			String username = unique("reset");
-			MvcTestResult added = post(admin, "/api/admin/users", newUser(username, "APPROVER", 1));
+			MvcTestResult added = postWithCode(admin, "/api/admin/users", newUser(username, "APPROVER", 1));
 			String id = read(added, "$.user.id");
 			UserId person = new UserId(UUID.fromString(id));
 			String session = completeSetup(username, read(added, "$.oneTimePassword"));
@@ -1195,7 +1198,7 @@ class RealModeTests {
 					"A request before the reset");
 			assertThat(approvals.eligibleApprovers(earlier)).contains(person);
 
-			MvcTestResult reset = post(admin, "/api/admin/users/" + id + "/reset-code", null);
+			MvcTestResult reset = postWithCode(admin, "/api/admin/users/" + id + "/reset-code", null);
 
 			assertThat(reset).hasStatus(HttpStatus.NO_CONTENT);
 			assertThat(reset).body().isEmpty();
@@ -1243,8 +1246,10 @@ class RealModeTests {
 			String id = read(added, "$.user.id");
 			String session = completeSetup(username, read(added, "$.oneTimePassword"));
 			int entries = trailEntries(admin, id).size();
+			String code = codeOf(admin);
+			Map<String, Object> before = codeStateOf(admin);
 
-			MvcTestResult refused = post(admin, "/api/admin/users/" + id + "/reset-code", null);
+			MvcTestResult refused = postWith(admin, code, "/api/admin/users/" + id + "/reset-code", null);
 
 			assertThat(refused).hasStatus(HttpStatus.CONFLICT);
 			assertThat(refused).bodyJson().extractingPath("$.detail")
@@ -1253,19 +1258,87 @@ class RealModeTests {
 			// nothing happened to them: no entry, and their session goes on
 			assertThat(trailEntries(admin, id)).hasSize(entries);
 			assertThat(get(session, "/api/orders")).hasStatusOk();
+			// the refusal came before the admin's code was looked at: it was not used up
+			assertThat(codeStateOf(admin)).isEqualTo(before);
+			assertThat(postWith(admin, code, "/api/admin/users/" + id + "/reset-password", null)).hasStatusOk();
 		}
 
 		@Test
 		void aResetOfSomeoneWhoIsNotThereIsNotFound() {
 			String admin = tokenOf(login(linkedAdmin().username(), OWN_PASSWORD));
 			String nobody = UUID.randomUUID().toString();
+			String code = codeOf(admin);
+			Map<String, Object> before = codeStateOf(admin);
 
 			for (String reset : List.of("reset-password", "reset-code")) {
-				MvcTestResult answer = post(admin, "/api/admin/users/" + nobody + "/" + reset, null);
+				for (String sent : List.of(code, wrongCodeFor(keyOf(admin)))) {
+					MvcTestResult answer = postWith(admin, sent, "/api/admin/users/" + nobody + "/" + reset, null);
 
-				assertThat(answer).as(reset).hasStatus(HttpStatus.NOT_FOUND);
-				assertThat(answer).bodyJson().extractingPath("$.detail").isEqualTo("No user with id " + nobody);
+					assertThat(answer).as(reset).hasStatus(HttpStatus.NOT_FOUND);
+					assertThat(answer).bodyJson().extractingPath("$.detail").isEqualTo("No user with id " + nobody);
+				}
 			}
+			// looked for before the admin's code was looked at: the right one was not used up, the wrong one not counted
+			assertThat(codeStateOf(admin)).isEqualTo(before);
+		}
+
+		/**
+		 * A stolen password alone does not take an account over: both resets ask for the admin's one-time code, in the
+		 * X-One-Time-Code header. No code, or a blank one, is no attempt and is not counted; a wrong one is. A right code
+		 * is used up, and the same code again is told as used.
+		 */
+		@Test
+		void aResetTakesTheAdminsCode() {
+			AppUser approver = linkedApprover();
+			String id = approver.id().value().toString();
+			String admin = tokenOf(login(linkedAdmin().username(), OWN_PASSWORD));
+			String code = codeOf(admin);
+			String hash = passwordHashOf(approver.username());
+			int entries = trailEntries(admin, id).size();
+
+			for (String reset : List.of("reset-password", "reset-code")) {
+				String uri = "/api/admin/users/" + id + "/" + reset;
+				DemoCodes.assertRefusedFor(postWith(admin, null, uri, null), "CODE_REFUSED");
+				DemoCodes.assertRefusedFor(postWith(admin, " ", uri, null), "CODE_REFUSED");
+			}
+			assertThat(codeStateOf(admin)).containsEntry("failures", 0).containsEntry("last_step", null);
+			DemoCodes.assertRefusedFor(postWith(admin, wrongCodeFor(keyOf(admin)),
+					"/api/admin/users/" + id + "/reset-password", null), "CODE_REFUSED");
+			DemoCodes.assertRefusedFor(postWith(admin, wrongCodeFor(keyOf(admin)),
+					"/api/admin/users/" + id + "/reset-code", null), "CODE_REFUSED");
+			assertThat(codeStateOf(admin)).containsEntry("failures", 2);
+
+			// the password and the phone are as they were, and nothing was recorded
+			assertThat(passwordHashOf(approver.username())).isEqualTo(hash);
+			assertThat(codes.linked(approver.id())).isTrue();
+			assertThat(trailEntries(admin, id)).hasSize(entries);
+
+			assertThat(postWith(admin, code, "/api/admin/users/" + id + "/reset-password", null)).hasStatusOk();
+			// the code counted once
+			DemoCodes.assertRefusedFor(postWith(admin, code, "/api/admin/users/" + id + "/reset-code", null),
+					"CODE_USED");
+			assertThat(codes.linked(approver.id())).isTrue();
+			assertThat(trailEntries(admin, id)).extracting(entry -> entry.get("action")).containsOnlyOnce("PASSWORD_RESET")
+				.doesNotContain("CODE_RESET");
+		}
+
+		/** Adding an approver or an admin asks for the admin's code in real use too, and a trader needs none. */
+		@Test
+		void anApproverOrAnAdminIsAddedOnlyWithTheAdminsCode() {
+			String admin = tokenOf(login(linkedAdmin().username(), OWN_PASSWORD));
+			String code = codeOf(admin);
+
+			for (String role : List.of("APPROVER", "ADMIN")) {
+				String body = newUser(unique("added"), role, role.equals("APPROVER") ? 1 : null);
+				DemoCodes.assertRefusedFor(postWith(admin, null, "/api/admin/users", body), "CODE_REFUSED");
+				DemoCodes.assertRefusedFor(postWith(admin, wrongCodeFor(keyOf(admin)), "/api/admin/users", body),
+						"CODE_REFUSED");
+			}
+			assertThat(postWith(admin, null, "/api/admin/users", newUser(unique("trader"), "TRADER", null)))
+				.hasStatus(HttpStatus.CREATED);
+
+			assertThat(postWith(admin, code, "/api/admin/users", newUser(unique("approver"), "APPROVER", 1)))
+				.hasStatus(HttpStatus.CREATED);
 		}
 
 		/**
@@ -1578,11 +1651,13 @@ class RealModeTests {
 			Instant at = Instant.now().plusSeconds(5).truncatedTo(ChronoUnit.SECONDS).plusNanos(123_456_789);
 			clock.hold(at);
 
-			String first = read(post(admin, "/api/admin/users/" + id + "/reset-password", null), "$.oneTimePassword");
+			String first = read(postWithCode(admin, "/api/admin/users/" + id + "/reset-password", null),
+					"$.oneTimePassword");
 			assertThat(changedAtOf(username)).isEqualTo(at.truncatedTo(ChronoUnit.MICROS));
 			String betweenThem = tokenOf(login(username, first));
 			assertThat(get(betweenThem, "/api/auth/me")).hasStatusOk();
-			String second = read(post(admin, "/api/admin/users/" + id + "/reset-password", null), "$.oneTimePassword");
+			String second = read(postWithCode(admin, "/api/admin/users/" + id + "/reset-password", null),
+					"$.oneTimePassword");
 
 			// the stamp of the second change is not the first, though the clock has not moved: the token between them ends
 			assertThat(changedAtOf(username)).isEqualTo(at.truncatedTo(ChronoUnit.MICROS).plus(1, ChronoUnit.MICROS));
@@ -1612,7 +1687,7 @@ class RealModeTests {
 			String closed = unique("closed");
 			String closedId = read(post(admin, "/api/admin/users", newUser(closed, "TRADER", null)), "$.user.id");
 			String approver = unique("ended");
-			MvcTestResult added = post(admin, "/api/admin/users", newUser(approver, "APPROVER", 1));
+			MvcTestResult added = postWithCode(admin, "/api/admin/users", newUser(approver, "APPROVER", 1));
 			String approverId = read(added, "$.user.id");
 
 			// closing, and then opening again, which ends nothing
@@ -1624,9 +1699,10 @@ class RealModeTests {
 
 			// the two resets
 			ended.clear();
-			assertThat(post(admin, "/api/admin/users/" + approverId + "/reset-password", null)).hasStatusOk();
+			assertThat(postWithCode(admin, "/api/admin/users/" + approverId + "/reset-password", null)).hasStatusOk();
 			assertThat(ended.of(approverId)).hasSize(1);
-			assertThat(post(admin, "/api/admin/users/" + approverId + "/reset-code", null)).hasStatus(HttpStatus.NO_CONTENT);
+			assertThat(postWithCode(admin, "/api/admin/users/" + approverId + "/reset-code", null))
+				.hasStatus(HttpStatus.NO_CONTENT);
 			assertThat(ended.of(approverId)).hasSize(2);
 
 			// the person's own password change
@@ -1682,7 +1758,20 @@ class RealModeTests {
 	}
 
 	private MvcTestResult post(String token, String uri, String body) {
+		return postWith(token, null, uri, body);
+	}
+
+	/** Posts as the admin with {@code token}, with the code their phone shows now, in the header that asks for it. */
+	private MvcTestResult postWithCode(String token, String uri, String body) {
+		return postWith(token, codeOf(token), uri, body);
+	}
+
+	/** Posts with {@code code} in the header that an admin's change reads it from, or without it when it is null. */
+	private MvcTestResult postWith(String token, String code, String uri, String body) {
 		var request = mvc.post().uri(uri).header(HttpHeaders.AUTHORIZATION, "Bearer " + token);
+		if (code != null) {
+			request = request.header(DemoCodes.HEADER, code);
+		}
 		return (body == null ? request : request.contentType(MediaType.APPLICATION_JSON).content(body)).exchange();
 	}
 
@@ -1715,6 +1804,28 @@ class RealModeTests {
 	/** The code a phone that took {@code key} shows now. */
 	private static String codeFor(String key) {
 		return Totp.code(Base32.decode(key), Totp.stepAt(Instant.now()));
+	}
+
+	/**
+	 * The code that the phone of the person with {@code token} shows now, by the application's clock, which the server
+	 * accepts: what they used before is forgotten first, as {@code DemoCodes} does when it has to.
+	 */
+	private String codeOf(String token) {
+		UUID person = UUID.fromString(jwtDecoder.decode(token).getSubject());
+		jdbc.update("UPDATE user_code SET last_step = NULL, failures = 0, locked_until = NULL WHERE user_id = ?", person);
+		return Totp.code(Base32.decode(keyOf(token)), Totp.stepAt(clock.instant()));
+	}
+
+	/** The key that the phone of the person with {@code token} took, opened from the secret the server keeps sealed. */
+	private String keyOf(String token) {
+		UUID person = UUID.fromString(jwtDecoder.decode(token).getSubject());
+		return cipher.decrypt(userCodes.findById(person).orElseThrow().sealedSecret());
+	}
+
+	/** What the server remembers of the codes of the person with {@code token}: the last step, the failures, the lock. */
+	private Map<String, Object> codeStateOf(String token) {
+		return jdbc.queryForMap("SELECT last_step, failures, locked_until FROM user_code WHERE user_id = ?",
+				UUID.fromString(jwtDecoder.decode(token).getSubject()));
 	}
 
 	/** The codes that count now, and a step further on both sides, for a phone that took {@code key}. */

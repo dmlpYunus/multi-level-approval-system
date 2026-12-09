@@ -424,7 +424,7 @@ class SecurityTests {
 	@Test
 	void aClosedSystemsKeyIsRefusedLikeAnUnknownOne() {
 		// connected and closed as an admin does it: there is no other way in
-		MvcTestResult added = demo.as("admin", mvc.post().uri("/api/admin/systems")
+		MvcTestResult added = demo.withCode("admin", mvc.post().uri("/api/admin/systems")
 			.contentType(MediaType.APPLICATION_JSON)
 			.content("{\"name\":\"Test\",\"requestTypeTr\":\"Test talebi\",\"code\":\"test-"
 					+ UUID.randomUUID().toString().substring(0, 8) + "\"}"));

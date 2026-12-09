@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.jayway.jsonpath.JsonPath;
+import io.github.dmlpyunus.approvalsystem.DemoCodes;
 import io.github.dmlpyunus.approvalsystem.DemoLogin;
 import io.github.dmlpyunus.approvalsystem.TestTokens;
 import io.github.dmlpyunus.approvalsystem.TestcontainersConfiguration;
@@ -35,6 +36,7 @@ import java.text.Collator;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
@@ -51,7 +53,8 @@ import java.util.function.Supplier;
  * is on, so a user an admin adds logs in at once with the password demo, and the resets, which exist only in real use,
  * are refused (RealModeTests has those). The accounts of the demo itself stay as shipped, so every test that changes,
  * closes or opens someone does it to a user it added. The database is shared with the other tests: every user a test
- * adds has a username of its own, and nothing is assumed of the users there already are, except the demo ones.
+ * adds has a username of its own, and nothing is assumed of the users there already are, except the demo ones. The
+ * admin adds a user with the code the demo shows them, which an approver or an admin asks for.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -135,6 +138,103 @@ class UserAdministrationTests {
 				"phoneNumber: null -> " + PHONE, "role: null -> APPROVER", "approvalLevel: null -> 3");
 		// no password, and no hash of one, ever
 		assertThat(entry.toString()).doesNotContain("demo", "bcrypt", "password", "$2");
+	}
+
+	/**
+	 * A stolen password alone does not make an approver or an admin: adding one asks for the admin's one-time code, in
+	 * the X-One-Time-Code header. No code, or a blank one, is no attempt and is not counted; a wrong one is. A right
+	 * code is used up, and the same code again is told as used.
+	 */
+	@Test
+	void anApproverOrAnAdminIsAddedOnlyWithTheAdminsCode() {
+		DemoCodes.forget("admin");
+		try {
+			String code = DemoCodes.current(demo, "admin");
+			long users = jdbc.queryForObject("SELECT count(*) FROM app_user", Long.class);
+			long end = endOfTrail();
+
+			for (String body : List.of(user(unique("approver"), "APPROVER", 3), user(unique("admin"), "ADMIN", null))) {
+				DemoCodes.assertRefusedFor(addWith(null, body), "CODE_REFUSED");
+				DemoCodes.assertRefusedFor(addWith(" ", body), "CODE_REFUSED");
+			}
+			assertThat(DemoCodes.stateOf("admin")).containsEntry("failures", 0).containsEntry("last_step", null);
+			DemoCodes.assertRefusedFor(addWith(DemoCodes.wrongLike(code), user(unique("approver"), "APPROVER", 3)),
+					"CODE_REFUSED");
+			assertThat(DemoCodes.stateOf("admin")).containsEntry("failures", 1);
+
+			// nobody was added, and nothing was recorded
+			assertThat(jdbc.queryForObject("SELECT count(*) FROM app_user", Long.class)).isEqualTo(users);
+			assertThat(endOfTrail()).isEqualTo(end);
+
+			String username = unique("with-code");
+			MvcTestResult added = addWith(code, user(username, "APPROVER", 3));
+			assertThat(added).hasStatus(HttpStatus.CREATED);
+			assertThat(trailOf(read(added, "$.user.id"))).extracting(entry -> entry.get("action"))
+				.containsExactly("USER_ADDED");
+			// the code counted once
+			MvcTestResult again = addWith(code, user(unique("admin"), "ADMIN", null));
+			DemoCodes.assertRefusedFor(again, "CODE_USED");
+			assertThat(jdbc.queryForObject("SELECT count(*) FROM app_user", Long.class)).isEqualTo(users + 1);
+			assertThat(endOfTrail()).isEqualTo(end + 1);
+		}
+		finally {
+			DemoCodes.forget("admin");
+		}
+	}
+
+	/** A trader or a requester is added without the admin's code, and a code sent with them is not looked at. */
+	@Test
+	void aTraderOrARequesterIsAddedWithoutACode() {
+		DemoCodes.forget("admin");
+		try {
+			String code = DemoCodes.current(demo, "admin");
+
+			for (String role : List.of("TRADER", "REQUESTER")) {
+				assertThat(addWith(null, user(unique("no-code"), role, null))).as(role).hasStatus(HttpStatus.CREATED);
+				assertThat(addWith(DemoCodes.wrongLike(code), user(unique("no-code"), role, null))).as(role)
+					.hasStatus(HttpStatus.CREATED);
+				assertThat(addWith(code, user(unique("no-code"), role, null))).as(role).hasStatus(HttpStatus.CREATED);
+			}
+
+			// neither the wrong code nor the right one was looked at: the right one is still to be used
+			assertThat(DemoCodes.stateOf("admin")).containsEntry("failures", 0).containsEntry("last_step", null);
+			assertThat(addWith(code, user(unique("approver"), "APPROVER", 3))).hasStatus(HttpStatus.CREATED);
+		}
+		finally {
+			DemoCodes.forget("admin");
+		}
+	}
+
+	/**
+	 * A user that cannot be added is refused for that before the code is looked at, so a right code is not used up and
+	 * a wrong one is not counted.
+	 */
+	@Test
+	void anApproverWhoCannotBeAddedTakesNoCode() {
+		DemoCodes.forget("admin");
+		try {
+			String code = DemoCodes.current(demo, "admin");
+			Map<String, Object> before = DemoCodes.stateOf("admin");
+
+			for (String sent : List.of(code, DemoCodes.wrongLike(code))) {
+				// a level that is not there, and a level for an admin
+				assertThat(addWith(sent, user(unique("approver"), "APPROVER", 9))).hasStatus(HttpStatus.BAD_REQUEST);
+				assertThat(addWith(sent, user(unique("admin"), "ADMIN", 1))).hasStatus(HttpStatus.BAD_REQUEST);
+				// a body that is not valid
+				assertThat(addWith(sent, body("Name", "UPPER", "upper@example.com", PHONE, "APPROVER", 3)))
+					.hasStatus(HttpStatus.BAD_REQUEST);
+				// a username that is taken
+				MvcTestResult taken = addWith(sent, user("approver5", "APPROVER", 3));
+				assertThat(taken).hasStatus(HttpStatus.CONFLICT);
+				assertThat(taken).bodyJson().extractingPath("$.reason").isEqualTo("USERNAME_TAKEN");
+			}
+
+			assertThat(DemoCodes.stateOf("admin")).isEqualTo(before);
+			assertThat(addWith(code, user(unique("approver"), "APPROVER", 3))).hasStatus(HttpStatus.CREATED);
+		}
+		finally {
+			DemoCodes.forget("admin");
+		}
 	}
 
 	@Test
@@ -639,15 +739,24 @@ class UserAdministrationTests {
 		long end = endOfTrail();
 		String hash = jdbc.queryForObject("SELECT password_hash FROM app_user WHERE id = ?::uuid", String.class, id);
 
-		// the demo people share their passwords and their codes: nobody may take them from the others
-		for (String reset : List.of("reset-password", "reset-code")) {
-			MvcTestResult refused = demo.as("admin", mvc.post().uri(ADMIN_USERS + "/{id}/" + reset, id));
+		DemoCodes.forget("admin");
+		String code = DemoCodes.current(demo, "admin");
+		Map<String, Object> codeBefore = DemoCodes.stateOf("admin");
 
-			assertThat(refused).as(reset).hasStatus(HttpStatus.CONFLICT);
-			assertThat(refused).bodyJson().extractingPath("$.detail").isEqualTo("Not available with the demo data.");
-			assertThat(refused).bodyJson().extractingPath("$.reason").isEqualTo("DEMO_DATA");
+		// the demo people share their passwords and their codes: nobody may take them from the others. That is said
+		// before the admin's code is looked at: with no code, a wrong one or the right one
+		for (String reset : List.of("reset-password", "reset-code")) {
+			for (String sent : Arrays.asList(null, DemoCodes.wrongLike(code), code)) {
+				var request = mvc.post().uri(ADMIN_USERS + "/{id}/" + reset, id);
+				MvcTestResult refused = demo.as("admin", sent == null ? request : request.header(DemoCodes.HEADER, sent));
+
+				assertThat(refused).as(reset).hasStatus(HttpStatus.CONFLICT);
+				assertThat(refused).bodyJson().extractingPath("$.detail").isEqualTo("Not available with the demo data.");
+				assertThat(refused).bodyJson().extractingPath("$.reason").isEqualTo("DEMO_DATA");
+			}
 		}
 
+		assertThat(DemoCodes.stateOf("admin")).isEqualTo(codeBefore);
 		assertThat(endOfTrail()).isEqualTo(end);
 		assertThat(jdbc.queryForObject("SELECT password_hash FROM app_user WHERE id = ?::uuid", String.class, id))
 			.isEqualTo(hash);
@@ -811,8 +920,15 @@ class UserAdministrationTests {
 
 	// What the tests do as a person does
 
+	/** Adds a user as the admin does, with the code the demo shows them, which an approver or an admin asks for. */
 	private MvcTestResult add(String admin, String body) {
-		return demo.as(admin, mvc.post().uri(ADMIN_USERS).contentType(MediaType.APPLICATION_JSON).content(body));
+		return demo.withCode(admin, mvc.post().uri(ADMIN_USERS).contentType(MediaType.APPLICATION_JSON).content(body));
+	}
+
+	/** Adds a user as the demo admin, with {@code code} in the header, or without the header when it is null. */
+	private MvcTestResult addWith(String code, String body) {
+		var request = mvc.post().uri(ADMIN_USERS).contentType(MediaType.APPLICATION_JSON).content(body);
+		return demo.as("admin", code == null ? request : request.header(DemoCodes.HEADER, code));
 	}
 
 	private MvcTestResult change(String admin, String id, String body) {

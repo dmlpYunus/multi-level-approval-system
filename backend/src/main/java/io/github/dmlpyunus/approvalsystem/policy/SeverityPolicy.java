@@ -78,6 +78,22 @@ class SeverityPolicy {
 	}
 
 	/**
+	 * Fails unless the level may be given the rule {@code policy}, which {@link #change} checks first: level 0 always
+	 * passes without approval and stays as it is, and no other level passes without approval.
+	 *
+	 * @throws FixedLevel for level 0, which always passes without approval
+	 * @throws IllegalArgumentException for a rule that passes without approval, on any other level
+	 */
+	void requireChangeableTo(ApprovalPolicy policy) {
+		if (level == 0) {
+			throw new FixedLevel();
+		}
+		if (policy.quorum() instanceof QuorumRule.Auto) {
+			throw new IllegalArgumentException("Only level 0 passes without approval.");
+		}
+	}
+
+	/**
 	 * Gives the level the rule {@code policy} asks for, and says what that changed: a {@link Change} for each of
 	 * {@code quorum}, {@code timeoutSeconds}, {@code otpRequired} and {@code smsEnabled} that is not what it was, in that
 	 * order, with the values as text ({@code COUNT 2}, {@code MAJORITY}, {@code ALL}). It is empty when nothing changed.
@@ -86,12 +102,7 @@ class SeverityPolicy {
 	 * @throws IllegalArgumentException for a rule that passes without approval, on any other level
 	 */
 	List<Change> change(ApprovalPolicy policy) {
-		if (level == 0) {
-			throw new FixedLevel();
-		}
-		if (policy.quorum() instanceof QuorumRule.Auto) {
-			throw new IllegalArgumentException("Only level 0 passes without approval.");
-		}
+		requireChangeableTo(policy);
 		ApprovalPolicy before = toApprovalPolicy();
 		apply(policy);
 		List<Change> changes = new ArrayList<>();

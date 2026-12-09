@@ -8,6 +8,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 import com.jayway.jsonpath.JsonPath;
+import io.github.dmlpyunus.approvalsystem.DemoCodes;
 import io.github.dmlpyunus.approvalsystem.DemoLogin;
 import io.github.dmlpyunus.approvalsystem.approval.ApprovalService;
 import io.github.dmlpyunus.approvalsystem.approval.ApprovalStatus;
@@ -477,7 +478,7 @@ class MessageDeliveryTests {
 	}
 
 	@Test
-	void aNewRequestToAnApproverWhoseAccountWasClosedIsDropped() {
+	void aNewRequestToAnApproverWhoseAccountWasClosedIsDropped() throws Exception {
 		String title = title("Kapanan onaycı");
 		mailbox.refuse(title);
 		Added approver = addUser("APPROVER", 3, "Kapanan Onaycı");
@@ -504,7 +505,7 @@ class MessageDeliveryTests {
 	}
 
 	@Test
-	void anAlertToAnAdminWhoseAccountWasClosedIsDropped() {
+	void anAlertToAnAdminWhoseAccountWasClosedIsDropped() throws Exception {
 		String title = title("Kapanan yönetici");
 		mailbox.refuse(title);
 		Added second = addUser("ADMIN", null, "Kapanan Yönetici");
@@ -628,11 +629,13 @@ class MessageDeliveryTests {
 	}
 
 	/**
-	 * Adds a user who logs in at once, as the demo data has it. The test closes them, so that no other test meets them.
+	 * Adds a user who logs in at once, as the demo data has it, with the code of the admin, which an approver or an
+	 * admin asks for. The test closes them, so that no other test meets them.
 	 */
-	private Added addUser(String role, Integer level, String displayName) {
+	private Added addUser(String role, Integer level, String displayName) throws UnsupportedEncodingException {
 		String username = "delivery-" + UUID.randomUUID().toString().substring(0, 8);
 		MvcTestResult added = demo.as("admin", mvc.post().uri("/api/admin/users")
+			.header(DemoCodes.HEADER, code("admin"))
 			.contentType(MediaType.APPLICATION_JSON)
 			.content("{\"displayName\":\"" + displayName + "\",\"username\":\"" + username + "\",\"email\":\"" + username
 					+ "@example.com\",\"phoneNumber\":\"+905550000123\",\"role\":\"" + role + "\",\"approvalLevel\":"

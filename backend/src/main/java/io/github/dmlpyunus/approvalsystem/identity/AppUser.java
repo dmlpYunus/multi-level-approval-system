@@ -303,7 +303,7 @@ class AppUser {
 
 	/** Whether the person gives a one-time code with their decisions, and so must link a phone: approvers and admins. */
 	boolean givesCodes() {
-		return role == Role.APPROVER || role == Role.ADMIN;
+		return role.givesCodes();
 	}
 
 	/**

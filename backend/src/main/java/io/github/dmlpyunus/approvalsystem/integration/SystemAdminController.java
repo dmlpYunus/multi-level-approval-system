@@ -1,10 +1,13 @@
 package io.github.dmlpyunus.approvalsystem.integration;
 
+import io.github.dmlpyunus.approvalsystem.approval.CodeVerifier;
 import io.github.dmlpyunus.approvalsystem.integration.SystemAdministration.AddedSystem;
 import io.github.dmlpyunus.approvalsystem.integration.SystemAdministration.RenewedKey;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -14,6 +17,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -24,11 +28,21 @@ import java.util.UUID;
 /** Everything here is for admins. */
 @Tag(name = "System administration", description = "Admins connect, change, renew the key of, close and reopen the "
 		+ "systems that send requests to the gate. A refusal is a 409 whose problem detail names its reason: "
-		+ "CODE_TAKEN, or DEMO_DATA for a system of the demo itself.")
+		+ "CODE_TAKEN, or DEMO_DATA for a system of the demo itself. Connecting a system and renewing a key ask for the "
+		+ "admin's one-time code in the X-One-Time-Code header: a code that is not accepted is a 403 or a 429 whose "
+		+ "problem detail names it as its violation, CODE_REFUSED, CODE_USED or CODE_LOCKED.")
 @RestController
 @RequestMapping("/api/admin/systems")
 @PreAuthorize("hasRole('ADMIN')")
 class SystemAdminController {
+
+	/** What a change that asks for the admin's one-time code says of it. */
+	private static final String CODE = " The admin's one-time code goes in the X-One-Time-Code header, of at most 32 "
+			+ "characters (400 otherwise). Without it, or with a code that is wrong, the answer is 403 with the "
+			+ "violation CODE_REFUSED; with a code that was used before, 403 with CODE_USED: the next code is needed. "
+			+ "After too many wrong codes in a row, code entry is closed for a while: 429 with CODE_LOCKED, to the right "
+			+ "code too. Every other refusal comes before the code is checked, so the code is neither used up nor "
+			+ "counted for it.";
 
 	private final SystemAdministration administration;
 
@@ -56,11 +70,16 @@ class SystemAdminController {
 					+ "also by a closed system, is a 409, also when two admins add it at the same moment. The answer "
 					+ "holds the system, its key (mlas_...) and its webhook secret (whsec_...): the only time either "
 					+ "is shown. The gate keeps the hash of the key and the secret sealed, and the audit trail never "
-					+ "holds either. The change goes into the audit trail with the values the system began with.")
+					+ "holds either. The change goes into the audit trail with the values the system began with." + CODE
+					+ " A code that is accepted is used up even when the system is then refused: a 409 because the same "
+					+ "code was taken at the same moment.")
 	@PostMapping
 	@ResponseStatus(HttpStatus.CREATED)
-	AddedSystem connect(@AuthenticationPrincipal Jwt caller, @Valid @RequestBody NewSystem body) {
-		return administration.add(adminOf(caller), body);
+	AddedSystem connect(@AuthenticationPrincipal Jwt caller, @Valid @RequestBody NewSystem body,
+			@Parameter(description = "The admin's one-time code")
+			@RequestHeader(name = CodeVerifier.HEADER, required = false)
+			@Size(max = CodeVerifier.MAX_CODE_LENGTH) String oneTimeCode) {
+		return administration.add(adminOf(caller), body, oneTimeCode);
 	}
 
 	@Operation(summary = "Admin: change a system's name, its request type's names or its webhook address",
@@ -85,10 +104,13 @@ class SystemAdminController {
 					+ "system stay as they are. A closed system can be given a new key too, and it is refused until "
 					+ "the system is opened again. With the demo data on, the systems of the demo itself stay as "
 					+ "shipped (409), and a system that is not there is not found (404). The change goes into the "
-					+ "audit trail, without the key, its hash or the secret.")
+					+ "audit trail, without the key, its hash or the secret." + CODE)
 	@PostMapping("/{id}/renew-key")
-	RenewedKey renewKey(@PathVariable UUID id, @AuthenticationPrincipal Jwt caller) {
-		return administration.renewKey(adminOf(caller), id);
+	RenewedKey renewKey(@PathVariable UUID id, @AuthenticationPrincipal Jwt caller,
+			@Parameter(description = "The admin's one-time code")
+			@RequestHeader(name = CodeVerifier.HEADER, required = false)
+			@Size(max = CodeVerifier.MAX_CODE_LENGTH) String oneTimeCode) {
+		return administration.renewKey(adminOf(caller), id, oneTimeCode);
 	}
 
 	@Operation(summary = "Admin: close a system",

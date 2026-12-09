@@ -1,16 +1,25 @@
 package io.github.dmlpyunus.approvalsystem.approval;
 
+import io.github.dmlpyunus.approvalsystem.approval.ApprovalRuleViolation.Violation;
+
 /**
- * Checks the one-time code a person gives with a decision. Implemented outside the engine, for example by the
- * identity module.
+ * Checks the one-time code a person gives with a decision, or an admin with a change that asks for it. Implemented
+ * outside the engine, for example by the identity module.
  */
 public interface CodeVerifier {
 
 	/**
 	 * The most characters a code may be given in: six digits and the whitespace that a person or an app puts around
-	 * them and between them fit many times over. A body with a longer code is refused before anything is checked.
+	 * them and between them fit many times over. A body or a header with a longer code is refused before anything is
+	 * checked.
 	 */
 	int MAX_CODE_LENGTH = 32;
+
+	/**
+	 * The header an admin's change carries the admin's code in, where the body is the thing that changes or there is
+	 * none: adding an approver or an admin, a reset, a rule, a system or a system's key.
+	 */
+	String HEADER = "X-One-Time-Code";
 
 	/**
 	 * Checks the code a person gave. A wrong code is counted against the person, and a right one is used up, even when
@@ -18,4 +27,32 @@ public interface CodeVerifier {
 	 * was used before is told as used ({@link CodeVerdict#USED}): it is not a wrong one and is not counted.
 	 */
 	CodeVerdict verify(UserId user, String code);
+
+	/**
+	 * Fails unless {@code codes} accepts the code that {@code person} gave. A code that is missing or wrong fails with
+	 * {@link Violation#CODE_REFUSED}, a right one that was used before with {@link Violation#CODE_USED}, and one given
+	 * while code entry is closed with {@link Violation#CODE_LOCKED}. A missing or blank code is no attempt, and is not
+	 * counted; any other is checked by {@link #verify}, in its transaction of its own.
+	 * <p>
+	 * Static, and not a default method: a default method runs on the object behind the proxy of a Spring bean, and its
+	 * call to {@code verify} would not pass the proxy, nor open the transaction that keeps a wrong code counted.
+	 */
+	static void requireAccepted(CodeVerifier codes, UserId person, String code) {
+		// no code is no attempt: the verifier counts the codes it is given, and this one was not given
+		if (code == null || code.isBlank()) {
+			throw new ApprovalRuleViolation(Violation.CODE_REFUSED, "A one-time code is required");
+		}
+		CodeVerdict verdict = codes.verify(person, code);
+		if (verdict == CodeVerdict.LOCKED) {
+			throw new ApprovalRuleViolation(Violation.CODE_LOCKED,
+					"Too many wrong one-time codes in a row: code entry is closed for a while");
+		}
+		if (verdict == CodeVerdict.USED) {
+			throw new ApprovalRuleViolation(Violation.CODE_USED,
+					"The one-time code was used already: the next one is needed");
+		}
+		if (verdict != CodeVerdict.ACCEPTED) {
+			throw new ApprovalRuleViolation(Violation.CODE_REFUSED, "The one-time code was not accepted");
+		}
+	}
 }

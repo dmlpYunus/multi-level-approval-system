@@ -26,8 +26,9 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 /**
  * Turns business rule violations into RFC 9457 problem responses. The engine's carry the name of the rule in
- * {@code violation}, and the refusals of users, logins, setup steps and systems carry theirs in {@code reason}: a
- * client words each one itself, and does not read the English of the detail.
+ * {@code violation}, as does a one-time code that an admin's change does not accept, and the refusals of users, logins,
+ * setup steps and systems carry theirs in {@code reason}: a client words each one itself, and does not read the English
+ * of the detail.
  */
 @RestControllerAdvice
 class ApiExceptionHandler {

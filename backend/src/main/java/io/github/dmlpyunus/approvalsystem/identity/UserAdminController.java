@@ -1,9 +1,12 @@
 package io.github.dmlpyunus.approvalsystem.identity;
 
+import io.github.dmlpyunus.approvalsystem.approval.CodeVerifier;
 import io.github.dmlpyunus.approvalsystem.identity.UserAdministration.AddedUser;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -13,6 +16,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -24,11 +28,21 @@ import java.util.UUID;
 @Tag(name = "User administration", description = "Admins add, change, close and reopen users, and without the demo "
 		+ "data reset a person's password or code. A refusal is a 409 whose problem detail names its reason: "
 		+ "USERNAME_TAKEN, OWN_ACCOUNT, LAST_ADMIN, NO_PHONE_FOR_ROLE, or DEMO_DATA, for an account of the demo itself "
-		+ "and for a reset with the demo data on.")
+		+ "and for a reset with the demo data on. Adding an approver or an admin, and both resets, ask for the admin's "
+		+ "one-time code in the X-One-Time-Code header: a code that is not accepted is a 403 or a 429 whose problem "
+		+ "detail names it as its violation, CODE_REFUSED, CODE_USED or CODE_LOCKED.")
 @RestController
 @RequestMapping("/api/admin/users")
 @PreAuthorize("hasRole('ADMIN')")
 class UserAdminController {
+
+	/** What a change that asks for the admin's one-time code says of it. */
+	private static final String CODE = " The admin's one-time code goes in the X-One-Time-Code header, of at most 32 "
+			+ "characters (400 otherwise). Without it, or with a code that is wrong, the answer is 403 with the "
+			+ "violation CODE_REFUSED; with a code that was used before, 403 with CODE_USED: the next code is needed. "
+			+ "After too many wrong codes in a row, code entry is closed for a while: 429 with CODE_LOCKED, to the right "
+			+ "code too. Every other refusal comes before the code is checked, so the code is neither used up nor "
+			+ "counted for it.";
 
 	private final UserAdministration administration;
 
@@ -58,11 +72,17 @@ class UserAdminController {
 					+ "four groups, for the admin to hand over: this answer is the only time it is shown, it is kept "
 					+ "only as a hash, and the person replaces it with a password of their own at their first login, "
 					+ "where an approver or an admin also links a phone. The change goes into the audit trail with the "
-					+ "values the user began with.")
+					+ "values the user began with. Adding an approver or an admin asks for the admin's code; adding a "
+					+ "trader or a requester does not, and a code sent with one is not looked at." + CODE
+					+ " A code that is accepted is used up even when the user is then refused: a 409 because the same "
+					+ "username was taken at the same moment.")
 	@PostMapping
 	@ResponseStatus(HttpStatus.CREATED)
-	AddedUser add(@AuthenticationPrincipal Jwt caller, @Valid @RequestBody NewUser body) {
-		return administration.add(adminOf(caller), body);
+	AddedUser add(@AuthenticationPrincipal Jwt caller, @Valid @RequestBody NewUser body,
+			@Parameter(description = "The admin's one-time code, for an approver or an admin")
+			@RequestHeader(name = CodeVerifier.HEADER, required = false)
+			@Size(max = CodeVerifier.MAX_CODE_LENGTH) String code) {
+		return administration.add(adminOf(caller), body, code);
 	}
 
 	@Operation(summary = "Admin: change a user",
@@ -105,10 +125,13 @@ class UserAdminController {
 					+ "The password the person has stops logging in, every token they hold ends at its next call, and "
 					+ "oneTimePassword, in this answer, is the new one: the only time it is shown, and replaced by the "
 					+ "person's own at their next login, which counts at once. A user who is not there is not found "
-					+ "(404). The change goes into the audit trail, without the password.")
+					+ "(404). The change goes into the audit trail, without the password." + CODE)
 	@PostMapping("/{id}/reset-password")
-	ResetPassword resetPassword(@PathVariable UUID id, @AuthenticationPrincipal Jwt caller) {
-		return new ResetPassword(administration.resetPassword(adminOf(caller), id));
+	ResetPassword resetPassword(@PathVariable UUID id, @AuthenticationPrincipal Jwt caller,
+			@Parameter(description = "The admin's one-time code")
+			@RequestHeader(name = CodeVerifier.HEADER, required = false)
+			@Size(max = CodeVerifier.MAX_CODE_LENGTH) String code) {
+		return new ResetPassword(administration.resetPassword(adminOf(caller), id, code));
 	}
 
 	@Operation(summary = "Admin: take a user's linked phone away",
@@ -116,11 +139,14 @@ class UserAdminController {
 					+ "person's code is removed, every token they hold ends at its next call, and they link a phone "
 					+ "again at their next login; an approver is not among the approvers of a new request until they "
 					+ "have. Only approvers and admins have a phone (409 otherwise), and a user who is not there is "
-					+ "not found (404). The change goes into the audit trail.")
+					+ "not found (404). The change goes into the audit trail." + CODE)
 	@PostMapping("/{id}/reset-code")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
-	void resetCode(@PathVariable UUID id, @AuthenticationPrincipal Jwt caller) {
-		administration.resetCode(adminOf(caller), id);
+	void resetCode(@PathVariable UUID id, @AuthenticationPrincipal Jwt caller,
+			@Parameter(description = "The admin's one-time code")
+			@RequestHeader(name = CodeVerifier.HEADER, required = false)
+			@Size(max = CodeVerifier.MAX_CODE_LENGTH) String code) {
+		administration.resetCode(adminOf(caller), id, code);
 	}
 
 	private static UUID adminOf(Jwt caller) {

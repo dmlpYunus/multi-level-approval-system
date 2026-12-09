@@ -33,6 +33,11 @@ public record DemoLogin(MockMvcTester mvc) {
 		return request.header(HttpHeaders.AUTHORIZATION, "Bearer " + token(username)).exchange();
 	}
 
+	/** Sends the request as the demo user, with the code the demo shows them in {@link DemoCodes#HEADER}. */
+	public MvcTestResult withCode(String username, MockMvcRequestBuilder request) {
+		return as(username, request.header(DemoCodes.HEADER, DemoCodes.current(this, username)));
+	}
+
 	/** Places an order as the demo trader. Only staff see its approval request, so an admin looks it up. */
 	String approvalRequestOfNewOrder(String order) {
 		String orderId = read(

@@ -682,19 +682,19 @@ Hiçbir kayıt bir şifre, bir anahtar, bir anahtarın hash'i ya da bir sır tut
 | `POST` | `/api/approvals/{id}/bypass` | yönetici | Gerekçe ve kodla tek başına onaylar: `204` |
 | `POST` | `/api/approvals/{id}/admin-reject` | yönetici | Gerekçeyle tek başına reddeder: `204` |
 | `GET` | `/api/policies` | onaycı, yönetici | Her önem seviyesi ve kuralı |
-| `PUT` | `/api/admin/policies/{level}` | yönetici | 1 ile 5 arasındaki bir seviyenin kuralını değiştirir |
+| `PUT` | `/api/admin/policies/{level}` | yönetici | `X-One-Time-Code` başlığındaki kodla, 1 ile 5 arasındaki bir seviyenin kuralını değiştirir |
 | `GET` | `/api/users` | onaycı, yönetici | Tüm kullanıcılar, görünen adlarına göre |
 | `GET` | `/api/admin/users` | yönetici | Tüm kullanıcılar, yöneticinin tuttuğu bilgilerle |
-| `POST` | `/api/admin/users` | yönetici | Kullanıcı ekler: `201`; gerçek kullanımda tek kullanımlık bir şifreyle |
+| `POST` | `/api/admin/users` | yönetici | Kullanıcı ekler: `201`; gerçek kullanımda tek kullanımlık bir şifreyle; onaycı ya da yönetici eklemek `X-One-Time-Code` başlığında kod ister |
 | `PUT` | `/api/admin/users/{id}` | yönetici | Kullanıcının adını, e-posta adresini, telefon numarasını ya da seviyesini değiştirir |
 | `POST` | `/api/admin/users/{id}/close` | yönetici | Hesabı kapatır: `204` |
 | `POST` | `/api/admin/users/{id}/reopen` | yönetici | Hesabı yeniden açar: `204` |
-| `POST` | `/api/admin/users/{id}/reset-password` | yönetici; yalnızca gerçek kullanım | Kullanıcıya yeni bir tek kullanımlık şifre verir |
-| `POST` | `/api/admin/users/{id}/reset-code` | yönetici; yalnızca gerçek kullanım | Kullanıcının bağlı telefonunu kaldırır: `204` |
+| `POST` | `/api/admin/users/{id}/reset-password` | yönetici; yalnızca gerçek kullanım | `X-One-Time-Code` başlığındaki kodla kullanıcıya yeni bir tek kullanımlık şifre verir |
+| `POST` | `/api/admin/users/{id}/reset-code` | yönetici; yalnızca gerçek kullanım | `X-One-Time-Code` başlığındaki kodla kullanıcının bağlı telefonunu kaldırır: `204` |
 | `GET` | `/api/admin/systems` | yönetici | Tüm bağlı sistemler |
-| `POST` | `/api/admin/systems` | yönetici | Sistem bağlar: `201`; anahtarı ve webhook sırrı yalnızca bu seferlik gösterilir |
+| `POST` | `/api/admin/systems` | yönetici | `X-One-Time-Code` başlığındaki kodla sistem bağlar: `201`; anahtarı ve webhook sırrı yalnızca bu seferlik gösterilir |
 | `PUT` | `/api/admin/systems/{id}` | yönetici | Sistemin adını, talep türünün adlarını ya da webhook adresini değiştirir |
-| `POST` | `/api/admin/systems/{id}/renew-key` | yönetici | Yeni bir anahtar ve yeni bir webhook sırrı; yalnızca bu seferlik gösterilir |
+| `POST` | `/api/admin/systems/{id}/renew-key` | yönetici | `X-One-Time-Code` başlığındaki kodla yeni bir anahtar ve yeni bir webhook sırrı verir; ikisi de yalnızca bu seferlik gösterilir |
 | `POST` | `/api/admin/systems/{id}/close` | yönetici | Sistemi kapatır: `204` |
 | `POST` | `/api/admin/systems/{id}/reopen` | yönetici | Sistemi yeniden açar: `204` |
 | `POST` | `/api/admin/sample-requests` | yönetici; yalnızca demo | Bir demo sisteminin sıradaki örneğini göndermesini sağlar: `201` |

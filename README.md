@@ -682,19 +682,19 @@ Swagger UI at `/swagger-ui.html` describes each endpoint with its request, its a
 | `POST` | `/api/approvals/{id}/bypass` | admin | Approve alone, with a reason and a code: `204` |
 | `POST` | `/api/approvals/{id}/admin-reject` | admin | Reject alone, with a reason: `204` |
 | `GET` | `/api/policies` | staff | Every severity level and its rule |
-| `PUT` | `/api/admin/policies/{level}` | admin | Change the rule of a level, 1 to 5 |
+| `PUT` | `/api/admin/policies/{level}` | admin | Change the rule of a level, 1 to 5, with a code in `X-One-Time-Code` |
 | `GET` | `/api/users` | staff | Every user, by display name |
 | `GET` | `/api/admin/users` | admin | Every user, with the details an admin keeps |
-| `POST` | `/api/admin/users` | admin | Add a user: `201`, with a one-time password in real use |
+| `POST` | `/api/admin/users` | admin | Add a user: `201`, with a one-time password in real use; an approver or an admin takes a code in `X-One-Time-Code` |
 | `PUT` | `/api/admin/users/{id}` | admin | Change a user's name, e-mail address, phone number or level |
 | `POST` | `/api/admin/users/{id}/close` | admin | Close an account: `204` |
 | `POST` | `/api/admin/users/{id}/reopen` | admin | Open an account again: `204` |
-| `POST` | `/api/admin/users/{id}/reset-password` | admin, real use only | Give a user a new one-time password |
-| `POST` | `/api/admin/users/{id}/reset-code` | admin, real use only | Take a user's linked phone away: `204` |
+| `POST` | `/api/admin/users/{id}/reset-password` | admin, real use only | Give a user a new one-time password, with a code in `X-One-Time-Code` |
+| `POST` | `/api/admin/users/{id}/reset-code` | admin, real use only | Take a user's linked phone away, with a code in `X-One-Time-Code`: `204` |
 | `GET` | `/api/admin/systems` | admin | Every connected system |
-| `POST` | `/api/admin/systems` | admin | Connect a system: `201`, with its key and webhook secret, shown this once |
+| `POST` | `/api/admin/systems` | admin | Connect a system, with a code in `X-One-Time-Code`: `201`, with its key and webhook secret, shown this once |
 | `PUT` | `/api/admin/systems/{id}` | admin | Change a system's name, its request type's names or its webhook address |
-| `POST` | `/api/admin/systems/{id}/renew-key` | admin | A new key and a new webhook secret, shown this once |
+| `POST` | `/api/admin/systems/{id}/renew-key` | admin | A new key and a new webhook secret, with a code in `X-One-Time-Code`; both are shown this once |
 | `POST` | `/api/admin/systems/{id}/close` | admin | Close a system: `204` |
 | `POST` | `/api/admin/systems/{id}/reopen` | admin | Open a system again: `204` |
 | `POST` | `/api/admin/sample-requests` | admin, demo only | Have a demo system send its next sample: `201` |

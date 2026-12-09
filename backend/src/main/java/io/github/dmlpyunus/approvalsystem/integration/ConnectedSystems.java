@@ -111,13 +111,25 @@ public class ConnectedSystems {
 		if (systems.existsById(id)) {
 			throw new IllegalArgumentException("There is a connected system " + id + " already");
 		}
+		requireRegistrable(name, requestTypeTr, requestTypeEn, code, webhookUrl);
+		save(ConnectedSystem.register(id, name, requestTypeTr, requestTypeEn, code, webhookUrl, SystemKey.hash(key),
+				cipher.encrypt(webhookSecret), clock.instant()));
+	}
+
+	/**
+	 * Fails unless a system can be registered with these details, as {@link #register} checks them, without registering
+	 * one: the details are valid, the webhook address is allowed and the code is free. A code that another system takes
+	 * after this, at the same moment, is refused when the system is registered.
+	 *
+	 * @throws SystemRefused when the code is taken, also by a closed system
+	 * @throws IllegalArgumentException when something is not valid
+	 */
+	void requireRegistrable(String name, String requestTypeTr, String requestTypeEn, String code, URI webhookUrl) {
 		requireAllowedWebhook(webhookUrl);
-		ConnectedSystem system = ConnectedSystem.register(id, name, requestTypeTr, requestTypeEn, code, webhookUrl,
-				SystemKey.hash(key), cipher.encrypt(webhookSecret), clock.instant());
+		ConnectedSystem.requireRegistrable(name, requestTypeTr, requestTypeEn, code, webhookUrl);
 		if (systems.existsByCode(code)) {
 			throw codeTaken();
 		}
-		save(system);
 	}
 
 	/**
