@@ -126,7 +126,7 @@ Then, as **Umut Aydın** (Admin): add a user under Users and log in as them at o
 
 ### Running from source
 
-To step through the code or change it, run the backend and the web app on your machine. You need Java 25 and Node.js 22 or newer. The dev server on port 4200 reloads on every change and forwards `/api` to the backend on port 8080.
+To step through the code or change it, run the backend and the web app on your machine. You need Java 25 and Node.js 24.15 or newer (or 22.22.2 or newer). The dev server on port 4200 reloads on every change and forwards `/api` to the backend on port 8080.
 
 **With PostgreSQL and Kafka in Docker.** If the full stack is running, stop its backend and web app first, since they use the same ports: `docker compose stop backend frontend`.
 
@@ -354,7 +354,7 @@ Playwright takes these from the demo data, so they match the current UI: `cd e2e
 
 | A connected system's request | The one-time code, with the demo code beside it |
 |---|---|
-| <img src="docs/images/request-card.png" alt="The card of the announcement Planlı bakım duyurusu: level 5, the countdown, the requester, the system, the approval rule 3 of 3 eligible approvers, the deadline, the one-time code, its details as the system sent them, 0 of 3 approvals and the decision buttons" width="340"> | <img src="docs/images/code-field.png" alt="The decision panel after Approve: the approvals still needed, the One-time code field with the demo code beside it, and the Back and Confirm approval buttons" width="331"> |
+| <img src="docs/images/request-card.png" alt="The card of the announcement Planlı bakım duyurusu: level 5, the countdown, the requester, the system, the approval rule 3 of 3 eligible approvers, the deadline, the one-time code, its details as the system sent them, 0 of 3 approvals and the decision buttons" width="440"> | <img src="docs/images/code-field.png" alt="The decision panel after Approve: the approvals still needed, the One-time code field with the demo code beside it, and the Back and Confirm approval buttons" width="440"> |
 
 | Test mailbox | Test phone |
 |---|---|
@@ -548,7 +548,7 @@ A request that needs no approval (level 0) sends no message and raises no alert.
 
 **The test mailbox and phone.** With the demo data, an approver or an admin has a mailbox and a phone in the top bar, each with a count of what is unread among the messages it shows. Each shows that person's own messages and no one else's (the newest 50), written as they would have been sent, in the language of the screen. They need no setup, and work alongside a real sender when there is one.
 
-**E-mail.** Set `MAIL_HOST` and `MAIL_FROM`, and the e-mails go out through that SMTP server; `MAIL_PORT` is 587 unless set. Port 465 speaks TLS from the start. Any other port upgrades with STARTTLS when the server offers it, and requires it when `MAIL_USERNAME` is set: without a user name, a server that offers no STARTTLS gets the e-mail in clear text. With `MAIL_USERNAME`, the system logs in, and then only over TLS: a server that offers no STARTTLS is refused, so the password never goes in clear text. A server that speaks TLS from the start on a port other than 465, such as 2465, is not supported. Without `MAIL_HOST`, no e-mail is sent. With SendGrid, for example, `MAIL_HOST` is `smtp.sendgrid.net`, `MAIL_USERNAME` is `apikey` and `MAIL_PASSWORD` is the API key.
+**E-mail.** Set `MAIL_HOST` and `MAIL_FROM`, and the e-mails go out through that SMTP server; `MAIL_PORT` is 587 unless set. Port 465 uses TLS from the start. Any other port upgrades with STARTTLS when the server offers it, and requires it when `MAIL_USERNAME` is set: without a user name, a server that offers no STARTTLS gets the e-mail in clear text. With `MAIL_USERNAME`, the system logs in, and then only over TLS: a server that offers no STARTTLS is refused, so the password never goes in clear text. A server that uses TLS from the start on a port other than 465, such as 2465, is not supported. Without `MAIL_HOST`, no e-mail is sent. With SendGrid, for example, `MAIL_HOST` is `smtp.sendgrid.net`, `MAIL_USERNAME` is `apikey` and `MAIL_PASSWORD` is the API key.
 
 **SMS.** Set `SMS_WEBHOOK_URL`, and every SMS is `POST`ed there as JSON: `{"to": "+905551234567", "text": "…"}`. With `SMS_WEBHOOK_TOKEN`, the request carries `Authorization: Bearer <token>`, and the receiver knows the gate by that token. Over `http`, the token travels in clear text: use `https` unless the webhook is on the same machine or network. The backend logs a warning at startup when a token goes over `http` to a host that is not written as local: `localhost`, a loopback or private address, or a name without a dot. A 2xx answer counts as sent; any other answer, no answer within 10 seconds, or a redirect is a failure, and the answer's body is never read. A failure's log line and record name neither the address, which may carry the provider's key, nor the token, the number or the text.
 
@@ -607,7 +607,7 @@ No entry holds a password, a key, the hash of a key or a secret. A reminder is n
 | springdoc-openapi | API documentation | Swagger UI generated from code |
 | JUnit 5 + Testcontainers | Testing | Real PostgreSQL and Kafka in tests |
 | Docker Compose | Local run | One command to start everything |
-| GitHub Actions | CI | Build and test on every push to `main` and every pull request |
+| GitHub Actions | CI | Build and test on pushes to `main` and pull requests, by folder |
 
 ---
 
@@ -718,26 +718,26 @@ Swagger UI at `/swagger-ui.html` describes each endpoint with its request, its a
 | Layer | What it covers | Tools |
 |---|---|---|
 | Unit | Quorum, expiry and severity rules, order transitions, the hash chain, codes, signatures, sealed secrets | JUnit 5 |
-| Module | Each Spring Modulith module on its own | Spring Modulith test support |
+| Module | The approval, identity, policy and trading modules, each started on its own | Spring Modulith test support |
 | Integration | Real PostgreSQL and Kafka; the system API and webhooks; e-mail and SMS delivery; the exchange path with its retries and dead-letter topic; events handed over again after a failure; real use without the demo data | Testcontainers |
 | Architecture | Module boundaries, on every build | `ApplicationModules.verify()` |
 | Web app | Components, stores and the live stream | Vitest |
 | End to end | Every role in a real browser against the whole stack: the login tabs, orders, the systems' samples, codes, the test mailbox and phone, the admin pages; axe's automated WCAG 2.2 AA checks on every page; phone width | Playwright, axe |
-| Load | 50 traders sending orders at once | k6 |
+| Load | 50 virtual users sending orders at once, on two trader accounts | k6 |
 
-The backend has 1,188 tests, the web app 1,386 and the end-to-end suite 86.
+The backend has 1,193 tests, the web app 1,435 and the end-to-end suite 96.
 
 ```bash
 cd backend && ./mvnw verify                 # needs Docker, a few minutes
 cd frontend && npx ng test --watch=false
 docker compose up --build --wait            # then, against http://localhost:4200:
-cd e2e && npm ci && npx playwright test
+cd e2e && npm ci && npx playwright test      # needs Google Chrome installed
 k6 run load/orders.js                       # leaves thousands of orders; docker compose down -v resets the demo
 ```
 
-GitHub Actions runs the end-to-end suite on every push to `main` and every pull request, and the backend and web app suites when their folder changes.
+GitHub Actions runs the end-to-end suite on every push to `main` and every pull request, and the backend and web app suites on those same events when their folder changes.
 
-**Load test.** 50 traders, each sending an order that needs no approval and following it until the exchange executes it, for 1 min 45 s, on an Apple M1 with 16 GB and Docker Desktop 4.99.0: 3,450 orders, all executed, and none of the 12,530 requests failed. From an order to its execution, through the approval engine, Kafka and the exchange simulator: median 108 ms, 95th percentile 316 ms (followed by polling every 100 ms). Placing an order: 95th percentile 46 ms.
+**Load test.** 50 virtual users on the two demo trader accounts, each sending an order that needs no approval and following it until the exchange executes it, for 1 min 45 s, on an Apple M1 with 16 GB and Docker Desktop 4.99.0: 3,450 orders, all executed, and none of the 12,530 requests failed. From an order to its execution, through the approval engine, Kafka and the exchange simulator: median 108 ms, 95th percentile 316 ms (followed by polling every 100 ms). Placing an order: 95th percentile 46 ms.
 
 ---
 
@@ -793,7 +793,7 @@ All settings come from environment variables; `.env.example` lists them with the
 | `NOTIFICATION_TIME_ZONE` | `UTC` | A time zone id, such as `Europe/Istanbul`: the zone their deadlines are shown in |
 | `NOTIFICATION_RETENTION` | `90d` | A duration longer than zero, such as `90d` or `720h`: how long a message is kept after it was written, once it is settled (anything that no longer waits to be sent). A message that still waits to be sent is kept however old |
 | `MAIL_HOST` | unset | The SMTP server; no e-mail is sent while it is unset |
-| `MAIL_PORT` | `587` | `465` speaks TLS from the start; any other port upgrades with STARTTLS when the server offers it, and requires it when `MAIL_USERNAME` is set |
+| `MAIL_PORT` | `587` | `465` uses TLS from the start; any other port upgrades with STARTTLS when the server offers it, and requires it when `MAIL_USERNAME` is set |
 | `MAIL_USERNAME`, `MAIL_PASSWORD` | unset | The login; used only over TLS |
 | `MAIL_FROM` | unset | The address e-mails are sent from, such as `Approvals <approvals@example.com>`; needed with `MAIL_HOST` |
 | `SMS_WEBHOOK_URL` | unset | Where every SMS is `POST`ed; a sender of your own can replace it |
@@ -804,6 +804,7 @@ All settings come from environment variables; `.env.example` lists them with the
 | `KAFKA_BOOTSTRAP_SERVERS`, `KAFKA_PORT` | `localhost:9092`, `9092` | Kafka, for a backend run on the host, and the host port Kafka is published on |
 | `EXCHANGE_HOST`, `EXCHANGE_PORT` | `localhost`, `9876` | The exchange simulator, for a backend run on the host, and its host port |
 | `EXCHANGE_FAIL_RATE` | `0` | The share of the simulator's answers it loses, 0 to 1, to show the backend trying again |
+| `PORT`, `FAIL_RATE`, `LATENCY_MS` | `9876`, `0`, `50` | The simulator's own settings, when you run it outside `docker-compose.yml`: its port, the share of answers it loses and its latency in milliseconds |
 
 ### Real use
 

@@ -41,7 +41,7 @@ Onay kapısı, birbirine ters düşen iki hedef için tasarlandı:
 | **Güvenlik** | Dikkatsiz ya da hesabı ele geçirilmiş tek bir kişi riskli bir talebi geçiremez: talep sahibi talebini asla onaylamaz, talep ne kadar riskliyse o kadar çok onaycı gerekir ve en riskli seviyelerde her onay, onaycının telefonundaki bir kodu gerektirir. |
 | **Hız** | Geçerli bir talep bekletilmez: onaycılar onu geldiği anda web uygulamasında görür, e-posta ve SMS ile haberdar edilir ve birkaç tıkla karar verir. |
 
-Onay kapısı, koruduğu işlemler hakkında hiçbir şey bilmez. Her sistem bir talebi tek bir HTTP çağrısıyla kapının arkasına koyar; sonucu imzalı bir webhook'tan, Kafka'dan ya da sorarak öğrenir: bkz. [Kendi sisteminizi onay kapısına bağlayın](#kendi-sisteminizi-onay-kapısına-bağlayın). Ödemeler, production deploy'ları, yetki talepleri, toplu duyurular ve fiyat değişiklikleri, kapının korumak için tasarlandığı türden işlemlerdir.
+Onay kapısı, koruduğu işlemler hakkında hiçbir şey bilmez. Her sistem bir talebi tek bir HTTP çağrısıyla kapının arkasına koyar; sonucu imzalı bir webhook'tan, Kafka'dan ya da sorarak öğrenir: bkz. [Kendi sisteminizi onay kapısına bağlayın](#kendi-sisteminizi-onay-kapısına-bağlayın). Ödemeler, canlı ortama dağıtımlar, yetki talepleri, toplu duyurular ve fiyat değişiklikleri, kapının korumak için tasarlandığı türden işlemlerdir.
 
 **Bu repo, onay kapısını bir borsa alım-satım platformu demosuyla gösterir.** Alım ya da satım emri tutarına göre bir önem seviyesi alır; büyük emirler (simüle edilmiş) borsaya gönderilmeden önce onaylanmak zorundadır. İki bağlı demo sistemi, bir duyuru sistemi ve bir online mağaza, kendi örnek taleplerini gönderir: bu talepler API'ye yapılan bir çağrıyla aynı yolu izler ve sistemlerin anahtarları HTTP üzerinden de çalışır. Borsa kodu ve iki sistem, onay kapısının yalnızca istemcileridir.
 
@@ -126,7 +126,7 @@ Ardından **Umut Aydın** (Yönetici) olarak: Kullanıcılar altında bir kullan
 
 ### Kaynak koddan çalıştırma
 
-Kodu adım adım izlemek ya da değiştirmek için backend'i ve web uygulamasını kendi makinenizde çalıştırın. Java 25 ve Node.js 22 veya üstü gerekir. 4200 portundaki geliştirme sunucusu her değişiklikte yenilenir ve `/api` çağrılarını 8080 portundaki backend'e iletir.
+Kodu adım adım izlemek ya da değiştirmek için backend'i ve web uygulamasını kendi makinenizde çalıştırın. Java 25 ve Node.js 24.15 veya üstü (ya da 22.22.2 veya üstü) gerekir. 4200 portundaki geliştirme sunucusu her değişiklikte yenilenir ve `/api` çağrılarını 8080 portundaki backend'e iletir.
 
 **PostgreSQL ve Kafka Docker'da.** Tüm yığın çalışıyorsa önce onun backend'ini ve web uygulamasını durdurun, çünkü aynı portları kullanırlar: `docker compose stop backend frontend`.
 
@@ -354,7 +354,7 @@ Bu görüntüleri Playwright demo verisinden çeker; bu yüzden güncel arayüzl
 
 | Bağlı bir sistemin talebi | Doğrulama kodu, yanında demo kodu |
 |---|---|
-| <img src="docs/images/tr/request-card.png" alt="Planlı bakım duyurusu talebinin kartı: seviye 5, geri sayım, talep sahibi, sistem, 3 / 3 yetkili onaycı onay kuralı, süre sonu, doğrulama kodu, sistemin gönderdiği haliyle ayrıntılar, 0 / 3 onay ve karar düğmeleri" width="340"> | <img src="docs/images/tr/code-field.png" alt="Onayla düğmesinden sonra karar paneli: kalan gerekli onay, yanında demo kodu olan Doğrulama kodu alanı, Vazgeç ve Onayı tamamla düğmeleri" width="331"> |
+| <img src="docs/images/tr/request-card.png" alt="Planlı bakım duyurusu talebinin kartı: seviye 5, geri sayım, talep sahibi, sistem, 3 / 3 yetkili onaycı onay kuralı, süre sonu, doğrulama kodu, sistemin gönderdiği haliyle ayrıntılar, 0 / 3 onay ve karar düğmeleri" width="440"> | <img src="docs/images/tr/code-field.png" alt="Onayla düğmesinden sonra karar paneli: kalan gerekli onay, yanında demo kodu olan Doğrulama kodu alanı, Vazgeç ve Onayı tamamla düğmeleri" width="440"> |
 
 | Test e-posta kutusu | Test telefonu |
 |---|---|
@@ -548,7 +548,7 @@ Onay gerektirmeyen bir talep (seviye 0) ileti göndermez ve uyarı doğurmaz. K�
 
 **Test e-posta kutusu ve telefonu.** Demo verisiyle, onaycının ve yöneticinin üst çubuğunda bir e-posta kutusu ve bir telefon bulunur; ikisinde de gösterdikleri iletilerden okunmamış olanların sayısı görünür. Her biri yalnızca o kişinin kendi iletilerini gösterir, başkasınınkini değil (en yeni 50); iletiler gönderilecekleri biçimde, ekranın dilinde yazılır. Kurulum gerektirmezler; gerçek bir gönderici varsa onunla birlikte çalışırlar.
 
-**E-posta.** `MAIL_HOST` ve `MAIL_FROM` verildiğinde e-postalar o SMTP sunucusu üzerinden gider; `MAIL_PORT` verilmezse 587'dir. 465 numaralı port baştan TLS ile konuşur. Diğer portlar, sunucu destekliyorsa STARTTLS ile TLS'e geçer; `MAIL_USERNAME` verilmişse STARTTLS zorunludur: kullanıcı adı verilmemişse, STARTTLS desteklemeyen bir sunucuya e-posta açık metin olarak gider. `MAIL_USERNAME` verilirse sistem oturum açar ve bunu yalnızca TLS üzerinden yapar: STARTTLS desteklemeyen bir sunucu reddedilir; böylece şifre hiçbir zaman açık metin olarak gitmez. 465 dışında bir portta baştan TLS ile konuşan bir sunucu (örneğin 2465) desteklenmez. `MAIL_HOST` yoksa e-posta gönderilmez. Örneğin SendGrid ile `MAIL_HOST` değeri `smtp.sendgrid.net`, `MAIL_USERNAME` değeri `apikey`, `MAIL_PASSWORD` ise API anahtarıdır.
+**E-posta.** `MAIL_HOST` ve `MAIL_FROM` verildiğinde e-postalar o SMTP sunucusu üzerinden gider; `MAIL_PORT` verilmezse 587'dir. 465 numaralı port baştan TLS kullanır. Diğer portlar, sunucu destekliyorsa STARTTLS ile TLS'e geçer; `MAIL_USERNAME` verilmişse STARTTLS zorunludur: kullanıcı adı verilmemişse, STARTTLS desteklemeyen bir sunucuya e-posta açık metin olarak gider. `MAIL_USERNAME` verilirse sistem oturum açar ve bunu yalnızca TLS üzerinden yapar: STARTTLS desteklemeyen bir sunucu reddedilir; böylece şifre hiçbir zaman açık metin olarak gitmez. 465 dışında bir portta baştan TLS kullanan bir sunucu (örneğin 2465) desteklenmez. `MAIL_HOST` yoksa e-posta gönderilmez. Örneğin SendGrid ile `MAIL_HOST` değeri `smtp.sendgrid.net`, `MAIL_USERNAME` değeri `apikey`, `MAIL_PASSWORD` ise API anahtarıdır.
 
 **SMS.** `SMS_WEBHOOK_URL` verildiğinde her SMS oraya JSON olarak `POST` edilir: `{"to": "+905551234567", "text": "…"}`. `SMS_WEBHOOK_TOKEN` verilirse çağrı `Authorization: Bearer <token>` başlığını taşır ve alıcı onay kapısını bu token ile tanır. `http` üzerinden token açık metin olarak gider: webhook aynı makinede ya da ağda değilse `https` kullanın. Token `http` üzerinden yerel yazılmamış bir sunucuya gidecekse backend açılışta log'a bir uyarı yazar; yerel sayılanlar `localhost`, loopback ya da özel ağ adresleri ve nokta içermeyen adlardır. 2xx yanıt gönderildi sayılır; başka bir yanıt, 10 saniye içinde gelmeyen yanıt ya da yönlendirme başarısızlıktır ve yanıtın gövdesi hiç okunmaz. Başarısızlığın log satırı da kaydı da sağlayıcının anahtarını taşıyabilen adresi, token'ı, numarayı ve metni anmaz.
 
@@ -607,7 +607,7 @@ Hiçbir kayıt bir şifre, bir anahtar, bir anahtarın hash'i ya da bir sır tut
 | springdoc-openapi | API dokümanı | Koddan üretilen Swagger UI |
 | JUnit 5 + Testcontainers | Test | Testlerde gerçek PostgreSQL ve Kafka |
 | Docker Compose | Yerelde çalıştırma | Her şeyi tek komutla başlatma |
-| GitHub Actions | CI | `main`'e yapılan her push'ta ve her pull request'te build ve test |
+| GitHub Actions | CI | `main`'e yapılan push'larda ve pull request'lerde, klasöre göre build ve test |
 
 ---
 
@@ -718,26 +718,26 @@ Hiçbir kayıt bir şifre, bir anahtar, bir anahtarın hash'i ya da bir sır tut
 | Katman | Kapsadığı | Araçlar |
 |---|---|---|
 | Birim | Quorum, süre dolması ve önem seviyesi kuralları, emir durum geçişleri, hash zinciri, kodlar, imzalar, mühürlü sırlar | JUnit 5 |
-| Modül | Her Spring Modulith modülü kendi başına | Spring Modulith test desteği |
+| Modül | Onay, kimlik, politika ve alım satım modülleri, her biri kendi başına başlatılır | Spring Modulith test desteği |
 | Entegrasyon | Gerçek PostgreSQL ve Kafka; sistem API'si ve webhook'lar; e-posta ve SMS teslimatı; yeniden denemeleri ve dead-letter topic'iyle borsa yolu; bir hatadan sonra yeniden iletilen olaylar; demo verisi olmadan gerçek kullanım | Testcontainers |
 | Mimari | Modül sınırları, her build'de | `ApplicationModules.verify()` |
 | Web uygulaması | Bileşenler, store'lar ve canlı akış | Vitest |
 | Uçtan uca | Bütün yığına karşı gerçek bir tarayıcıda her rol: giriş sekmeleri, emirler, sistemlerin örnekleri, kodlar, test e-posta kutusu ve telefonu, yönetici sayfaları; her sayfada axe ile otomatik WCAG 2.2 AA denetimleri; telefon genişliği | Playwright, axe |
-| Yük | Aynı anda emir gönderen 50 yatırımcı | k6 |
+| Yük | Aynı anda emir gönderen, iki yatırımcı hesabı üzerinden 50 sanal kullanıcı | k6 |
 
-Backend'de 1.188, web uygulamasında 1.386, uçtan uca pakette 86 test vardır.
+Backend'de 1.193, web uygulamasında 1.435, uçtan uca pakette 96 test vardır.
 
 ```bash
 cd backend && ./mvnw verify                 # Docker gerekir, birkaç dakika sürer
 cd frontend && npx ng test --watch=false
 docker compose up --build --wait            # ardından, http://localhost:4200'e karşı:
-cd e2e && npm ci && npx playwright test
+cd e2e && npm ci && npx playwright test      # Google Chrome kurulu olmalı
 k6 run load/orders.js                       # binlerce emir bırakır; docker compose down -v demoyu sıfırlar
 ```
 
-GitHub Actions uçtan uca paketi `main`'e yapılan her push'ta ve her pull request'te, backend ve web uygulaması paketlerini ise kendi klasörleri değiştiğinde çalıştırır.
+GitHub Actions uçtan uca paketi `main`'e yapılan her push'ta ve her pull request'te, backend ve web uygulaması paketlerini ise bu olaylarda, kendi klasörleri değiştiğinde çalıştırır.
 
-**Yük testi.** 50 yatırımcı, her biri onay gerektirmeyen bir emir gönderip borsa onu gerçekleştirene kadar izliyor; 1 dk 45 sn boyunca, 16 GB belleğe sahip bir Apple M1 ve Docker Desktop 4.99.0 üzerinde: 3.450 emir, hepsi gerçekleşti; 12.530 HTTP çağrısının hiçbiri başarısız olmadı. Emirden gerçekleşmeye, onay motoru, Kafka ve borsa simülatörü üzerinden: medyan 108 ms, 95. yüzdelik 316 ms (100 ms'de bir sorgulanarak izlendi). Emir verme: 95. yüzdelik 46 ms.
+**Yük testi.** İki demo yatırımcı hesabı üzerinden 50 sanal kullanıcı, her biri onay gerektirmeyen bir emir gönderip borsa onu gerçekleştirene kadar izliyor; 1 dk 45 sn boyunca, 16 GB belleğe sahip bir Apple M1 ve Docker Desktop 4.99.0 üzerinde: 3.450 emir, hepsi gerçekleşti; 12.530 HTTP çağrısının hiçbiri başarısız olmadı. Emirden gerçekleşmeye, onay motoru, Kafka ve borsa simülatörü üzerinden: medyan 108 ms, 95. yüzdelik 316 ms (100 ms'de bir sorgulanarak izlendi). Emir verme: 95. yüzdelik 46 ms.
 
 ---
 
@@ -791,9 +791,9 @@ Tüm ayarlar ortam değişkenlerinden okunur; `.env.example` hepsini varsayılan
 | `APP_URL` | `docker-compose.yml`'de `http://localhost:${WEB_PORT}`; makinenizde çalışan backend'de `http://localhost:4200` | Web uygulamasının adresi; e-posta ve SMS'lerdeki bağlantılar bunu açar |
 | `NOTIFICATION_LANGUAGE` | `en` | `en` ya da `tr`: e-posta ve SMS'lerin dili |
 | `NOTIFICATION_TIME_ZONE` | `UTC` | `Europe/Istanbul` gibi bir saat dilimi kimliği: son tarihlerin gösterildiği dilim |
-| `NOTIFICATION_RETENTION` | `90d` | Sıfırdan uzun bir süre, örneğin `90d` ya da `720h`: bir iletinin yazıldığı andan itibaren ne kadar saklanacağı; yalnızca sonuçlanmış (artık gönderilmeyi beklemeyen) iletiler silinir. Hâlâ gönderilmeyi bekleyen ileti ne kadar eski olursa olsun saklanır |
+| `NOTIFICATION_RETENTION` | `90d` | Sıfırdan büyük bir süre, örneğin `90d` ya da `720h`: bir iletinin yazıldığı andan itibaren ne kadar saklanacağı; yalnızca sonuçlanmış (artık gönderilmeyi beklemeyen) iletiler silinir. Hâlâ gönderilmeyi bekleyen ileti ne kadar eski olursa olsun saklanır |
 | `MAIL_HOST` | verilmemiş | SMTP sunucusu; verilmemişken e-posta gönderilmez |
-| `MAIL_PORT` | `587` | `465` baştan TLS ile konuşur; diğer portlar, sunucu destekliyorsa STARTTLS ile TLS'e geçer, `MAIL_USERNAME` verilmişse STARTTLS zorunludur |
+| `MAIL_PORT` | `587` | `465` baştan TLS kullanır; diğer portlar, sunucu destekliyorsa STARTTLS ile TLS'e geçer, `MAIL_USERNAME` verilmişse STARTTLS zorunludur |
 | `MAIL_USERNAME`, `MAIL_PASSWORD` | verilmemiş | Oturum bilgisi; yalnızca TLS üzerinden kullanılır |
 | `MAIL_FROM` | verilmemiş | E-postaların gönderildiği adres, örneğin `Approvals <approvals@example.com>`; `MAIL_HOST` ile birlikte gerekir |
 | `SMS_WEBHOOK_URL` | verilmemiş | Her SMS'in `POST` edildiği adres; yerine kendi göndericiniz geçebilir |
@@ -804,6 +804,7 @@ Tüm ayarlar ortam değişkenlerinden okunur; `.env.example` hepsini varsayılan
 | `KAFKA_BOOTSTRAP_SERVERS`, `KAFKA_PORT` | `localhost:9092`, `9092` | Makinenizde çalışan bir backend için Kafka ve Kafka'nın ana makinede yayınlandığı port |
 | `EXCHANGE_HOST`, `EXCHANGE_PORT` | `localhost`, `9876` | Makinenizde çalışan bir backend için borsa simülatörü ve simülatörün ana makinedeki portu |
 | `EXCHANGE_FAIL_RATE` | `0` | Simülatörün kaybettiği yanıtların payı, 0 ile 1 arası; backend'in yeniden denemesini göstermek için |
+| `PORT`, `FAIL_RATE`, `LATENCY_MS` | `9876`, `0`, `50` | Simülatörü `docker-compose.yml` dışında çalıştırdığınızda kendi ayarları: portu, kaybettiği yanıtların payı ve milisaniye cinsinden gecikmesi |
 
 ### Gerçek kullanım
 
@@ -829,7 +830,7 @@ E-posta ve SMS, `MAIL_*` ve `SMS_*` ayarlandığında [Bildirimler](#bildirimler
 docker compose run --rm --no-deps backend --spring.profiles.active=recovery --app.recover-admin=<username>
 ```
 
-Komutu eksiksiz yazın: ikisinden biri ötekisi olmadan reddedilir; çıkış kodu `1` olur ve komut daha hiçbir şey yapmadan tek satırlık bir gerekçe verir. Profil web sunucusunu, her işi ve Kafka tüketicisini kapatır; bu yüzden komut ileti göndermez, port açmaz ve kendiliğinden biter.
+Komutu eksiksiz yazın: ikisinden biri diğeri olmadan reddedilir; çıkış kodu `1` olur ve komut daha hiçbir şey yapmadan tek satırlık bir gerekçe verir. Profil web sunucusunu, her işi ve Kafka tüketicisini kapatır; bu yüzden komut ileti göndermez, port açmaz ve kendiliğinden biter.
 
 - **Ne yapar.** Yeni bir tek kullanımlık şifreyi standart çıktıya bir kez yazar; bu şifrenin süresi de diğerleri gibi `ONE_TIME_PASSWORD_LIFETIME` sonunda dolar. Eski şifre geçmez, telefonun bağlantısı kaldırılır ve yöneticinin token'ları biter. Yönetici bir sonraki girişte kendi şifresini belirler ve telefonu yeniden bağlar. Hesabı kapalı olan yönetici de şifre alır; başka bir yönetici açana kadar kapalı kalır.
 - **Çıkış kodu.** Şifre yazıldıysa `0`; komut reddettiyse `1` ve standart hataya tek satırlık gerekçe: demo verisi açık ya da bu kullanıcı adına sahip bir yönetici yok.
