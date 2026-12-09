@@ -40,7 +40,7 @@ test('the form says what to fix and sends nothing', async ({ trader }) => {
   await form.getByRole('button', { name: 'Send order' }).click();
 
   await expect(form.getByText('Use 3 to 6 capital letters, such as THYAO.')).toBeVisible();
-  await expect(form.getByText('Quantity must be at least 1.')).toBeVisible();
+  await expect(form.getByText('Quantity must be a whole number from 1 to 1,000,000,000.')).toBeVisible();
   await expect(form.getByLabel('Symbol')).toHaveAttribute('aria-invalid', 'true');
   expect(sent).toEqual([]);
 });
