@@ -54,10 +54,10 @@ import { AdminStore } from './admin.store';
                    time left stays in view -->
               <tr>
                 <th pResizableColumn style="width: 118px">{{ i18n.t('col.level') }}</th>
-                <th pResizableColumn style="width: 140px">{{ i18n.t('col.kind') }}</th>
+                <th pResizableColumn style="width: 160px">{{ i18n.t('col.kind') }}</th>
                 <th pResizableColumn style="width: 222px">{{ i18n.t('col.request') }}</th>
                 <th pResizableColumn style="width: 114px">{{ i18n.t('col.requester') }}</th>
-                <th pResizableColumn style="width: 290px">{{ i18n.t('col.eligibleVotes') }}</th>
+                <th pResizableColumn style="width: 270px">{{ i18n.t('col.eligibleVotes') }}</th>
                 <th pResizableColumn style="width: 198px">{{ i18n.t('col.votes') }}</th>
                 <th pResizableColumn class="num" style="width: 120px">{{ i18n.t('col.left') }}</th>
               </tr>
