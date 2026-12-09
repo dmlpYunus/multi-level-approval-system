@@ -105,12 +105,13 @@ test("a trader who opens the requester's desk is sent back to their own", async 
   await expect(page).toHaveURL(/\/orders$/);
 });
 
-test('a session the server no longer accepts ends with a notice', async ({ page }) => {
+test('a session the server no longer accepts ends with a notice, and keeps the page it ended on', async ({ page }) => {
   await logIn(page, 'trader');
   await page.evaluate(() => sessionStorage.setItem('mlas.token', JSON.stringify('no.longer.valid')));
   await page.reload();
 
-  await expect(page).toHaveURL(/\/login\?reason=expired$/);
+  // the login goes back to the page the session ended on
+  await expect(page).toHaveURL(/\/login\?reason=expired&next=%2Forders$/);
   await expect(page.getByRole('alert')).toHaveText('Your session has ended. Log in again.');
 });
 
