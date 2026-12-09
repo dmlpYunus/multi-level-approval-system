@@ -31,6 +31,13 @@ export class RequestSubjects {
     return { approval, order: this.orders()[orderId] ?? null, context: this.contexts()[orderId] ?? null };
   }
 
+  /** The request with {@code id}: in one of {@code lists}, or else the {@code extra} kept on screen. */
+  find(id: string | null, lists: ApprovalView[][], extra: ApprovalView | null): Row | null {
+    if (!id) return null;
+    const approval = lists.flat().find(a => a.id === id) ?? (extra?.id === id ? extra : null);
+    return approval ? this.row(approval) : null;
+  }
+
   /** Loads what is missing for {@code approvals}. A call that fails leaves just its request without it. */
   async load(approvals: ApprovalView[]): Promise<void> {
     const aboutOrders = approvals.filter(a => isOrder(a.subject));

@@ -9,7 +9,8 @@ const RETRY_MS = 60_000;
 
 /**
  * The people a screen names, by id. The list is fetched with the first lookup; a lookup that meets an id the list
- * does not have fetches it again, as someone may have been added or renamed since, but at most once per id per
+ * does not have fetches it again, as someone may have been added since (a name changed under a known id is read again
+ * only when the screen is opened anew), but at most once per id per
  * minute and with one fetch in flight at a time.
  */
 export class UserDirectory {

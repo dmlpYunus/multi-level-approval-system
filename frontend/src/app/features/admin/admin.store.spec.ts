@@ -116,4 +116,22 @@ describe('AdminStore', () => {
     expect(store.rows()[0].context).toEqual(context);
     backend.expectNone('/api/request-types');
   });
+
+  it('loads the order of a request kept on screen that left the list, to show how it ended', async () => {
+    const store = TestBed.inject(AdminStore);
+    await answer('/api/approvals', [priceChange]);
+    await answer('/api/users', []);
+    await answer('/api/request-types', TYPES);
+    await settle();
+
+    store.focus.set('r1');
+    const reloaded = store.load();
+    await answer('/api/approvals', [priceChange]);
+    await answer('/api/approvals/r1', { ...orderRequest, status: 'APPROVED' });
+    await answer('/api/orders/o1', order);
+    await reloaded;
+
+    expect(store.find('r1')?.approval.status).toBe('APPROVED');
+    expect(store.find('r1')?.order).toEqual(order);
+  });
 });

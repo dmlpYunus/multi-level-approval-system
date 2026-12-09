@@ -140,6 +140,8 @@ describe('ApproverStore', () => {
 
     const opened = store.open('r1');
     await answer('/api/approvals/r1', priceChange);
+    // its requester is not in the list yet
+    await answer('/api/users', []);
     await answer('/api/request-types', TYPES);
     await settle();
     backend.expectNone(r => r.url.startsWith('/api/orders'), 'a request for an order');
@@ -186,10 +188,10 @@ describe('ApproverStore', () => {
     sent('/api/approvals/pending')[0].flush([priceChange]);
     sent('/api/approvals/decided')[0].flush([]);
     await settle();
-    sent('/api/users').forEach(r => r.flush([]));
-    sent('/api/request-types').forEach(r => r.flush(TYPES));
     await settle();
 
+    // a load that is no longer live asks for nothing more
+    backend.expectNone(r => r.url !== '/api/approvals/pending' && r.url !== '/api/approvals/decided');
     expect(store.queue()).toEqual([]);
     expect(TestBed.inject(QueueCount).count()).toBeNull();
     expect(store.loaded()).toBe(false);
@@ -210,5 +212,22 @@ describe('ApproverStore', () => {
     await second;
 
     expect(store.users()['u2']?.displayName).toBe('Burak');
+  });
+
+  it('fetches the users again for the people of a request opened from a link', async () => {
+    const store = TestBed.inject(ApproverStore);
+    await answer('/api/approvals/pending', []);
+    await answer('/api/approvals/decided', []);
+    await answer('/api/users', [{ id: 'u1', displayName: 'Ayşe' }]);
+    await settle();
+
+    const opened = store.open('r9');
+    await answer('/api/approvals/r9', { ...priceChange, id: 'r9', requesterId: 'u9' });
+    await answer('/api/users', [{ id: 'u1', displayName: 'Ayşe' }, { id: 'u9', displayName: 'Cem' }]);
+    await answer('/api/request-types', TYPES);
+    await opened;
+
+    expect(store.users()['u9']?.displayName).toBe('Cem');
+    expect(store.extra()?.id).toBe('r9');
   });
 });

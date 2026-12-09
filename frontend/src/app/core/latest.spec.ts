@@ -12,12 +12,21 @@ class Host {
 describe('Latest', () => {
   afterEach(() => TestBed.resetTestingModule());
 
-  it('lets only the newest load apply, however late an older one answers', () => {
+  it('discards an older load that answers after a newer one applied', () => {
     const latest = TestBed.runInInjectionContext(() => new Latest());
     const first = latest.begin();
     const second = latest.begin();
 
+    expect(second()).toBe(true);
     expect(first()).toBe(false);
+  });
+
+  it('applies each load that answers in order, even when the next began before it answered', () => {
+    const latest = TestBed.runInInjectionContext(() => new Latest());
+    const first = latest.begin();
+    const second = latest.begin();
+
+    expect(first()).toBe(true);
     expect(second()).toBe(true);
   });
 

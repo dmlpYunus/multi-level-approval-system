@@ -42,9 +42,13 @@ export class AdminStore {
     const current = this.latest.begin();
     try {
       const pending = await firstValueFrom(this.api.allPending());
+      if (!current()) return;
       await this.directory.know(peopleOf(pending));
+      if (!current()) return;
       await this.subjects.load(pending);
+      if (!current()) return;
       const extra = await this.subjects.kept(this.focus(), pending, this.find(this.focus())?.approval ?? null);
+      if (extra) await this.directory.know(peopleOf([extra]));
       if (!current()) return;
       // set together, so the request on screen never drops out
       this.pending.set(pending);
@@ -63,9 +67,7 @@ export class AdminStore {
 
   /** The pending request with {@code id}, or the closed one kept on screen. */
   find(id: string | null): Row | null {
-    if (!id) return null;
-    const approval = this.pending().find(a => a.id === id) ?? (this.extra()?.id === id ? this.extra() : null);
-    return approval ? this.row(approval) : null;
+    return this.subjects.find(id, [this.pending()], this.extra());
   }
 
   /** Has a demo system send a sample request, and says which one it sent. It reaches the list through the live stream, like any request. */

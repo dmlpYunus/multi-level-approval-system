@@ -67,10 +67,7 @@ export class ApproverStore {
 
   /** The request with {@code id}: from the queue, from my decisions, or loaded on its own. */
   find(id: string | null): Row | null {
-    if (!id) return null;
-    const approval = this.queue().find(a => a.id === id) ?? this.decided().find(a => a.id === id)
-      ?? (this.extra()?.id === id ? this.extra() : null);
-    return approval ? this.row(approval) : null;
+    return this.subjects.find(id, [this.queue(), this.decided()], this.extra());
   }
 
   /**
@@ -85,9 +82,13 @@ export class ApproverStore {
       const [queue, decided] = await Promise.all([
         firstValueFrom(this.api.pendingForMe()), firstValueFrom(this.api.decidedSince(this.decidedSince))
       ]);
+      if (!live()) return;
       await this.directory.know(peopleOf([...queue, ...decided]));
+      if (!live()) return;
       await this.subjects.load([...queue, ...decided]);
+      if (!live()) return;
       const extra = await this.subjects.kept(this.focus(), [...queue, ...decided], this.find(this.focus())?.approval ?? null);
+      if (extra) await this.directory.know(peopleOf([extra]));
       if (!live()) return;
       // set together, so the request on screen never drops out between two lists
       this.queue.set(queue);
@@ -107,6 +108,7 @@ export class ApproverStore {
     if (this.find(id)) return;
     try {
       const approval = await firstValueFrom(this.api.approval(id));
+      await this.directory.know(peopleOf([approval]));
       await this.subjects.load([approval]);
       // a request opened from a link keeps its counterfoil even after it closed
       if (isOrder(approval.subject)) await this.context(approval.subject.id);

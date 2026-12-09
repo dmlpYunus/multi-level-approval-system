@@ -24,6 +24,8 @@ export class AuditStore {
   private readonly types = inject(RequestTypes);
   private readonly latest = new Latest();
   private readonly directory = new UserDirectory(this.api);
+  /** Counts the times the admin chose what to show, so that an answer for an earlier choice is dropped. */
+  private view = 0;
 
   readonly entries = signal<AuditEntryView[]>([]);
   /** Orders by id; null for an order that could not be loaded. */
@@ -46,6 +48,7 @@ export class AuditStore {
 
   /** Shows every entry, or only those about {@code request}. */
   async show(request: string | null): Promise<void> {
+    this.view++;
     this.request.set(request);
     this.entries.set([]);
     this.loaded.set(false);
@@ -59,10 +62,11 @@ export class AuditStore {
     try {
       const page = await firstValueFrom(request ? this.api.auditOf(request) : this.api.audit());
       await this.directory.know(page.map(e => e.actorId));
+      await this.loadSubjects(request ? [...page].reverse() : this.joined(page));
+      // a newer load applied meanwhile, or the admin chose another request
+      if (request !== this.request() || !current()) return;
+      // joined only now, so that an older page that landed meanwhile is kept
       const entries = request ? [...page].reverse() : this.joined(page);
-      await this.loadSubjects(entries);
-      // a newer load began meanwhile, such as for another request the admin chose
-      if (!current()) return;
       this.entries.set(entries);
       if (request) this.more.set(false);
       else if (entries.length === page.length) this.more.set(page.length === PAGE);
@@ -77,14 +81,17 @@ export class AuditStore {
   async older(): Promise<void> {
     const last = this.entries().at(-1);
     if (!last) return;
+    const view = this.view;
     try {
       const page = await firstValueFrom(this.api.audit(last.seq));
       await this.directory.know(page.map(e => e.actorId));
       await this.loadSubjects(page);
+      // the admin chose what to show meanwhile: these entries belong to the earlier view
+      if (view !== this.view) return;
       this.entries.update(entries => [...entries, ...page.filter(e => e.seq < (entries.at(-1)?.seq ?? Infinity))]);
       this.more.set(page.length === PAGE);
     } catch {
-      this.failed.set(true);
+      if (view === this.view) this.failed.set(true);
     }
   }
 
