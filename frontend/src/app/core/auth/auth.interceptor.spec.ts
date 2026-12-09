@@ -48,6 +48,17 @@ describe('authInterceptor', () => {
     expect(navigate).toHaveBeenCalledWith(['/login'], { queryParams: { reason: 'expired', next: '/approvals/r1?tab=votes' } });
   });
 
+  it('ends the session with its own reason when the one-time password has expired, and remembers no page to return to', () => {
+    const router = TestBed.inject(Router);
+    vi.spyOn(router, 'url', 'get').mockReturnValue('/setup');
+    const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    http.post('/api/auth/password', {}).subscribe({ error: () => undefined });
+    backend.expectOne('/api/auth/password').flush({ reason: 'ONE_TIME_PASSWORD_EXPIRED' }, { status: 401, statusText: 'Unauthorized' });
+
+    expect(auth.token()).toBeNull();
+    expect(navigate).toHaveBeenCalledWith(['/login'], { queryParams: { reason: 'oneTimePasswordExpired' } });
+  });
+
   describe('a 401 for a call that was sent with an earlier token', () => {
     /** The password step answered: the new token is the person's, and the server has ended the one used before. */
     const stepTaken = () => auth.applyLogin({

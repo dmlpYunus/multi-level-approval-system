@@ -56,11 +56,13 @@ export class ApprovalsPage {
   protected readonly selectedList = computed(() => { const s = this.selected(); return s ? [s] : []; });
 
   constructor() {
-    // the request in the route; on a desk without one, the first in the queue, kept while others arrive or it closes
+    // the request in the route; on a desk without one, the first in the queue, kept while others arrive or it closes.
+    // On a phone the queue is a screen of its own: back on it, no request stays open under it
     effect(() => {
       const id = this.id(), first = this.store.rows()[0];
       if (id) this.store.focus.set(id);
-      else if (!this.phone() && !this.store.focus() && first) this.store.focus.set(first.approval.id);
+      else if (this.phone()) this.store.focus.set(null);
+      else if (!this.store.focus() && first) this.store.focus.set(first.approval.id);
     });
     effect(() => {
       const id = this.store.focus();

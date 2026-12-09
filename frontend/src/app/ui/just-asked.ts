@@ -1,4 +1,4 @@
-import { DestroyRef, Directive, ElementRef, InjectionToken, inject, input, signal } from '@angular/core';
+import { DestroyRef, Directive, ElementRef, InjectionToken, computed, inject, input, signal } from '@angular/core';
 
 /**
  * How long after it appears the button that finishes a question does not answer a click: a double click on the button
@@ -12,13 +12,18 @@ export const JUST_ASKED_MS = new InjectionToken<number>('JUST_ASKED_MS', { provi
  * Its listener is on the capture phase, so that it runs before the one the page bound to the click, and stops it. The
  * time is {@code Date.now()}, which a spec controls with fake timers.
  */
-@Directive({ selector: '[gJustAsked]', host: { '[attr.data-ready]': 'ready()' } })
+@Directive({ selector: '[gJustAsked]', host: { '[attr.data-ready]': 'answers()' } })
 export class JustAsked {
   /** Whether the guard is on; the button of a question that waits for a typed code is guarded by that, and turns it off. */
   readonly gJustAsked = input<boolean | ''>('');
   private readonly delay = inject(JUST_ASKED_MS);
-  /** Whether the button answers: false until the guard time has passed, which a test or a tool waits for (data-ready). */
-  protected readonly ready = signal(false);
+  /** Whether the guard time has passed. */
+  private readonly ready = signal(false);
+  /**
+   * Whether the button answers, which a test or a tool waits for (data-ready): at once when the guard is off, and
+   * otherwise once the guard time has passed.
+   */
+  protected readonly answers = computed(() => this.gJustAsked() === false || this.ready());
   private readonly appeared = Date.now();
 
   constructor() {

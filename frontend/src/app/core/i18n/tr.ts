@@ -324,6 +324,7 @@ export const tr = {
   'request.back': 'Onay bekleyen taleplere dön',
 
   'admin.sorted': 'Kalan süreye göre sıralı',
+  'admin.capped': 'En acil {count} talep gösteriliyor.',
   'admin.sendSample': 'Örnek talep gönder',
   'admin.sampleFailed': 'Örnek talep gönderilemedi.',
   'admin.sampleSent': 'Örnek talep gönderildi: {title}',

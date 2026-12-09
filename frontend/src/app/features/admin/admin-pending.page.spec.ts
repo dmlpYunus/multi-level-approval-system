@@ -221,6 +221,40 @@ describe('AdminPendingPage', () => {
     expect(failing.nativeElement.textContent).not.toContain('Bekleyen talep yok.');
   });
 
+  describe('a list as long as the server gives', () => {
+    /** {@code count} pending requests that are no orders, so that the page asks for nothing else of them. */
+    async function renderMany(count: number): Promise<ComponentFixture<AdminPendingPage>> {
+      const fixture = TestBed.createComponent(AdminPendingPage);
+      await answer('/api/approvals', Array.from({ length: count }, (_, i) => request(`r${i}`, { type: 'price-change', id: `shop-${i}` }, `İndirim ${i}`)));
+      await answer('/api/users', users as UserSummary[]);
+      await answer('/api/request-types', TYPES);
+      await settle();
+      fixture.detectChanges();
+      return fixture;
+    }
+
+    const header = (fixture: ComponentFixture<AdminPendingPage>) => fixture.nativeElement.querySelector('header')?.textContent ?? '';
+
+    it('says it shows the 200 most urgent when the server gave 200, the most it gives', async () => {
+      const fixture = await renderMany(200);
+
+      expect(header(fixture)).toContain('En acil 200 talep gösteriliyor.');
+    });
+
+    it('says it in English too', async () => {
+      localStorage.setItem('mlas.lang', 'en');
+      const fixture = await renderMany(200);
+
+      expect(header(fixture)).toContain('Showing the 200 most urgent requests.');
+    });
+
+    it('says nothing of it for a shorter list, which is every pending request', async () => {
+      const fixture = await renderMany(199);
+
+      expect(header(fixture)).not.toContain('200');
+    });
+  });
+
   it('says there are no pending requests once the list has loaded empty', async () => {
     const fixture = TestBed.createComponent(AdminPendingPage);
     await answer('/api/approvals', []);

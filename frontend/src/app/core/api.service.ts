@@ -12,6 +12,9 @@ import { Lang } from './format/money';
 /** The header the admin's one-time code goes in. */
 const CODE_HEADER: CodeHeader = 'X-One-Time-Code';
 
+/** The most requests a list of one status holds: the server answers with no more (`GET /api/approvals?status=`). */
+export const LIST_LIMIT = 200;
+
 /** Every backend call the screens make, typed by the models generated from the OpenAPI document. */
 @Injectable({ providedIn: 'root' })
 export class Api {
@@ -39,6 +42,7 @@ export class Api {
     return this.http.post<void>(`/api/approvals/${id}/${verdict}`, text || code ? body : null);
   }
 
+  /** Every pending request, at most {@link LIST_LIMIT} of them: the most urgent, the closest deadline first. */
   allPending(): Observable<ApprovalView[]> {
     return this.http.get<ApprovalView[]>('/api/approvals', { params: { status: 'PENDING_APPROVAL' } });
   }

@@ -46,9 +46,10 @@ describe('LoginPage', () => {
   }
 
   /** The page, as the router opens it: {@code next} is the page the person was sent from, in the address (an array when the address repeats it). */
-  function render(next?: unknown): ComponentFixture<LoginPage> {
+  function render(next?: unknown, reason?: string): ComponentFixture<LoginPage> {
     const fixture = TestBed.createComponent(LoginPage);
     if (next !== undefined) fixture.componentRef.setInput('next', next);
+    if (reason !== undefined) fixture.componentRef.setInput('reason', reason);
     fixture.detectChanges();
     return fixture;
   }
@@ -412,6 +413,23 @@ describe('LoginPage', () => {
       TestBed.inject(I18n).setLang('en');
       fixture.detectChanges();
       expect(alert()).toBe('Your one-time password has expired. Ask your admin for a new one.');
+    });
+
+    it.each([
+      ['expired', 'Oturumunuz sona erdi. Yeniden giriş yapın.', 'Your session has ended. Log in again.'],
+      ['oneTimePasswordExpired', 'Tek kullanımlık şifrenizin süresi doldu. Yöneticinizden yeni bir şifre isteyin.',
+        'Your one-time password has expired. Ask your admin for a new one.']
+    ])('says why the session ended (?reason=%s), in both languages', async (reason, turkish, english) => {
+      await configure(false);
+      const fixture = render(undefined, reason);
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      const notice = () => el(fixture).querySelector('.g-notice')?.textContent?.trim();
+      expect(notice()).toBe(turkish);
+      TestBed.inject(I18n).setLang('en');
+      fixture.detectChanges();
+      expect(notice()).toBe(english);
     });
 
     it('shows the form alone when the server lists nobody', async () => {

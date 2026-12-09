@@ -58,7 +58,11 @@ export class NewOrder {
   protected readonly limits = computed(() => ({
     maxQuantity: this.i18n.number(MAX_QUANTITY), maxPrice: this.i18n.number(MAX_PRICE, 2)
   }));
-  /** After a send the fields are empty; Send stays disabled until a new valid order is entered. */
+  /**
+   * Right after a send the fields are empty, and Send is off: an empty order is not sent by a second press. The first edit
+   * of the next order ends it, so that Send, or Enter, shows what is wrong with what is being typed, as it does for the
+   * first order.
+   */
   protected readonly sentOnce = signal(false);
   protected readonly valid = computed(() => Object.keys(this.errors()).length === 0);
   protected readonly leaf = computed(() => ({
@@ -71,11 +75,13 @@ export class NewOrder {
     const cleaned = box.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 6);
     if (box.value !== cleaned) box.value = cleaned;
     this.symbol.set(cleaned);
-    this.result.set(null);
+    this.touched();
   }
 
+  /** The next order is being typed: the note of the last one goes, and Send is on again. */
   protected touched(): void {
     this.result.set(null);
+    this.sentOnce.set(false);
   }
 
   protected async send(): Promise<void> {

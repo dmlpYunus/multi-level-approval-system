@@ -4,11 +4,13 @@ import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideRouter, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ApprovalView } from './api/models';
 import { routes } from './app.routes';
 import { Auth } from './core/auth/auth.service';
 import { ApprovalsPage } from './features/approver/approvals.page';
+import { screen } from './ui/page.testing';
 
 const settle = () => new Promise(resolve => setTimeout(resolve, 20));
 
@@ -52,6 +54,55 @@ describe('the approver routes', () => {
     expect(queue?.id()).toBeUndefined();
     await settle();
     expect(queueLoads()).toBe(0);
+  });
+
+  /** A request in the approver's queue, which is no order, so that it needs nothing of the trading screens. */
+  const priceChange: ApprovalView = {
+    id: 'r1', subject: { type: 'price-change', id: 'shop-17' }, title: 'Kulaklık indirimi %20', details: [], level: 3,
+    status: 'PENDING_APPROVAL', requesterId: 'u9', submittedAt: '2026-11-04T09:00:00Z', deadline: '2099-01-01T00:00:00Z',
+    eligibleApprovers: 2, requiredApprovals: 2, approvals: 0, rejections: 0, quorumReduced: false, adminOnly: false,
+    otpRequired: false, decidedByMe: false, eligibleApproverIds: null, votes: null
+  };
+
+  /** Answers every load of the desk: the queue holds {@link priceChange}, and every other list is empty. */
+  async function answerTheLoads(): Promise<void> {
+    for (let round = 0; round < 5; round++) {
+      await settle();
+      backend.match(() => true).forEach(r => r.flush(r.request.url === '/api/approvals/pending' ? [priceChange] : []));
+    }
+    harness.fixture.detectChanges();
+  }
+
+  const spreads = () => harness.fixture.nativeElement.querySelectorAll('g-request-spread').length;
+
+  it('on a phone, going back from a request to the queue shows the queue alone, without the request under it', async () => {
+    screen(true);
+    try {
+      await go('/approvals/r1');
+      await answerTheLoads();
+      expect(spreads()).toBe(1);
+      expect(harness.fixture.nativeElement.querySelector('g-queue-table')).toBeNull();
+
+      await go('/approvals');
+      await answerTheLoads();
+
+      expect(spreads()).toBe(0);
+      expect(harness.fixture.nativeElement.querySelector('g-queue-table')).not.toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('on a desk, keeps the request open beside the queue when the address goes back to the queue', async () => {
+    await go('/approvals/r1');
+    await answerTheLoads();
+    expect(spreads()).toBe(1);
+
+    await go('/approvals');
+    await answerTheLoads();
+
+    expect(spreads()).toBe(1);
+    expect(harness.fixture.nativeElement.querySelector('g-queue-table')).not.toBeNull();
   });
 
   it('opens a request from a link with no desk before it', async () => {

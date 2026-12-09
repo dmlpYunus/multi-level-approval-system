@@ -8,6 +8,8 @@
     <div class="login-body">
       @if (reason() === 'expired') {
         <p class="g-notice warn" role="alert"><i class="pi pi-info-circle" aria-hidden="true"></i>{{ i18n.t('login.expired') }}</p>
+      } @else if (reason() === 'oneTimePasswordExpired') {
+        <p class="g-notice warn" role="alert"><i class="pi pi-info-circle" aria-hidden="true"></i>{{ i18n.t('login.oneTimePasswordExpired') }}</p>
       }
       @if (demoShown()) {
         <p class="login-sub">{{ i18n.t('login.demo') }}</p>

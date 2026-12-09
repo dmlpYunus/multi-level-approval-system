@@ -2,6 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { providePrimeNG } from 'primeng/config';
 import { Subject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -68,8 +69,8 @@ describe('NewOrder', () => {
     }
   });
 
-  it('empties the fields after a send, keeps Send disabled, and drops the note once the next order is typed', async () => {
-    const { fixture, c, el } = await render();
+  /** Sends an order for THYAO as the trader does, and has the server take it: the form is empty again. */
+  async function sendOne(fixture: { detectChanges(): void; whenStable(): Promise<unknown> }, c: any): Promise<void> {
     c.symbol.set('THYAO');
     c.quantity.set(10);
     c.price.set(19.99);
@@ -82,6 +83,31 @@ describe('NewOrder', () => {
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
+  }
+
+  const sendButton = (el: HTMLElement) => el.querySelector('button[type="submit"]') as HTMLButtonElement;
+
+  it('says what to fix in the next order too: once it is being typed, Send is on and pressing it shows each error', async () => {
+    const { fixture, c, el } = await render();
+    await sendOne(fixture, c);
+    expect(sendButton(el).disabled).toBe(true);
+
+    // a quantity above the limit is typed into the box
+    fixture.debugElement.query(By.css('p-inputnumber[name="quantity"]')).triggerEventHandler('ngModelChange', 1_000_000_001);
+    fixture.detectChanges();
+
+    expect(sendButton(el).disabled).toBe(false);
+    sendButton(el).click();
+    fixture.detectChanges();
+
+    backend.expectNone(r => r.method === 'POST');
+    expect(el.textContent).toContain('1,000,000,000');
+    expect(Array.from(el.querySelectorAll('small.err')).map(e => e.textContent?.trim())).toHaveLength(3);
+  });
+
+  it('empties the fields after a send, keeps Send disabled until the next order is typed, and drops the note then', async () => {
+    const { fixture, c, el } = await render();
+    await sendOne(fixture, c);
 
     expect(c.symbol()).toBe('');
     expect(c.quantity()).toBeNull();
@@ -95,7 +121,8 @@ describe('NewOrder', () => {
     box.dispatchEvent(new Event('input'));
     fixture.detectChanges();
     expect(el.textContent).not.toContain('awaiting approval');
-    expect(el.querySelector('button[type="submit"]')!.hasAttribute('disabled')).toBe(true);
+    // the next order is being typed: Send is on, and a press shows what is still missing
+    expect(el.querySelector('button[type="submit"]')!.hasAttribute('disabled')).toBe(false);
 
     c.symbol.set('ASELS');
     c.quantity.set(5);

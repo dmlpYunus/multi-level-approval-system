@@ -54,4 +54,17 @@ describe('JustAsked', () => {
 
     expect(screen.unguarded()).toBe(1);
   });
+
+  it('says the button answers (data-ready) at once when it is turned off, and from 400 ms on when it is on', async () => {
+    const fixture = TestBed.createComponent(Screen);
+    fixture.detectChanges();
+    const ready = (id: string) => (fixture.nativeElement.querySelector(`#${id}`) as HTMLButtonElement).getAttribute('data-ready');
+
+    expect(ready('unguarded')).toBe('true');
+    expect(ready('guarded')).toBe('false');
+
+    await new Promise(resolve => setTimeout(resolve, 450));
+    fixture.detectChanges();
+    expect(ready('guarded')).toBe('true');
+  });
 });

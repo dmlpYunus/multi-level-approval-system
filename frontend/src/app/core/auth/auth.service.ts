@@ -18,6 +18,9 @@ export function homeOf(role: Role, setup: SetupStep | null = null): string {
   return setup ? '/setup' : HOMES[role];
 }
 
+/** Why a session ended on its own: it expired, or the one-time password it was opened with did, before the password step. */
+export type SessionEnd = 'expired' | 'oneTimePasswordExpired';
+
 /**
  * Who is logged in, and the step of the first login they still have to take, if any: with one, the token opens only
  * those steps. All of it lives in sessionStorage, so it ends with the tab.
@@ -75,8 +78,11 @@ export class Auth {
     }
   }
 
-  /** Ends the session. An expired one remembers the page it ended on, so that the login can return to it. */
-  logout(reason?: 'expired'): void {
+  /**
+   * Ends the session, with the reason the login page tells, if it ended on its own. An expired session remembers the page
+   * it ended on, so that the login can return to it; an expired one-time password does not, as a new one comes first.
+   */
+  logout(reason?: SessionEnd): void {
     this.token.set(null);
     this.user.set(null);
     this.setup.set(null);
@@ -85,7 +91,7 @@ export class Auth {
     sessionStorage.removeItem(USER_KEY);
     sessionStorage.removeItem(SETUP_KEY);
     const page = this.router.url;
-    const next = reason && page !== '/' && !page.startsWith('/login') ? page : null;
+    const next = reason === 'expired' && page !== '/' && !page.startsWith('/login') ? page : null;
     void this.router.navigate(['/login'], reason ? { queryParams: next ? { reason, next } : { reason } } : {});
   }
 

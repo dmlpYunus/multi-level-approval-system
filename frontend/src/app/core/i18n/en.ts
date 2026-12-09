@@ -326,6 +326,7 @@ export const en: Record<MessageKey, string> = {
   'request.back': 'Back to requests awaiting approval',
 
   'admin.sorted': 'Sorted by time left',
+  'admin.capped': 'Showing the {count} most urgent requests.',
   'admin.sendSample': 'Send a sample request',
   'admin.sampleFailed': 'The sample request was not sent.',
   'admin.sampleSent': 'Sample request sent: {title}',

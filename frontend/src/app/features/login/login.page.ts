@@ -44,7 +44,7 @@ export class LoginPage {
   private readonly router = inject(Router);
   private readonly config = inject(AppConfig);
 
-  /** ?reason=expired after a 401 */
+  /** ?reason=expired after a 401, or oneTimePasswordExpired when it said the one-time password had expired */
   readonly reason = input<string>();
   /** ?next=/approvals/… when a page was asked for while nobody was logged in: the login goes on to it. */
   readonly next = input<string | string[]>();
