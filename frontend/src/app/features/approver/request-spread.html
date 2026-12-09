@@ -82,7 +82,7 @@
 </ng-template>
 
 @if (!phone()) {
-  <section class="spread" [attr.aria-label]="ref()">
+  <section class="spread" [class.single]="!aboutOrder()" [attr.aria-label]="ref()">
     <section class="kocan" [attr.aria-labelledby]="'req-h-' + ref()">
       <ng-container *ngTemplateOutlet="requesterHead" />
       @if (aboutOrder()) {

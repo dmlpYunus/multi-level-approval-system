@@ -63,7 +63,6 @@ export const en: Record<MessageKey, string> = {
   'common.yes': 'Yes',
   'common.no': 'No',
   'common.amountsIn': 'Amounts in {symbol}',
-  'common.today': 'Today',
   'common.minutes': '{n} min',
 
   'side.BUY': 'Buy',

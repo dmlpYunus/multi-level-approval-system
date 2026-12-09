@@ -94,6 +94,24 @@ describe('RequestSpread', () => {
     });
   });
 
+  describe('an order', () => {
+    it('keeps its spread, with the counterfoil beside the leaf', () => {
+      const fixture = TestBed.createComponent(RequestSpread);
+      const host: HTMLElement = fixture.nativeElement;
+      host.style.width = '1400px';
+      fixture.componentRef.setInput('approval', orderRequest);
+      fixture.componentRef.setInput('order', order('o1', 'ASELS', 284600));
+      fixture.componentRef.setInput('context', context);
+      fixture.componentRef.setInput('users', users);
+      fixture.detectChanges();
+
+      const spread = host.querySelector('.spread') as HTMLElement;
+      expect(spread.classList.contains('single')).toBe(false);
+      // the two columns are the spread's own template; below 1180px it folds into one, as it always did
+      expect(host.querySelector('.kocan g-counterfoil-strip')).not.toBeNull();
+    });
+  });
+
   describe('a request that is not an order', () => {
     it('heads its card with the title and the kind its system gives it', async () => {
       await nameKinds();
@@ -176,7 +194,25 @@ describe('RequestSpread', () => {
       expect(text(fixture.nativeElement.querySelector('g-request-facts h2'))).toContain('expense-claim');
     });
 
-    it('stands its requester beside the card, without a counterfoil, signals or a profile to open', async () => {
+    it('is one column: the person card on top, the details below it at a readable width', async () => {
+      await nameKinds();
+      const fixture = TestBed.createComponent(RequestSpread);
+      const host: HTMLElement = fixture.nativeElement;
+      host.style.width = '1100px';
+      fixture.componentRef.setInput('approval', priceChange);
+      fixture.componentRef.setInput('users', users);
+      fixture.detectChanges();
+
+      const spread = host.querySelector('.spread') as HTMLElement;
+      const stub = host.querySelector('.kocan') as HTMLElement, leaf = host.querySelector('.leaf') as HTMLElement;
+      expect(spread.classList.contains('single')).toBe(true);
+      expect(follows(stub, leaf)).toBe(true);
+      // the leaf is no longer the fixed 340px column: it takes the width of the desk up to a readable line
+      expect(getComputedStyle(spread).gridTemplateColumns).not.toContain('340px');
+      expect(getComputedStyle(leaf.querySelector('.counts')!).maxWidth).toBe('760px');
+    });
+
+    it('stands its requester above the card, without a counterfoil, signals or a profile to open', async () => {
       await nameKinds();
       const fixture = render({ approval: priceChange, users });
 

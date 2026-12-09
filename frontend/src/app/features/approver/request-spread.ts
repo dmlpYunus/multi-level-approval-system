@@ -28,6 +28,7 @@ export function shortRef(id: string): string {
  * The spread: the requester's counterfoil, a perforation, and the request's leaf with the decision.
  * A request that is not an order has no order history to set beside it: its counterfoil is the requester alone, and
  * its leaf carries a card with what the sending system says about it.
+ * Its spread is one column (the card above, the details below), where an order's is two.
  * On a phone the leaf comes first and the decision sits in a bar fixed to the bottom.
  */
 @Component({
@@ -79,7 +80,7 @@ export class RequestSpread {
   });
   protected readonly leaf = computed(() => ({
     amount: this.order()?.amount ?? 0,
-    date: `${this.i18n.t('common.today')} ${this.i18n.time(this.approval().submittedAt)}`,
+    date: this.i18n.day(this.approval().submittedAt),
     symbol: this.order()?.symbol ?? '',
     side: this.order()?.side ?? 'BUY',
     label: this.approval().status === 'PENDING_APPROVAL' ? this.i18n.t('strip.awaiting') : this.i18n.t(`status.${this.approval().status}` as MessageKey)

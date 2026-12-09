@@ -7,6 +7,7 @@ import { providePrimeNG } from 'primeng/config';
 import { Subject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { I18n } from '../../core/i18n/i18n.service';
 import { Live } from '../../core/live.service';
 import { NewOrder } from './new-order';
 import { TraderStore } from './trader.store';
@@ -32,6 +33,11 @@ describe('NewOrder', () => {
     // the component's protected signals are what the fields write to
     return { fixture, c: fixture.componentInstance as any, el: fixture.nativeElement as HTMLElement };
   }
+
+  it('dates the new order in the strip as it dates the past ones, by the day, without the word Today', async () => {
+    const { c } = await render();
+    expect(c.leaf().date).toBe(TestBed.inject(I18n).day(Date.now()));
+  });
 
   it.each([19.99, 1.1, 4.35, 0.01, 9999999.99, 48.2])('accepts the price %s', async price => {
     const { c } = await render();

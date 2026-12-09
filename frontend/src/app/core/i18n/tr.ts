@@ -61,7 +61,6 @@ export const tr = {
   'common.yes': 'Evet',
   'common.no': 'Hayır',
   'common.amountsIn': 'Tutarlar {symbol}',
-  'common.today': 'Bugün',
   'common.minutes': '{n} dk',
 
   'side.BUY': 'Al',

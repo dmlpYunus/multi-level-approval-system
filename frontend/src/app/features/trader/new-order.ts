@@ -66,7 +66,7 @@ export class NewOrder {
   protected readonly sentOnce = signal(false);
   protected readonly valid = computed(() => Object.keys(this.errors()).length === 0);
   protected readonly leaf = computed(() => ({
-    amount: this.amount(), date: this.i18n.t('common.today'), symbol: this.symbol() || '—', side: this.side(),
+    amount: this.amount(), date: this.i18n.day(Date.now()), symbol: this.symbol() || '—', side: this.side(),
     label: this.i18n.t('trader.legendNew')
   }));
 
