@@ -8,8 +8,13 @@ import io.github.dmlpyunus.approvalsystem.approval.ApprovalService;
 import io.github.dmlpyunus.approvalsystem.approval.ApprovalView;
 import io.github.dmlpyunus.approvalsystem.approval.RequestId;
 import io.github.dmlpyunus.approvalsystem.approval.UserId;
+import io.github.dmlpyunus.approvalsystem.audit.AdminChange;
+import io.github.dmlpyunus.approvalsystem.audit.AdminChange.Target;
 import io.github.dmlpyunus.approvalsystem.identity.Contact;
 import io.github.dmlpyunus.approvalsystem.identity.Contacts;
+import io.github.dmlpyunus.approvalsystem.identity.Role;
+import io.github.dmlpyunus.approvalsystem.identity.UserLookup;
+import io.github.dmlpyunus.approvalsystem.identity.UserSummary;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -29,13 +34,14 @@ import java.util.UUID;
 /**
  * Turns the engine's events into one stored message for each person and channel they are to be told by: the approvers
  * of a new request, those who have not decided when time runs out, and the other admins when an admin bypasses or when
- * a request cannot be decided by the approvers it asked for. Nothing is sent here. Who hears what is the table of the
- * design, and a message is kept only for a person whose account is open and for a channel that {@link Channels#keeps}.
+ * a request cannot be decided by the approvers it asked for. An admin's change that asks for their one-time code is
+ * told to the other admins as well. Nothing is sent here. Who hears what is the table of the design, and a message is
+ * kept only for a person whose account is open and for a channel that {@link Channels#keeps}.
  * <p>
- * An event may be handed over more than once, and the listeners run after the engine's transaction has committed, each
- * in a transaction of its own: a message is written once for its event, recipient and channel, and the repeat is not
- * an error. A message keeps the recipient's name and address as they are at that moment, and the request's type, title
- * and deadline: its text is written when it is sent.
+ * An event may be handed over more than once, and the listeners run after the transaction that published it has
+ * committed, each in a transaction of its own: a message is written once for its event, recipient and channel, and the
+ * repeat is not an error. A message keeps the recipient's name and address as they are at that moment, and the
+ * request's type, title and deadline, or the facts of the admin's change: its text is written when it is sent.
  * <p>
  * With the demo data, whoever got a message is told so live, as {@code inbox}, for the test boxes to show it. That is
  * done once the listener's transaction has committed, and not before: a box that is read when the push arrives must
@@ -49,15 +55,17 @@ class MessagePlanner {
 
 	private final MessageRepository messages;
 	private final Contacts contacts;
+	private final UserLookup users;
 	private final Channels channels;
 	private final ApprovalService approvals;
 	private final Clock clock;
 	private final LiveUpdates live;
 
-	MessagePlanner(MessageRepository messages, Contacts contacts, Channels channels, ApprovalService approvals,
-			Clock clock, LiveUpdates live) {
+	MessagePlanner(MessageRepository messages, Contacts contacts, UserLookup users, Channels channels,
+			ApprovalService approvals, Clock clock, LiveUpdates live) {
 		this.messages = messages;
 		this.contacts = contacts;
+		this.users = users;
 		this.channels = channels;
 		this.approvals = approvals;
 		this.clock = clock;
@@ -71,6 +79,13 @@ class MessagePlanner {
 		Subject {
 			title = Objects.requireNonNullElse(title, "");
 		}
+	}
+
+	/** The message of one recipient by one channel, to their address there, on its way as {@code delivery} says. */
+	@FunctionalInterface
+	private interface Written {
+
+		Message to(Contact recipient, Channel channel, String address, Delivery delivery);
 	}
 
 	/**
@@ -131,17 +146,71 @@ class MessagePlanner {
 		tellAfterCommit(told);
 	}
 
+	/**
+	 * Every admin but the one who made it is told, by e-mail and by SMS, of a change that asked for their one-time code:
+	 * an approver or an admin added or opened again, a password or a code reset, a level's rule changed, a system
+	 * connected or given a new key. Adding a trader or a requester, or opening their account again, asks for no code,
+	 * and nor does any other change: nobody is told of them here. A message names the admin, the change and what it was
+	 * made to, and never a password, a key or a code, which the event does not hold.
+	 */
+	@ApplicationModuleListener
+	void on(AdminChange event) {
+		if (!askedForACode(event)) {
+			return;
+		}
+		Instant now = clock.instant();
+		Target target = event.target();
+		// the admin's name as it is now, as the event holds their id alone; an id that names nobody is shown as it is
+		String actor = users.find(event.actorId()).map(UserSummary::displayName).orElse(event.actorId().toString());
+		// a level is told by its number, as the name it has is the database's, in English
+		String targetName = target.type().equals("level") ? target.id() : target.name();
+		String key = "admin-change/" + event.actorId() + "/" + event.action() + "/" + target.type() + "/" + target.id()
+				+ "/" + event.occurredAt();
+		List<Contact> others = contacts.activeAdmins().stream()
+			.filter(admin -> !admin.id().equals(event.actorId()))
+			.toList();
+		Set<UUID> told = new HashSet<>();
+		keep(others, List.of(Channel.EMAIL, Channel.SMS), told,
+				(recipient, channel, address, delivery) -> Message.adminChange(key, channel, recipient.id(),
+						recipient.displayName(), address, actor, event.action(), target.type(), targetName, now, delivery,
+						now.plus(ALERT_LIFETIME)));
+		tellAfterCommit(told);
+	}
+
+	/**
+	 * Whether the change asked for the admin's one-time code. Adding a user and opening one again ask for it for an
+	 * approver or an admin, whose role is read as it is now: a role never changes.
+	 */
+	private boolean askedForACode(AdminChange event) {
+		return switch (event.action()) {
+			case PASSWORD_RESET, CODE_RESET, RULE_CHANGED, SYSTEM_ADDED, SYSTEM_KEY_RENEWED -> true;
+			case USER_ADDED, USER_REOPENED -> users.find(UUID.fromString(event.target().id()))
+				.map(UserSummary::role)
+				.filter(role -> role == Role.APPROVER || role == Role.ADMIN)
+				.isPresent();
+			default -> false;
+		};
+	}
+
 	/** The open accounts among {@code people}: a person who is closed, or unknown, is not told. */
 	private List<Contact> approvers(Set<UserId> people) {
 		return people.stream().map(person -> contacts.active(person.value())).flatMap(Optional::stream).toList();
+	}
+
+	/** Writes the messages of {@code kind} about the request, as {@link #keep(Collection, List, Set, Written)} does. */
+	private void keep(Collection<Contact> recipients, MessageKind kind, Subject subject, Instant createdAt,
+			Instant giveUpAt, List<Channel> on, Set<UUID> told) {
+		keep(recipients, on, told, (recipient, channel, address, delivery) -> new Message(
+				subject.request().value() + "/" + kind, kind, channel, recipient.id(), recipient.displayName(), address,
+				subject.request().value(), subject.type(), subject.title(), subject.deadline(), createdAt, delivery,
+				giveUpAt));
 	}
 
 	/**
 	 * Writes the message of each recipient for each of the channels that are kept, and adds to {@code told} each
 	 * recipient for whom a message was written, as against one that was there already.
 	 */
-	private void keep(Collection<Contact> recipients, MessageKind kind, Subject subject, Instant createdAt,
-			Instant giveUpAt, List<Channel> on, Set<UUID> told) {
+	private void keep(Collection<Contact> recipients, List<Channel> on, Set<UUID> told, Written written) {
 		for (Channel channel : on) {
 			if (!channels.keeps(channel)) {
 				continue;
@@ -149,10 +218,7 @@ class MessagePlanner {
 			Delivery delivery = channels.sends(channel) ? Delivery.WAITING : Delivery.NO_SENDER;
 			for (Contact recipient : recipients) {
 				String address = channel == Channel.EMAIL ? recipient.email() : recipient.phoneNumber();
-				boolean added = messages.addIfNew(new Message(subject.request().value() + "/" + kind, kind, channel,
-						recipient.id(), recipient.displayName(), address, subject.request().value(), subject.type(),
-						subject.title(), subject.deadline(), createdAt, delivery, giveUpAt));
-				if (added) {
+				if (messages.addIfNew(written.to(recipient, channel, address, delivery))) {
 					told.add(recipient.id());
 				}
 			}

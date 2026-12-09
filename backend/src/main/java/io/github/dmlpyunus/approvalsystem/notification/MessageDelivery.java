@@ -40,7 +40,8 @@ import java.util.UUID;
  * application was down, is dropped instead of sent, at its first try too: a new request or a reminder once the
  * request's deadline has passed, whether or not the request has been expired yet. So is a message whose recipient's
  * account was closed meanwhile, and a new request or a reminder whose request was decided meanwhile, or that its
- * recipient has decided on. An alert to the admins is sent whatever became of its request.
+ * recipient has decided on. An alert to the admins is sent whatever became of its request; the alert of an admin's
+ * change is about no request.
  * <p>
  * The scheduler runs every fixed-delay job of the application on one thread, the engine's expiry and reminders and the
  * resubmission of events included, and a run that waited on a provider there would hold them all up. A run therefore
@@ -179,7 +180,7 @@ class MessageDelivery implements DisposableBean {
 	 * request or a reminder, though the request may not be expired yet; its recipient's account was closed, as a closed
 	 * user is never told anything; or it asks them for a decision that is not wanted from them now, a new request or a
 	 * reminder of a request that no longer waits, or that waits no more for them as they have decided on it. An alert to
-	 * the admins is news whatever became of the request.
+	 * the admins is news whatever became of the request, and the alert of an admin's change is about none.
 	 */
 	private boolean ofNoUse(Message message) {
 		if (!clock.instant().isBefore(message.giveUpAt())) {
@@ -190,7 +191,7 @@ class MessageDelivery implements DisposableBean {
 		}
 		return switch (message.kind()) {
 			case NEW_REQUEST, FIRST_REMINDER, SECOND_REMINDER -> !awaits(message.requestId(), message.recipientId());
-			case BYPASS, QUORUM_REDUCED, NO_APPROVER -> false;
+			case BYPASS, QUORUM_REDUCED, NO_APPROVER, ADMIN_ACTION -> false;
 		};
 	}
 

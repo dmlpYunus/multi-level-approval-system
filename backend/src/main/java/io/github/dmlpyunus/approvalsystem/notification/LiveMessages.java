@@ -26,13 +26,13 @@ import java.util.UUID;
 /**
  * Turns the modules' events into live messages for the people they concern: a request's eligible approvers
  * and every admin hear about the request, whoever sent it hears when it opens and when it closes, a trader hears
- * about their own orders, admins about the audit trail. Admins also hear of what they are told of by e-mail or SMS: a
- * bypass by another admin, a quorum that was reduced, a request that nobody may approve. Every admin is told when a
- * user, a connected system or the rule of a level changed ({@code users}, {@code systems}, {@code policies}), so that
- * their lists are read again, and every open stream when a system changed ({@code types}), as the type names come from
- * the systems. These are sent only once the change has committed. The {@code inbox} message,
- * which tells a person that a message was written for them, is sent by {@link MessagePlanner}, after it has committed
- * the message.
+ * about their own orders, admins about the audit trail. Admins also hear of what they are told of by e-mail or
+ * SMS about a request: a bypass by another admin, a quorum that was reduced, a request that nobody may approve. Every
+ * admin is told when a user, a connected system or the rule of a level changed ({@code users}, {@code systems},
+ * {@code policies}), so that their lists are read again, and every open stream when a system changed
+ * ({@code types}), as the type names come from the systems. These are sent only once the change has committed. The
+ * {@code inbox} message, which tells a person that a message was written for them, is sent by
+ * {@link MessagePlanner}, after it has committed the message.
  * <p>
  * The listeners are {@code @Async @TransactionalEventListener}, not {@code @ApplicationModuleListener}: that would
  * hold a pooled database connection in a transaction of its own while a send to a slow browser blocks. A listener that

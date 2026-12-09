@@ -7,22 +7,26 @@
  * app then loads it through the API, so the visibility rules of {@code docs/business-rules.md} apply unchanged.
  * A requester hears that one of their requests was submitted or has closed, and not when someone decides on it: the
  * message names no request, and the web app loads their list again.
- * Admins also hear, as an {@code alert}, of what they are told of by e-mail or SMS: another admin's bypass, a quorum
- * that was reduced, a request that nobody may approve. The admin who bypassed does not hear of their own bypass.
+ * Admins also hear, as an {@code alert}, of what they are told of by e-mail or SMS about a request: another admin's
+ * bypass, a quorum that was reduced, a request that nobody may approve. The admin who bypassed does not hear of their
+ * own bypass.
  * Open streams live in this instance's memory: several instances would need a shared channel to fan out.
  * <p>
  * Each person who must hear of a request gets one message for each channel they are told by, stored when the engine's
  * event is heard by {@link MessagePlanner}: the approvers of a new request, those who have not decided at half and at
  * 90% of the time (reminders), every other admin when an admin bypasses, and every admin when the quorum was reduced or
- * nobody may approve (alerts to the admins). A message keeps the facts, the request's type, title and deadline and the
- * recipient's name and address as they were then, and not the text. Only users with an open account are told, and only
- * through a channel that has a sender or, with the demo data, a test box. A message waits for its sender, or, where the
- * channel has none, is kept for the test boxes.
+ * nobody may approve (alerts to the admins). Every other admin is also told, by e-mail and SMS, of an admin's change
+ * that asks for the admin's one-time code: an approver or an admin added or opened again, a password or a code reset,
+ * a level's rule changed, a system connected or given a new key. A message keeps the facts, the request's type, title
+ * and deadline, or who made the change, which change and what it was made to, and the recipient's name and address as
+ * they were then, and not the text. Only users with an open account are told, and only through a channel that has a
+ * sender or, with the demo data, a test box. A message waits for its sender, or, where the channel has none, is kept
+ * for the test boxes.
  * <p>
  * {@link MessageTexts} writes the text from the facts, in Turkish or English, with a link that opens the request in
- * the web app. The installation sets the web app's address, the language and the time zone ({@code APP_URL},
- * {@code NOTIFICATION_LANGUAGE}, {@code NOTIFICATION_TIME_ZONE}, {@code NOTIFICATION_RETENTION}), and a value that is
- * not valid stops the start.
+ * the web app, or the audit trail for an admin's change. The installation sets the web app's address, the language and
+ * the time zone ({@code APP_URL}, {@code NOTIFICATION_LANGUAGE}, {@code NOTIFICATION_TIME_ZONE},
+ * {@code NOTIFICATION_RETENTION}), and a value that is not valid stops the start.
  * <p>
  * {@link MessageDelivery} sends the messages that wait, e-mail and SMS each on its own, so that a provider that fails
  * or hangs holds up neither the other channel nor a decision. E-mail goes out over the SMTP server of

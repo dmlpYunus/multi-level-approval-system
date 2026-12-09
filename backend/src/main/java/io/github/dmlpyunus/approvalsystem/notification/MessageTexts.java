@@ -1,5 +1,6 @@
 package io.github.dmlpyunus.approvalsystem.notification;
 
+import io.github.dmlpyunus.approvalsystem.audit.AuditAction;
 import io.github.dmlpyunus.approvalsystem.integration.ConnectedSystems;
 import io.github.dmlpyunus.approvalsystem.integration.RequestTypeView;
 import io.github.dmlpyunus.approvalsystem.trading.OrderEvents;
@@ -21,6 +22,11 @@ import java.util.regex.Pattern;
  * alert, and the e-mail names which. The text is written when it is sent, in the installation's language, and when a
  * test box shows it, in the screen's.
  * <p>
+ * The alert of an admin's change is about no request. It holds what the change is called, as the audit trail calls it,
+ * what it was made to, a user or a system by its name and a level by its number, the name of the admin who made it,
+ * and a link to the audit trail, which keeps the change with its values before and after. A password, a key or a code
+ * is not among the facts of a message, so no text can hold one.
+ * <p>
  * An order is an {@code Emir} or an {@code Order}. The request of a connected system is called what the system calls
  * it in the language of the message, or in the other one when the system gives no name in that one: a title is never
  * translated, nor is the name of a system. A type that no system has any more shows its code. Every language but
@@ -37,11 +43,12 @@ class MessageTexts {
 
 	private static final Language TURKISH = new Language(
 			DateTimeFormatter.ofPattern("d MMMM uuuu HH:mm", Locale.forLanguageTag("tr")), "Emir", "Sayın ", "Tür:",
-			"Talep:", "Son tarih:", "son tarih", "Bu iletiyi yanıtlamayın.", MessageTexts::turkish);
+			"Talep:", "Son tarih:", "son tarih", "Bu iletiyi yanıtlamayın.", MessageTexts::turkish,
+			new AdminWords("İşlem:", "Yönetici:", "Kullanıcı", "Sistem", "Seviye", MessageTexts::turkishChange));
 
 	private static final Language ENGLISH = new Language(DateTimeFormatter.ofPattern("d MMMM uuuu, HH:mm", Locale.ENGLISH),
 			"Order", "Dear ", "Type:", "Request:", "Deadline:", "deadline", "Do not reply to this message.",
-			MessageTexts::english);
+			MessageTexts::english, new AdminWords("Action:", "Admin:", "User", "System", "Level", MessageTexts::englishChange));
 
 	/**
 	 * A message as it is written: the subject, which an SMS does not have, the text, and the link as a path within the
@@ -52,15 +59,27 @@ class MessageTexts {
 
 	/**
 	 * What a kind says: how its subject begins, the title following, its opening line, and the words before its link,
-	 * which name what the link opens: the request, for an approver, and for an admin the page that deals with it.
+	 * which name what the link opens: the request, for an approver, and for an admin the page that deals with it. An
+	 * admin's change has no lead: its subject is the change and what it was made to.
 	 */
 	private record Wording(String subjectLead, String opening, String openLabel) {
 	}
 
-	/** What a language has: how a deadline is written, and the words around what the message holds. */
+	/**
+	 * What a language has: how a deadline is written, the words around what the message holds, and what it says of an
+	 * admin's change.
+	 */
 	private record Language(DateTimeFormatter deadlineFormat, String order, String greeting, String typeLabel,
 			String requestLabel, String deadlineLabel, String smsDeadline, String noReply,
-			Function<MessageKind, Wording> wording) {
+			Function<MessageKind, Wording> wording, AdminWords admin) {
+	}
+
+	/**
+	 * The words of an admin's change: the labels of the change's line and of the admin's, what a user, a system and a
+	 * level are called, which also label the line of what the change was made to, and what each change is called.
+	 */
+	private record AdminWords(String changeLabel, String adminLabel, String user, String system, String level,
+			Function<AuditAction, String> change) {
 	}
 
 	private final ConnectedSystems systems;
@@ -91,10 +110,13 @@ class MessageTexts {
 	private Rendered render(Message message, Locale locale, ZoneId zone, TypeNames names) {
 		Language language = locale.getLanguage().equals("tr") ? TURKISH : ENGLISH;
 		Wording wording = language.wording().apply(message.kind());
-		String type = names.of(message.requestType(), language, locale);
-		String deadline = deadline(message.deadline(), language, zone);
 		String path = path(message);
 		String url = settings.appUrl() + path;
+		if (message.kind() == MessageKind.ADMIN_ACTION) {
+			return adminChange(message, language, wording, path, url);
+		}
+		String type = names.of(message.requestType(), language, locale);
+		String deadline = deadline(message.deadline(), language, zone);
 		String title = oneLine(message.requestTitle());
 		if (message.channel() == Channel.SMS) {
 			String subject = wording.subjectLead() + shortened(title);
@@ -108,12 +130,40 @@ class MessageTexts {
 		return new Rendered(wording.subjectLead() + title, text, path);
 	}
 
+	/**
+	 * Writes the alert of an admin's change: its subject, and the first part of its SMS, is the change and what it was
+	 * made to, and its body has a line for the change, one for what it was made to and one for the admin.
+	 */
+	private static Rendered adminChange(Message message, Language language, Wording wording, String path, String url) {
+		AdminWords words = language.admin();
+		String change = words.change().apply(message.action());
+		// an admin writes the names: on one line, neither can start a line of the body, such as the link's
+		String name = oneLine(message.targetName());
+		String admin = oneLine(message.actorName());
+		String called = switch (message.targetType()) {
+			case "user" -> words.user();
+			case "system" -> words.system();
+			case "level" -> words.level();
+			default -> message.targetType();
+		};
+		// a level's number says nothing on its own
+		String target = message.targetType().equals("level") ? called + " " + name : name;
+		String subject = wording.subjectLead() + change + ": " + target;
+		if (message.channel() == Channel.SMS) {
+			return new Rendered(null, subject + ". " + words.adminLabel() + " " + admin + ". " + url, path);
+		}
+		String text = String.join("\n", language.greeting() + message.recipientName() + ",", "", wording.opening(), "",
+				words.changeLabel() + " " + change, called + ": " + name, words.adminLabel() + " " + admin, "",
+				wording.openLabel() + " " + url, "", language.noReply());
+		return new Rendered(subject, text, path);
+	}
+
 	/** Where a message opens in the web app, by who reads it and what they do there. */
 	static String path(Message message) {
 		return switch (message.kind()) {
 			case NEW_REQUEST, FIRST_REMINDER, SECOND_REMINDER -> "/approvals/" + message.requestId();
 			case QUORUM_REDUCED, NO_APPROVER -> "/admin";
-			case BYPASS -> "/admin/audit";
+			case BYPASS, ADMIN_ACTION -> "/admin/audit";
 		};
 	}
 
@@ -130,6 +180,8 @@ class MessageTexts {
 					"Talebin gereken onay sayısı, yetkili onaycı sayısına göre düşürüldü.", "Bekleyen talepleri açın:");
 			case NO_APPROVER -> new Wording("Yetkili onaycı yok: ", "Talebin yetkili onaycısı yok.",
 					"Bekleyen talepleri açın:");
+			case ADMIN_ACTION -> new Wording("", "Bir yönetici, tek kullanımlık kod isteyen bir işlem yaptı.",
+					"Denetim kaydını açın:");
 		};
 	}
 
@@ -147,6 +199,38 @@ class MessageTexts {
 					"Open the pending requests:");
 			case NO_APPROVER -> new Wording("No eligible approver: ", "The request has no eligible approver.",
 					"Open the pending requests:");
+			case ADMIN_ACTION -> new Wording("", "An admin made a change that takes a one-time code.",
+					"Open the audit trail:");
+		};
+	}
+
+	/**
+	 * What each change that tells the other admins is called, as the audit trail calls it. The others tell nobody, and
+	 * are named as they are recorded.
+	 */
+	private static String turkishChange(AuditAction action) {
+		return switch (action) {
+			case USER_ADDED -> "Kullanıcı eklendi";
+			case USER_REOPENED -> "Kullanıcı yeniden açıldı";
+			case PASSWORD_RESET -> "Şifre sıfırlandı";
+			case CODE_RESET -> "Kod sıfırlandı";
+			case RULE_CHANGED -> "Kural değiştirildi";
+			case SYSTEM_ADDED -> "Sistem bağlandı";
+			case SYSTEM_KEY_RENEWED -> "Anahtar yenilendi";
+			default -> action.name();
+		};
+	}
+
+	private static String englishChange(AuditAction action) {
+		return switch (action) {
+			case USER_ADDED -> "User added";
+			case USER_REOPENED -> "User reopened";
+			case PASSWORD_RESET -> "Password reset";
+			case CODE_RESET -> "Code reset";
+			case RULE_CHANGED -> "Rule changed";
+			case SYSTEM_ADDED -> "System connected";
+			case SYSTEM_KEY_RENEWED -> "Key renewed";
+			default -> action.name();
 		};
 	}
 

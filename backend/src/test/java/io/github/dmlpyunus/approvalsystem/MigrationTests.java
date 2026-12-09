@@ -211,6 +211,52 @@ class MigrationTests {
 			.isNull();
 	}
 
+	@Test
+	void messagesFromBeforeTheAlertsOfAdminsChangesKeepTheirRequestAndSuchAnAlertHasNone() {
+		jdbc.execute("DROP SCHEMA IF EXISTS " + SCHEMA + " CASCADE");
+		flyway("22").migrate();
+		String request = "5d1c3f7e-0000-4000-8000-0000000000d1";
+		jdbc.update("""
+				INSERT INTO upgrade_check.notification_message (id, event_key, kind, channel, recipient_id,
+					recipient_name, address, request_id, request_type, request_title, deadline, created_at, delivery,
+					give_up_at)
+				VALUES ('5d1c3f7e-0000-4000-8000-0000000000d2'::uuid, ?, 'NEW_REQUEST', 'EMAIL',
+					'00000000-0000-0000-0000-000000000014'::uuid, 'Mert Kaya', 'approver4@example.com', ?::uuid,
+					'announcement', 'Bakım duyurusu', '2026-11-01T10:30:00Z', '2026-11-01T10:00:00Z', 'SENT',
+					'2026-11-01T10:30:00Z')
+				""", request + "/NEW_REQUEST", request);
+
+		flyway("latest").migrate();
+
+		// a message about a request keeps it, and holds nothing of an admin's change
+		assertThat(jdbc.queryForMap("""
+				SELECT request_type, request_title, actor_name, action, target_type, target_name
+				FROM upgrade_check.notification_message"""))
+			.containsEntry("request_type", "announcement")
+			.containsEntry("request_title", "Bakım duyurusu")
+			.containsEntry("actor_name", null)
+			.containsEntry("action", null)
+			.containsEntry("target_type", null)
+			.containsEntry("target_name", null);
+		// an alert of an admin's change is about no request: it keeps who made which change, and to what
+		String alert = """
+				INSERT INTO upgrade_check.notification_message (id, event_key, kind, channel, recipient_id,
+					recipient_name, address, actor_name, action, target_type, target_name, created_at, delivery,
+					give_up_at)
+				VALUES (gen_random_uuid(), ?, ?, 'SMS', '00000000-0000-0000-0000-000000000016'::uuid, 'Umut Aydın',
+					'+905550000016', ?, 'USER_ADDED', 'user', 'Zeynep Çelik', now(), 'NO_SENDER',
+					now() + interval '1 day')
+				""";
+		assertThat(jdbc.update(alert, "change-1", "ADMIN_ACTION", "Ikinci Yönetici")).isOne();
+		// it says who made the change; and a message of any other kind is about a request
+		assertThatThrownBy(() -> jdbc.update(alert, "change-2", "ADMIN_ACTION", null))
+			.isInstanceOf(DataIntegrityViolationException.class)
+			.hasMessageContaining("notification_message_about");
+		assertThatThrownBy(() -> jdbc.update(alert, "change-3", "BYPASS", "Ikinci Yönetici"))
+			.isInstanceOf(DataIntegrityViolationException.class)
+			.hasMessageContaining("notification_message_about");
+	}
+
 	/** The application's migrations, up to {@code target}, applied to the schema of this test. */
 	private Flyway flyway(String target) {
 		return Flyway.configure().dataSource(database).schemas(SCHEMA).locations("classpath:db/migration")

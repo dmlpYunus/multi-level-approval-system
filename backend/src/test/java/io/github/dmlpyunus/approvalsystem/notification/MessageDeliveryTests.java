@@ -427,6 +427,35 @@ class MessageDeliveryTests {
 		}
 	}
 
+	@Test
+	void theAlertOfAnAdminsChangeIsSentThoughItIsAboutNoRequest() throws Exception {
+		Added second = addUser("ADMIN", null, "Uyarılan Yönetici");
+		// the admin adds an approver, which takes their code: the other admin is told, by e-mail and by SMS
+		String name = title("Uyarı Onaycı");
+		Added approver = addUser("APPROVER", 3, name);
+		try {
+			List<Row> sent = awaitAlerts(name, row -> row.delivery().equals("SENT"));
+
+			assertThat(sent).extracting(Row::recipientId).containsOnly(second.uuid());
+			assertThat(sent).extracting(Row::channel).containsExactlyInAnyOrder("EMAIL", "SMS");
+			MimeMessage mail = mailbox.delivered(name, second.email());
+			assertThat(mail.getSubject()).isEqualTo("Kullanıcı eklendi: " + name);
+			assertThat((String) mail.getContent())
+				.startsWith("Sayın Uyarılan Yönetici,\n\nBir yönetici, tek kullanımlık kod isteyen bir işlem yaptı.\n\n")
+				.contains("\nİşlem: Kullanıcı eklendi\nKullanıcı: " + name + "\nYönetici: Umut Aydın\n")
+				.contains("\nDenetim kaydını açın: http://localhost:4200/admin/audit\n");
+			assertThat(phone.delivered(name)).singleElement().satisfies(text -> {
+				assertThat(text.to()).isEqualTo("+905550000123");
+				assertThat(text.text())
+					.isEqualTo("Kullanıcı eklendi: " + name + ". Yönetici: Umut Aydın. http://localhost:4200/admin/audit");
+			});
+		}
+		finally {
+			closeUser(approver);
+			closeUser(second);
+		}
+	}
+
 	/** Takes approver5b and approver5c out of the roster, so that approver5 is the only one who could decide at 5. */
 	private void awayFromLevelFive() {
 		jdbc.update("UPDATE app_user SET active = FALSE WHERE username IN ('approver5b', 'approver5c')");
@@ -707,6 +736,17 @@ class MessageDeliveryTests {
 			return !rows.isEmpty() && rows.stream().allMatch(expected);
 		});
 		return rows(id);
+	}
+
+	/** The alerts of the admins' changes made to what is called {@code targetName}, once each is as expected. */
+	private List<Row> awaitAlerts(String targetName, Predicate<Row> expected) {
+		String query = "SELECT * FROM notification_message WHERE kind = 'ADMIN_ACTION' AND target_name = ? "
+				+ "ORDER BY recipient_name, channel";
+		await().atMost(PATIENCE).until(() -> {
+			List<Row> rows = jdbc.query(query, MessageDeliveryTests::row, targetName);
+			return !rows.isEmpty() && rows.stream().allMatch(expected);
+		});
+		return jdbc.query(query, MessageDeliveryTests::row, targetName);
 	}
 
 	private List<Row> awaitRows(RequestId id, String channel, Predicate<Row> expected) {

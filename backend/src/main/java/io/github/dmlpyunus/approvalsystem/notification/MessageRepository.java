@@ -19,21 +19,25 @@ interface MessageRepository extends Repository<Message, UUID> {
 	default boolean addIfNew(Message message) {
 		return insertIfNew(message.id(), message.eventKey(), message.kind().name(), message.channel().name(),
 				message.recipientId(), message.recipientName(), message.address(), message.requestId(),
-				message.requestType(), message.requestTitle(), message.deadline(), message.createdAt(),
-				message.delivery().name(), message.nextAttemptAt(), message.giveUpAt()) == 1;
+				message.requestType(), message.requestTitle(), message.deadline(), message.actorName(),
+				message.action() == null ? null : message.action().name(), message.targetType(), message.targetName(),
+				message.createdAt(), message.delivery().name(), message.nextAttemptAt(), message.giveUpAt()) == 1;
 	}
 
 	/** The insert of {@link #addIfNew}: 1, or 0 where the message was there. */
 	@Modifying
 	@Query(value = """
 			INSERT INTO notification_message (id, event_key, kind, channel, recipient_id, recipient_name, address,
-				request_id, request_type, request_title, deadline, created_at, delivery, next_attempt_at, give_up_at)
+				request_id, request_type, request_title, deadline, actor_name, action, target_type, target_name,
+				created_at, delivery, next_attempt_at, give_up_at)
 			VALUES (:id, :eventKey, :kind, :channel, :recipientId, :recipientName, :address,
-				:requestId, :requestType, :requestTitle, :deadline, :createdAt, :delivery, :nextAttemptAt, :giveUpAt)
+				:requestId, :requestType, :requestTitle, :deadline, :actorName, :action, :targetType, :targetName,
+				:createdAt, :delivery, :nextAttemptAt, :giveUpAt)
 			ON CONFLICT (event_key, recipient_id, channel) DO NOTHING""", nativeQuery = true)
 	int insertIfNew(UUID id, String eventKey, String kind, String channel, UUID recipientId, String recipientName,
-			String address, UUID requestId, String requestType, String requestTitle, Instant deadline, Instant createdAt,
-			String delivery, Instant nextAttemptAt, Instant giveUpAt);
+			String address, UUID requestId, String requestType, String requestTitle, Instant deadline, String actorName,
+			String action, String targetType, String targetName, Instant createdAt, String delivery,
+			Instant nextAttemptAt, Instant giveUpAt);
 
 	/**
 	 * Takes up to {@code limit} of the messages of {@code channel} that wait and are due at {@code now}, the oldest

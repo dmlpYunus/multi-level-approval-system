@@ -8,9 +8,10 @@
  * kept sealed by the {@code secrets} module, and never given back. The code of the current 30-second step is accepted,
  * and so is the code of the step before or after it; a person's code is accepted once, and a code that was used is
  * refused without counting against the person; five wrong codes in a row close code entry for that person for five
- * minutes. Only an approver who has linked a code is eligible for new requests. With the demo data every approver and
- * admin has a code that is ready, which its owner reads from {@code GET /api/auth/code/demo}: an endpoint that exists
- * only then, and shows a code the server accepts.
+ * minutes, and each lock after it for twice as long as the one before, up to a day, until a code is accepted. Only an
+ * approver who has linked a code is eligible for new requests. With the demo data every approver and admin has a code
+ * that is ready, which its owner reads from {@code GET /api/auth/code/demo}: an endpoint that exists only then, and
+ * shows a code the server accepts.
  * <p>
  * Without the demo data the first admin is created from the environment when there is no active admin, and people
  * begin with a one-time password. At their first login they choose a password of their own and, as approvers and

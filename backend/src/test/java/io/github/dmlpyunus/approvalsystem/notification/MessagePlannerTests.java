@@ -26,8 +26,12 @@ import io.github.dmlpyunus.approvalsystem.approval.QuorumRule;
 import io.github.dmlpyunus.approvalsystem.approval.RequestId;
 import io.github.dmlpyunus.approvalsystem.approval.SubjectRef;
 import io.github.dmlpyunus.approvalsystem.approval.UserId;
+import io.github.dmlpyunus.approvalsystem.audit.AdminChange;
+import io.github.dmlpyunus.approvalsystem.audit.AdminChange.Target;
+import io.github.dmlpyunus.approvalsystem.audit.AuditAction;
 import io.github.dmlpyunus.approvalsystem.identity.Contacts;
 import io.github.dmlpyunus.approvalsystem.identity.DemoUsers;
+import io.github.dmlpyunus.approvalsystem.identity.UserLookup;
 import io.github.dmlpyunus.approvalsystem.notification.LiveMessages.InboxChanged;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -74,6 +78,10 @@ import java.util.stream.Collectors;
  * reminder is published by hand in a transaction, since the job that publishes it is off in tests. What no demo can
  * make, a reduced quorum or a request that nobody may approve, is handed to the planner as an event, in a transaction
  * and on the test's own thread, so that a failure is the test's and not an async method's that nobody sees.
+ * <p>
+ * An admin's change is made through the API where the demo lets it be, adding a user and opening one again, and is
+ * otherwise handed to the planner the same way: a reset asks for real use, and a level's rule or a system would be
+ * every test's. Its alerts are found by the name of what it was made to, or by an admin the test added.
  */
 @SpringBootTest(properties = { "app.notifications.mail.host=mail.test", "app.notifications.mail.from=onay@mail.test" })
 @AutoConfigureMockMvc
@@ -95,6 +103,7 @@ class MessagePlannerTests {
 	@Autowired ApplicationEventPublisher events;
 	@Autowired TransactionTemplate transactions;
 	@Autowired Contacts contacts;
+	@Autowired UserLookup users;
 	@Autowired Heard heard;
 
 	DemoLogin demo;
@@ -107,7 +116,8 @@ class MessagePlannerTests {
 	/** A message as the table keeps it. */
 	record Row(UUID id, String eventKey, String kind, String channel, UUID recipientId, String recipientName,
 			String address, UUID requestId, String requestType, String requestTitle, Instant deadline,
-			Instant createdAt, String delivery, int attempts, Instant nextAttemptAt, Instant giveUpAt) {
+			Instant createdAt, String delivery, int attempts, Instant nextAttemptAt, Instant giveUpAt, String actorName,
+			String action, String targetType, String targetName) {
 	}
 
 	// New requests
@@ -344,6 +354,170 @@ class MessagePlannerTests {
 		assertThat(rowOf(nobodyRows, DemoUsers.ADMIN, "EMAIL").eventKey()).isEqualTo(nobody.value() + "/NO_APPROVER");
 	}
 
+	// Admins' changes
+
+	@Test
+	void aChangeThatTakesTheAdminsCodeReachesEveryOtherOpenAdminByEmailAndSms() {
+		Added second = addAdmin("Uyarı Yöneticisi");
+		Added closed = addAdmin("Kapalı Uyarı Yöneticisi");
+		closeUser(closed);
+		String name = unique("Yeni Onaycı");
+		Instant before = Instant.now();
+		// the demo admin adds an approver, which takes their code
+		Added approver = addUser("APPROVER", 3, name);
+		try {
+			List<Row> alerts = awaitAlerts(name);
+
+			// every admin who is open but the one who made it, by e-mail and by SMS
+			Set<UUID> others = activeAdmins();
+			others.remove(DemoUsers.ADMIN);
+			assertThat(others).contains(second.uuid()).doesNotContain(closed.uuid());
+			assertThat(alerts).hasSize(others.size() * 2);
+			for (UUID admin : others) {
+				assertThat(alerts).filteredOn(row -> row.recipientId().equals(admin)).extracting(Row::channel)
+					.containsExactlyInAnyOrder("EMAIL", "SMS");
+			}
+			assertThat(alerts).extracting(Row::recipientId).doesNotContain(DemoUsers.ADMIN, closed.uuid());
+
+			// what it keeps: who made which change, and to whom, and no request
+			Row email = rowOf(alerts, second.uuid(), "EMAIL");
+			Row text = rowOf(alerts, second.uuid(), "SMS");
+			assertThat(email.kind()).isEqualTo("ADMIN_ACTION");
+			assertThat(email.recipientName()).isEqualTo("Uyarı Yöneticisi");
+			assertThat(email.address()).isEqualTo(second.email());
+			assertThat(text.address()).isEqualTo(PHONE);
+			assertThat(email.actorName()).isEqualTo("Umut Aydın");
+			assertThat(email.action()).isEqualTo("USER_ADDED");
+			assertThat(email.targetType()).isEqualTo("user");
+			assertThat(email.targetName()).isEqualTo(name);
+			assertThat(email.requestId()).isNull();
+			assertThat(email.requestType()).isNull();
+			assertThat(email.requestTitle()).isNull();
+			assertThat(email.deadline()).isNull();
+			assertThat(email.eventKey()).isEqualTo(text.eventKey()).contains(approver.id());
+			// the e-mail waits for the mail host, the text has no sender; it is of use for a day
+			assertThat(email.delivery()).isEqualTo("WAITING");
+			assertThat(text.delivery()).isEqualTo("NO_SENDER");
+			assertThat(email.createdAt()).isBetween(before, Instant.now());
+			assertThat(email.giveUpAt()).isEqualTo(email.createdAt().plus(Duration.ofHours(24)));
+		}
+		finally {
+			closeUser(approver);
+			closeUser(second);
+		}
+	}
+
+	@Test
+	void eachOfTheOtherChangesThatTakeTheAdminsCodeReachesTheOtherAdmins() {
+		Added second = addAdmin("Değişiklik Yöneticisi");
+		try {
+			// the resets ask for real use, and a rule or a system would be every test's: their events are handed over
+			String suffix = UUID.randomUUID().toString().substring(0, 8);
+			List<AdminChange> changes = List.of(
+					change(AuditAction.PASSWORD_RESET, "user", UUID.randomUUID().toString(), "Şifresi Giden " + suffix),
+					change(AuditAction.CODE_RESET, "user", UUID.randomUUID().toString(), "Telefonu Giden " + suffix),
+					change(AuditAction.SYSTEM_ADDED, "system", UUID.randomUUID().toString(), "Kargo " + suffix),
+					change(AuditAction.SYSTEM_KEY_RENEWED, "system", UUID.randomUUID().toString(), "Fatura " + suffix),
+					change(AuditAction.RULE_CHANGED, "level", "4", "High"));
+			changes.forEach(this::handOver);
+
+			List<Row> alerts = alertsTo(second.uuid());
+			for (AdminChange change : changes) {
+				// a level is told by its number: the name it has is the database's, in English
+				String target = change.target().type().equals("level") ? change.target().id() : change.target().name();
+				assertThat(alerts).as(change.action().name())
+					.filteredOn(row -> row.action().equals(change.action().name()))
+					.allSatisfy(row -> {
+						assertThat(row.targetType()).isEqualTo(change.target().type());
+						assertThat(row.targetName()).isEqualTo(target);
+						assertThat(row.actorName()).isEqualTo("Umut Aydın");
+					})
+					.extracting(Row::channel)
+					.containsExactlyInAnyOrder("EMAIL", "SMS");
+			}
+		}
+		finally {
+			closeUser(second);
+		}
+	}
+
+	@Test
+	void aChangeThatTakesNoCodeTellsNobody() {
+		Added second = addAdmin("Kodsuz Yöneticisi");
+		String traderName = unique("Kodsuz Yatırımcı");
+		// a trader or a requester is added and opened again without a code
+		Added trader = addUser("TRADER", null, traderName);
+		Added requester = addUser("REQUESTER", null, unique("Kodsuz Talep Sahibi"));
+		try {
+			closeUser(trader);
+			assertThat(demo.as("admin", mvc.post().uri("/api/admin/users/{id}/reopen", trader.id()))).hasStatus(204);
+			// and these changes take no code at all
+			for (AuditAction action : List.of(AuditAction.USER_CHANGED, AuditAction.USER_CLOSED,
+					AuditAction.SYSTEM_CHANGED, AuditAction.SYSTEM_CLOSED, AuditAction.SYSTEM_REOPENED)) {
+				handOver(change(action, action.name().startsWith("USER") ? "user" : "system", UUID.randomUUID().toString(),
+						unique("Kodsuz")));
+			}
+			// a user who is not there gives no code either
+			handOver(change(AuditAction.USER_ADDED, "user", UUID.randomUUID().toString(), unique("Kimse")));
+
+			await().during(Duration.ofMillis(700)).atMost(Duration.ofSeconds(10))
+				.untilAsserted(() -> assertThat(alertsTo(second.uuid())).isEmpty());
+			assertThat(alerts(traderName)).isEmpty();
+		}
+		finally {
+			closeUser(trader);
+			closeUser(requester);
+			closeUser(second);
+		}
+	}
+
+	@Test
+	void openingTheClosedAccountOfAnApproverAgainReachesTheOtherAdmins() {
+		Added second = addAdmin("Açılış Yöneticisi");
+		String name = unique("Açılan Onaycı");
+		Added approver = addUser("APPROVER", 3, name);
+		try {
+			awaitAlerts(name);
+			closeUser(approver);
+
+			assertThat(demo.withCode("admin", mvc.post().uri("/api/admin/users/{id}/reopen", approver.id())))
+				.hasStatus(204);
+
+			await().atMost(Duration.ofSeconds(10)).until(() -> alerts(name).stream()
+				.anyMatch(row -> row.action().equals("USER_REOPENED")));
+			assertThat(alerts(name)).filteredOn(row -> row.action().equals("USER_REOPENED"))
+				.filteredOn(row -> row.recipientId().equals(second.uuid()))
+				.extracting(Row::channel)
+				.containsExactlyInAnyOrder("EMAIL", "SMS");
+			assertThat(alerts(name)).extracting(Row::recipientId).doesNotContain(DemoUsers.ADMIN);
+		}
+		finally {
+			closeUser(approver);
+			closeUser(second);
+		}
+	}
+
+	@Test
+	void aReplayedChangeAddsNoMessage() {
+		Added second = addAdmin("Tekrar Yöneticisi");
+		try {
+			AdminChange event = change(AuditAction.PASSWORD_RESET, "user", UUID.randomUUID().toString(),
+					unique("Tekrar"));
+			handOver(event);
+			List<Row> alerts = alerts(event.target().name());
+			assertThat(alerts).isNotEmpty();
+
+			// handed over again, as after a failure: it is no error, and adds nothing
+			handOver(event);
+			handOver(event);
+
+			assertThat(alerts(event.target().name())).containsExactlyInAnyOrderElementsOf(alerts);
+		}
+		finally {
+			closeUser(second);
+		}
+	}
+
 	// Replays, closed people, old events
 
 	@Test
@@ -429,7 +603,7 @@ class MessagePlannerTests {
 		Channels none = new Channels(false, "", new StaticListableBeanFactory().getBeanProvider(SmsSender.class));
 		ApprovalService unused = mock(ApprovalService.class);
 		LiveUpdates live = mock(LiveUpdates.class);
-		MessagePlanner unkept = new MessagePlanner(messages, contacts, none, unused, Clock.systemUTC(), live);
+		MessagePlanner unkept = new MessagePlanner(messages, contacts, users, none, unused, Clock.systemUTC(), live);
 
 		unkept.on(requested(RequestId.random(), Set.of(DemoUsers.APPROVER_LEVEL_4), new Quorum(1, 1, false, true), true,
 				"Bakım duyurusu"));
@@ -515,6 +689,34 @@ class MessagePlannerTests {
 		verifyNoMoreInteractions(live);
 	}
 
+	@Test
+	void theOtherAdminsAreToldOfTheAlertOfAChangeOnceItIsCommitted() {
+		Added second = addAdmin("Canlı Yöneticisi");
+		try {
+			LiveUpdates live = mock(LiveUpdates.class);
+			MessagePlanner planner = plannerThatWrites(true, true, live);
+			AdminChange reset = change(AuditAction.CODE_RESET, "user", UUID.randomUUID().toString(), "Telefonu Giden");
+
+			transactions.executeWithoutResult(status -> {
+				planner.on(reset);
+
+				verifyNoInteractions(live);
+			});
+
+			// every open admin but the one who made it had an e-mail and a text, and is told once
+			Set<UUID> others = activeAdmins();
+			others.remove(DemoUsers.ADMIN);
+			assertThat(others).contains(second.uuid());
+			for (UUID admin : others) {
+				verify(live).toUser(new UserId(admin), "inbox", new InboxChanged());
+			}
+			verifyNoMoreInteractions(live);
+		}
+		finally {
+			closeUser(second);
+		}
+	}
+
 	/**
 	 * A planner that writes nothing to the table: its repository takes every message as new, or as there already, and
 	 * the demo data is on or off. With the demo data off, the e-mail has a sender, so that a message is kept.
@@ -524,7 +726,8 @@ class MessagePlannerTests {
 		when(written.addIfNew(any())).thenReturn(isNew);
 		Channels channels = new Channels(demoData, "mail.test",
 				new StaticListableBeanFactory().getBeanProvider(SmsSender.class));
-		return new MessagePlanner(written, contacts, channels, mock(ApprovalService.class), Clock.systemUTC(), live);
+		return new MessagePlanner(written, contacts, users, channels, mock(ApprovalService.class), Clock.systemUTC(),
+				live);
 	}
 
 	// What drives the flows
@@ -533,6 +736,22 @@ class MessagePlannerTests {
 	private void handOver(ApprovalRequested event) {
 		MessagePlanner direct = AopTestUtils.getTargetObject(planner);
 		transactions.executeWithoutResult(status -> direct.on(event));
+	}
+
+	/** Hands the planner an admin's change as its listener would receive it, without the async hop. */
+	private void handOver(AdminChange event) {
+		MessagePlanner direct = AopTestUtils.getTargetObject(planner);
+		transactions.executeWithoutResult(status -> direct.on(event));
+	}
+
+	/** A change the demo admin made, with nothing before and after, as the module that made it publishes it. */
+	private static AdminChange change(AuditAction action, String type, String id, String name) {
+		return new AdminChange(DemoUsers.ADMIN, action, new Target(type, id, name), List.of(), Instant.now());
+	}
+
+	/** A name no other test gives, which the alerts of a change are found by. */
+	private static String unique(String words) {
+		return words + " " + UUID.randomUUID().toString().substring(0, 8);
 	}
 
 	/** A message of approver4 for a new request, as the planner writes one. */
@@ -653,6 +872,30 @@ class MessagePlannerTests {
 		return rows(id, kind);
 	}
 
+	/** The alerts of the changes made to what is called {@code targetName}. */
+	private List<Row> alerts(String targetName) {
+		return jdbc.query("""
+				SELECT * FROM notification_message WHERE kind = 'ADMIN_ACTION' AND target_name = ?
+				ORDER BY recipient_name, channel""", ROW, targetName);
+	}
+
+	/**
+	 * The alerts of admins' changes that {@code recipient}, an admin the test added, got, but the one of their own
+	 * addition: those of the changes the test made.
+	 */
+	private List<Row> alertsTo(UUID recipient) {
+		return jdbc.query("""
+				SELECT * FROM notification_message WHERE kind = 'ADMIN_ACTION' AND recipient_id = ?
+					AND NOT (action = 'USER_ADDED' AND target_name = recipient_name)
+				ORDER BY action, channel""", ROW, recipient);
+	}
+
+	/** The alerts of the change, once the planner has written them: it writes all of a change's at once. */
+	private List<Row> awaitAlerts(String targetName) {
+		await().atMost(Duration.ofSeconds(10)).until(() -> !alerts(targetName).isEmpty());
+		return alerts(targetName);
+	}
+
 	private static Row rowOf(List<Row> rows, UUID recipient, String channel) {
 		return rows.stream()
 			.filter(row -> row.recipientId().equals(recipient) && row.channel().equals(channel))
@@ -666,7 +909,8 @@ class MessagePlannerTests {
 				rs.getString("address"), rs.getObject("request_id", UUID.class), rs.getString("request_type"),
 				rs.getString("request_title"), instant(rs, "deadline"), instant(rs, "created_at"),
 				rs.getString("delivery"), rs.getInt("attempts"), instant(rs, "next_attempt_at"),
-				instant(rs, "give_up_at"));
+				instant(rs, "give_up_at"), rs.getString("actor_name"), rs.getString("action"), rs.getString("target_type"),
+				rs.getString("target_name"));
 	}
 
 	private static Instant instant(ResultSet rs, String column) throws SQLException {
