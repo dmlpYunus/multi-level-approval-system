@@ -71,7 +71,7 @@ import { AdminStore } from './admin.store';
                   <span class="txt">{{ text(r) }}</span></button></td>
                 <td>{{ store.users()[r.approval.requesterId]?.displayName }}</td>
                 <td class="wrap"><ng-container *ngTemplateOutlet="voteChips; context: { $implicit: r }" /></td>
-                <td><span class="count">{{ i18n.t('counts', { approvals: r.approval.approvals, needed: r.approval.requiredApprovals, rejections: r.approval.rejections }) }}
+                <td><span class="count">{{ i18n.counts(r.approval) }}
                   @if (r.approval.quorumReduced) { <span class="g-mark" [attr.title]="i18n.t('leaf.reduced')"><i class="pi pi-arrow-down" aria-hidden="true"></i><span class="sr-only">{{ i18n.t('leaf.reduced') }}</span></span> }</span></td>
                 <td class="num"><g-countdown [deadline]="r.approval.deadline" /></td>
               </tr>
@@ -88,7 +88,7 @@ import { AdminStore } from './admin.store';
                 <span class="meta">{{ types.kind(r.approval.subject.type) }}</span>
                 <span class="meta when"><g-countdown [deadline]="r.approval.deadline" [suffix]="true" /></span>
                 <span class="meta wide">{{ i18n.t('col.requester') }} <b>{{ store.users()[r.approval.requesterId]?.displayName }}</b></span>
-                <span class="meta wide">{{ i18n.t('col.votes') }} <b class="count">{{ i18n.t('counts', { approvals: r.approval.approvals, needed: r.approval.requiredApprovals, rejections: r.approval.rejections }) }}
+                <span class="meta wide">{{ i18n.t('col.votes') }} <b class="count">{{ i18n.counts(r.approval) }}
                   @if (r.approval.quorumReduced) { <span class="g-mark" [attr.title]="i18n.t('leaf.reduced')"><i class="pi pi-arrow-down" aria-hidden="true"></i><span class="sr-only">{{ i18n.t('leaf.reduced') }}</span></span> }</b></span>
                 @if (r.approval.adminOnly || r.approval.eligibleApproverIds?.length) {
                   <span class="meta wide"><ng-container *ngTemplateOutlet="voteChips; context: { $implicit: r }" /></span>

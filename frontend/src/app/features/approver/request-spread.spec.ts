@@ -137,9 +137,9 @@ describe('RequestSpread', () => {
       expect(pairs(facts)).toEqual([
         ['Talep sahibi', 'Ayşe Şahin'],
         ['Sistem', 'Online mağaza'],
-        ['Gönderim', time(priceChange.submittedAt)],
+        ['Gönderim saati', time(priceChange.submittedAt)],
         ['Onay kuralı', '2 / 2 yetkili onaycı'],
-        ['Süre sonu', time(priceChange.deadline)],
+        ['Son tarih', time(priceChange.deadline)],
         ['Doğrulama', 'Gerekmez']
       ]);
     });
@@ -196,7 +196,7 @@ describe('RequestSpread', () => {
       const fixture = render({ approval: { ...priceChange, subject: { type: 'expense-claim', id: 'e-1' } }, users });
 
       const [facts] = fixture.nativeElement.querySelectorAll('g-request-facts dl');
-      expect(pairs(facts).map(([label]) => label)).toEqual(['Talep sahibi', 'Gönderim', 'Onay kuralı', 'Süre sonu', 'Doğrulama']);
+      expect(pairs(facts).map(([label]) => label)).toEqual(['Talep sahibi', 'Gönderim saati', 'Onay kuralı', 'Son tarih', 'Doğrulama']);
       expect(text(fixture.nativeElement.querySelector('g-request-facts h2'))).toContain('expense-claim');
     });
 
@@ -284,7 +284,20 @@ describe('RequestSpread', () => {
       expect(el.querySelector('g-request-facts')).not.toBeNull();
       expect(el.querySelector('g-decision-panel')).toBeNull();
       expect(Array.from(el.querySelectorAll('.votes li')).map(li => text(li).replace(/\s+/g, ' ')))
-        .toEqual([`Elif Demir: onayladı ${TestBed.inject(I18n).time('2026-11-04T09:10:00Z')}`, 'Can Aksoy: bekleniyor']);
+        .toEqual([`Elif Demir: onayladı ${TestBed.inject(I18n).when('2026-11-04T09:10:00Z')}`, 'Can Aksoy: bekleniyor']);
+    });
+
+    it('gives the day of a vote that is not from today, as a closed request keeps its votes for days', async () => {
+      await nameKinds();
+      vi.setSystemTime(new Date('2026-11-07T09:00:00Z'));
+      const voted: ApprovalView = {
+        ...priceChange, eligibleApproverIds: ['a1'],
+        votes: [{ approverId: 'a1', verdict: 'APPROVE', reason: null, decidedAt: '2026-11-04T09:10:00Z' }]
+      };
+
+      const el: HTMLElement = render({ approval: voted, users, admin: true }).nativeElement;
+
+      expect(text(el.querySelector('.votes li')).replace(/\s+/g, ' ')).toMatch(/^Elif Demir: onayladı \d{1,2} \S+ \d{2}:\d{2}$/);
     });
 
     it('makes the title the heading of the card on a desk and of the screen on a phone', async () => {
@@ -335,7 +348,7 @@ describe('RequestSpread', () => {
       expect(el.querySelector('g-signals')).not.toBeNull();
       expect(el.querySelector('g-request-facts')).toBeNull();
       expect(pairs(el.querySelector('.leaf dl.facts') ?? undefined).map(([label]) => label))
-        .toEqual(['Talep sahibi', 'Gönderim', 'Onay kuralı', 'Süre sonu', 'Doğrulama']);
+        .toEqual(['Talep sahibi', 'Gönderim saati', 'Onay kuralı', 'Son tarih', 'Doğrulama']);
       expect(el.querySelector('g-person-card button')).not.toBeNull();
     });
 
@@ -436,7 +449,7 @@ describe('RequestSpread', () => {
       await nameKinds();
       const el: HTMLElement = render({ approval: { ...priceChange, ...noApprover }, users, admin: true }).nativeElement;
 
-      const eligible = valueOf(el, 'Yetkili onaycı');
+      const eligible = valueOf(el, 'Yetkili onaycılar');
       // the label says what is missing, so the value does not say it again
       expect(spoken(eligible)).toBe('Yok');
       expect(text(eligible?.querySelector('.g-flag'))).toBe('Yok');

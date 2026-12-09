@@ -224,6 +224,35 @@ class MessageTextsTest {
 	}
 
 	@Test
+	void anOrderIsToldAsTheScreensTellItInTheLanguageOfTheMessage() {
+		Message email = message(MessageKind.NEW_REQUEST, Channel.EMAIL, OrderEvents.ORDER_SUBJECT_TYPE,
+				"ASELS BUY 500 @ 120.00");
+		Message sms = message(MessageKind.SECOND_REMINDER, Channel.SMS, OrderEvents.ORDER_SUBJECT_TYPE,
+				"GARAN SELL 1000 @ 60.50");
+
+		Rendered turkish = texts.render(email, TURKISH, UTC);
+		Rendered english = texts.render(email, ENGLISH, UTC);
+
+		assertThat(turkish.subject()).isEqualTo("Onayınızı bekleyen talep: ASELS Al ₺60.000,00");
+		assertThat(turkish.text()).contains("Talep: ASELS Al ₺60.000,00\n").doesNotContain("BUY");
+		assertThat(english.subject()).isEqualTo("Awaiting your approval: ASELS Buy ₺60,000.00");
+		assertThat(english.text()).contains("Request: ASELS Buy ₺60,000.00\n").doesNotContain("BUY");
+		assertThat(texts.render(sms, TURKISH, UTC).text()).startsWith("Son tarih yaklaşıyor: GARAN Sat ₺60.500,00. Emir");
+		assertThat(texts.render(sms, ENGLISH, UTC).text()).startsWith("Deadline approaching: GARAN Sell ₺60,500.00. Order");
+	}
+
+	@Test
+	void anOrderTitleThatDoesNotReadStaysAsItWasStoredAndATitleOfASystemIsNeverRead() {
+		Message odd = message(MessageKind.NEW_REQUEST, Channel.EMAIL, OrderEvents.ORDER_SUBJECT_TYPE,
+				"AKBNK 100 adet alış");
+		Message system = message(MessageKind.NEW_REQUEST, Channel.EMAIL, "price-change", "ASELS BUY 500 @ 120.00");
+
+		assertThat(texts.render(odd, TURKISH, UTC).subject()).isEqualTo("Onayınızı bekleyen talep: AKBNK 100 adet alış");
+		assertThat(texts.render(system, TURKISH, UTC).subject())
+				.isEqualTo("Onayınızı bekleyen talep: ASELS BUY 500 @ 120.00");
+	}
+
+	@Test
 	void aSystemsTypeIsShownInTheLanguageOfTheMessage() {
 		Message bothNames = message(MessageKind.NEW_REQUEST, Channel.EMAIL, "price-change", TITLE);
 

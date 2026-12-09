@@ -656,7 +656,7 @@ describe('PoliciesPage', () => {
       expect(el(fixture).querySelector('.note')).toBeNull();
       expect(el(fixture).textContent).not.toContain('planned');
       expect(rows(fixture).map(row => row[5])).toEqual([
-        '', 'Edit Level 1 (Low)', 'Edit Level 2 (Moderate)', 'Edit Level 3 (Medium)', 'Edit Level 4 (High)', 'Edit Level 5 (Critical)'
+        '', 'Edit Level 1 (Very low)', 'Edit Level 2 (Low)', 'Edit Level 3 (Medium)', 'Edit Level 4 (High)', 'Edit Level 5 (Critical)'
       ]);
     });
 

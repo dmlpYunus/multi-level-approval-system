@@ -46,7 +46,7 @@ test('a person the admin adds can log in from the list at once', async ({ page, 
     // the bar's phone is a button and its drawer a dialog of that name, so the field is asked for as a text box
     await page.getByRole('textbox', { name: 'Phone' }).fill('+905551234567');
     await page.getByLabel('Role').selectOption({ label: 'Approver' });
-    await page.getByLabel('Level').selectOption({ label: '2 Moderate' });
+    await page.getByLabel('Level').selectOption({ label: '2 Low' });
     await typeShownCode(page.locator('g-user-form'));
     await page.getByRole('button', { name: 'Add', exact: true }).click();
     await expect(page.getByRole('region', { name: 'User added' })).toContainText(username);

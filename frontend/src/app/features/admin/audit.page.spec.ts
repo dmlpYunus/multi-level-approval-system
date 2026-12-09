@@ -85,6 +85,12 @@ describe('AuditPage', () => {
     return fixture;
   }
 
+  it('gives the day of a request deadline that is not today, as the other screens do', async () => {
+    const fixture = await render({ intact: true, entries: 3, lastHash: '3'.repeat(64), brokenAt: null, checkedAt: '2026-11-01T00:22:00Z' });
+
+    expect(fixture.nativeElement.textContent).toMatch(/son tarih \d{1,2} \S+ \d{2}:\d{2}/);
+  });
+
   it('shows who did what, with the reasons and the bypass flagged', async () => {
     const fixture = await render({ intact: true, entries: 3, lastHash: '3'.repeat(64), brokenAt: null, checkedAt: '2026-11-01T00:22:00Z' });
     const text: string = fixture.nativeElement.textContent;

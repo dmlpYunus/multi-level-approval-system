@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { Subject, of, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ApprovalView, Role } from '../api/models';
+import { ApprovalView, OrderView, Role } from '../api/models';
 import { settle } from '../ui/page.testing';
 import { Toasts } from '../ui/toasts';
 import { Alerts } from './alerts';
@@ -17,12 +17,18 @@ describe('Alerts', () => {
   const changes = new Subject<LiveMessage>();
   const user = signal<{ id: string; role: Role } | null>(null);
   const approval = vi.fn();
+  const order = vi.fn();
   const toast = vi.fn();
   const notice = vi.fn();
 
   /** A request whose deadline is 14:08 today, 7 November 2026, on the clock of whoever reads it, unless {@code deadline} says otherwise. */
   const view = (title = 'Alış emri, GARAN', deadline = new Date(2026, 10, 7, 14, 8)) =>
-    ({ id: 'r1', title, deadline: deadline.toISOString() }) as ApprovalView;
+    ({ id: 'r1', title, deadline: deadline.toISOString(), subject: { type: 'price-change', id: 's1' } }) as ApprovalView;
+
+  /** An order of 500 ASELS shares at 120.00, the title the trading module gives it in English words and digits. */
+  const orderView = { id: 'o1', symbol: 'ASELS', side: 'BUY', amount: 60000 } as OrderView;
+  const orderRequest = () =>
+    of({ ...view('ASELS BUY 500 @ 120.00'), subject: { type: 'trade-order', id: 'o1' } } as ApprovalView);
 
   beforeEach(() => {
     // the morning of 7 November 2026, on the same clock: only the date is faked, the timers run as they do
@@ -34,7 +40,7 @@ describe('Alerts', () => {
       providers: [
         { provide: Live, useValue: { changes } },
         { provide: Auth, useValue: { user } },
-        { provide: Api, useValue: { approval } },
+        { provide: Api, useValue: { approval, order } },
         { provide: Toasts, useValue: { show: toast } },
         { provide: BrowserNotices, useValue: { show: notice } }
       ]
@@ -46,6 +52,7 @@ describe('Alerts', () => {
     TestBed.resetTestingModule();
     user.set(null);
     approval.mockReset();
+    order.mockReset();
     toast.mockReset();
     notice.mockReset();
     vi.useRealTimers();
@@ -68,6 +75,45 @@ describe('Alerts', () => {
     expect(approval).toHaveBeenCalledWith('r1');
     expect(toast).toHaveBeenCalledTimes(1);
     expect(toast).toHaveBeenCalledWith({ title: 'Yeni talep: Alış emri, GARAN', detail: 'Son tarih 14:08', open: '/approvals/r1' });
+  });
+
+  it('tells an order as the screens do, in the language of the interface and not by the title it was sent with', async () => {
+    approval.mockReturnValue(orderRequest());
+    order.mockReturnValue(of(orderView));
+
+    await hear('APPROVER', submitted);
+
+    expect(order).toHaveBeenCalledWith('o1');
+    expect(toast).toHaveBeenCalledWith({ title: 'Yeni talep: ASELS Al ₺60.000,00', detail: 'Son tarih 14:08', open: '/approvals/r1' });
+    expect(notice).toHaveBeenCalledWith('Yeni talep: ASELS Al ₺60.000,00', 'Son tarih 14:08', '/approvals/r1');
+  });
+
+  it('tells an order in English when the interface is English', async () => {
+    localStorage.setItem('mlas.lang', 'en');
+    approval.mockReturnValue(orderRequest());
+    order.mockReturnValue(of(orderView));
+
+    await hear('APPROVER', submitted);
+
+    expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'New request: ASELS Buy ₺60,000.00' }));
+  });
+
+  it('tells an admin an alert about an order the same way', async () => {
+    approval.mockReturnValue(orderRequest());
+    order.mockReturnValue(of(orderView));
+
+    await hear('ADMIN', alert('NO_APPROVER'));
+
+    expect(toast).toHaveBeenCalledWith({ title: 'Yetkili onaycı yok: ASELS Al ₺60.000,00', open: '/admin' });
+  });
+
+  it('keeps the title an order was sent with when the order cannot be loaded', async () => {
+    approval.mockReturnValue(orderRequest());
+    order.mockReturnValue(throwError(() => new Error('offline')));
+
+    await hear('APPROVER', submitted);
+
+    expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Yeni talep: ASELS BUY 500 @ 120.00' }));
   });
 
   it('says it in English when the interface does', async () => {

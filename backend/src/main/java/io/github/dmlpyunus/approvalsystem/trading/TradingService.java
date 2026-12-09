@@ -62,9 +62,9 @@ public class TradingService {
 		return view(order);
 	}
 
-	/** What approvers read first, such as {@code GARAN BUY 1000 @ 60.00}. */
+	/** What approvers read first, such as {@code GARAN BUY 1000 @ 60.00}; {@link OrderTitle} reads the facts back. */
 	private static String titleOf(TradeOrder order) {
-		return order.symbol() + " " + order.side() + " " + order.quantity() + " @ " + twoDecimals(order.price());
+		return new OrderTitle(order.symbol(), order.side(), order.quantity(), order.price()).text();
 	}
 
 	private static List<Detail> detailsOf(TradeOrder order) {

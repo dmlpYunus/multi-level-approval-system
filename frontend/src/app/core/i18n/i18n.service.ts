@@ -27,6 +27,15 @@ export class I18n {
     return params ? text.replace(/\{(\w+)\}/g, (_, name) => String(params[name] ?? `{${name}}`)) : text;
   }
 
+  /** The votes of a request: "1 / 2 approvals, 0 rejections", and "1 / 1 approval" when one approval is all it needs. */
+  counts(approval: { approvals: number; requiredApprovals: number; rejections: number }): string {
+    return this.t(approval.requiredApprovals === 1 ? 'counts.one' : 'counts', {
+      approvals: approval.approvals,
+      needed: approval.requiredApprovals,
+      rejections: approval.rejections
+    });
+  }
+
   money(amount: number, currency = 'TRY'): string {
     return money(amount, currency, this.lang());
   }

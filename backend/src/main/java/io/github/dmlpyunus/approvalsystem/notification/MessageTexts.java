@@ -4,8 +4,12 @@ import io.github.dmlpyunus.approvalsystem.audit.AuditAction;
 import io.github.dmlpyunus.approvalsystem.integration.ConnectedSystems;
 import io.github.dmlpyunus.approvalsystem.integration.RequestTypeView;
 import io.github.dmlpyunus.approvalsystem.trading.OrderEvents;
+import io.github.dmlpyunus.approvalsystem.trading.OrderSide;
+import io.github.dmlpyunus.approvalsystem.trading.OrderTitle;
 import org.springframework.stereotype.Component;
 
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
@@ -28,10 +32,12 @@ import java.util.regex.Pattern;
  * is not among the facts of a message, so no text can hold one, and nor is an address: the alert of a new e-mail
  * address or phone number says that one changed, and the trail says to what.
  * <p>
- * An order is an {@code Emir} or an {@code Order}. The request of a connected system is called what the system calls
- * it in the language of the message, or in the other one when the system gives no name in that one: a title is never
- * translated, nor is the name of a system. A type that no system has any more shows its code. Every language but
- * Turkish is read as English.
+ * An order is an {@code Emir} or an {@code Order}, and its title reads as the screens read it, in the language of the
+ * message: {@code ASELS Al ₺60.000,00}, {@code ASELS Buy ₺60,000.00}; the title stored with it, such as
+ * {@code ASELS BUY 500 @ 120.00}, is only read for its facts. The request of a connected system is called what the
+ * system calls it in the language of the message, or in the other one when the system gives no name in that one: its
+ * title is never translated, nor is the name of a system. A type that no system has any more shows its code. Every
+ * language but Turkish is read as English.
  */
 @Component
 class MessageTexts {
@@ -45,13 +51,14 @@ class MessageTexts {
 	private static final Language TURKISH = new Language(
 			DateTimeFormatter.ofPattern("d MMMM uuuu HH:mm", Locale.forLanguageTag("tr")), "Emir", "Sayın ", "Tür:",
 			"Talep:", "Son tarih:", "son tarih", "Bu iletiyi yanıtlamayın.", MessageTexts::turkish,
+			Locale.forLanguageTag("tr"), "Al", "Sat",
 			new AdminWords("İşlem:", "Yönetici:", "Kullanıcı", "Sistem", "Seviye", MessageTexts::turkishChange,
 					"Bir yönetici, bir kullanıcının e-posta adresini ya da telefon numarasını değiştirdi.",
 					"Bir yönetici, bir kullanıcının hesabını kapattı."));
 
 	private static final Language ENGLISH = new Language(DateTimeFormatter.ofPattern("d MMMM uuuu, HH:mm", Locale.ENGLISH),
 			"Order", "Dear ", "Type:", "Request:", "Deadline:", "deadline", "Do not reply to this message.",
-			MessageTexts::english, new AdminWords("Action:", "Admin:", "User", "System", "Level",
+			MessageTexts::english, Locale.ENGLISH, "Buy", "Sell", new AdminWords("Action:", "Admin:", "User", "System", "Level",
 					MessageTexts::englishChange, "An admin changed a user's e-mail address or phone number.",
 					"An admin closed a user's account."));
 
@@ -71,12 +78,19 @@ class MessageTexts {
 	}
 
 	/**
-	 * What a language has: how a deadline is written, the words around what the message holds, and what it says of an
-	 * admin's change.
+	 * What a language has: how a deadline is written, the words around what the message holds, how the amount of an
+	 * order is written and what its sides are called, and what it says of an admin's change.
 	 */
 	private record Language(DateTimeFormatter deadlineFormat, String order, String greeting, String typeLabel,
 			String requestLabel, String deadlineLabel, String smsDeadline, String noReply,
-			Function<MessageKind, Wording> wording, AdminWords admin) {
+			Function<MessageKind, Wording> wording, Locale numbers, String buy, String sell, AdminWords admin) {
+
+		/** An order as the screens tell it, by its symbol, its side and what it comes to: {@code ASELS Al ₺60.000,00}. */
+		String order(OrderTitle title) {
+			DecimalFormat amount = new DecimalFormat("#,##0.00", DecimalFormatSymbols.getInstance(numbers));
+			return title.symbol() + " " + (title.side() == OrderSide.BUY ? buy : sell) + " ₺"
+					+ amount.format(title.amount());
+		}
 	}
 
 	/**
@@ -124,7 +138,7 @@ class MessageTexts {
 		}
 		String type = names.of(message.requestType(), language, locale);
 		String deadline = deadline(message.deadline(), language, zone);
-		String title = oneLine(message.requestTitle());
+		String title = titleOf(message, language);
 		if (message.channel() == Channel.SMS) {
 			String subject = wording.subjectLead() + shortened(title);
 			return new Rendered(null, subject + ". " + type + ", " + language.smsDeadline() + " " + deadline + ". " + url,
@@ -135,6 +149,18 @@ class MessageTexts {
 				language.typeLabel() + " " + type, language.requestLabel() + " " + title,
 				language.deadlineLabel() + " " + deadline, "", wording.openLabel() + " " + url, "", language.noReply());
 		return new Rendered(wording.subjectLead() + title, text, path);
+	}
+
+	/**
+	 * The title on one line: that of a connected system as it was sent, that of an order, when it reads, in the words and
+	 * numbers of the language, and as it was stored when it does not.
+	 */
+	private static String titleOf(Message message, Language language) {
+		String title = oneLine(message.requestTitle());
+		if (message.requestType().equals(OrderEvents.ORDER_SUBJECT_TYPE)) {
+			return OrderTitle.read(title).map(language::order).orElse(title);
+		}
+		return title;
 	}
 
 	/**

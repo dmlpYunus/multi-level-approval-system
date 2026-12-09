@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { Subscription, firstValueFrom } from 'rxjs';
 
-import { ApprovalView } from '../api/models';
+import { ApprovalView, OrderView } from '../api/models';
 import { Toasts } from '../ui/toasts';
 import { Api } from './api.service';
 import { Auth } from './auth/auth.service';
@@ -9,6 +9,7 @@ import { BrowserNotices } from './browser-notices';
 import { I18n } from './i18n/i18n.service';
 import { MessageKey } from './i18n/tr';
 import { Live, LiveMessage } from './live.service';
+import { isOrder, requestText } from './subject';
 
 type Alert = Extract<LiveMessage, { kind: 'alert' }>['alert'];
 
@@ -48,19 +49,36 @@ export class Alerts {
     if (!user) return;
     if (user.role === 'APPROVER' && message.kind === 'request' && message.change === 'SUBMITTED') {
       const request = await this.load(message.requestId, user.id);
-      if (request) this.newRequest(message.requestId, request);
+      if (request) this.newRequest(message.requestId, request, await this.text(request));
     } else if (user.role === 'ADMIN' && message.kind === 'alert' && Object.hasOwn(ALERTS, message.alert)) {
       const request = await this.load(message.requestId, user.id);
-      if (request) this.toasts.show({ title: this.i18n.t(ALERTS[message.alert].title, { title: request.title }), open: ALERTS[message.alert].open });
+      if (request) {
+        const title = this.i18n.t(ALERTS[message.alert].title, { title: await this.text(request) });
+        this.toasts.show({ title, open: ALERTS[message.alert].open });
+      }
     }
   }
 
-  private newRequest(id: string, request: ApprovalView): void {
-    const title = this.i18n.t('alerts.newRequest', { title: request.title });
+  private newRequest(id: string, request: ApprovalView, text: string): void {
+    const title = this.i18n.t('alerts.newRequest', { title: text });
     const detail = this.i18n.t('alerts.deadline', { time: this.i18n.when(request.deadline) });
     const open = `/approvals/${id}`;
     this.toasts.show({ title, detail, open });
     this.notices.show(title, detail, open);
+  }
+
+  /**
+   * What the request is called, as the screens call it: an order by its symbol, side and amount in the interface
+   * language, any other request by its title. An order that cannot be loaded keeps the title it was sent with.
+   */
+  private async text(request: ApprovalView): Promise<string> {
+    let order: OrderView | null = null;
+    if (isOrder(request.subject)) {
+      try {
+        order = await firstValueFrom(this.api.order(request.subject.id));
+      } catch { /* the title stands in */ }
+    }
+    return requestText(this.i18n, request, order);
   }
 
   /**

@@ -46,7 +46,7 @@ import { Row } from '../../core/request-subjects';
                   <ng-container *ngTemplateOutlet="marks; context: { $implicit: r }" />
                   <span class="txt">{{ text(r) }}</span></button></td>
                 <td>{{ users()[r.approval.requesterId]?.displayName }}</td>
-                <td>{{ i18n.t('counts', { approvals: r.approval.approvals, needed: r.approval.requiredApprovals, rejections: r.approval.rejections }) }}</td>
+                <td>{{ i18n.counts(r.approval) }}</td>
                 <td class="num"><g-countdown [deadline]="r.approval.deadline" /></td>
               </tr>
             </ng-template>
@@ -62,7 +62,7 @@ import { Row } from '../../core/request-subjects';
                 <span class="meta">{{ types.kind(r.approval.subject.type) }}</span>
                 <span class="meta when"><g-countdown [deadline]="r.approval.deadline" [suffix]="true" /></span>
                 <span class="meta wide">{{ i18n.t('col.requester') }} <b>{{ users()[r.approval.requesterId]?.displayName }}</b></span>
-                <span class="meta wide">{{ i18n.t('col.votes') }} <b>{{ i18n.t('counts', { approvals: r.approval.approvals, needed: r.approval.requiredApprovals, rejections: r.approval.rejections }) }}</b></span>
+                <span class="meta wide">{{ i18n.t('col.votes') }} <b>{{ i18n.counts(r.approval) }}</b></span>
               </li>
             }
           </ul>

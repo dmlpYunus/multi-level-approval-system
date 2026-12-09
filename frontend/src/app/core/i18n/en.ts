@@ -85,8 +85,8 @@ export const en: Record<MessageKey, string> = {
   'status.FAILED': 'Not executed',
 
   'level.0': 'Automatic',
-  'level.1': 'Low',
-  'level.2': 'Moderate',
+  'level.1': 'Very low',
+  'level.2': 'Low',
   'level.3': 'Medium',
   'level.4': 'High',
   'level.5': 'Critical',
@@ -204,6 +204,7 @@ export const en: Record<MessageKey, string> = {
   'col.hash': 'Hash',
 
   'counts': '{approvals} / {needed} approvals, {rejections} rejections',
+  'counts.one': '{approvals} / 1 approval, {rejections} rejections',
 
   'queue.sorted': 'Sorted by time left',
   'queue.order': '{symbol} {side} {amount}',
@@ -318,8 +319,8 @@ export const en: Record<MessageKey, string> = {
   'vote.notNeeded': 'not needed',
 
   'today.title': "Today's decisions",
-  'today.approve': 'Approve',
-  'today.reject': 'Reject',
+  'today.approve': 'Approved',
+  'today.reject': 'Rejected',
   'today.empty': 'No decisions yet today.',
   'decisions.empty': 'No decisions yet.',
   'today.reason': 'Reason:',
