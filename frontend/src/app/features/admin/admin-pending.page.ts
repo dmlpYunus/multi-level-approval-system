@@ -8,7 +8,7 @@ import { RequestTypes } from '../../core/request-types';
 import { requestText } from '../../core/subject';
 import { Countdown } from '../../ui/countdown';
 import { LevelBadge } from '../../ui/level-badge';
-import { Row } from '../approver/approver.store';
+import { Row } from '../../core/request-subjects';
 import { RequestSpread } from '../approver/request-spread';
 import { AdminActions } from './admin-actions';
 import { AdminStore } from './admin.store';

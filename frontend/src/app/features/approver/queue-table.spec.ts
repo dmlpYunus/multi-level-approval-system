@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { ApprovalView, OrderView, RequesterContext, UserSummary } from '../../api/models';
 import { RequestTypes } from '../../core/request-types';
-import { Row } from './approver.store';
+import { Row } from '../../core/request-subjects';
 import { QueueTable } from './queue-table';
 
 function approval(id: string, subject: ApprovalView['subject'], title: string): ApprovalView {

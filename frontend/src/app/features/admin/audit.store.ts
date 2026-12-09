@@ -1,11 +1,13 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 
-import { AuditEntryView, ChainCheck, OrderView, UserSummary } from '../../api/models';
+import { AuditEntryView, ChainCheck, OrderView } from '../../api/models';
 import { Api } from '../../core/api.service';
+import { Latest } from '../../core/latest';
 import { refreshOnChange } from '../../core/live.service';
 import { RequestTypes } from '../../core/request-types';
 import { isOrder } from '../../core/subject';
+import { UserDirectory } from '../../core/user-directory';
 import { isAdminChange } from './audit-changes';
 
 /** A page of the trail, as the backend sends it by default. */
@@ -20,11 +22,13 @@ const PAGE = 50;
 export class AuditStore {
   private readonly api = inject(Api);
   private readonly types = inject(RequestTypes);
+  private readonly latest = new Latest();
+  private readonly directory = new UserDirectory(this.api);
 
   readonly entries = signal<AuditEntryView[]>([]);
   /** Orders by id; null for an order that could not be loaded. */
   readonly orders = signal<Record<string, OrderView | null>>({});
-  readonly users = signal<Record<string, UserSummary>>({});
+  readonly users = this.directory.users;
   readonly loaded = signal(false);
   readonly failed = signal(false);
   /** Whether entries older than the loaded ones exist. */
@@ -51,24 +55,22 @@ export class AuditStore {
   /** The latest page, kept joined to older pages already loaded; or every entry of the chosen request. */
   async load(): Promise<void> {
     const request = this.request();
+    const current = this.latest.begin();
     try {
       const page = await firstValueFrom(request ? this.api.auditOf(request) : this.api.audit());
-      if (!Object.keys(this.users()).length) {
-        const users = await firstValueFrom(this.api.users());
-        this.users.set(Object.fromEntries(users.map(u => [u.id, u])));
-      }
+      await this.directory.know(page.map(e => e.actorId));
       const entries = request ? [...page].reverse() : this.joined(page);
       await this.loadSubjects(entries);
-      // the admin chose another request while this one loaded
-      if (request !== this.request()) return;
+      // a newer load began meanwhile, such as for another request the admin chose
+      if (!current()) return;
       this.entries.set(entries);
       if (request) this.more.set(false);
       else if (entries.length === page.length) this.more.set(page.length === PAGE);
       this.failed.set(false);
     } catch {
-      this.failed.set(true);
+      if (current()) this.failed.set(true);
     } finally {
-      this.loaded.set(true);
+      if (current()) this.loaded.set(true);
     }
   }
 
@@ -77,6 +79,7 @@ export class AuditStore {
     if (!last) return;
     try {
       const page = await firstValueFrom(this.api.audit(last.seq));
+      await this.directory.know(page.map(e => e.actorId));
       await this.loadSubjects(page);
       this.entries.update(entries => [...entries, ...page.filter(e => e.seq < (entries.at(-1)?.seq ?? Infinity))]);
       this.more.set(page.length === PAGE);

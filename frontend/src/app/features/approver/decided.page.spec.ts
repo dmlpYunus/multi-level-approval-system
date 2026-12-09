@@ -64,4 +64,16 @@ describe('DecidedPage', () => {
     expect(fixture.nativeElement.querySelector('.g-error button')?.textContent).toContain('Tekrar dene');
     expect(fixture.nativeElement.querySelector('.empty')).toBeNull();
   });
+
+  it('loads once, with its final range of thirty days', async () => {
+    const fixture = TestBed.createComponent(DecidedPage);
+    fixture.detectChanges();
+    await settle();
+
+    expect(backend.match('/api/approvals/pending')).toHaveLength(1);
+    const decided = backend.match(r => r.url === '/api/approvals/decided');
+    expect(decided).toHaveLength(1);
+    const since = new Date(decided[0].request.params.get('since') ?? '').getTime();
+    expect(Date.now() - since).toBeGreaterThan(29 * 24 * 3600 * 1000);
+  });
 });

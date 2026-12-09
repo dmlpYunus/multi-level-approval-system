@@ -3,12 +3,14 @@ import { firstValueFrom } from 'rxjs';
 
 import { OrderView, PlaceOrder } from '../../api/models';
 import { Api } from '../../core/api.service';
+import { Latest } from '../../core/latest';
 import { refreshOnChange } from '../../core/live.service';
 
 /** The trader's orders, reloaded the moment one of them settles. */
 @Injectable()
 export class TraderStore {
   private readonly api = inject(Api);
+  private readonly latest = new Latest();
 
   readonly orders = signal<OrderView[]>([]);
   readonly loaded = signal(false);
@@ -24,13 +26,16 @@ export class TraderStore {
   }
 
   async load(): Promise<void> {
+    const current = this.latest.begin();
     try {
-      this.orders.set(await firstValueFrom(this.api.myOrders()));
+      const orders = await firstValueFrom(this.api.myOrders());
+      if (!current()) return;
+      this.orders.set(orders);
       this.failed.set(false);
     } catch {
-      this.failed.set(true);
+      if (current()) this.failed.set(true);
     } finally {
-      this.loaded.set(true);
+      if (current()) this.loaded.set(true);
     }
   }
 
