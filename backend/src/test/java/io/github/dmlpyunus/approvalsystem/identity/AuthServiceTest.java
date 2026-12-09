@@ -78,6 +78,8 @@ class AuthServiceTest {
 
 		assertThatThrownBy(() -> service.logIn("waiting", "the-one-time-one")).isInstanceOfSatisfying(LoginRefused.class,
 				refused -> assertThat(refused.reason()).isEqualTo(LoginRefused.Reason.ONE_TIME_PASSWORD_EXPIRED));
+		// the refusal costs one hash check, as a wrong password does
+		assertThat(matches).hasValue(1);
 		// a wrong password gets the plain answer, and costs a hash check as the others do
 		matches.set(0);
 		assertThat(service.logIn("waiting", "another-password")).isEmpty();

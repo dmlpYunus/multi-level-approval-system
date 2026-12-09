@@ -81,6 +81,8 @@ class AccountSetup {
 	 * @throws SetupRefused with the demo data on, where the demo people share their passwords and one visitor could
 	 * lock the others out; when {@code current} is not the person's password (one that takes more bytes than a hash
 	 * holds never is); or when the user can no longer log in
+	 * @throws LoginRefused when the current password is a one-time one whose time is over, as at a login: a setup token
+	 * from a login just before that moment does not outlast it
 	 * @throws IllegalArgumentException when the new password is the current one, or takes more bytes than a hash holds
 	 */
 	@Transactional
@@ -96,6 +98,11 @@ class AccountSetup {
 		// a current password that is longer would be read as its first bytes alone: it is wrong, and is not checked
 		if (!UserRules.fitsTheHash(current) || !passwords.matches(current, user.passwordHash())) {
 			throw new SetupRefused(Reason.WRONG_PASSWORD, "The current password is wrong.");
+		}
+		if (user.oneTimePasswordExpiredAt(clock.instant())) {
+			// a token from a login just before the expiry does not outlive it: the same refusal as the login's
+			throw new LoginRefused(LoginRefused.Reason.ONE_TIME_PASSWORD_EXPIRED,
+					"The one-time password has expired. Ask an admin for a new one.");
 		}
 		if (password.equals(current)) {
 			throw new IllegalArgumentException("The new password must differ from the current one.");

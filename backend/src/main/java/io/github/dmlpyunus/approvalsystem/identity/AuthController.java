@@ -38,7 +38,9 @@ class AuthController {
 			+ "A person who has a step of their first login to take, choosing a password of their own or, for an "
 			+ "approver or an admin, linking a phone, gets a token that opens only the steps of the first login and "
 			+ "/api/auth/me; setup names the step that is next (PASSWORD or CODE). Without a step to take, setup is "
-			+ "not there and the token has the person's role. A username or a password with a NUL character is a 400.")
+			+ "not there and the token has the person's role. A username or a password with a NUL character is a 400. A wrong "
+			+ "username or password is a 401 with no reason; a right one-time password whose time is over is a 401 with "
+			+ "the reason ONE_TIME_PASSWORD_EXPIRED.")
 	// The return type has to allow the 401's problem too, so it tells the docs nothing of the 200
 	@ApiResponse(responseCode = "200", description = "The token, and the step of the first login that is next, if any",
 			content = @Content(schema = @Schema(implementation = LoginResponse.class)))

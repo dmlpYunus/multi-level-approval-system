@@ -206,7 +206,8 @@ class RealModeTests {
 			assertThat(jdbc.queryForObject("SELECT count(*) FROM app_user WHERE username = ?", Integer.class, ADMIN_USERNAME))
 				.isOne();
 			assertThat(jdbc.queryForMap("""
-					SELECT display_name, email, phone_number, role, active, password_change_required, password_hash
+					SELECT display_name, email, phone_number, role, active, password_change_required, password_hash,
+						one_time_password_expires_at
 					FROM app_user WHERE username = ?""", ADMIN_USERNAME))
 				.containsEntry("display_name", ADMIN_NAME)
 				.containsEntry("email", ADMIN_EMAIL)
@@ -214,6 +215,8 @@ class RealModeTests {
 				.containsEntry("role", "ADMIN")
 				.containsEntry("active", true)
 				.containsEntry("password_change_required", true)
+				// the operator chose this password: it has no end
+				.containsEntry("one_time_password_expires_at", null)
 				.hasEntrySatisfying("password_hash", hash -> assertThat(hash).asString().startsWith("{bcrypt}$2"));
 			assertThat(jdbc.queryForObject("SELECT count(*) FROM app_user WHERE role = 'ADMIN'", Integer.class)).isOne();
 
@@ -1404,6 +1407,26 @@ class RealModeTests {
 		}
 
 		@Test
+		void aSetupTokenFromJustBeforeTheExpiryCannotChooseAPasswordAfterIt() {
+			AppUser person = saved(AppUser.requester(unique("requester"), "Requester", "requester@example.com",
+					"+905550000021"), OWN_PASSWORD, false);
+			UUID admin = linkedAdmin().id().value();
+			Instant given = Instant.now();
+			clock.hold(given);
+			String oneTimePassword = administration.resetPassword(admin, person.id().value());
+			clock.hold(given.plus(Duration.ofHours(71)));
+			String token = read(login(person.username(), oneTimePassword), "$.accessToken");
+
+			clock.hold(given.plus(Duration.ofHours(73)));
+			MvcTestResult chosen = post(token, "/api/auth/password", passwordChange(oneTimePassword, OWN_PASSWORD));
+
+			assertThat(chosen).hasStatus(HttpStatus.UNAUTHORIZED);
+			assertThat(chosen).bodyJson().extractingPath("$.reason").isEqualTo("ONE_TIME_PASSWORD_EXPIRED");
+			assertThat(passwords.matches(oneTimePassword, users.findById(person.id().value()).orElseThrow().passwordHash()))
+				.isTrue();
+		}
+
+		@Test
 		void aChosenPasswordDoesNotExpire() {
 			AppUser person = saved(AppUser.requester(unique("requester"), "Requester", "requester@example.com",
 					"+905550000021"), OWN_PASSWORD, false);
@@ -1418,14 +1441,6 @@ class RealModeTests {
 			assertThat(login(person.username(), OWN_PASSWORD)).hasStatusOk();
 			assertThat(jdbc.queryForObject("SELECT one_time_password_expires_at FROM app_user WHERE id = ?",
 					OffsetDateTime.class, person.id().value())).isNull();
-		}
-
-		@Test
-		void theFirstAdminsPasswordDoesNotExpire() {
-			assertThat(jdbc.queryForObject("SELECT password_change_required FROM app_user WHERE username = ?",
-					Boolean.class, ADMIN_USERNAME)).isNotNull();
-			assertThat(jdbc.queryForObject("SELECT one_time_password_expires_at FROM app_user WHERE username = ?",
-					OffsetDateTime.class, ADMIN_USERNAME)).isNull();
 		}
 
 		@Test
