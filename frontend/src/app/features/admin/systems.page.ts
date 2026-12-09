@@ -136,7 +136,7 @@ const ASKING: Record<Action, { label: MessageKey; finish: MessageKey }> = {
         }
       }
     </section>`,
-  styleUrl: './admin-rows.css'
+  styleUrls: ['../../ui/phone-rows.css', './admin-rows.css']
 })
 export class SystemsPage {
   protected readonly i18n = inject(I18n);

@@ -397,6 +397,18 @@ describe('AuditPage', () => {
       expect(flat(opened)).toContain('Seviye 3 (Orta), 2 / 3 yetkili onaycı');
     });
 
+    it('numbers each item as the table does, and names a step of the system without a person', async () => {
+      phoneScreen();
+      const fixture = await render(intact, [entry(2, { action: 'APPROVED' }), entry(1, { actorId: 't' })]);
+
+      const [system, person] = items(fixture);
+      expect(flat(system)).toContain('No 2');
+      expect(flat(system)).toContain('Sistem');
+      expect(flat(system)).not.toContain('Kişi');
+      expect(flat(person)).toContain('No 1');
+      expect(flat(person)).toContain('Kişi Deniz Yılmaz');
+    });
+
     it('shows what an admin changed with its target and its values, and no link to a request', async () => {
       phoneScreen();
       const fixture = await render(intact, [entry(2, {

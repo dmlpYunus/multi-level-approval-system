@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, inject, input, output } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { TableModule } from 'primeng/table';
 
 import { UserSummary } from '../../api/models';
@@ -14,9 +15,14 @@ import { Row } from '../../core/request-subjects';
 /** Requests waiting for my decision, the most urgent first; columns resize like a spreadsheet. */
 @Component({
   selector: 'g-queue-table',
-  imports: [TableModule, Countdown, LevelBadge],
+  imports: [NgTemplateOutlet, TableModule, Countdown, LevelBadge],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
+    <!-- the warnings of a request, in the button that opens it, on a desk and on a phone -->
+    <ng-template #marks let-r>
+      @if (r.context?.ratio >= 2) { <span class="g-mark"><i class="pi pi-exclamation-triangle" aria-hidden="true"></i><span class="sr-only">{{ i18n.t('queue.ratioWarn', { ratio: i18n.number(r.context.ratio, 1) }) }}</span><span aria-hidden="true">{{ i18n.number(r.context.ratio, 1) }}×</span></span> }
+      @if (r.approval.quorumReduced) { <span class="g-mark" [attr.title]="i18n.t('leaf.reduced')"><i class="pi pi-arrow-down" aria-hidden="true"></i><span class="sr-only">{{ i18n.t('leaf.reduced') }}</span></span> }
+    </ng-template>
     <section class="g-panel" aria-labelledby="queue-h">
       <header><h1 id="queue-h">{{ i18n.t('nav.queue') }}</h1><span class="aside">{{ i18n.t('queue.sorted') }}</span></header>
       @if (rows().length) {
@@ -37,8 +43,7 @@ import { Row } from '../../core/request-subjects';
                 <td><g-level-badge [level]="r.approval.level" /></td>
                 <td>{{ types.kind(r.approval.subject.type) }}</td>
                 <td><button type="button" class="g-pick" [attr.aria-current]="r.approval.id === selectedId()" (click)="selected.emit(r.approval.id)">
-                  @if (r.context?.ratio >= 2) { <span class="g-mark"><i class="pi pi-exclamation-triangle" aria-hidden="true"></i><span class="sr-only">{{ i18n.t('queue.ratioWarn', { ratio: i18n.number(r.context.ratio, 1) }) }}</span><span aria-hidden="true">{{ i18n.number(r.context.ratio, 1) }}×</span></span> }
-                  @if (r.approval.quorumReduced) { <span class="g-mark" [attr.title]="i18n.t('leaf.reduced')"><i class="pi pi-arrow-down" aria-hidden="true"></i><span class="sr-only">{{ i18n.t('leaf.reduced') }}</span></span> }
+                  <ng-container *ngTemplateOutlet="marks; context: { $implicit: r }" />
                   <span class="txt">{{ text(r) }}</span></button></td>
                 <td>{{ users()[r.approval.requesterId]?.displayName }}</td>
                 <td>{{ i18n.t('counts', { approvals: r.approval.approvals, needed: r.approval.requiredApprovals, rejections: r.approval.rejections }) }}</td>
@@ -49,10 +54,9 @@ import { Row } from '../../core/request-subjects';
         } @else {
           <ul class="rows">
             @for (r of rows(); track r.approval.id) {
-              <li>
+              <li [class.is-current]="r.approval.id === selectedId()">
                 <button type="button" class="g-pick" [attr.aria-current]="r.approval.id === selectedId()" (click)="selected.emit(r.approval.id)">
-                  @if (r.context?.ratio >= 2) { <span class="g-mark"><i class="pi pi-exclamation-triangle" aria-hidden="true"></i><span class="sr-only">{{ i18n.t('queue.ratioWarn', { ratio: i18n.number(r.context.ratio, 1) }) }}</span><span aria-hidden="true">{{ i18n.number(r.context.ratio, 1) }}×</span></span> }
-                  @if (r.approval.quorumReduced) { <span class="g-mark" [attr.title]="i18n.t('leaf.reduced')"><i class="pi pi-arrow-down" aria-hidden="true"></i><span class="sr-only">{{ i18n.t('leaf.reduced') }}</span></span> }
+                  <ng-container *ngTemplateOutlet="marks; context: { $implicit: r }" />
                   <span class="txt">{{ text(r) }}</span></button>
                 <g-level-badge [level]="r.approval.level" />
                 <span class="meta">{{ types.kind(r.approval.subject.type) }}</span>

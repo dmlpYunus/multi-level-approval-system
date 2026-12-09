@@ -299,6 +299,13 @@ describe('AdminPendingPage', () => {
       expect(second.querySelector('.count .g-mark')).not.toBeNull();
     });
 
+    it('marks the item of the request that is open as the table marks its row', async () => {
+      phoneScreen();
+      const fixture = await render([orderRequest, priceChange]);
+
+      expect(items(fixture).map(li => li.classList.contains('is-current'))).toEqual([true, false]);
+    });
+
     it('opens a request in the spread from the button of its item', async () => {
       phoneScreen();
       const fixture = await render([orderRequest, priceChange]);

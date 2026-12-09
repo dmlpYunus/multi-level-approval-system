@@ -8,6 +8,8 @@
 .rows .meta b { color: var(--g-ink); }
 .rows .when { justify-self: end; white-space: nowrap; }
 .rows .wide { grid-column: 1 / -1; }
+/* the request that is open, marked as the table marks its row */
+.rows li.is-current { background: var(--g-acc-tint); }
 /* the button that opens a request wraps its text where the table's cell cuts it short */
 .rows .g-pick { align-items: flex-start; white-space: normal; text-align: left; overflow: visible; font-weight: 600; }
 .rows .g-pick .txt { overflow: visible; text-overflow: clip; }

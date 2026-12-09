@@ -37,7 +37,7 @@ import { StatusChip } from '../../ui/status-chip';
               <tr>
                 <td>{{ types.kind(a.subject.type) }}</td>
                 <td>{{ text(a) }}</td>
-                <td>@if (mine(a); as v) { <g-status-chip [status]="v.verdict === 'APPROVE' ? 'APPROVED' : 'REJECTED'" [label]="i18n.t(v.verdict === 'APPROVE' ? 'today.approve' : 'today.reject')" /> }</td>
+                <td>@if (mine(a); as v) { <g-status-chip [status]="verdict(v)" [label]="verdictLabel(v)" /> }</td>
                 <td><g-status-chip [status]="a.status" /></td>
                 <td class="num">@if (mine(a); as v) { {{ i18n.day(v.decidedAt) }} {{ i18n.time(v.decidedAt) }} }</td>
                 <td class="wrap">{{ votes(a) }}</td>
@@ -51,8 +51,11 @@ import { StatusChip } from '../../ui/status-chip';
                 <span class="txt">{{ text(a) }}</span>
                 <g-status-chip [status]="a.status" />
                 <span class="meta">{{ types.kind(a.subject.type) }}</span>
-                @if (mine(a); as v) { <span class="meta when">{{ i18n.day(v.decidedAt) }} {{ i18n.time(v.decidedAt) }}</span> }
-                @if (mine(a); as v) { <span class="meta wide">{{ i18n.t('col.yourDecision') }} <g-status-chip [status]="v.verdict === 'APPROVE' ? 'APPROVED' : 'REJECTED'" [label]="i18n.t(v.verdict === 'APPROVE' ? 'today.approve' : 'today.reject')" /></span> }
+                @let v = mine(a);
+                @if (v) {
+                  <span class="meta when">{{ i18n.day(v.decidedAt) }} {{ i18n.time(v.decidedAt) }}</span>
+                  <span class="meta wide">{{ i18n.t('col.yourDecision') }} <g-status-chip [status]="verdict(v)" [label]="verdictLabel(v)" /></span>
+                }
                 @if (votes(a); as list) { <span class="meta wide">{{ list }}</span> }
               </li>
             }
@@ -85,6 +88,14 @@ export class DecisionsTable {
 
   protected mine(a: ApprovalView): VoteView | undefined {
     return a.votes?.find(v => v.approverId === this.auth.user()?.id);
+  }
+
+  protected verdict(v: VoteView): 'APPROVED' | 'REJECTED' {
+    return v.verdict === 'APPROVE' ? 'APPROVED' : 'REJECTED';
+  }
+
+  protected verdictLabel(v: VoteView): string {
+    return this.i18n.t(v.verdict === 'APPROVE' ? 'today.approve' : 'today.reject');
   }
 
   protected votes(a: ApprovalView): string {

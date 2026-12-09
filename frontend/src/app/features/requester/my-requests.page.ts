@@ -97,17 +97,10 @@ import { MyRequestsStore } from './my-requests.store';
         <p class="empty">{{ i18n.t('mine.empty') }}</p>
       }
     </section>`,
+  styleUrl: '../../ui/phone-rows.css',
   styles: `
     :host { display: grid; gap: 20px; }
     .title { margin-bottom: -6px; }
-    .rows { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--g-rule); }
-    .rows li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; align-items: start; padding: 10px 16px; border-bottom: 1px solid var(--g-rule-soft); }
-    .rows li:last-child { border-bottom: 0; }
-    .rows .txt { font-weight: 600; overflow-wrap: anywhere; }
-    .rows g-status-chip { justify-self: end; }
-    .rows .meta { color: var(--g-muted); font-size: 13px; overflow-wrap: anywhere; }
-    .rows .meta b { color: var(--g-ink); }
-    .rows .when { justify-self: end; white-space: nowrap; }
     @media (max-width: 720px) { :host { padding: 16px; } }
   `
 })

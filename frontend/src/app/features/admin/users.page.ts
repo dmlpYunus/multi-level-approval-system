@@ -162,7 +162,7 @@ const ASKING: Record<Action, { label: MessageKey; finish: MessageKey }> = {
         }
       }
     </section>`,
-  styleUrl: './admin-rows.css',
+  styleUrls: ['../../ui/phone-rows.css', './admin-rows.css'],
   styles: `.rows .role { justify-self: end; }`
 })
 export class UsersPage {

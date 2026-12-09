@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { TableModule } from 'primeng/table';
 
 import { LIST_LIMIT } from '../../core/api.service';
@@ -18,10 +19,25 @@ import { AdminStore } from './admin.store';
 /** Every pending request, with each eligible approver's vote; the selected one with the admin's actions. */
 @Component({
   selector: 'g-admin-pending-page',
-  imports: [TableModule, Countdown, LevelBadge, RequestSpread, AdminActions],
+  imports: [NgTemplateOutlet, TableModule, Countdown, LevelBadge, RequestSpread, AdminActions],
   providers: [AdminStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
+    <!-- the warning of a high amount, in the button that opens a request, and each eligible approver's vote: on a desk and on a phone -->
+    <ng-template #ratio let-r>
+      @if (r.context?.ratio >= 2) { <span class="g-mark"><i class="pi pi-exclamation-triangle" aria-hidden="true"></i><span class="sr-only">{{ i18n.t('queue.ratioWarn', { ratio: i18n.number(r.context.ratio, 1) }) }}</span><span aria-hidden="true">{{ i18n.number(r.context.ratio, 1) }}×</span></span> }
+    </ng-template>
+    <ng-template #voteChips let-r>
+      <span class="votes">
+        @if (r.approval.adminOnly) { <span class="g-flag"><i class="pi pi-user-minus" aria-hidden="true"></i>{{ i18n.t('admin.noApprover') }}</span> }
+        @for (id of r.approval.eligibleApproverIds ?? []; track id) {
+          @let v = voteOf(r.approval, id);
+          <span class="vote" [class]="'vote ' + (v ? (v.verdict === 'APPROVE' ? 'approve' : 'reject') : 'wait')">
+            <i class="pi" [class]="v ? (v.verdict === 'APPROVE' ? 'pi-check' : 'pi-times') : 'pi-clock'" aria-hidden="true"></i>
+            <b>{{ store.users()[id]?.displayName }}</b> {{ v ? i18n.t(v.verdict === 'APPROVE' ? 'vote.approved' : 'vote.rejected') + ' ' + i18n.time(v.decidedAt) : i18n.t('vote.waiting') }}</span>
+        }
+      </span>
+    </ng-template>
     @if (sampleFailed()) { <p class="g-error" role="alert">{{ i18n.t('admin.sampleFailed') }}</p> }
     <p class="sr-only" role="status">{{ sent() ? i18n.t('admin.sampleSent', { title: sent()! }) : '' }}</p>
     @if (store.failed()) { <p class="g-error" role="alert">{{ i18n.t('common.error') }} <button type="button" class="g-btn-sm" (click)="store.load()">{{ i18n.t('common.retry') }}</button></p> }
@@ -51,18 +67,10 @@ import { AdminStore } from './admin.store';
                 <td><g-level-badge [level]="r.approval.level" /></td>
                 <td>{{ types.kind(r.approval.subject.type) }}</td>
                 <td><button type="button" class="g-pick" [attr.aria-current]="r.approval.id === selected()?.approval?.id" (click)="store.focus.set(r.approval.id)">
-                  @if (r.context?.ratio >= 2) { <span class="g-mark"><i class="pi pi-exclamation-triangle" aria-hidden="true"></i><span class="sr-only">{{ i18n.t('queue.ratioWarn', { ratio: i18n.number(r.context.ratio, 1) }) }}</span><span aria-hidden="true">{{ i18n.number(r.context.ratio, 1) }}×</span></span> }
+                  <ng-container *ngTemplateOutlet="ratio; context: { $implicit: r }" />
                   <span class="txt">{{ text(r) }}</span></button></td>
                 <td>{{ store.users()[r.approval.requesterId]?.displayName }}</td>
-                <td class="wrap"><span class="votes">
-                  @if (r.approval.adminOnly) { <span class="g-flag"><i class="pi pi-user-minus" aria-hidden="true"></i>{{ i18n.t('admin.noApprover') }}</span> }
-                  @for (id of r.approval.eligibleApproverIds ?? []; track id) {
-                    @let v = voteOf(r.approval, id);
-                    <span class="vote" [class]="'vote ' + (v ? (v.verdict === 'APPROVE' ? 'approve' : 'reject') : 'wait')">
-                      <i class="pi" [class]="v ? (v.verdict === 'APPROVE' ? 'pi-check' : 'pi-times') : 'pi-clock'" aria-hidden="true"></i>
-                      <b>{{ store.users()[id]?.displayName }}</b> {{ v ? i18n.t(v.verdict === 'APPROVE' ? 'vote.approved' : 'vote.rejected') + ' ' + i18n.time(v.decidedAt) : i18n.t('vote.waiting') }}</span>
-                  }
-                </span></td>
+                <td class="wrap"><ng-container *ngTemplateOutlet="voteChips; context: { $implicit: r }" /></td>
                 <td><span class="count">{{ i18n.t('counts', { approvals: r.approval.approvals, needed: r.approval.requiredApprovals, rejections: r.approval.rejections }) }}
                   @if (r.approval.quorumReduced) { <span class="g-mark" [attr.title]="i18n.t('leaf.reduced')"><i class="pi pi-arrow-down" aria-hidden="true"></i><span class="sr-only">{{ i18n.t('leaf.reduced') }}</span></span> }</span></td>
                 <td class="num"><g-countdown [deadline]="r.approval.deadline" /></td>
@@ -72,9 +80,9 @@ import { AdminStore } from './admin.store';
         } @else {
           <ul class="rows">
             @for (r of store.rows(); track r.approval.id) {
-              <li>
+              <li [class.is-current]="r.approval.id === selected()?.approval?.id">
                 <button type="button" class="g-pick" [attr.aria-current]="r.approval.id === selected()?.approval?.id" (click)="store.focus.set(r.approval.id)">
-                  @if (r.context?.ratio >= 2) { <span class="g-mark"><i class="pi pi-exclamation-triangle" aria-hidden="true"></i><span class="sr-only">{{ i18n.t('queue.ratioWarn', { ratio: i18n.number(r.context.ratio, 1) }) }}</span><span aria-hidden="true">{{ i18n.number(r.context.ratio, 1) }}×</span></span> }
+                  <ng-container *ngTemplateOutlet="ratio; context: { $implicit: r }" />
                   <span class="txt">{{ text(r) }}</span></button>
                 <g-level-badge [level]="r.approval.level" />
                 <span class="meta">{{ types.kind(r.approval.subject.type) }}</span>
@@ -83,15 +91,7 @@ import { AdminStore } from './admin.store';
                 <span class="meta wide">{{ i18n.t('col.votes') }} <b class="count">{{ i18n.t('counts', { approvals: r.approval.approvals, needed: r.approval.requiredApprovals, rejections: r.approval.rejections }) }}
                   @if (r.approval.quorumReduced) { <span class="g-mark" [attr.title]="i18n.t('leaf.reduced')"><i class="pi pi-arrow-down" aria-hidden="true"></i><span class="sr-only">{{ i18n.t('leaf.reduced') }}</span></span> }</b></span>
                 @if (r.approval.adminOnly || r.approval.eligibleApproverIds?.length) {
-                  <span class="meta wide"><span class="votes">
-                    @if (r.approval.adminOnly) { <span class="g-flag"><i class="pi pi-user-minus" aria-hidden="true"></i>{{ i18n.t('admin.noApprover') }}</span> }
-                    @for (id of r.approval.eligibleApproverIds ?? []; track id) {
-                      @let v = voteOf(r.approval, id);
-                      <span class="vote" [class]="'vote ' + (v ? (v.verdict === 'APPROVE' ? 'approve' : 'reject') : 'wait')">
-                        <i class="pi" [class]="v ? (v.verdict === 'APPROVE' ? 'pi-check' : 'pi-times') : 'pi-clock'" aria-hidden="true"></i>
-                        <b>{{ store.users()[id]?.displayName }}</b> {{ v ? i18n.t(v.verdict === 'APPROVE' ? 'vote.approved' : 'vote.rejected') + ' ' + i18n.time(v.decidedAt) : i18n.t('vote.waiting') }}</span>
-                    }
-                  </span></span>
+                  <span class="meta wide"><ng-container *ngTemplateOutlet="voteChips; context: { $implicit: r }" /></span>
                 }
               </li>
             }

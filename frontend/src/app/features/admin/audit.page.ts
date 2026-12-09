@@ -119,7 +119,8 @@ const ICONS: Record<string, string> = { user: 'pi-user', system: 'pi-link', leve
               <li [class.is-broken]="e.seq === store.check()?.brokenAt">
                 <span class="txt"><ng-container *ngTemplateOutlet="eventCell; context: { $implicit: e }" /></span>
                 <span class="meta when">{{ i18n.day(e.occurredAt) }} {{ i18n.timeSeconds(e.occurredAt) }}</span>
-                <span class="meta wide">{{ i18n.t('col.actor') }} <b>@if (e.actorId) { {{ name(e.actorId) }} } @else { {{ i18n.t('audit.system') }} }</b></span>
+                <span class="meta">@if (e.actorId) { {{ i18n.t('col.actor') }} <b>{{ name(e.actorId) }}</b> } @else { <b>{{ i18n.t('audit.system') }}</b> }</span>
+                <span class="meta when">{{ i18n.t('audit.no', { seq: e.seq }) }}</span>
                 <span class="wide"><ng-container *ngTemplateOutlet="targetCell; context: { $implicit: e }" /></span>
                 <span class="meta wide"><ng-container *ngTemplateOutlet="detailCell; context: { $implicit: e }" /></span>
               </li>

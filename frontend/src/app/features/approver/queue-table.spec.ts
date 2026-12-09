@@ -176,6 +176,15 @@ describe('QueueTable', () => {
       expect(second.querySelector('.g-mark')).toBeNull();
     });
 
+    it('marks the item of the request that is open as the table marks its row', async () => {
+      phoneScreen();
+      const fixture = await render([{ approval: orderApproval, order, context: null }, { approval: priceChange, order: null, context: null }]);
+      fixture.componentRef.setInput('selectedId', 'r2');
+      fixture.detectChanges();
+
+      expect(items(fixture).map(li => li.classList.contains('is-current'))).toEqual([false, true]);
+    });
+
     it('opens a request from the button of its item, which the item is named by', async () => {
       phoneScreen();
       const fixture = await render([{ approval: priceChange, order: null, context: null }]);
