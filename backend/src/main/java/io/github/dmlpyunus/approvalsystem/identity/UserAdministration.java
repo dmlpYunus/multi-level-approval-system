@@ -122,7 +122,7 @@ class UserAdministration {
 	/**
 	 * Adds a user on behalf of the admin {@code adminId}, as {@link #add(UUID, NewUser)} does, and for an approver or an
 	 * admin only once the admin's one-time {@code code} is accepted. A trader or a requester needs none, and a code that
-	 * comes with one is not looked at, so it is neither used up nor counted. The steps are the ones of the class comment.
+	 * comes with one is not checked, so it is neither used up nor counted. The steps are the ones of the class comment.
 	 * Opens transactions of its own, so call it outside one: a transaction of the caller is suspended, not joined.
 	 *
 	 * @throws IllegalArgumentException for an approver without a level that has a rule, and for anyone else with a level

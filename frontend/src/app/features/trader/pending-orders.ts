@@ -32,9 +32,9 @@ export class PendingOrders {
   protected readonly phone = media('(max-width: 720px)');
   protected readonly trackById = trackById;
   protected readonly confirming = signal<string | null>(null);
-  /** Why the last cancellation did not go through: the order's time had run out, or any other failure. */
   /** Whether a cancellation is on its way: a second one for the same order would be refused after the first went through. */
   private cancelling = false;
+  /** Why the last cancellation did not go through: the order's time had run out, or any other failure. */
   protected readonly cancelProblem = signal<'late' | 'failed' | null>(null);
   protected readonly selected = computed(() => {
     const pending = this.store.pending();

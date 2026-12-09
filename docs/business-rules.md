@@ -77,6 +77,7 @@ Multi-party approval is only worth something when the approvals are **independen
 - **Who decided what stays hidden until the approver has decided.** Seeing that a more senior approver already approved invites agreeing without a real review, which would turn several approvals into one.
 - After their own decision, the approver sees every decision on the request: who, what, when and the reason given.
 - Next to every request, approvers see who it is for: their name, their role and since when they have used the system. Next to an order they see more, the requester context of [section 10](#10-trading-demo).
+- **An approver reads only the requests that are theirs to decide:** those they are an eligible approver of (in the request's snapshot of approvers, [section 2](#2-approvers)) and those they have decided. Any other request is not found for them (404), as one that does not exist.
 - Admins always see everything.
 
 ### What the requester sees
@@ -149,7 +150,7 @@ A request that needs no approval (level `0`) asks nobody: it sends no message an
 - E-mail goes out through the installation's SMTP server (`MAIL_HOST`). SMS goes out through the SMS webhook (`SMS_WEBHOOK_URL`), which is POSTed `{"to": "+90…", "text": "…"}`, or through a sender of one's own. A channel without one sends nothing. The live updates need no setup.
 - Messages are written in the installation's language, English or Turkish (`NOTIFICATION_LANGUAGE`), with the deadline in its time zone (`NOTIFICATION_TIME_ZONE`). The demo's test mailbox and phone show them in the language and the time zone of the screen. A request's title and a system's name are never translated.
 - Each recipient gets one message for each channel. A message recorded as sent is not sent again; only a try whose outcome was lost is made again, as the last point says. One that failed is tried again, 30 seconds later and then twice as long each time, up to 10 minutes apart, until another try would come too late: after the deadline for a new request or a reminder, after 24 hours for an alert.
-- A message is not sent once it is of no use: its recipient's account was closed, or it asks for a decision that the request no longer waits for, as the request is no longer pending (approved, rejected, expired or cancelled) or the recipient has decided. An alert to the admins goes out whatever became of the request.
+- A message is not sent once it is of no use: its recipient's account was closed, or it asks for a decision that the request no longer waits for, as the request is no longer pending (approved, rejected, expired or cancelled), its deadline has passed or the recipient has decided. That holds for the first try too: a message whose first try comes after the request's deadline, or more than 24 hours after an alert was written, as after the application was down, is dropped. An alert to the admins goes out whatever became of the request.
 - A provider that fails or hangs holds up neither the other channel nor a decision.
 - A try whose outcome was lost, as when the application stops in the middle of a send, is made again, so a message can arrive twice.
 
@@ -193,7 +194,7 @@ These rules belong to the demo domain, not to the engine.
   - **who:** name, role and since when they have used the system;
   - **recent orders:** their last 10 settled orders with amount, status and date;
   - **anomaly hints:** how this order compares to their own history, for example "6 times their average order" or "first buy order in this symbol";
-  - **other pending orders:** their other orders waiting for approval right now;
+  - **other pending orders:** their other orders waiting for approval right now, without the id of their requests: an approver opens one only from their own queue, where it is when it is theirs to decide;
   - **order splitting:** how many orders they placed within an hour of this one and their total, and the level that total would have had as a single order when it is higher, so that splitting an order to stay below a threshold shows.
 
   Only approvers and admins see the requester context. A trader sees none, not even their own.
@@ -280,7 +281,7 @@ A connected system is another application that puts its requests behind the gate
   - a **name**, such as "Online mağaza", of at most 60 characters;
   - a **request type**, what its requests are called, in Turkish, in English or both, such as "Fiyat değişikliği" and "Price change", each of at most 60 characters. A screen or a message shows the name in its own language, or the other one when that one is missing;
   - a **code**, such as `price-change`: 2 to 40 lower-case letters, digits and hyphens, the first a letter. The system's requests are filed under it, and events and webhooks carry it as `type`. It is unique, it never changes, and a closed system keeps it. `trade-order` is reserved for the trading demo;
-  - a **webhook address**, optional: an `http` or `https` address with a host, internal ones included, without a user name or a password.
+  - a **webhook address**, optional: an `http` or `https` address with a host, without a user name or a password. The gate does not call a private address: a loopback, private, link-local, unique-local, carrier-grade NAT, multicast or unspecified one. Such an address written as an IP address, or `localhost`, is refused when the system is saved (400, `WEBHOOK_PRIVATE`), and a name that resolves to one when the webhook is sent, as a failed delivery. `WEBHOOK_ALLOW_PRIVATE=true` allows them, for receivers on the gate's own network.
 - **One request type per system.** A request carries no type: the key tells the system, and the system its type. The type has a name in Turkish, in English or in both.
 - When the system is connected, it gets a **key** and a **webhook signing secret**, shown that once. The key is `mlas_` and 256 random bits, and the database keeps only its SHA-256 hash. The secret is kept encrypted.
 - The key is accepted under `/api/requests` and nowhere else, and nothing else is accepted there, a user's token included.
@@ -329,7 +330,7 @@ A system sends `POST /api/requests` with its key as `Authorization: Bearer <key>
 - "My requests" has no cancel or new-request button: requests come from the systems.
 - A requester's list updates live when one of their requests is submitted or closes.
 - **Requests by staff.** Any active user can be the person a request is for, whatever their role. So a person who is also an approver needs no second account to make requests, and has none to approve their own with.
-- An approver never decides on their own request and never sees it in their queue. The approver's endpoints answer 404 for it, as for a request that does not exist.
+- An approver never decides on their own request and never sees it in their queue. The approver's endpoints answer 404 for it, as for a request that does not exist, and so they do for any request the approver may not decide and has not decided ([section 4](#what-an-approver-sees-before-deciding)).
 - An admin sees every request, their own included, and cannot bypass their own.
 - "My requests" is for the Requester role alone. Staff follow their own requests in the system that sent them.
 
@@ -358,6 +359,7 @@ A system sends `POST /api/requests` with its key as `Authorization: Bearer <key>
 - Adding an approver or an admin asks for the admin's one-time code ([section 14](#14-one-time-codes)); adding a trader or a requester does not.
 - An admin can change a user's name, e-mail address, phone number and approval level. The username and the role never change. A new e-mail address or phone number of an approver or an admin is told to every other admin, and to the person at the address or number they had ([section 7](#7-notifications)).
 - In the demo, a user an admin adds logs in at once with the password `demo`, with a code that is ready. In real use, the admin is shown a one-time password once. At their first login the person chooses a password of their own, of at least 10 characters and at most 72 bytes, and an approver or an admin links a phone.
+- **A one-time password expires** after `ONE_TIME_PASSWORD_LIFETIME` (default `72h`), whether an admin gave it, on adding a user or on a reset, or the recovery command printed it ([section 16](#16-demo-and-real-use)). A login with one that has expired is refused (401, `ONE_TIME_PASSWORD_EXPIRED`), and so is choosing a password with it in a session opened before it expired; the login page tells the person to ask an admin for a new one. The first admin's password from the environment does not expire. A one-time password issued before the expiry existed has no end until it is reset.
 - **Closing an account:**
   - the person can no longer log in;
   - every session they have ends at once: an open live stream is closed, and any other call is refused, not when its token expires;
@@ -368,7 +370,7 @@ A system sends `POST /api/requests` with its key as `Authorization: Bearer <key>
 - An admin cannot close their own account, and the last active admin cannot be closed.
 - **In real use only:**
   - **Choosing a new password** (the demo refuses this step, as its people share a password) ends the person's other sessions, as a reset does: an open live stream is closed, and any other call with an older token is refused. The session that chose it goes on with the token in the answer.
-  - **Reset the password:** the admin is shown a new one-time password once. The old password stops working, the person's sessions end (an open live stream is closed), and they choose a password of their own at their next login.
+  - **Reset the password:** the admin is shown a new one-time password once, which expires as any other. The old password stops working, the person's sessions end (an open live stream is closed), and they choose a password of their own at their next login.
   - **Reset the code:** the person's phone is taken away and their sessions end (an open live stream is closed). They link a phone again at their next login, and an approver is not eligible for new requests until they have.
   - Both resets ask for the admin's one-time code ([section 14](#14-one-time-codes)).
 - While the demo data is on, the demo's own accounts stay as they were shipped: they cannot be changed, closed or reopened. The people an admin adds can.
@@ -382,7 +384,7 @@ The demo is the default (`DEMO_DATA=true`). Real use is `DEMO_DATA=false`. The w
 |---|---|---|
 | People | the demo users, with the password `demo` ([section 10](#demo-approvers) for the approvers) | the first admin, from the environment; admins add everyone else |
 | Login screen | two tabs, users and approvers with admins, each person one click away, above the username and password form | the username and password form alone |
-| A user an admin adds | logs in at once with the password `demo` and a ready code | gets a one-time password, chooses their own at the first login and, as an approver or an admin, links a phone |
+| A user an admin adds | logs in at once with the password `demo` and a ready code | gets a one-time password, which expires after `ONE_TIME_PASSWORD_LIFETIME`, chooses their own at the first login and, as an approver or an admin, links a phone |
 | One-time code | shown beside the field | the person's authenticator app |
 | E-mail and SMS | a test mailbox and a test phone for each approver and admin, in the app | the SMTP server and the SMS webhook, where they are set up |
 | Connected systems | the two demo systems, with fixed keys that are public | admins connect them |
@@ -393,8 +395,8 @@ The demo is the default (`DEMO_DATA=true`). Real use is `DEMO_DATA=false`. The w
 - What exists only for the demo is not there without the demo data, and its endpoints answer 404: the people on the login screen, the demo code, the test mailbox and phone, and the sample button.
 - The test mailbox and phone work whenever the demo data is on. A real sender works when it is set up. Both can be on at once.
 - The demo and real use never share a database. Without the demo data, a database that holds the demo accounts is refused at startup; with it, a database in real use is. Real use starts on an empty database.
-- **The first admin.** In real use, when there is no active admin, the first one is created at startup from `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `ADMIN_NAME`, `ADMIN_EMAIL` and `ADMIN_PHONE`. When one of them is missing or not valid, the backend does not start, and says which. The password is a one-time one: the admin chooses their own and links a phone at the first login. Once an active admin exists, the variables are not needed.
-- **Recovering an admin.** An admin who forgot their password, the only one included, gets a new one-time password from a command run on the server with the stack's database running: `docker compose run --rm --no-deps backend --spring.profiles.active=recovery --app.recover-admin=<username>`. It works only without the demo data, and on an admin whose account is active or closed: it opens no account. The password is printed once, to standard output. The old password stops working, the phone is unlinked, the admin's tokens end, and at their next login they choose a password of their own and link a phone again. The run opens no port and starts no job, no delivery of messages and no Kafka consumer; it ends by itself, with exit code 0 when done and 1 when refused, with a one-line reason. The running backend is not told: the old token is refused at once on every call, and an open live stream of that admin ends by itself, at the latest when its token expires. The entry is `ADMIN_RECOVERED`, with no actor.
+- **The first admin.** In real use, when there is no active admin, the first one is created at startup from `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `ADMIN_NAME`, `ADMIN_EMAIL` and `ADMIN_PHONE`. When one of them is missing or not valid, the backend does not start, and says which. The password is a one-time one that does not expire: the admin chooses their own and links a phone at the first login. Once an active admin exists, the variables are not needed.
+- **Recovering an admin.** An admin who forgot their password, the only one included, gets a new one-time password from a command run on the server with the stack's database running: `docker compose run --rm --no-deps backend --spring.profiles.active=recovery --app.recover-admin=<username>`. It works only without the demo data, and on an admin whose account is active or closed: it opens no account. The password is printed once, to standard output, and expires after `ONE_TIME_PASSWORD_LIFETIME` as any other one-time password. The old password stops working, the phone is unlinked, the admin's tokens end, and at their next login they choose a password of their own and link a phone again. The run opens no port and starts no job, no delivery of messages and no Kafka consumer; it ends by itself, with exit code 0 when done and 1 when refused, with a one-line reason. The running backend is not told: the old token is refused at once on every call, and an open live stream of that admin ends by itself, at the latest when its token expires. The entry is `ADMIN_RECOVERED`, with no actor.
 - **Message retention.** A notification message, a test mailbox or phone message included, is deleted `NOTIFICATION_RETENTION` (default `90d`) after it was written, once it is settled (anything that no longer waits to be sent). A message that still waits to be sent is never deleted, however old.
 - **The demo systems.** "Duyuru sistemi" sends mass announcements (`announcement`) for `requester` (Ayşe Şahin), and "Online mağaza" sends price changes (`price-change`) for `requester2` (Burak Aksoy). While the demo data is on, both stay as they were shipped.
 - **Sample requests:**

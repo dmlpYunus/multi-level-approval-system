@@ -182,7 +182,10 @@ class UserAdministrationTests {
 		}
 	}
 
-	/** A trader or a requester is added without the admin's code, and a code sent with them is not looked at. */
+	/**
+	 * A trader or a requester is added without the admin's code, and a code sent with them is not checked, so it is
+	 * neither used up nor counted.
+	 */
 	@Test
 	void aTraderOrARequesterIsAddedWithoutACode() {
 		DemoCodes.forget("admin");

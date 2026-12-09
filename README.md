@@ -274,7 +274,7 @@ Pass `body` as the bytes received, before any JSON parsing.
 
 **The address holds no secret.** The receiver knows the gate by the signature. A webhook address is shown on the list of systems and kept in the audit trail, so one with a user name or a password is refused, and a secret in its query string, which cannot be told from an ordinary parameter, would be shown and kept the same.
 
-The demo systems have no webhook address. To try one, connect a system of your own as the admin under Connected systems, with your receiver's address: its key and its webhook signing secret are shown that once, and the key works with the commands above. The backend runs in a container, so with Docker Desktop a receiver on your own machine is at `http://host.docker.internal:<port>/…`. The gate does not call a private address: `localhost`, a loopback, private, link-local or multicast address, or a name that resolves to one, which is refused when the system is saved or, for a name, when the webhook is sent. Set `WEBHOOK_ALLOW_PRIVATE=true` for receivers on your own machine or network, such as this one.
+The demo systems have no webhook address. To try one, connect a system of your own as the admin under Connected systems, with your receiver's address: its key and its webhook signing secret are shown that once, and the key works with the commands above. The backend runs in a container, so with Docker Desktop a receiver on your own machine is at `http://host.docker.internal:<port>/…`. The gate does not call a private address: `localhost`, a loopback, private, link-local or multicast address, or a name that resolves to one, which is refused when the system is saved or, for a name, when the webhook is sent. A name is checked when the webhook is sent, before it connects: a host whose DNS answer changes between the check and the connection is not caught. Set `WEBHOOK_ALLOW_PRIVATE=true` for receivers on your own machine or network, such as this one.
 
 ### Read every event: Kafka
 
@@ -831,7 +831,7 @@ docker compose run --rm --no-deps backend --spring.profiles.active=recovery --ap
 
 Give the command whole: each of the two without the other is refused, with exit code `1` and a one-line reason, before the run does anything. The profile turns the web server, every job and the Kafka consumer off, so the run sends no message, opens no port and ends by itself.
 
-- **What it does.** It prints a new one-time password once, to standard output; the old password stops working, the phone is unlinked and the admin's tokens end. At the next login the admin chooses a password of their own and links a phone again. An admin whose account is closed gets a password too, and stays closed until another admin opens it.
+- **What it does.** It prints a new one-time password once, to standard output, which expires after `ONE_TIME_PASSWORD_LIFETIME` like any other; the old password stops working, the phone is unlinked and the admin's tokens end. At the next login the admin chooses a password of their own and links a phone again. An admin whose account is closed gets a password too, and stays closed until another admin opens it.
 - **The exit code.** `0` when the password was printed; `1` when the command refused, with a one-line reason on standard error: the demo data is on, or no admin has the username.
 - **The running backend** is not told. The admin's old token is refused at once on every call, and an open live stream of theirs ends by itself, at the latest when its token expires.
 - **The audit trail** records `ADMIN_RECOVERED`, with no actor.
