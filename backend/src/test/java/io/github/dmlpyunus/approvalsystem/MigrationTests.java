@@ -137,6 +137,10 @@ class MigrationTests {
 		assertThat(jdbc.queryForObject(index, String.class, "approval_request_requester_idx")).isEqualTo(
 				"CREATE INDEX approval_request_requester_idx ON upgrade_check.approval_request USING btree "
 						+ "(requester_id, submitted_at DESC)");
+		// the requests with a status, the latest submitted first
+		assertThat(jdbc.queryForObject(index, String.class, "approval_request_status_idx")).isEqualTo(
+				"CREATE INDEX approval_request_status_idx ON upgrade_check.approval_request USING btree "
+						+ "(status, submitted_at DESC)");
 		// an approver's decisions since a moment
 		assertThat(jdbc.queryForObject(index, String.class, "approval_decision_approver_idx")).isEqualTo(
 				"CREATE INDEX approval_decision_approver_idx ON upgrade_check.approval_decision USING btree "

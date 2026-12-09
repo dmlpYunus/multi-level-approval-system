@@ -3,6 +3,10 @@
 -- A requester's requests: the pending ones, and the others the latest submitted first
 CREATE INDEX approval_request_requester_idx ON approval_request (requester_id, submitted_at DESC);
 
+-- An admin's list of the requests with a status other than pending, the latest submitted first; the pending ones are
+-- read by approval_request_pending_deadline_idx, the closest deadline first
+CREATE INDEX approval_request_status_idx ON approval_request (status, submitted_at DESC);
+
 -- What an approver decided since a moment
 CREATE INDEX approval_decision_approver_idx ON approval_decision (approver_id, decided_at);
 

@@ -587,18 +587,39 @@ class ApprovalServiceTests {
 			.containsExactlyElementsOf(approved.reversed().subList(0, 200));
 	}
 
+	/**
+	 * Of 201 pending requests, the one with the latest deadline is left out, and the others are listed the closest
+	 * deadline first: neither by when they were submitted nor the newest 200.
+	 */
 	@Test
-	void pendingRequestsWithAStatusAreListedTheMostUrgentFirst() {
-		// a year after every other test's but the one above, so that these are among the newest pending requests
-		clock.set(Instant.parse("2089-01-01T10:00:00Z"));
+	void withStatusAnswersThe200MostUrgentPendingRequests() {
+		// after the deadlines that ExpiryJobTests' job expires, and before every other test's, so that these are the
+		// most urgent pending requests while the test runs; they are cancelled at its end, so that they take no other
+		// test's places in the list
+		clock.set(Instant.parse("1965-01-01T10:00:00Z"));
 		policies.set(1, new ApprovalPolicy(new Count(1), Duration.ofHours(1), false, false));
-		// level 3 times out in 30 minutes and level 1 in an hour, so the later submission has the closer deadline
-		RequestId level1 = approvals.submit(SubjectRef.of("trade-order", "50"), 1, requester, TITLE);
-		clock.advance(Duration.ofMinutes(1));
-		RequestId level3 = approvals.submit(SubjectRef.of("trade-order", "51"), 3, requester, TITLE);
+		policies.set(2, new ApprovalPolicy(new Count(1), Duration.ofMinutes(10), false, false));
+		List<RequestId> pending = new ArrayList<>();
+		try {
+			for (int i = 0; i < 201; i++) {
+				clock.advance(Duration.ofSeconds(1));
+				// each times out in 30 minutes, but the one in the middle in an hour and the last one in 10 minutes
+				int level = i == 100 ? 1 : i == 200 ? 2 : 3;
+				pending.add(approvals.submit(SubjectRef.of("trade-order", "p" + i), level, requester, TITLE));
+			}
 
-		assertThat(approvals.withStatus(ApprovalStatus.PENDING_APPROVAL)).extracting(ApprovalView::id)
-			.containsSubsequence(level3.value(), level1.value());
+			List<UUID> expected = new ArrayList<>(List.of(pending.get(200).value()));
+			for (int i = 0; i < 200; i++) {
+				if (i != 100) {
+					expected.add(pending.get(i).value());
+				}
+			}
+			assertThat(approvals.withStatus(ApprovalStatus.PENDING_APPROVAL)).extracting(ApprovalView::id)
+				.containsExactlyElementsOf(expected);
+		}
+		finally {
+			pending.forEach(id -> approvals.cancel(id, requester));
+		}
 	}
 
 	@Test

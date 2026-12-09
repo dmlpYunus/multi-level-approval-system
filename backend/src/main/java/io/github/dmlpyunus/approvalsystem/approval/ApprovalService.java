@@ -30,7 +30,7 @@ import java.util.stream.Stream;
 @Transactional
 public class ApprovalService {
 
-	/** The most requests {@link #withStatus} answers: the newest ones. */
+	/** The most requests {@link #withStatus} answers. */
 	static final int STATUS_LIST_SIZE = 200;
 
 	private static final Logger log = LoggerFactory.getLogger(ApprovalService.class);
@@ -187,16 +187,17 @@ public class ApprovalService {
 	}
 
 	/**
-	 * The newest {@value #STATUS_LIST_SIZE} requests with {@code status}, by submission: pending ones the most urgent
-	 * first, the others the newest first.
+	 * At most {@value #STATUS_LIST_SIZE} requests with {@code status}. Pending ones are the most urgent, the closest
+	 * deadline first, so that none that is about to expire is left out; the others are the newest, the latest
+	 * submitted first.
 	 */
 	@Transactional(readOnly = true)
 	public List<ApprovalView> withStatus(ApprovalStatus status) {
-		List<ApprovalRequest> newest = requests.findByStatusOrderBySubmittedAtDesc(status, Limit.of(STATUS_LIST_SIZE));
-		Stream<ApprovalRequest> listed = status == ApprovalStatus.PENDING_APPROVAL
-				? newest.stream().sorted(Comparator.comparing(ApprovalRequest::deadline))
-				: newest.stream();
-		return listed.map(request -> view(request, null, true)).toList();
+		Limit limit = Limit.of(STATUS_LIST_SIZE);
+		List<ApprovalRequest> listed = status == ApprovalStatus.PENDING_APPROVAL
+				? requests.findByStatusOrderByDeadline(status, limit)
+				: requests.findByStatusOrderBySubmittedAtDesc(status, limit);
+		return listed.stream().map(request -> view(request, null, true)).toList();
 	}
 
 	/**

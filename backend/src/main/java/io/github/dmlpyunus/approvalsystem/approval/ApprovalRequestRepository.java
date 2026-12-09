@@ -66,6 +66,8 @@ interface ApprovalRequestRepository extends JpaRepository<ApprovalRequest, UUID>
 			nativeQuery = true)
 	int markSecondReminder(UUID id, long version, Instant at);
 
+	List<ApprovalRequest> findByStatusOrderByDeadline(ApprovalStatus status, Limit limit);
+
 	List<ApprovalRequest> findByStatusOrderBySubmittedAtDesc(ApprovalStatus status, Limit limit);
 
 	boolean existsBySubjectTypeAndStatus(String subjectType, ApprovalStatus status);

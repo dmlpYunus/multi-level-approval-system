@@ -39,9 +39,9 @@ class ApprovalController {
 		this.approvals = approvals;
 	}
 
-	@Operation(summary = "Admin: the newest 200 requests with a status",
-			description = "The 200 submitted last, at most. Pending ones are listed the most urgent first, the others "
-					+ "the newest first.")
+	@Operation(summary = "Admin: requests with a status, at most 200",
+			description = "Pending ones are the 200 with the closest deadline, the most urgent first. With any other "
+					+ "status, the 200 submitted last, the newest first.")
 	@PreAuthorize("hasRole('ADMIN')")
 	@GetMapping
 	List<ApprovalView> withStatus(@RequestParam ApprovalStatus status) {
