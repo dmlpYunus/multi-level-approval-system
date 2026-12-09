@@ -28,21 +28,14 @@ import java.util.UUID;
 @Tag(name = "User administration", description = "Admins add, change, close and reopen users, and without the demo "
 		+ "data reset a person's password or code. A refusal is a 409 whose problem detail names its reason: "
 		+ "USERNAME_TAKEN, OWN_ACCOUNT, LAST_ADMIN, NO_PHONE_FOR_ROLE, or DEMO_DATA, for an account of the demo itself "
-		+ "and for a reset with the demo data on. Adding an approver or an admin, and both resets, ask for the admin's "
-		+ "one-time code in the X-One-Time-Code header: a code that is not accepted is a 403 or a 429 whose problem "
-		+ "detail names it as its violation, CODE_REFUSED, CODE_USED or CODE_LOCKED.")
+		+ "and for a reset with the demo data on. Adding an approver or an admin, opening the closed account of one "
+		+ "again, and both resets ask for the admin's one-time code in the X-One-Time-Code header: a code that is not "
+		+ "accepted is a 403 or a 429 whose problem detail names it as its violation, CODE_REFUSED, CODE_USED or "
+		+ "CODE_LOCKED.")
 @RestController
 @RequestMapping("/api/admin/users")
 @PreAuthorize("hasRole('ADMIN')")
 class UserAdminController {
-
-	/** What a change that asks for the admin's one-time code says of it. */
-	private static final String CODE = " The admin's one-time code goes in the X-One-Time-Code header, of at most 32 "
-			+ "characters (400 otherwise). Without it, or with a code that is wrong, the answer is 403 with the "
-			+ "violation CODE_REFUSED; with a code that was used before, 403 with CODE_USED: the next code is needed. "
-			+ "After too many wrong codes in a row, code entry is closed for a while: 429 with CODE_LOCKED, to the right "
-			+ "code too. Every other refusal comes before the code is checked, so the code is neither used up nor "
-			+ "counted for it.";
 
 	private final UserAdministration administration;
 
@@ -73,9 +66,10 @@ class UserAdminController {
 					+ "only as a hash, and the person replaces it with a password of their own at their first login, "
 					+ "where an approver or an admin also links a phone. The change goes into the audit trail with the "
 					+ "values the user began with. Adding an approver or an admin asks for the admin's code; adding a "
-					+ "trader or a requester does not, and a code sent with one is not looked at." + CODE
-					+ " A code that is accepted is used up even when the user is then refused: a 409 because the same "
-					+ "username was taken at the same moment.")
+					+ "trader or a requester does not, and a code sent with one is not checked, so it is neither used "
+					+ "up nor counted (one of more than 32 characters is a 400 all the same). "
+					+ CodeVerifier.HEADER_DESCRIPTION + " A code that is accepted is used up even when the user is then "
+					+ "refused: a 409 because the same username was taken at the same moment.")
 	@PostMapping
 	@ResponseStatus(HttpStatus.CREATED)
 	AddedUser add(@AuthenticationPrincipal Jwt caller, @Valid @RequestBody NewUser body,
@@ -113,11 +107,18 @@ class UserAdminController {
 			description = "The person can log in again, and a login after this counts at once. The tokens that ended "
 					+ "when the account was closed stay ended. With the demo data on, the accounts of the demo itself "
 					+ "stay as shipped (409). Opening an account that is open already changes nothing, and a user who "
-					+ "is not there is not found (404). The change goes into the audit trail.")
+					+ "is not there is not found (404). The change goes into the audit trail. Opening the account of "
+					+ "an approver or an admin again asks for the admin's code; opening a trader's or a requester's, "
+					+ "or an account that is open already, does not, and a code sent with one is not checked, so it is "
+					+ "neither used up nor counted (one of more than 32 characters is a 400 all the same). "
+					+ CodeVerifier.HEADER_DESCRIPTION)
 	@PostMapping("/{id}/reopen")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
-	void reopen(@PathVariable UUID id, @AuthenticationPrincipal Jwt caller) {
-		administration.reopen(adminOf(caller), id);
+	void reopen(@PathVariable UUID id, @AuthenticationPrincipal Jwt caller,
+			@Parameter(description = "The admin's one-time code, for an approver or an admin")
+			@RequestHeader(name = CodeVerifier.HEADER, required = false)
+			@Size(max = CodeVerifier.MAX_CODE_LENGTH) String code) {
+		administration.reopen(adminOf(caller), id, code);
 	}
 
 	@Operation(summary = "Admin: give a user a new one-time password",
@@ -125,7 +126,8 @@ class UserAdminController {
 					+ "The password the person has stops logging in, every token they hold ends at its next call, and "
 					+ "oneTimePassword, in this answer, is the new one: the only time it is shown, and replaced by the "
 					+ "person's own at their next login, which counts at once. A user who is not there is not found "
-					+ "(404). The change goes into the audit trail, without the password." + CODE)
+					+ "(404). The change goes into the audit trail, without the password. "
+					+ CodeVerifier.HEADER_DESCRIPTION)
 	@PostMapping("/{id}/reset-password")
 	ResetPassword resetPassword(@PathVariable UUID id, @AuthenticationPrincipal Jwt caller,
 			@Parameter(description = "The admin's one-time code")
@@ -139,7 +141,7 @@ class UserAdminController {
 					+ "person's code is removed, every token they hold ends at its next call, and they link a phone "
 					+ "again at their next login; an approver is not among the approvers of a new request until they "
 					+ "have. Only approvers and admins have a phone (409 otherwise), and a user who is not there is "
-					+ "not found (404). The change goes into the audit trail." + CODE)
+					+ "not found (404). The change goes into the audit trail. " + CodeVerifier.HEADER_DESCRIPTION)
 	@PostMapping("/{id}/reset-code")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	void resetCode(@PathVariable UUID id, @AuthenticationPrincipal Jwt caller,

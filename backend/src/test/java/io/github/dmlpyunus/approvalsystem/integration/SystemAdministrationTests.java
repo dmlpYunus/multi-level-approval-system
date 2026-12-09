@@ -861,6 +861,12 @@ class SystemAdministrationTests {
 		long count = jdbc.queryForObject("SELECT count(*) FROM connected_system", Long.class);
 		long end = endOfTrail();
 
+		// approver5 sends a code of their own when adding, which would be accepted were the role not checked: the
+		// refusal is the role's, and names no violation of a code
+		MvcTestResult addedByApprover = demo.withCode("approver5", mvc.post().uri(ADMIN_SYSTEMS)
+			.contentType(MediaType.APPLICATION_JSON).content(system("Forbidden", "Talep", unique("forbidden"), null)));
+		assertThat(addedByApprover).hasStatus(HttpStatus.FORBIDDEN);
+		assertThat(addedByApprover).bodyText().doesNotContain("violation");
 		for (String caller : List.of("approver5", "trader", "requester")) {
 			assertThat(demo.as(caller, mvc.get().uri(ADMIN_SYSTEMS))).as("list by %s", caller)
 				.hasStatus(HttpStatus.FORBIDDEN);

@@ -335,14 +335,14 @@ A system sends `POST /api/requests` with its key as `Authorization: Bearer <key>
 - **When a code is asked:**
   - when an approver approves at a level with `otpRequired` (4 and 5 by default);
   - on every bypass, whatever the request's level;
-  - when an admin adds an approver or an admin, resets a password or a code, changes the rule of a level, connects a system or renews a system's key. A stolen password alone does not make an approver, take an account over, weaken a level or connect a system.
-- Rejecting asks for none, an admin's rejection included, and neither do adding a trader or a requester and an admin's other changes.
+  - when an admin adds an approver or an admin, opens the closed account of one again, resets a password or a code, changes the rule of a level, connects a system or renews a system's key. A stolen password alone does not add an approver or an admin, bring a closed one back, take an account over, weaken a level or connect a system.
+- Rejecting asks for none, an admin's rejection included. Neither do adding or reopening a trader or a requester, opening an account that is open already, and an admin's other changes, such as a user's details, an approver's level or a system's webhook address.
 - The code is checked on the server, in the same call as the decision or the change; an admin's change takes it in the `X-One-Time-Code` header. Calling the API directly does not skip it.
 - The code of the current step is accepted, and so is the code of the step before or after it, for a phone whose clock is a little off. Spaces in a code are ignored.
 - **One use.** A code is accepted once. After it, that code and every earlier one are refused as used, and the next code is needed. A used code is not counted as a wrong one.
 - **The lock.** Five wrong codes in a row close code entry for that person for five minutes, to the right code too. A right code starts the count again.
 - A decision that cannot be made is refused before the code is looked at, so the code is neither used up nor counted: a request that is not pending or is past its deadline, an approver who is not eligible or has decided already, or a person's own request. A code that is accepted stays used even when the decision then fails, for example because the request was decided meanwhile. A wrong code stays counted whatever becomes of the decision.
-- An admin's change that cannot be made is refused the same way, before the code is looked at: a value that is not valid, a user, a level or a system that is not there, level 0, a username or a system's code that is taken, a system of the demo, a reset with the demo data on, or a code reset for someone who has no phone. A code that is accepted stays used when the change then fails, for example because another admin took the same username at the same moment.
+- An admin's change that cannot be made is refused the same way, before the code is looked at: a value that is not valid, a user, a level or a system that is not there, level 0, a username or a system's code that is taken, an account or a system of the demo, a reset with the demo data on, or a code reset for someone who has no phone. A code that is accepted stays used when the change then fails, for example because another admin took the same username at the same moment.
 - Only approvers and admins have codes. The secrets are made by the server and kept encrypted, and nobody is shown one after it is set up.
 - **In the demo,** every approver and admin has a code that is ready. The screen shows the current code beside the field. It comes from an endpoint that exists only with the demo data and gives each person their own code alone.
 - **In real use,** an approver or an admin links a phone at their first login: an authenticator app takes a QR code, or a key typed by hand, and the first right code links it. No other screen opens until then. Linking follows the same rules: the tolerance, one use and the lock. A linked phone is not replaced by a new setup; an admin takes it away with a code reset ([section 15](#15-user-management)).
@@ -359,7 +359,7 @@ A system sends `POST /api/requests` with its key as `Authorization: Bearer <key>
   - every session they have ends at once: an open live stream is closed, and any other call is refused, not when its token expires;
   - a closed approver is not eligible for new requests, and messages to a closed person are not sent;
   - the pending requests keep their snapshot ([section 2](#2-approvers)).
-- **Opening it again:** the person logs in again. The sessions that ended stay ended.
+- **Opening it again:** the person logs in again. The sessions that ended stay ended. Opening the account of an approver or an admin again asks for the admin's one-time code ([section 14](#14-one-time-codes)); opening one that is open already changes nothing and asks for none.
 - An admin cannot close their own account, and the last active admin cannot be closed.
 - **In real use only:**
   - **Choosing a new password** (the demo refuses this step, as its people share a password) ends the person's other sessions, as a reset does: an open live stream is closed, and any other call with an older token is refused. The session that chose it goes on with the token in the answer.

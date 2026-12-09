@@ -688,7 +688,7 @@ Hiçbir kayıt bir şifre, bir anahtar, bir anahtarın hash'i ya da bir sır tut
 | `POST` | `/api/admin/users` | yönetici | Kullanıcı ekler: `201`; gerçek kullanımda tek kullanımlık bir şifreyle; onaycı ya da yönetici eklemek `X-One-Time-Code` başlığında kod ister |
 | `PUT` | `/api/admin/users/{id}` | yönetici | Kullanıcının adını, e-posta adresini, telefon numarasını ya da seviyesini değiştirir |
 | `POST` | `/api/admin/users/{id}/close` | yönetici | Hesabı kapatır: `204` |
-| `POST` | `/api/admin/users/{id}/reopen` | yönetici | Hesabı yeniden açar: `204` |
+| `POST` | `/api/admin/users/{id}/reopen` | yönetici | Hesabı yeniden açar: `204`; onaycı ya da yönetici hesabını yeniden açmak `X-One-Time-Code` başlığında kod ister |
 | `POST` | `/api/admin/users/{id}/reset-password` | yönetici; yalnızca gerçek kullanım | `X-One-Time-Code` başlığındaki kodla kullanıcıya yeni bir tek kullanımlık şifre verir |
 | `POST` | `/api/admin/users/{id}/reset-code` | yönetici; yalnızca gerçek kullanım | `X-One-Time-Code` başlığındaki kodla kullanıcının bağlı telefonunu kaldırır: `204` |
 | `GET` | `/api/admin/systems` | yönetici | Tüm bağlı sistemler |

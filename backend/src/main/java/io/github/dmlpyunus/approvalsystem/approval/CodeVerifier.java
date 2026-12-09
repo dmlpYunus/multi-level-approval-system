@@ -17,9 +17,20 @@ public interface CodeVerifier {
 
 	/**
 	 * The header an admin's change carries the admin's code in, where the body is the thing that changes or there is
-	 * none: adding an approver or an admin, a reset, a rule, a system or a system's key.
+	 * none: adding an approver or an admin, opening the account of one again, a reset, a rule, a system or a system's
+	 * key.
 	 */
 	String HEADER = "X-One-Time-Code";
+
+	/**
+	 * What the API document says of {@link #HEADER} in each operation that reads it, so that they all say it alike: the
+	 * bound, the refusals of a code, and that every other refusal comes first.
+	 */
+	String HEADER_DESCRIPTION = "The admin's one-time code goes in the X-One-Time-Code header, of at most 32 "
+			+ "characters (400 otherwise). Without it, or with a code that is wrong, the answer is 403 with the violation "
+			+ "CODE_REFUSED; with a code that was used before, 403 with CODE_USED: the next code is needed. After too many "
+			+ "wrong codes in a row, code entry is closed for a while: 429 with CODE_LOCKED, to the right code too. Every "
+			+ "other refusal comes before the code is checked, so the code is neither used up nor counted for it.";
 
 	/**
 	 * Checks the code a person gave. A wrong code is counted against the person, and a right one is used up, even when

@@ -46,7 +46,8 @@ class OpenApiDocumentTests {
 
 	/** The changes that ask for the admin's one-time code, in the X-One-Time-Code header. */
 	private static final List<String> WITH_THE_ADMINS_CODE = List.of("POST /api/admin/users",
-			"POST /api/admin/users/{id}/reset-password", "POST /api/admin/users/{id}/reset-code",
+			"POST /api/admin/users/{id}/reopen", "POST /api/admin/users/{id}/reset-password",
+			"POST /api/admin/users/{id}/reset-code",
 			"PUT /api/admin/policies/{level}", "POST /api/admin/systems", "POST /api/admin/systems/{id}/renew-key");
 
 	@Autowired MockMvcTester mvc;

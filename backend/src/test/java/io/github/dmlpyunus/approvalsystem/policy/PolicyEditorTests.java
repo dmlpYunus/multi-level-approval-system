@@ -340,10 +340,14 @@ class PolicyEditorTests {
 		long end = endOfTrail();
 		String body = rule(COUNT_3, 600, false, false);
 
-		for (String caller : List.of("approver5", "trader")) {
-			assertThat(demo.as(caller, mvc.put().uri("/api/admin/policies/{level}", 3)
-				.contentType(MediaType.APPLICATION_JSON).content(body))).as(caller).hasStatus(HttpStatus.FORBIDDEN);
-		}
+		// approver5 sends a code of their own, which would be accepted were the role not checked: the refusal is the
+		// role's, and names no violation of a code
+		MvcTestResult byApprover = demo.withCode("approver5", mvc.put().uri("/api/admin/policies/{level}", 3)
+			.contentType(MediaType.APPLICATION_JSON).content(body));
+		assertThat(byApprover).hasStatus(HttpStatus.FORBIDDEN);
+		assertThat(byApprover).bodyText().doesNotContain("violation");
+		assertThat(demo.as("trader", mvc.put().uri("/api/admin/policies/{level}", 3)
+			.contentType(MediaType.APPLICATION_JSON).content(body))).hasStatus(HttpStatus.FORBIDDEN);
 		assertThat(mvc.put().uri("/api/admin/policies/{level}", 3).contentType(MediaType.APPLICATION_JSON).content(body))
 			.hasStatus(HttpStatus.UNAUTHORIZED);
 

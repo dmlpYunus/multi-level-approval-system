@@ -42,13 +42,15 @@ import java.util.UUID;
  * <p>
  * Closing a user, and both resets, end every token the person holds, see {@link AppUser#acceptsStamp}.
  * <p>
- * Adding an approver or an admin, and both resets, ask for the one-time code of the admin who makes them: a stolen
- * password alone does not make an approver or take an account over. These run in three steps that share no
- * transaction, as a decision of the engine that asks for a code does. First what the change can be refused for without
- * the code is checked, so that the code is neither used up nor counted for a change that is bound to fail. Then the
- * code is checked, in the transaction of its own that the verifier opens, so that a wrong attempt stays counted. Last
- * the change is made, in a new transaction that checks again: what was true at the first step may not be by then, and a
- * code that was accepted stays used, as it does for a username that another admin took in between.
+ * Adding an approver or an admin, opening the closed account of one again, and both resets ask for the one-time code
+ * of the admin who makes them: a stolen password alone does not add an approver or an admin, bring a closed one back,
+ * or give a person a new password or take their phone away. Changing a user's details, an approver's level among them,
+ * asks for none. These run in three steps that share no transaction, as a decision of the engine that asks for a code
+ * does. First what the change can be refused for without the code is checked, so that the code is neither used up nor
+ * counted for a change that is bound to fail. Then the code is checked, in the transaction of its own that the verifier
+ * opens, so that a wrong attempt stays counted. Last the change is made, in a new transaction that checks again: what
+ * was true at the first step may not be by then, and a code that was accepted stays used, as it does for a username
+ * that another admin took in between.
  * <p>
  * While the demo data is on, the accounts of the demo itself stay as shipped: they are shared by everyone who tries the
  * demo, and one visitor could otherwise close approver5 or the admin for all the others. The people an admin adds are
@@ -224,8 +226,36 @@ class UserAdministration {
 	}
 
 	/**
-	 * Opens the user's account again on behalf of the admin {@code adminId}. The tokens that ended when it was closed
-	 * stay ended, and the person logs in again. An account that is open already stays as it is, and records nothing.
+	 * Opens the user's account again on behalf of the admin {@code adminId}, as {@link #reopen(UUID, UUID)} does, and for
+	 * an approver or an admin only once the admin's one-time {@code code} is accepted. A trader or a requester needs
+	 * none. An account of the demo and a user who is not there are refused first, and an account that is open already is
+	 * left as it is, without the code: opening it changes nothing, so a code that comes with it is neither used up nor
+	 * counted. The steps are the ones of the class comment; an account that another admin opened in between is left as
+	 * it is by the last one, and a code that was accepted for it stays used. Opens transactions of its own, so call it
+	 * outside one: a transaction of the caller is suspended, not joined.
+	 *
+	 * @throws SetupRefused with the demo data on, for an account of the demo itself
+	 * @throws UnknownUser when there is no such user
+	 * @throws ApprovalRuleViolation when the code is asked for and not accepted, see {@link CodeVerifier#requireAccepted}
+	 */
+	@Transactional(propagation = Propagation.NOT_SUPPORTED)
+	void reopen(UUID adminId, UUID id, String code) {
+		requireNotADemoAccount(id);
+		AppUser user = transactions.execute(status -> existing(id));
+		if (user.active()) {
+			return;
+		}
+		if (user.givesCodes()) {
+			requireTheAdminsCode(adminId, code);
+		}
+		transactions.executeWithoutResult(status -> reopen(adminId, id));
+	}
+
+	/**
+	 * Opens the user's account again on behalf of the admin {@code adminId}, in the caller's transaction where there is
+	 * one. It asks for no code: it is the last step of {@link #reopen(UUID, UUID, String)}, which an admin's call comes
+	 * through. The tokens that ended when it was closed stay ended, and the person logs in again. An account that is
+	 * open already stays as it is, and records nothing.
 	 *
 	 * @throws SetupRefused with the demo data on, for an account of the demo itself
 	 * @throws UnknownUser when there is no such user

@@ -19,18 +19,18 @@
  * demo accounts is refused, and with it a database that is in real use is, before anything is seeded.
  * <p>
  * Admins add, change, close and reopen users, and without the demo data give a person a new one-time password or take
- * their linked phone away. Adding an approver or an admin, and both resets, ask for the admin's one-time code, which is
- * checked after everything else that could refuse the change, so that a change that is bound to fail neither uses it up
- * nor counts it. Each change is published as an {@link io.github.dmlpyunus.approvalsystem.audit.AdminChange},
- * which the audit trail records in the same transaction, with the values before and after where there are some, and
- * never a password or a key. Whoever changes a user locks them first, and closing a user locks the active admins too,
- * so that the system is never left without one. A token counts only while its person has an open account and has not
- * had their credentials changed since the token was issued: a person who is closed, or whose password or code was
- * reset, is out at their next call, and not when their token expires. Every token carries the stamp of the credentials
- * it was issued against, the moment of the last change that ended tokens, and is refused when the person's stamp is
- * another: a login that began before an admin's change was committed, and signed its token after, is ended by it as
- * well, and the token that a person's own password change returns carries the new stamp. While the demo data is on, the
- * accounts of the demo itself stay as shipped.
+ * their linked phone away. Adding an approver or an admin, opening the closed account of one again, and both resets ask
+ * for the admin's one-time code, which is checked after everything else that could refuse the change, so that a change
+ * that is bound to fail neither uses it up nor counts it. Each change is published as an {@link
+ * io.github.dmlpyunus.approvalsystem.audit.AdminChange}, which the audit trail records in the same transaction, with
+ * the values before and after where there are some, and never a password or a key. Whoever changes a user locks them
+ * first, and closing a user locks the active admins too, so that the system is never left without one. A token counts
+ * only while its person has an open account and has not had their credentials changed since the token was issued: a
+ * person who is closed, or whose password or code was reset, is out at their next call, and not when their token
+ * expires. Every token carries the stamp of the credentials it was issued against, the moment of the last change that
+ * ended tokens, and is refused when the person's stamp is another: a login that began before an admin's change was
+ * committed, and signed its token after, is ended by it as well, and the token that a person's own password change
+ * returns carries the new stamp. While the demo data is on, the accounts of the demo itself stay as shipped.
  * <p>
  * Each account event, the first admin, a recovered admin, a chosen password, a linked phone and a locked code entry, is
  * published as an {@link io.github.dmlpyunus.approvalsystem.audit.AccountEvent} and recorded the same way. An admin who

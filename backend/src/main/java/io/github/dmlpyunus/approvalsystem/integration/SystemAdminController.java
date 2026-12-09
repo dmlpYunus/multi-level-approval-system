@@ -36,14 +36,6 @@ import java.util.UUID;
 @PreAuthorize("hasRole('ADMIN')")
 class SystemAdminController {
 
-	/** What a change that asks for the admin's one-time code says of it. */
-	private static final String CODE = " The admin's one-time code goes in the X-One-Time-Code header, of at most 32 "
-			+ "characters (400 otherwise). Without it, or with a code that is wrong, the answer is 403 with the "
-			+ "violation CODE_REFUSED; with a code that was used before, 403 with CODE_USED: the next code is needed. "
-			+ "After too many wrong codes in a row, code entry is closed for a while: 429 with CODE_LOCKED, to the right "
-			+ "code too. Every other refusal comes before the code is checked, so the code is neither used up nor "
-			+ "counted for it.";
-
 	private final SystemAdministration administration;
 
 	SystemAdminController(SystemAdministration administration) {
@@ -70,9 +62,9 @@ class SystemAdminController {
 					+ "also by a closed system, is a 409, also when two admins add it at the same moment. The answer "
 					+ "holds the system, its key (mlas_...) and its webhook secret (whsec_...): the only time either "
 					+ "is shown. The gate keeps the hash of the key and the secret sealed, and the audit trail never "
-					+ "holds either. The change goes into the audit trail with the values the system began with." + CODE
-					+ " A code that is accepted is used up even when the system is then refused: a 409 because the same "
-					+ "code was taken at the same moment.")
+					+ "holds either. The change goes into the audit trail with the values the system began with. "
+					+ CodeVerifier.HEADER_DESCRIPTION + " A code that is accepted is used up even when the system is then "
+					+ "refused: a 409 because the same code was taken at the same moment.")
 	@PostMapping
 	@ResponseStatus(HttpStatus.CREATED)
 	AddedSystem connect(@AuthenticationPrincipal Jwt caller, @Valid @RequestBody NewSystem body,
@@ -104,7 +96,7 @@ class SystemAdminController {
 					+ "system stay as they are. A closed system can be given a new key too, and it is refused until "
 					+ "the system is opened again. With the demo data on, the systems of the demo itself stay as "
 					+ "shipped (409), and a system that is not there is not found (404). The change goes into the "
-					+ "audit trail, without the key, its hash or the secret." + CODE)
+					+ "audit trail, without the key, its hash or the secret. " + CodeVerifier.HEADER_DESCRIPTION)
 	@PostMapping("/{id}/renew-key")
 	RenewedKey renewKey(@PathVariable UUID id, @AuthenticationPrincipal Jwt caller,
 			@Parameter(description = "The admin's one-time code")

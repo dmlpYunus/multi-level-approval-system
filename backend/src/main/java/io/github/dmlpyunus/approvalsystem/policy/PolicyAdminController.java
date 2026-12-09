@@ -36,12 +36,7 @@ class PolicyAdminController {
 					+ "made under. Level 0 always passes without approval and cannot change (409), no other level can "
 					+ "pass without approval (400), and a level that does not exist is not found (404). The change goes "
 					+ "into the audit trail with its values before and after; saving the rule a level already has "
-					+ "records nothing, and takes the code all the same. The admin's one-time code goes in the "
-					+ "X-One-Time-Code header, of at most 32 characters (400 otherwise). Without it, or with a code that "
-					+ "is wrong, the answer is 403 with the violation CODE_REFUSED; with a code that was used before, 403 "
-					+ "with CODE_USED: the next code is needed. After too many wrong codes in a row, code entry is closed "
-					+ "for a while: 429 with CODE_LOCKED, to the right code too. Every other refusal comes before the "
-					+ "code is checked, so the code is neither used up nor counted for it.")
+					+ "records nothing, and takes the code all the same. " + CodeVerifier.HEADER_DESCRIPTION)
 	@PreAuthorize("hasRole('ADMIN')")
 	@PutMapping("/{level}")
 	PolicyView changeRule(@PathVariable int level, @AuthenticationPrincipal Jwt caller,

@@ -685,10 +685,10 @@ Swagger UI at `/swagger-ui.html` describes each endpoint with its request, its a
 | `PUT` | `/api/admin/policies/{level}` | admin | Change the rule of a level, 1 to 5, with a code in `X-One-Time-Code` |
 | `GET` | `/api/users` | staff | Every user, by display name |
 | `GET` | `/api/admin/users` | admin | Every user, with the details an admin keeps |
-| `POST` | `/api/admin/users` | admin | Add a user: `201`, with a one-time password in real use; an approver or an admin takes a code in `X-One-Time-Code` |
+| `POST` | `/api/admin/users` | admin | Add a user: `201`, with a one-time password in real use; adding an approver or an admin takes the admin's code in `X-One-Time-Code` |
 | `PUT` | `/api/admin/users/{id}` | admin | Change a user's name, e-mail address, phone number or level |
 | `POST` | `/api/admin/users/{id}/close` | admin | Close an account: `204` |
-| `POST` | `/api/admin/users/{id}/reopen` | admin | Open an account again: `204` |
+| `POST` | `/api/admin/users/{id}/reopen` | admin | Open an account again: `204`; opening an approver's or an admin's takes the admin's code in `X-One-Time-Code` |
 | `POST` | `/api/admin/users/{id}/reset-password` | admin, real use only | Give a user a new one-time password, with a code in `X-One-Time-Code` |
 | `POST` | `/api/admin/users/{id}/reset-code` | admin, real use only | Take a user's linked phone away, with a code in `X-One-Time-Code`: `204` |
 | `GET` | `/api/admin/systems` | admin | Every connected system |
