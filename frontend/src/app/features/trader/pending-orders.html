@@ -15,9 +15,9 @@
       <p-table [rowTrackBy]="trackById" [value]="store.pending()" dataKey="id" styleClass="g-table" [resizableColumns]="true" columnResizeMode="expand" [tableStyle]="{ 'table-layout': 'fixed' }">
         <ng-template #header>
           <tr>
-            <th pResizableColumn style="width: 108px">{{ i18n.t('col.order') }}</th>
-            <th pResizableColumn class="num" style="width: 112px">{{ i18n.t('col.amount') }}</th>
-            <th pResizableColumn class="num" style="width: 112px">{{ i18n.t('col.estimate') }}</th>
+            <th pResizableColumn style="width: 100px">{{ i18n.t('col.order') }}</th>
+            <th pResizableColumn class="num" style="width: 100px">{{ i18n.t('col.amount') }}</th>
+            <th pResizableColumn class="num" style="width: 132px">{{ i18n.t('col.estimate') }}</th>
             <th pResizableColumn class="num" style="width: 88px">{{ i18n.t('col.left') }}</th>
             <th style="width: 190px"><span class="sr-only">{{ i18n.t('col.action') }}</span></th>
           </tr>

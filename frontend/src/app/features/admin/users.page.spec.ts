@@ -1119,7 +1119,8 @@ describe('UsersPage', () => {
       const fixture = await render(IN_REAL_USE, { demo: false });
 
       // +90 and ten digits take up to about 114 pixels at 13px, with 12 of padding on each side of the cell
-      expect(columnsOf(fixture).fixed[4]).toBeGreaterThanOrEqual(138);
+      const phone = Array.from<HTMLElement>(el(fixture).querySelectorAll('p-table thead th')).find(th => th.textContent?.trim() === 'Telefon');
+      expect(Number.parseInt(phone!.style.width, 10)).toBeGreaterThanOrEqual(138);
     });
 
     it('offers Şifreyi sıfırla to everyone, and Kodu sıfırla to the people who have a phone linked', async () => {

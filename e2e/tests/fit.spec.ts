@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import type { Locator } from '@playwright/test';
 
-import { addUser, announcement, approveAs, closeUser, expect, logInAs, pendingOrder, test } from './support';
+import { addAdmin, addUser, announcement, approveAs, closeUser, expect, logInAs, pendingOrder, test } from './support';
 
 /** The widths a desk is checked at: a wide window and the narrowest one the tables are made for. */
 const DESK_WIDTHS = [1440, 1280];
@@ -27,6 +27,48 @@ for (const role of ['TRADER', 'REQUESTER'] as const) {
       expect(await page.evaluate(overflow)).toBe(0);
       const box = (await out.boundingBox())!;
       expect(box.x + box.width).toBeLessThanOrEqual(390);
+    } finally {
+      await closeUser(request, username);
+    }
+  });
+}
+
+test('the role stands under a long name in the bar of a trader on a phone screen', async ({ page, request }) => {
+  const username = `e2e.${randomUUID().slice(0, 8)}`;
+  try {
+    await addUser(request, username, 'Muhammed Abdurrahman Karaoglanoglu-Yavuz', 'TRADER');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await logInAs(page, username);
+    const name = (await page.locator('.who b').boundingBox())!;
+    const role = (await page.locator('.who small').boundingBox())!;
+    expect(role.y).toBeGreaterThanOrEqual(name.y + name.height - 1);
+  } finally {
+    await closeUser(request, username);
+  }
+});
+
+for (const lang of ['tr', 'en']) {
+  test(`a question with the admin's code fits the actions column of the users table in ${lang}`, async ({ admin, request }) => {
+    test.setTimeout(90_000);
+    const username = `e2e.${randomUUID().slice(0, 8)}`;
+    try {
+      await addAdmin(request, username);
+      // the demo has no Reset password or Reset code; opening a closed admin's account again asks for the code in the same place
+      await closeUser(request, username);
+      await admin.setViewportSize({ width: 1280, height: 900 });
+      await admin.evaluate(l => localStorage.setItem('mlas.lang', l), lang);
+      await admin.reload();
+      await admin.getByRole('link', { name: lang === 'tr' ? 'Kullanıcılar' : 'Users', exact: true }).click();
+      const row = admin.locator('tbody tr').filter({ hasText: username });
+      await row.getByRole('button', { name: new RegExp('^(Reopen|Yeniden aç)') }).click();
+      const cell = row.locator('td').last();
+      await expect(cell.locator('g-code-field')).toBeVisible();
+      expect(await whole(cell)).toBe(true);
+      const host = (await cell.boundingBox())!;
+      for (const part of await cell.locator('button, input').all()) {
+        const box = (await part.boundingBox())!;
+        expect(box.x + box.width).toBeLessThanOrEqual(host.x + host.width);
+      }
     } finally {
       await closeUser(request, username);
     }

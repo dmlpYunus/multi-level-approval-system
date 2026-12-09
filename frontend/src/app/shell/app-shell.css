@@ -47,9 +47,11 @@
 @media (max-width: 720px) {
   .brand { font-size: 14px; }
   .user { gap: 10px; }
-  .who { flex-direction: row; gap: 0; align-items: baseline; text-align: left; }
+  .who { text-align: left; }
+  /* with the bell beside them, the name and the role flow on one line; in the bar of a trader or a requester the role stays under the name, however long it is */
+  .boxed .who { flex-direction: row; gap: 0; align-items: baseline; }
   /* the comma is visual only; the screen reader already hears the hidden one */
-  .who small::before { content: ", " / ""; }
+  .boxed .who small::before { content: ", " / ""; }
   /* a long name wraps in the bar of a trader or a requester, whose way out must stay on the screen */
   .user, .who { min-width: 0; }
   .who b { overflow-wrap: anywhere; }
