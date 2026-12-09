@@ -28,7 +28,8 @@ import java.util.UUID;
 /** Everything here is for admins. */
 @Tag(name = "System administration", description = "Admins connect, change, renew the key of, close and reopen the "
 		+ "systems that send requests to the gate. A refusal is a 409 whose problem detail names its reason: "
-		+ "CODE_TAKEN, or DEMO_DATA for a system of the demo itself. Connecting a system, renewing a key and opening a "
+		+ "CODE_TAKEN, or DEMO_DATA for a system of the demo itself; and a webhook address that is a private one is a "
+		+ "400 whose reason is WEBHOOK_PRIVATE. Connecting a system, renewing a key and opening a "
 		+ "closed system again ask for the admin's one-time code in the X-One-Time-Code header: a code that is not "
 		+ "accepted is a 403 or a 429 whose problem detail names it as its violation, CODE_REFUSED, CODE_USED or "
 		+ "CODE_LOCKED, which says in lockedUntil when code entry opens again.")
@@ -58,8 +59,11 @@ class SystemAdminController {
 					+ "or both (at most 60 characters each; a blank one counts as not given) and the code "
 					+ "(2 to 40 characters: lower-case letters, digits and hyphens, the first a letter) are needed "
 					+ "(400 otherwise), and the code trade-order is reserved (400). The webhook address is optional: "
-					+ "an http or https address with a host, internal ones too, and without a user name or a password, "
-					+ "which would never be sent (400 otherwise). A code that is taken, "
+					+ "an http or https address with a host, and without a user name or a password, which would never "
+					+ "be sent (400 otherwise). Unless WEBHOOK_ALLOW_PRIVATE allows it, a host that is localhost or a "
+					+ "loopback, private, link-local or multicast IP address is refused: 400 with the reason "
+					+ "WEBHOOK_PRIVATE; a name that resolves to one is refused when the webhook is sent. A code that "
+					+ "is taken, "
 					+ "also by a closed system, is a 409, also when two admins add it at the same moment. The answer "
 					+ "holds the system, its key (mlas_...) and its webhook secret (whsec_...): the only time either "
 					+ "is shown. The gate keeps the hash of the key and the secret sealed, and the audit trail never "
@@ -77,7 +81,8 @@ class SystemAdminController {
 
 	@Operation(summary = "Admin: change a system's name, its request type's names or its webhook address",
 			description = "Gives the system a new name, a request type name in Turkish and in English, and a webhook "
-					+ "address, within the limits of connecting one (400). A request type name that is left out is "
+					+ "address, within the limits of connecting one (400, and WEBHOOK_PRIVATE for a private address). "
+					+ "A request type name that is left out is "
 					+ "taken away, as long as the other is given; a webhook address that is left out takes the "
 					+ "system's webhook away. The code never changes: a body that says otherwise is not read for "
 					+ "it. With the demo data on, the systems of the demo itself stay as shipped (409), the systems "

@@ -13,6 +13,8 @@ describe('reasonOf', () => {
     expect(reasonOf(failed(409, { reason: 'LAST_ADMIN' }))).toBe('LAST_ADMIN');
     expect(reasonOf(failed(409, { reason: 'DEMO_DATA' }))).toBe('DEMO_DATA');
     expect(reasonOf(failed(409, { reason: 'CODE_TAKEN', detail: 'A system with this code exists.' }))).toBe('CODE_TAKEN');
+    // a 400 that names a reason: a private webhook address
+    expect(reasonOf(failed(400, { reason: 'WEBHOOK_PRIVATE', detail: 'The webhook address must not be a private address' }))).toBe('WEBHOOK_PRIVATE');
   });
 
   it('reads the reasons of the first login that a screen words', () => {
@@ -30,7 +32,7 @@ describe('reasonOf', () => {
     expect(reasonOf(failed(401, { reason: 'NO_ACCOUNT' }))).toBeNull();
   });
 
-  it('reads none from a 400, which names no reason, whatever its detail says', () => {
+  it('reads none from a 400 that names no reason, whatever its detail says', () => {
     expect(reasonOf(failed(400, { detail: 'An approver needs a level from 1 to 5.' }))).toBeNull();
   });
 
@@ -79,7 +81,7 @@ describe('REFUSAL_TEXT', () => {
   it('words every reason in the app\'s own voice, in both languages, and never as an apology', () => {
     expect(Object.keys(REFUSAL_TEXT).sort()).toEqual([
       'CODE_LINKED', 'CODE_NOT_FOR_ROLE', 'CODE_SETUP_RACE', 'CODE_TAKEN', 'DEMO_DATA', 'LAST_ADMIN', 'NO_PHONE_FOR_ROLE', 'OWN_ACCOUNT',
-      'USERNAME_TAKEN', 'WRONG_PASSWORD'
+      'USERNAME_TAKEN', 'WEBHOOK_PRIVATE', 'WRONG_PASSWORD'
     ]);
     expect(tr[REFUSAL_TEXT.USERNAME_TAKEN]).toBe('Bu kullanıcı adı kullanılıyor.');
     expect(tr[REFUSAL_TEXT.OWN_ACCOUNT]).toBe('Kendi hesabınızı kapatamazsınız.');
@@ -91,6 +93,7 @@ describe('REFUSAL_TEXT', () => {
     expect(tr[REFUSAL_TEXT.CODE_LINKED]).toBe('Telefonunuz zaten bağlı. Yeniden giriş yapın.');
     expect(tr[REFUSAL_TEXT.CODE_SETUP_RACE]).toBe('Kurulum başka bir yerde başlatıldı.');
     expect(tr[REFUSAL_TEXT.CODE_NOT_FOR_ROLE]).toBe('Bu rol için telefon bağlanmaz.');
+    expect(tr[REFUSAL_TEXT.WEBHOOK_PRIVATE]).toBe('Webhook adresi yerel ya da özel ağ adresi olamaz.');
     expect(en[REFUSAL_TEXT.USERNAME_TAKEN]).toBe('This username is taken.');
     expect(en[REFUSAL_TEXT.OWN_ACCOUNT]).toBe('You cannot close your own account.');
     expect(en[REFUSAL_TEXT.LAST_ADMIN]).toBe('The last active admin cannot be closed.');
@@ -101,6 +104,7 @@ describe('REFUSAL_TEXT', () => {
     expect(en[REFUSAL_TEXT.CODE_LINKED]).toBe('Your phone is already linked. Log in again.');
     expect(en[REFUSAL_TEXT.CODE_SETUP_RACE]).toBe('The setup was started elsewhere.');
     expect(en[REFUSAL_TEXT.CODE_NOT_FOR_ROLE]).toBe('This role does not link a phone.');
+    expect(en[REFUSAL_TEXT.WEBHOOK_PRIVATE]).toBe('The webhook address cannot be a local or private network address.');
     // the admin's Kodu sıfırla and the person's own setup are two different refusals, and each has its own words
     expect(REFUSAL_TEXT.CODE_NOT_FOR_ROLE).not.toBe(REFUSAL_TEXT.NO_PHONE_FOR_ROLE);
     for (const key of Object.values(REFUSAL_TEXT)) {

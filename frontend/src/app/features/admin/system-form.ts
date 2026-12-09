@@ -58,8 +58,8 @@ type Field = 'name' | 'type-tr' | 'type-en' | 'code' | 'webhook' | 'admin-code';
  * there, whose code is told and cannot be typed, as it never changes. The webhook is optional: blank, it is sent as
  * null. Connecting a system takes the admin's one-time code, in a field under the others ({@link AdminCode}); a change
  * does not. What is wrong shows from the first try on, under its field; what the server turns down shows in the words of
- * this app (its own `detail` is English), under the system's code when that code is taken, under the admin's code when it
- * is turned down, and above the buttons otherwise.
+ * this app (its own `detail` is English), under the system's code when that code is taken, under the webhook when the
+ * server does not call a private address, under the admin's code when it is turned down, and above the buttons otherwise.
  */
 @Component({
   selector: 'g-system-form',
@@ -143,6 +143,8 @@ export class SystemForm {
   protected readonly requestTypeEn = linkedSignal(() => this.system()?.requestTypeEn ?? '');
   protected readonly code = signal('');
   protected readonly webhook = linkedSignal(() => this.system()?.webhookUrl ?? '');
+  /** A webhook address that the server turned down as a private one: it stays wrong until another is typed. */
+  private readonly privateWebhook = signal<string | null>(null);
   /** The admin's one-time code, which connecting a system takes (the system's own code is {@link code}). */
   protected readonly adminCode = new AdminCode('sf-admin-code');
 
@@ -164,6 +166,7 @@ export class SystemForm {
     const webhook = this.webhook().trim();
     if (webhook && WITH_USER.test(webhook)) found.webhook = 'systems.errWebhookUser';
     else if (webhook && !WEBHOOK.test(webhook)) found.webhook = 'systems.errWebhook';
+    else if (webhook && webhook === this.privateWebhook()) found.webhook = 'refusal.WEBHOOK_PRIVATE';
     if (!this.system() && !this.adminCode.complete()) found['admin-code'] = 'code.errLength';
     return found;
   });
@@ -191,8 +194,12 @@ export class SystemForm {
       }
     } catch (e) {
       if (!connected && this.adminCode.failed(e)) return;
-      if (reasonOf(e) === 'CODE_TAKEN') {
+      const reason = reasonOf(e);
+      if (reason === 'CODE_TAKEN') {
         this.checks.taken.set(this.code().trim());
+        this.checks.focusFirstError();
+      } else if (reason === 'WEBHOOK_PRIVATE') {
+        this.privateWebhook.set(this.webhook().trim());
         this.checks.focusFirstError();
       } else {
         this.checks.failure.set(refusalText(e, 'systems.saveFailed'));

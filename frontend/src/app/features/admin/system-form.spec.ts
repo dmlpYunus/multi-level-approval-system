@@ -576,6 +576,31 @@ describe('SystemForm', () => {
         expect(text(el(fixture).querySelector('#sf-code-err'))).toBe('Bu kod kullanılıyor.');
       });
 
+      it('says at the webhook that a private address is not taken, in its own words, with the cursor there', async () => {
+        const { fixture } = await render();
+        fillAdd(fixture, { webhook: 'http://10.1.2.3:9000/approval' });
+
+        press(fixture, submit(fixture));
+        await answer(call('POST', SYSTEMS), { reason: 'WEBHOOK_PRIVATE', detail: 'The webhook address must not be a private address', status: 400 }, BAD_REQUEST);
+        fixture.detectChanges();
+
+        const box = field(fixture, 'sf-webhook');
+        expect(text(el(fixture).querySelector('#sf-webhook-err'))).toBe('Webhook adresi yerel ya da özel ağ adresi olamaz.');
+        expect(box.getAttribute('aria-invalid')).toBe('true');
+        expect(box.getAttribute('aria-describedby')).toBe('sf-webhook-err');
+        expect(document.activeElement).toBe(box);
+        expect(text(el(fixture))).not.toContain('must not be a private address');
+        expect(alerts(el(fixture))).toEqual([]);
+
+        // another address takes the message away, and goes
+        type(fixture, 'sf-webhook', 'https://crm.sirket.com/hooks/approval');
+        expect(el(fixture).querySelector('#sf-webhook-err')).toBeNull();
+        type(fixture, 'sf-admin-code', '482913');
+        press(fixture, submit(fixture));
+        await answer(call('POST', SYSTEMS), added(), CREATED);
+        await reload();
+      });
+
       it('says only that the system could not be saved for a 400, and never repeats the server\'s English', async () => {
         const { fixture } = await render();
         fillAdd(fixture);
@@ -827,6 +852,20 @@ describe('SystemForm', () => {
       expect(told.saved).toBe(0);
     });
 
+    it('says at the webhook that a private address is not taken, when a change gives one', async () => {
+      const { fixture, told } = await render({ system: crm });
+      type(fixture, 'sf-webhook', 'http://127.0.0.1:9000/hook');
+
+      press(fixture, submit(fixture));
+      await answer(call('PUT', `${SYSTEMS}/s-crm`), { reason: 'WEBHOOK_PRIVATE', status: 400 }, BAD_REQUEST);
+      fixture.detectChanges();
+
+      expect(text(el(fixture).querySelector('#sf-webhook-err'))).toBe('Webhook adresi yerel ya da özel ağ adresi olamaz.');
+      expect(document.activeElement).toBe(field(fixture, 'sf-webhook'));
+      expect(alerts(el(fixture))).toEqual([]);
+      expect(told.saved).toBe(0);
+    });
+
     it('says only that the system could not be saved for a 400', async () => {
       const { fixture } = await render({ system: crm });
 
@@ -878,6 +917,12 @@ describe('SystemForm', () => {
       await answer(call('POST', SYSTEMS), { reason: 'CODE_TAKEN', detail: 'Bu kod kullanılıyor.', status: 409 }, CONFLICT);
       fixture.detectChanges();
       expect(text(el(fixture).querySelector('#sf-code-err'))).toBe('This code is taken.');
+
+      fillAdd(fixture, { code: 'credit-limit-2', webhook: 'http://localhost:8080/hook' });
+      press(fixture, submit(fixture));
+      await answer(call('POST', SYSTEMS), { reason: 'WEBHOOK_PRIVATE', status: 400 }, BAD_REQUEST);
+      fixture.detectChanges();
+      expect(text(el(fixture).querySelector('#sf-webhook-err'))).toBe('The webhook address cannot be a local or private network address.');
     });
 
     it('speaks it when a save fails for no reason it knows, and for a person who is there', async () => {

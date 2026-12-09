@@ -123,7 +123,7 @@ class SystemAdministration {
 	 * not joined.
 	 *
 	 * @throws SystemRefused when the code is taken, also by a closed system and also by a system that is added at the
-	 * same moment
+	 * same moment, or the webhook address is a private one
 	 * @throws IllegalArgumentException when something is not valid
 	 * @throws ApprovalRuleViolation when the one-time code is not accepted, see {@link CodeVerifier#requireAccepted}
 	 */
@@ -143,7 +143,7 @@ class SystemAdministration {
 	 * code and, if it has one, the webhook address.
 	 *
 	 * @throws SystemRefused when the code is taken, also by a closed system and also by a system that is added at the
-	 * same moment
+	 * same moment, or the webhook address is a private one
 	 * @throws IllegalArgumentException when something is not valid, such as the code of the trading demo, which is
 	 * reserved
 	 */
@@ -164,7 +164,8 @@ class SystemAdministration {
 	 * it is now. What changed goes to the audit trail; the details a system has already are no change, and record
 	 * nothing. The code is not among the details: it never changes. Nor are the key and the secret.
 	 *
-	 * @throws SystemRefused with the demo data on, for a system of the demo itself
+	 * @throws SystemRefused with the demo data on, for a system of the demo itself, or when the webhook address is a
+	 * private one
 	 * @throws UnknownSystem when there is no such system
 	 * @throws IllegalArgumentException when something is not valid
 	 */

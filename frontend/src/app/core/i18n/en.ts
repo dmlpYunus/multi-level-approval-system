@@ -477,6 +477,7 @@ export const en: Record<MessageKey, string> = {
   'refusal.CODE_NOT_FOR_ROLE': 'This role does not link a phone.',
   'refusal.CODE_LINKED': 'Your phone is already linked. Log in again.',
   'refusal.CODE_SETUP_RACE': 'The setup was started elsewhere.',
+  'refusal.WEBHOOK_PRIVATE': 'The webhook address cannot be a local or private network address.',
 
   'policies.noTimeout': 'No time limit',
   'policies.edit': 'Edit',

@@ -76,7 +76,7 @@ public class ConnectedSystems {
 	 * made for it, and records nothing in the audit trail: {@link SystemAdministration#add} is the way in for an
 	 * admin, and calls this.
 	 *
-	 * @throws SystemRefused when the code is taken, also by a closed system
+	 * @throws SystemRefused when the code is taken, also by a closed system, or the webhook address is a private one
 	 * @throws IllegalArgumentException when something is not valid
 	 */
 	@Transactional
@@ -89,7 +89,7 @@ public class ConnectedSystems {
 	 * caller's to get right, so both are checked: an id that is there is not taken over, and a key has the prefix of
 	 * keys.
 	 *
-	 * @throws SystemRefused when the code is taken, also by a closed system
+	 * @throws SystemRefused when the code is taken, also by a closed system, or the webhook address is a private one
 	 * @throws IllegalArgumentException when the id is taken, the key has no prefix, or something else is not valid
 	 */
 	@Transactional
@@ -121,7 +121,7 @@ public class ConnectedSystems {
 	 * one: the details are valid, the webhook address is allowed and the code is free. A code that another system takes
 	 * after this, at the same moment, is refused when the system is registered.
 	 *
-	 * @throws SystemRefused when the code is taken, also by a closed system
+	 * @throws SystemRefused when the code is taken, also by a closed system, or the webhook address is a private one
 	 * @throws IllegalArgumentException when something is not valid
 	 */
 	void requireRegistrable(String name, String requestTypeTr, String requestTypeEn, String code, URI webhookUrl) {
@@ -136,12 +136,12 @@ public class ConnectedSystems {
 	 * Refuses a webhook address that is a private one, written as a literal IP address or as {@code localhost}, unless
 	 * {@code app.webhooks.allow-private} allows it. A name that resolves to one is refused when the webhook is sent.
 	 *
-	 * @throws IllegalArgumentException when the address is refused
+	 * @throws SystemRefused with {@link SystemRefused.Reason#WEBHOOK_PRIVATE} when the address is refused
 	 */
 	void requireAllowedWebhook(URI webhookUrl) {
 		if (!allowPrivateWebhooks && webhookUrl != null && WebhookAddress.isPrivateLiteral(webhookUrl)) {
-			throw new IllegalArgumentException("The webhook address must not be a private address: the host is "
-					+ "localhost or a loopback, private, link-local or multicast address");
+			throw new SystemRefused(SystemRefused.Reason.WEBHOOK_PRIVATE, "The webhook address must not be a private "
+					+ "address: the host is localhost or a loopback, private, link-local or multicast address");
 		}
 	}
 

@@ -61,6 +61,8 @@ class PrivateWebhookTests {
 
 				assertThat(added).as(address).hasStatus(HttpStatus.BAD_REQUEST);
 				assertThat(added).bodyJson().extractingPath("$.detail").asString().contains("webhook address");
+				// named, for the web app to say it at the field of the address in its own words
+				assertThat(added).bodyJson().extractingPath("$.reason").isEqualTo("WEBHOOK_PRIVATE");
 			}
 			assertThat(DemoCodes.stateOf("admin")).isEqualTo(before);
 		}
@@ -83,6 +85,7 @@ class PrivateWebhookTests {
 
 		assertThat(changed).hasStatus(HttpStatus.BAD_REQUEST);
 		assertThat(changed).bodyJson().extractingPath("$.detail").asString().contains("webhook address");
+		assertThat(changed).bodyJson().extractingPath("$.reason").isEqualTo("WEBHOOK_PRIVATE");
 	}
 
 	/** A system that is not there is looked for before its new address is checked: not found, whatever the address. */

@@ -40,7 +40,8 @@ class RefusalReasonsTest {
 
 	@Test
 	void theReasonsOfASystemRefusedAreTheOnesTheWebAppWords() {
-		assertThat(SystemRefused.Reason.values()).extracting(Enum::name).containsExactly("CODE_TAKEN", "DEMO_DATA");
+		assertThat(SystemRefused.Reason.values()).extracting(Enum::name)
+			.containsExactly("CODE_TAKEN", "DEMO_DATA", "WEBHOOK_PRIVATE");
 	}
 
 	/**

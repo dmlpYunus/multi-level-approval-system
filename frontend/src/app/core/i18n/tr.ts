@@ -475,6 +475,7 @@ export const tr = {
   'refusal.CODE_NOT_FOR_ROLE': 'Bu rol için telefon bağlanmaz.',
   'refusal.CODE_LINKED': 'Telefonunuz zaten bağlı. Yeniden giriş yapın.',
   'refusal.CODE_SETUP_RACE': 'Kurulum başka bir yerde başlatıldı.',
+  'refusal.WEBHOOK_PRIVATE': 'Webhook adresi yerel ya da özel ağ adresi olamaz.',
 
   'policies.noTimeout': 'Süre yok',
   'policies.edit': 'Düzenle',

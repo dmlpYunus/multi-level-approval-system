@@ -7,7 +7,12 @@ public class SystemRefused extends RuntimeException {
 		/** Another system has the code already, a closed one too: a code is never given to a second system. */
 		CODE_TAKEN,
 		/** The system is one of the demo itself, and the demo data is on: the demo's systems stay as shipped. */
-		DEMO_DATA
+		DEMO_DATA,
+		/**
+		 * The webhook address is a private one, which the gate does not call unless {@code app.webhooks.allow-private}
+		 * allows it: a 400, as the address is the admin's to give again.
+		 */
+		WEBHOOK_PRIVATE
 	}
 
 	private final Reason reason;

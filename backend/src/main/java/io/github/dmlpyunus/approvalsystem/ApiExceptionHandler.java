@@ -79,7 +79,11 @@ class ApiExceptionHandler {
 
 	@ExceptionHandler
 	ProblemDetail systemRefused(SystemRefused e) {
-		return refusal(HttpStatus.CONFLICT, e.getMessage(), e.reason());
+		HttpStatus status = switch (e.reason()) {
+			case CODE_TAKEN, DEMO_DATA -> HttpStatus.CONFLICT;
+			case WEBHOOK_PRIVATE -> HttpStatus.BAD_REQUEST;
+		};
+		return refusal(status, e.getMessage(), e.reason());
 	}
 
 	@ExceptionHandler
