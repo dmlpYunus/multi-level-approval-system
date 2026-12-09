@@ -4,7 +4,7 @@
     <form class="form" ngNoForm novalidate (submit)="$event.preventDefault(); send()">
       <div class="fields">
         <label class="field"><span>{{ i18n.t('trader.symbol') }}</span>
-          <input pInputText name="symbol" [ngModelOptions]="{ standalone: true }" autocomplete="off" [ngModel]="symbol()" (input)="onSymbol($any($event.target))"
+          <input pInputText name="symbol" [ngModelOptions]="{ standalone: true }" autocomplete="off" [ngModel]="symbol()" (input)="onSymbol($event)" (compositionend)="onSymbol($event)"
                  [attr.aria-invalid]="attempted() && !!errors().symbol" aria-describedby="sym-err" />
           @if (attempted() && errors().symbol) { <small class="err" id="sym-err">{{ i18n.t(errors().symbol!) }}</small> }
         </label>
@@ -26,7 +26,7 @@
       <div class="sum">
         <g-amount-block [amount]="amount()" size="md" />
         <div aria-live="polite">
-        @switch (result()) {
+        @switch (note()) {
           @case ('sent') { <p class="note sent"><i class="pi pi-check" aria-hidden="true"></i>{{ i18n.t('trader.sent') }}</p> }
           @case ('sentDone') { <p class="note sent"><i class="pi pi-check" aria-hidden="true"></i>{{ i18n.t('trader.sentDone') }}</p> }
           @case ('failed') { <p class="note failed"><i class="pi pi-exclamation-triangle" aria-hidden="true"></i>{{ i18n.t('trader.sendFailed') }}</p> }

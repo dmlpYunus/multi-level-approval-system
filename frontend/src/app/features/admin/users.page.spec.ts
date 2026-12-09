@@ -488,6 +488,27 @@ describe('UsersPage', () => {
       expect(document.activeElement).toBe(buttonIn(rowOf(fixture, 'Burak Kaya'), 'Kapat'));
     });
 
+    it('finishes the question with Enter in the code field once the code is six digits, and does nothing before', async () => {
+      const fixture = await render([{ ...ayse, active: false }, deniz]);
+      const row = () => rowOf(fixture, 'Ayşe Şahin');
+      const enter = () => {
+        field(fixture, ROW_CODE).dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+        fixture.detectChanges();
+      };
+
+      click(fixture, buttonIn(row(), 'Yeniden aç'));
+      type(fixture, ROW_CODE, '48291');
+      enter();
+      backend.expectNone(`${USERS}/u-ayse/reopen`);
+
+      type(fixture, ROW_CODE, CODE);
+      enter();
+      const sent = call('POST', `${USERS}/u-ayse/reopen`);
+      expect(sent.request.headers.get('X-One-Time-Code')).toBe(CODE);
+      await answer(sent, null);
+      await reload(fixture, [ayse, deniz]);
+    });
+
     it('asks before it opens the account of an approver or an admin again, for the admin\'s code, and posts it with the code', async () => {
       const fixture = await render([{ ...ayse, active: false }, { ...ada, active: false }, deniz]);
       const row = () => rowOf(fixture, 'Ayşe Şahin');

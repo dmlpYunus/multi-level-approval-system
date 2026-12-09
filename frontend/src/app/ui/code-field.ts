@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, model, untracked, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, model, output, untracked, viewChild } from '@angular/core';
 
 import { AppConfig } from '../core/app-config';
 import { DemoCode } from '../core/demo-code';
@@ -23,7 +23,7 @@ export const CODE_LENGTH = 6;
     <label class="label" [attr.for]="id()">{{ i18n.t('code.label') }}</label>
     <div class="row">
       <input #box class="in" type="text" inputmode="numeric" autocomplete="one-time-code" spellcheck="false" aria-required="true"
-             [id]="id()" [value]="value()" [attr.aria-invalid]="invalid()" [attr.aria-describedby]="describedBy()" (input)="typed(box)" />
+             [id]="id()" [value]="value()" [attr.aria-invalid]="invalid()" [attr.aria-describedby]="describedBy()" (input)="typed(box)" (keydown.enter)="entered.emit()" />
       @if (hint(); as shown) {
         <!-- it changes every 30 seconds, which a screen reader does not announce -->
         <span class="demo" [id]="hintId()" aria-live="off">
@@ -57,6 +57,8 @@ export class CodeField {
   readonly invalid = input(false);
   /** The id of the text that says why the code was turned down. */
   readonly errorId = input<string | null>(null);
+  /** Enter was pressed in the box: the owner finishes what it asks the code for, as a form submit would, when the code is whole. */
+  readonly entered = output<void>();
 
   /** What the demo shows beside the box: its code, or (code null) that the next one is coming; nothing outside the demo or where it has none. */
   protected readonly hint = computed<{ code: string | null } | null>(() => {

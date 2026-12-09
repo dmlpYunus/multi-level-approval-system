@@ -66,7 +66,7 @@ const ASKING: Record<Action, { label: MessageKey; finish: MessageKey }> = {
       @if (rows.isAsked(s.id, action)) {
         <span class="confirm">
           @if (rows.asksForCode(action)) {
-            <g-code-field [id]="rows.code.id" [(value)]="rows.code.value" [invalid]="rows.code.invalid()" errorId="row-admin-code-error" />
+            <g-code-field [id]="rows.code.id" [(value)]="rows.code.value" [invalid]="rows.code.invalid()" errorId="row-admin-code-error" (entered)="rows.code.complete() && finish(s, action)" />
             @if (rows.code.problemText(); as message) { <span class="err" id="row-admin-code-error" role="alert">{{ message }}</span> }
           }
           <button type="button" class="g-btn-sm fill-no" [gJustAsked]="!rows.asksForCode(action)" [attr.data-focus]="rows.finishKey(action, s.id)" [disabled]="store.busy() || (rows.asksForCode(action) && !rows.code.complete())" (click)="finish(s, action)">{{ i18n.t(asking[action].finish) }}<span class="sr-only"> {{ s.name }}</span></button>
