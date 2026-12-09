@@ -100,7 +100,7 @@ export class AdminPendingPage {
   protected readonly sent = signal<string | null>(null);
   protected readonly selected = computed(() => this.store.find(this.store.focus()));
   protected readonly selectedList = computed(() => { const s = this.selected(); return s ? [s] : []; });
-  protected readonly openable = computed(() => new Set(this.store.pending().map(a => a.id)));
+  protected readonly openable = computed(() => new Map(this.store.pending().map(a => [a.subject.id, a.id])));
 
   constructor() {
     // the first request opens, and stays open while others arrive or it closes

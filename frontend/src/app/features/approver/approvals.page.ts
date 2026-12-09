@@ -51,7 +51,7 @@ export class ApprovalsPage {
   /** From the route /approvals/:id */
   readonly id = input<string>();
   protected readonly phone = media('(max-width: 720px)');
-  protected readonly openable = computed(() => new Set(this.store.queue().map(a => a.id)));
+  protected readonly openable = computed(() => new Map(this.store.queue().map(a => [a.subject.id, a.id])));
   protected readonly selected = computed(() => this.store.find(this.store.focus()));
   protected readonly selectedList = computed(() => { const s = this.selected(); return s ? [s] : []; });
 

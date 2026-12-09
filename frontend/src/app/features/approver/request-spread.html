@@ -48,8 +48,8 @@
           <b>{{ o.symbol }} {{ i18n.t(o.side === 'BUY' ? 'side.BUY' : 'side.SELL') }}</b>
           <span>{{ i18n.money(o.amount) }}</span>
           @if (o.decideBy) { <g-countdown [deadline]="o.decideBy" [suffix]="true" /> }
-          @if (o.approvalRequestId && openable().has(o.approvalRequestId)) {
-            <button type="button" class="g-btn-sm" (click)="opened.emit(o.approvalRequestId!)">{{ i18n.t('other.open') }}<span class="sr-only"> {{ o.symbol }}</span></button>
+          @if (openable().get(o.id); as request) {
+            <button type="button" class="g-btn-sm" (click)="opened.emit(request)">{{ i18n.t('other.open') }}<span class="sr-only"> {{ o.symbol }}</span></button>
           }
         </div>
         @if (sooner(o) && !phone()) { <p class="urgent"><i class="pi pi-exclamation-triangle" aria-hidden="true"></i>{{ i18n.t('other.sooner') }} <g-countdown [deadline]="o.decideBy!" /></p> }
@@ -60,7 +60,7 @@
 
 <ng-template #leafBody>
   @if (phone() && soonest(); as o) {
-    <button type="button" class="soonest" (click)="opened.emit(o.approvalRequestId!)">
+    <button type="button" class="soonest" (click)="opened.emit(openable().get(o.id)!)">
       <i class="pi pi-exclamation-triangle" aria-hidden="true"></i><span>{{ i18n.t('other.sooner') }} {{ o.symbol }} {{ i18n.t(o.side === 'BUY' ? 'side.BUY' : 'side.SELL') }}</span>
       <g-countdown [deadline]="o.decideBy!" /><i class="pi pi-chevron-right" aria-hidden="true"></i>
     </button>

@@ -197,6 +197,61 @@ class ApiTests {
 	}
 
 	@Test
+	void anApproverCannotReadARequestTheyAreNotAnApproverOf() {
+		String requestId = demo.approvalRequestOfNewOrder(LEVEL_3_ORDER);
+		String unknown = UUID.randomUUID().toString();
+
+		// approver2 is below level 3
+		MvcTestResult refused = demo.as("approver2", mvc.get().uri("/api/approvals/{id}", requestId));
+		MvcTestResult missing = demo.as("approver2", mvc.get().uri("/api/approvals/{id}", unknown));
+
+		assertThat(refused).hasStatus(HttpStatus.NOT_FOUND);
+		assertThat(missing).hasStatus(HttpStatus.NOT_FOUND);
+		assertThat(refused).bodyJson().extractingPath("$.detail").isEqualTo(
+				read(missing, "$.detail").replace(unknown, requestId));
+	}
+
+	@Test
+	void anApproverReadsARequestTheyAreEligibleFor() {
+		String requestId = demo.approvalRequestOfNewOrder(LEVEL_3_ORDER);
+
+		assertThat(demo.as("approver3", mvc.get().uri("/api/approvals/{id}", requestId))).hasStatusOk();
+	}
+
+	@Test
+	void anApproverReadsARequestTheyDecidedAfterItLeftTheirQueue() {
+		String requestId = demo.approvalRequestOfNewOrder(LEVEL_3_ORDER);
+		decide("approver4", "approve", requestId, null);
+		decide("approver5", "approve", requestId, null);
+
+		assertThat(demo.as("approver4", mvc.get().uri("/api/approvals/pending")))
+			.bodyJson().extractingPath("$[*].id").asArray().doesNotContain(requestId);
+		assertThat(demo.as("approver4", mvc.get().uri("/api/approvals/{id}", requestId))).hasStatusOk();
+		// and one who was eligible but did not decide
+		assertThat(demo.as("approver3", mvc.get().uri("/api/approvals/{id}", requestId))).hasStatusOk();
+	}
+
+	@Test
+	void anAdminReadsAnyRequest() {
+		String requestId = requestAt(5);
+
+		assertThat(demo.as("admin", mvc.get().uri("/api/approvals/{id}", requestId))).hasStatusOk();
+	}
+
+	@Test
+	void requesterContextOtherPendingHasNoApprovalRequestId() {
+		placeOrder(LEVEL_3_ORDER);
+		String orderId = read(placeOrder(LEVEL_3_ORDER), "$.id");
+
+		MvcTestResult context = demo.as("approver5", mvc.get().uri("/api/orders/{id}/requester-context", orderId));
+
+		assertThat(context).hasStatusOk();
+		assertThat(context).bodyJson().extractingPath("$.otherPending").asArray().isNotEmpty();
+		assertThat(context).bodyJson().extractingPath("$.otherPending[*].approvalRequestId").asArray()
+			.allMatch(java.util.Objects::isNull);
+	}
+
+	@Test
 	void staffListUsersWithTheirMemberSince() {
 		MvcTestResult users = demo.as("approver5", mvc.get().uri("/api/users"));
 

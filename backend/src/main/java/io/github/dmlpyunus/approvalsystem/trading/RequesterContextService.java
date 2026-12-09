@@ -36,7 +36,7 @@ class RequesterContextService {
 						o.symbol(), o.side(), OrderStatus.PENDING_APPROVAL, o.createdAt()));
 		return new RequesterContext(users.find(order.trader().value()).orElse(null),
 				signals.recent().stream().map(trading::view).toList(), signals.averageAmount(), signals.ratio(),
-				signals.otherPending().stream().map(trading::view).toList(), signals.signals());
+				signals.otherPending().stream().map(o -> trading.view(o).asOther()).toList(), signals.signals());
 	}
 
 	/**

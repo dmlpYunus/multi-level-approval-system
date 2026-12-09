@@ -27,4 +27,13 @@ public record OrderView(UUID id, UUID traderId, String symbol, OrderSide side, i
 		return new OrderView(id, traderId, symbol, side, quantity, price, amount, null, null, status, createdAt, decideBy,
 				closedAt);
 	}
+
+	/**
+	 * An order of the same trader shown beside another: without the approval request, whose id would let an approver
+	 * open a request that is not theirs.
+	 */
+	public OrderView asOther() {
+		return new OrderView(id, traderId, symbol, side, quantity, price, amount, level, null, status, createdAt, decideBy,
+				closedAt);
+	}
 }

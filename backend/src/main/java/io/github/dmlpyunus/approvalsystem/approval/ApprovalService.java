@@ -235,14 +235,17 @@ public class ApprovalService {
 
 	/**
 	 * The request as {@code viewer} may see it: votes once they have decided, everything for an admin.
-	 * A viewer who is not an admin does not find a request they made themselves.
+	 * A viewer who is not an admin finds only a request they may decide on, or decided on, and not one they made
+	 * themselves. Any other request answers as one that does not exist, so that an id tells nothing.
 	 *
-	 * @throws UnknownApprovalRequest when there is no such request, or {@code viewer} made it and is not an admin
+	 * @throws UnknownApprovalRequest when there is no such request, or {@code viewer} is not an admin and made it, was
+	 *         never among its eligible approvers and has not decided on it
 	 */
 	@Transactional(readOnly = true)
 	public ApprovalView view(RequestId id, UserId viewer, boolean admin) {
 		ApprovalRequest request = load(id);
-		if (!admin && viewer != null && request.requesterId().equals(viewer.value())) {
+		if (!admin && (viewer == null || request.requesterId().equals(viewer.value())
+				|| !(request.eligibleApproverIds().contains(viewer.value()) || request.hasDecided(viewer)))) {
 			throw new UnknownApprovalRequest(id);
 		}
 		return view(request, viewer, admin);

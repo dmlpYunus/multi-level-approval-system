@@ -675,7 +675,7 @@ Hiçbir kayıt bir şifre, bir anahtar, bir anahtarın hash'i ya da bir sır tut
 | `GET` | `/api/orders/{id}/requester-context` | onaycı, yönetici | Emrin arkasındaki kişi: sonuçlanmış son on emri ve olağandışı tutar gibi ipuçları |
 | `GET` | `/api/approvals/pending` | onaycı | Onay bekleyen talepler, en acil olan önce |
 | `GET` | `/api/approvals/decided?since=` | onaycı | Belirli bir andan beri karar verdiğim talepler |
-| `GET` | `/api/approvals/{id}` | onaycı, yönetici | Bir talep ve ilerleyişi; oylar, çağıran karar verdikten sonra görünür |
+| `GET` | `/api/approvals/{id}` | onaycı, yönetici | Bir talep ve ilerleyişi; oylar, çağıran karar verdikten sonra görünür; onaycı yalnızca karar verebileceği veya karar verdiği talebi bulur, yönetici hepsini bulur |
 | `POST` | `/api/approvals/{id}/approve` | onaycı | İsteğe bağlı gerekçeyle ve seviye istiyorsa kodla onaylar: `204` |
 | `POST` | `/api/approvals/{id}/reject` | onaycı | İsteğe bağlı gerekçeyle reddeder: `204` |
 | `GET` | `/api/approvals?status=` | yönetici | Belirli durumdaki talepler, en çok 200: bekleyenler en acil olan önce, diğerleri en yeni olan önce |

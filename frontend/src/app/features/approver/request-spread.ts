@@ -47,8 +47,8 @@ export class RequestSpread {
   readonly phone = input(false);
   /** An admin sees every vote and acts through the projected controls instead of deciding. */
   readonly admin = input(false);
-  /** Ids of requests in the queue, so the requester's other pending orders can be opened. */
-  readonly openable = input<Set<string>>(new Set());
+  /** The request id of each order that has a request in the queue, by order id, so the other pending orders can be opened. */
+  readonly openable = input<Map<string, string>>(new Map());
   readonly opened = output<string>();
 
   private readonly host = inject(ElementRef<HTMLElement>);
@@ -110,7 +110,7 @@ export class RequestSpread {
 
   /** The requester's other order with less time left than this one, if any. */
   protected readonly soonest = computed(() => this.others()
-    .filter(o => this.sooner(o) && o.approvalRequestId && this.openable().has(o.approvalRequestId))
+    .filter(o => this.sooner(o) && this.openable().has(o.id))
     .sort((a, b) => (a.decideBy! < b.decideBy! ? -1 : 1))[0] ?? null);
 
   protected sooner(other: OrderView): boolean {

@@ -675,7 +675,7 @@ Swagger UI at `/swagger-ui.html` describes each endpoint with its request, its a
 | `GET` | `/api/orders/{id}/requester-context` | staff | Who is behind an order: their last ten settled orders and signals such as an unusual amount |
 | `GET` | `/api/approvals/pending` | approver | Requests waiting for my decision, the most urgent first |
 | `GET` | `/api/approvals/decided?since=` | approver | Requests I decided since a moment |
-| `GET` | `/api/approvals/{id}` | staff | A request and its progress; votes appear once the caller has decided |
+| `GET` | `/api/approvals/{id}` | staff | A request and its progress; votes appear once the caller has decided; an approver finds it only when they may decide on it or decided on it, and an admin finds every one |
 | `POST` | `/api/approvals/{id}/approve` | approver | Approve, with an optional reason and, where the level asks, a code: `204` |
 | `POST` | `/api/approvals/{id}/reject` | approver | Reject, with an optional reason: `204` |
 | `GET` | `/api/approvals?status=` | admin | Requests with a status, at most 200: pending ones the most urgent first, the others the newest first |
