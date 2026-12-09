@@ -1,12 +1,22 @@
 package io.github.dmlpyunus.approvalsystem.identity;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.security.crypto.password.PasswordEncoder;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 
 /** What the five values of the first admin must be, before anything is created. */
@@ -68,6 +78,23 @@ class FirstAdminTest {
 	void everyProblemIsToldAtOnce() {
 		assertThat(FirstAdmin.problems("", "short", "", "", "")).containsExactly("the username is missing",
 				"the name is missing", "the e-mail address is missing", "the phone number is missing", PASSWORD_PROBLEM);
+	}
+
+	@Test
+	void aNewUserIsCreatedAtTheClocksTime() throws Exception {
+		Instant fixed = Instant.parse("2031-02-03T04:05:06Z");
+		AppUserRepository users = mock(AppUserRepository.class);
+		PasswordEncoder passwords = mock(PasswordEncoder.class);
+		org.mockito.Mockito.when(passwords.encode(any())).thenReturn("{noop}hash");
+		FirstAdmin firstAdmin = new FirstAdmin(users, passwords, mock(ApplicationEventPublisher.class),
+				Clock.fixed(fixed, ZoneOffset.UTC), "first.admin", PASSWORD, "Ada Admin", "ada@example.com",
+				"+905550000100");
+
+		firstAdmin.run(null);
+
+		ArgumentCaptor<AppUser> saved = ArgumentCaptor.forClass(AppUser.class);
+		verify(users).save(saved.capture());
+		assertThat(saved.getValue().memberSince()).isEqualTo(fixed);
 	}
 
 	private static List<String> problemsWith(String password) {

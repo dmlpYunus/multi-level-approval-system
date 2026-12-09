@@ -282,7 +282,10 @@ class AppUser {
 		return role == Role.APPROVER || role == Role.ADMIN;
 	}
 
-	/** Sets when the user joined. Used for the demo users, whose history starts before the database does. */
+	/**
+	 * Sets when the user joined: the application's clock at the time, or for the demo users a time before the database
+	 * began. A new user is given a moment by whoever creates them; the one the constructor sets is for tests only.
+	 */
 	void memberSince(Instant since) {
 		this.createdAt = Objects.requireNonNull(since, "since");
 	}

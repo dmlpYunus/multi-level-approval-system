@@ -15,7 +15,7 @@ import io.github.dmlpyunus.approvalsystem.audit.AuditEvents.EntryAppended;
 import io.github.dmlpyunus.approvalsystem.identity.TokensEnded;
 import io.github.dmlpyunus.approvalsystem.trading.OrderEvents.OrderPlaced;
 import io.github.dmlpyunus.approvalsystem.trading.OrderEvents.OrderStatusChanged;
-import org.springframework.modulith.events.ApplicationModuleListener;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
@@ -33,6 +33,12 @@ import java.util.UUID;
  * the systems. These are sent only once the change has committed. The {@code inbox} message,
  * which tells a person that a message was written for them, is sent by {@link MessagePlanner}, after it has committed
  * the message.
+ * <p>
+ * The listeners are {@code @Async @TransactionalEventListener}, not {@code @ApplicationModuleListener}: that would hold a
+ * pooled database connection in a transaction of its own while a send to a slow browser blocks. A listener that reads
+ * the database before it sends, such as {@link ApprovalService#eligibleApprovers}, does so in the short transaction of
+ * that call, and the send is made outside any. A live message is a push the app can do without, as it loads the lists
+ * again when it opens, so a send that fails is not made again.
  */
 @Component
 class LiveMessages {
@@ -96,7 +102,8 @@ class LiveMessages {
 		this.approvals = approvals;
 	}
 
-	@ApplicationModuleListener
+	@Async
+	@TransactionalEventListener
 	void on(ApprovalRequested event) {
 		// an automatic request is granted at once: there is nothing to decide
 		if (!event.quorum().automatic()) {
@@ -113,12 +120,14 @@ class LiveMessages {
 		mine(event.requester());
 	}
 
-	@ApplicationModuleListener
+	@Async
+	@TransactionalEventListener
 	void on(DecisionRecorded event) {
 		request(event.requestId(), Change.DECIDED);
 	}
 
-	@ApplicationModuleListener
+	@Async
+	@TransactionalEventListener
 	void on(ApprovalGranted event) {
 		// every admin but the one who bypassed: they know, and see the request close
 		if (event.bypassedBy() != null) {
@@ -127,32 +136,38 @@ class LiveMessages {
 		closed(event.requestId());
 	}
 
-	@ApplicationModuleListener
+	@Async
+	@TransactionalEventListener
 	void on(ApprovalRejected event) {
 		closed(event.requestId());
 	}
 
-	@ApplicationModuleListener
+	@Async
+	@TransactionalEventListener
 	void on(ApprovalExpired event) {
 		closed(event.requestId());
 	}
 
-	@ApplicationModuleListener
+	@Async
+	@TransactionalEventListener
 	void on(ApprovalCancelled event) {
 		closed(event.requestId());
 	}
 
-	@ApplicationModuleListener
+	@Async
+	@TransactionalEventListener
 	void on(OrderPlaced event) {
 		live.toUser(event.trader(), "order", new OrderChanged(event.orderId()));
 	}
 
-	@ApplicationModuleListener
+	@Async
+	@TransactionalEventListener
 	void on(OrderStatusChanged event) {
 		live.toUser(event.trader(), "order", new OrderChanged(event.orderId()));
 	}
 
-	@ApplicationModuleListener
+	@Async
+	@TransactionalEventListener
 	void on(EntryAppended event) {
 		live.toAdmins("audit", new AuditChanged(event.seq()));
 	}
@@ -171,7 +186,8 @@ class LiveMessages {
 	 * An admin's change to a user, a system or the rule of a level. It runs after the change commits, and not in the
 	 * admin's request: a stream that stopped reading must not hold up their save.
 	 */
-	@ApplicationModuleListener
+	@Async
+	@TransactionalEventListener
 	void on(AdminChange event) {
 		switch (event.target().type()) {
 			case "user" -> live.toAdmins("users", new UsersChanged());
@@ -186,7 +202,8 @@ class LiveMessages {
 	}
 
 	/** A person's account changed without an admin's hand, such as a phone linked: the admins' users list shows it. */
-	@ApplicationModuleListener
+	@Async
+	@TransactionalEventListener
 	void on(AccountEvent event) {
 		if (event.target().type().equals("user")) {
 			live.toAdmins("users", new UsersChanged());

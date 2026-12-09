@@ -86,6 +86,7 @@ class FirstAdmin implements ApplicationRunner {
 					+ "and ADMIN_PHONE to describe the first admin.");
 		}
 		AppUser admin = AppUser.admin(username, name, email, phone);
+		admin.memberSince(clock.instant());
 		admin.changePassword(passwords.encode(password));
 		admin.requirePasswordChange();
 		users.save(admin);

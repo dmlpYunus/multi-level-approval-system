@@ -16,5 +16,9 @@ interface TradeOrderRepository extends JpaRepository<TradeOrder, UUID> {
 
 	List<TradeOrder> findByTraderIdAndStatusNotOrderByCreatedAtDesc(UUID traderId, OrderStatus status, Limit limit);
 
+	/** Whether the trader has a settled order, one that is no longer waiting for approval, placed before {@code before}. */
+	boolean existsByTraderIdAndSymbolAndSideAndStatusNotAndCreatedAtBefore(UUID traderId, String symbol, OrderSide side,
+			OrderStatus status, Instant before);
+
 	List<TradeOrder> findByTraderIdAndCreatedAtBetween(UUID traderId, Instant from, Instant to);
 }

@@ -36,6 +36,13 @@ class RequesterSignalsTest {
 		return order;
 	}
 
+	/** What the repository answers: whether the trader has an earlier settled order on the symbol and side. */
+	static java.util.function.Predicate<TradeOrder> earlier(List<TradeOrder> all) {
+		return order -> all.stream().anyMatch(o -> !o.id().equals(order.id())
+				&& o.status() != OrderStatus.PENDING_APPROVAL && o.symbol().equals(order.symbol())
+				&& o.side() == order.side() && o.createdAt().isBefore(order.createdAt()));
+	}
+
 	List<TradeOrder> history() {
 		List<TradeOrder> orders = new ArrayList<>();
 		for (int day = 1; day <= 12; day++) {
@@ -50,7 +57,7 @@ class RequesterSignalsTest {
 		TradeOrder order = pending(0, "THYAO", OrderSide.SELL, 1000, "250.00"); // 250,000
 		orders.add(0, order);
 
-		RequesterSignals signals = RequesterSignals.of(order, orders, scale::levelFor);
+		RequesterSignals signals = RequesterSignals.of(order, orders, scale::levelFor, earlier(orders));
 
 		assertThat(signals.recent()).hasSize(10).doesNotContain(order);
 		assertThat(signals.averageAmount()).isEqualByComparingTo("50000.00");
@@ -66,7 +73,7 @@ class RequesterSignalsTest {
 		TradeOrder order = pending(0, "GARAN", OrderSide.BUY, 1000, "52.00");
 		orders.add(0, order);
 
-		RequesterSignals signals = RequesterSignals.of(order, orders, scale::levelFor);
+		RequesterSignals signals = RequesterSignals.of(order, orders, scale::levelFor, earlier(orders));
 
 		assertThat(signals.signals()).extracting(ContextSignal::code).containsExactly("RATIO_USUAL", "ABOVE_LARGEST");
 		assertThat(signals.signals().get(0).tone()).isEqualTo("ok");
@@ -80,7 +87,7 @@ class RequesterSignalsTest {
 		orders.add(0, earlier);
 		orders.add(0, order);
 
-		RequesterSignals signals = RequesterSignals.of(order, orders, scale::levelFor);
+		RequesterSignals signals = RequesterSignals.of(order, orders, scale::levelFor, earlier(orders));
 
 		assertThat(signals.otherPending()).containsExactly(earlier);
 		assertThat(signals.signals()).filteredOn(s -> s.code().equals("SPLIT_SUSPECT")).singleElement()
@@ -99,7 +106,7 @@ class RequesterSignalsTest {
 		orders.add(0, earlier);
 		orders.add(0, order);
 
-		RequesterSignals signals = RequesterSignals.of(order, orders, scale::levelFor);
+		RequesterSignals signals = RequesterSignals.of(order, orders, scale::levelFor, earlier(orders));
 
 		assertThat(signals.signals()).filteredOn(s -> s.code().equals("SPLIT_SUSPECT")).singleElement()
 			.satisfies(s -> assertThat(s.values()).containsEntry("levelOfTotal", 5));
@@ -112,7 +119,7 @@ class RequesterSignalsTest {
 		TradeOrder order = pending(0, "THYAO", OrderSide.SELL, 3000, "285.50");
 		orders.add(0, order);
 
-		assertThat(RequesterSignals.of(order, orders, scale::levelFor).signals())
+		assertThat(RequesterSignals.of(order, orders, scale::levelFor, earlier(orders)).signals())
 			.extracting(ContextSignal::code).doesNotContain("SPLIT_SUSPECT");
 	}
 
@@ -120,11 +127,30 @@ class RequesterSignalsTest {
 	void aTraderWithoutHistoryHasNoRatio() {
 		TradeOrder order = pending(0, "THYAO", OrderSide.SELL, 10, "285.50");
 
-		RequesterSignals signals = RequesterSignals.of(order, List.of(order), scale::levelFor);
+		RequesterSignals signals = RequesterSignals.of(order, List.of(order), scale::levelFor, earlier(List.of(order)));
 
 		assertThat(signals.recent()).isEmpty();
 		assertThat(signals.averageAmount()).isNull();
 		assertThat(signals.ratio()).isNull();
 		assertThat(signals.signals()).isEmpty();
+	}
+
+	@Test
+	void firstBuyOrderSignalLooksAtAllSettledOrders() {
+		// an old settled buy in ASELS, then ten settled orders in other symbols: it is not the first
+		List<TradeOrder> orders = history().subList(0, 10);
+		orders = new ArrayList<>(orders);
+		orders.add(past(200, "ASELS", OrderSide.BUY, 100, "50.00", OrderStatus.EXECUTED));
+		TradeOrder order = pending(0, "ASELS", OrderSide.BUY, 100, "50.00");
+		orders.add(0, order);
+
+		assertThat(RequesterSignals.of(order, orders, scale::levelFor, earlier(orders)).signals())
+			.extracting(ContextSignal::code).doesNotContain("FIRST_ON_SYMBOL_SIDE");
+
+		// with no ASELS buy at all it is
+		List<TradeOrder> without = new ArrayList<>(history().subList(0, 10));
+		without.add(0, order);
+		assertThat(RequesterSignals.of(order, without, scale::levelFor, earlier(without)).signals())
+			.extracting(ContextSignal::code).contains("FIRST_ON_SYMBOL_SIDE");
 	}
 }
