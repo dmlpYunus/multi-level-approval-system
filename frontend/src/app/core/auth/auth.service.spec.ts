@@ -5,6 +5,7 @@ import { Router, provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { LoginResponse, UserProfile } from '../../api/models';
+import { QueueCount } from '../queue-count';
 import { Auth, homeOf } from './auth.service';
 
 const USER: UserProfile = { id: 'u1', username: 'ece', displayName: 'Ece Kara', role: 'APPROVER', approvalLevel: 3 };
@@ -101,5 +102,15 @@ describe('Auth', () => {
     expect(auth.setup()).toBeNull();
     expect(auth.token()).toBeNull();
     expect(reloaded().setup()).toBeNull();
+  });
+
+  it('clears the queue count when logging out, so the next approver on the tab does not see it', () => {
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const queue = TestBed.inject(QueueCount);
+    queue.count.set(7);
+
+    auth.logout();
+
+    expect(queue.count()).toBeNull();
   });
 });

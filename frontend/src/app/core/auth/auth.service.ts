@@ -5,6 +5,7 @@ import { firstValueFrom } from 'rxjs';
 
 import { LoginResponse, Role, SetupStep, UserProfile } from '../../api/models';
 import { AppConfig } from '../app-config';
+import { QueueCount } from '../queue-count';
 
 const TOKEN_KEY = 'mlas.token';
 const USER_KEY = 'mlas.user';
@@ -26,6 +27,7 @@ export class Auth {
   private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
   private readonly config = inject(AppConfig);
+  private readonly queueCount = inject(QueueCount);
 
   readonly user = signal<UserProfile | null>(Auth.read<UserProfile>(USER_KEY));
   readonly token = signal<string | null>(Auth.read<string>(TOKEN_KEY));
@@ -59,6 +61,7 @@ export class Auth {
     this.token.set(null);
     this.user.set(null);
     this.setup.set(null);
+    this.queueCount.count.set(null);
     sessionStorage.removeItem(TOKEN_KEY);
     sessionStorage.removeItem(USER_KEY);
     sessionStorage.removeItem(SETUP_KEY);

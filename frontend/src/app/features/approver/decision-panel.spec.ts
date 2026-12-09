@@ -104,6 +104,19 @@ describe('DecisionPanel', () => {
     expect(fixture.nativeElement.textContent).toContain('Onaylandı');
   });
 
+  it('says the time ran out when the deadline passed while the request is still listed as pending', async () => {
+    const fixture = render();
+    button(fixture.nativeElement, 'Reddet').click();
+    fixture.detectChanges();
+    button(fixture.nativeElement, 'Reddi tamamla').click();
+
+    backend.expectOne('/api/approvals/r1/reject').flush({ violation: 'DEADLINE_PASSED' }, { status: 409, statusText: 'Conflict' });
+    await settle();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('[role="alert"]')?.textContent).toContain('Bu talep için karar verme süresi doldu.');
+  });
+
   describe('a request that is not an order', () => {
     it('says only that it will be approved, and its receipt has no word about an order', async () => {
       const fixture = render(priceChange, null);

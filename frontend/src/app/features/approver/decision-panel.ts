@@ -49,7 +49,7 @@ export class DecisionPanel {
   protected readonly codeProblem = signal<CodeProblem | null>(null);
   protected readonly problemText = CODE_PROBLEM_TEXT;
   protected readonly busy = signal(false);
-  protected readonly failed = signal<'conflict' | 'error' | null>(null);
+  protected readonly failed = signal<'conflict' | 'late' | 'error' | null>(null);
   protected readonly decidedAt = signal<string | null>(null);
   private readonly injector = inject(Injector);
   private readonly back = viewChild<ElementRef<HTMLButtonElement>>('backBtn');
@@ -133,9 +133,10 @@ export class DecisionPanel {
         if (problem !== 'locked') this.code.set('');
         this.focusCode();
       } else {
-        this.failed.set(e instanceof HttpErrorResponse && e.status === 409 ? 'conflict' : 'error');
+        const late = e instanceof HttpErrorResponse && e.status === 409 && e.error?.violation === 'DEADLINE_PASSED';
+        this.failed.set(late ? 'late' : e instanceof HttpErrorResponse && e.status === 409 ? 'conflict' : 'error');
         this.choice.set(null);
-        if (this.failed() === 'conflict') await this.store.refresh(this.approval().id);
+        if (this.failed() !== 'error') await this.store.refresh(this.approval().id);
       }
     } finally {
       this.busy.set(false);

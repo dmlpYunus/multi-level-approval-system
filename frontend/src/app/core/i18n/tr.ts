@@ -294,6 +294,7 @@ export const tr = {
   'decide.willRejectRequest': 'Talep reddedilecek.',
   'decide.willCountReject': 'Reddiniz kaydedilecek. Talep açık kalacak.',
   'decide.conflict': 'Talep, kararınızdan önce sonuçlandı.',
+  'decide.late': 'Bu talep için karar verme süresi doldu.',
   'decide.failed': 'Karar kaydedilemedi.',
 
   'receipt.title': 'Kararınız kaydedildi, {time}',

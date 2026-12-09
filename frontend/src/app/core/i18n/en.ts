@@ -296,6 +296,7 @@ export const en: Record<MessageKey, string> = {
   'decide.willRejectRequest': 'The request will be rejected.',
   'decide.willCountReject': 'Your rejection will be recorded. The request stays open.',
   'decide.conflict': 'The request was decided before your decision.',
+  'decide.late': 'The time for deciding on this request has run out.',
   'decide.failed': 'The decision could not be recorded.',
 
   'receipt.title': 'Your decision was recorded at {time}',
