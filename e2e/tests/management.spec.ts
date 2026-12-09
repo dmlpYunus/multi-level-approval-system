@@ -7,8 +7,8 @@ import { closeSystem, closeUser, expect, logInAs, ruleOf, test, typeShownCode } 
 
 // Adding an approver, connecting a system and changing a rule each ask for the admin's one-time code, which the demo shows
 // beside the field. A person who has used the codes of this step and of the next one is given none until the step turns, so
-// each code may wait a step; the change of a rule takes two (the change and putting it back), so two steps and some slack.
-test.describe.configure({ timeout: 120_000 });
+// each code may wait a step; a test with one code allows for that, and the change of a rule, which takes two, says so itself.
+test.describe.configure({ timeout: 90_000 });
 
 test('an admin adds a level-3 approver, who logs in with the demo password and lands on the queue, and the audit trail shows it', async ({ admin, page, request }) => {
   const id = randomUUID().slice(0, 8);
@@ -94,6 +94,8 @@ test('an admin connects a system and is shown its key once, and closes it', asyn
 });
 
 test('an admin changes the time limit of level 3, and the audit trail shows the change', async ({ admin, request }) => {
+  // the change and putting it back take a code each: two steps and some slack
+  test.setTimeout(120_000);
   const rule = await ruleOf(request, 3);
   const minutes = rule.minutes + 5;
   try {
