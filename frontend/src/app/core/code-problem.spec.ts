@@ -1,8 +1,10 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { describe, expect, it } from 'vitest';
+import { TestBed } from '@angular/core/testing';
+import { afterEach, describe, expect, it } from 'vitest';
 
-import { CODE_PROBLEM_TEXT, codeProblemOf } from './code-problem';
+import { CODE_PROBLEM_TEXT, codeProblemOf, codeRefusalOf, codeRefusalText } from './code-problem';
 import { en } from './i18n/en';
+import { I18n } from './i18n/i18n.service';
 import { tr } from './i18n/tr';
 
 const failed = (status: number, body?: unknown) => new HttpErrorResponse({ status, statusText: 'x', error: body });
@@ -60,5 +62,63 @@ describe('CODE_PROBLEM_TEXT', () => {
     expect(en[CODE_PROBLEM_TEXT.refused]).toBe('The code was not accepted.');
     expect(en[CODE_PROBLEM_TEXT.used]).toBe('This code was used. Enter the next one.');
     expect(en[CODE_PROBLEM_TEXT.locked]).toBe('Too many wrong codes. Try again later.');
+  });
+});
+
+describe('codeRefusalOf', () => {
+  it('reads, with a closed code entry, the moment it opens again', () => {
+    expect(codeRefusalOf(failed(429, { violation: 'CODE_LOCKED', lockedUntil: '2026-12-09T11:35:00Z' })))
+      .toEqual({ problem: 'locked', until: '2026-12-09T11:35:00Z' });
+    expect(codeRefusalOf(failed(429, { reason: 'CODE_LOCKED', lockedUntil: '2026-12-09T11:35:00.123456Z' })))
+      .toEqual({ problem: 'locked', until: '2026-12-09T11:35:00.123456Z' });
+  });
+
+  it('reads no moment from a 429 that has none, or one that is no time', () => {
+    expect(codeRefusalOf(failed(429, { violation: 'CODE_LOCKED' }))).toEqual({ problem: 'locked', until: null });
+    expect(codeRefusalOf(failed(429))).toEqual({ problem: 'locked', until: null });
+    for (const lockedUntil of ['soon', 17, null, ['2026-12-09T11:35:00Z']]) {
+      expect(codeRefusalOf(failed(429, { violation: 'CODE_LOCKED', lockedUntil }))?.until, String(lockedUntil)).toBeNull();
+    }
+  });
+
+  it('reads the other problems as codeProblemOf does, with no moment, and no problem as none', () => {
+    expect(codeRefusalOf(failed(403, { violation: 'CODE_REFUSED', lockedUntil: '2026-12-09T11:35:00Z' }))).toEqual({ problem: 'refused', until: null });
+    expect(codeRefusalOf(failed(403, { reason: 'CODE_USED' }))).toEqual({ problem: 'used', until: null });
+    expect(codeRefusalOf(failed(409, { violation: 'NOT_PENDING' }))).toBeNull();
+    expect(codeRefusalOf(new Error('CODE_LOCKED'))).toBeNull();
+  });
+});
+
+describe('codeRefusalText', () => {
+  afterEach(() => {
+    localStorage.removeItem('mlas.lang');
+    TestBed.resetTestingModule();
+  });
+
+  /** The words, in a language, on a day: the moments are local, as a person reads them. */
+  const words = (lang: 'tr' | 'en', until: Date | null, problem: 'refused' | 'used' | 'locked' = 'locked') => {
+    const i18n = TestBed.inject(I18n);
+    i18n.setLang(lang);
+    return codeRefusalText(i18n, { problem, until: until?.toISOString() ?? null }, new Date(2026, 11, 9, 14, 10));
+  };
+
+  it('says until what time code entry is closed, the same day', () => {
+    expect(words('tr', new Date(2026, 11, 9, 14, 35))).toBe('Kod girişi kapalı. Açılış saati: 14:35.');
+    expect(words('en', new Date(2026, 11, 9, 14, 35))).toBe('Code entry is closed until 14:35.');
+  });
+
+  it('says the day too when that is not today, as a lock of up to a day can end tomorrow', () => {
+    expect(words('tr', new Date(2026, 11, 10, 9, 5))).toBe('Kod girişi kapalı. Açılış saati: 10 Ara 09:05.');
+    expect(words('en', new Date(2026, 11, 10, 9, 5))).toBe('Code entry is closed until 10 Dec 09:05.');
+  });
+
+  it('says only that it is closed for a while when the answer did not say until when', () => {
+    expect(words('tr', null)).toBe('Çok sayıda hatalı kod girildi. Bir süre sonra yeniden deneyin.');
+    expect(words('en', null)).toBe('Too many wrong codes. Try again later.');
+  });
+
+  it('says the other problems in their own words', () => {
+    expect(words('tr', null, 'refused')).toBe('Kod kabul edilmedi.');
+    expect(words('en', null, 'used')).toBe('This code was used. Enter the next one.');
   });
 });

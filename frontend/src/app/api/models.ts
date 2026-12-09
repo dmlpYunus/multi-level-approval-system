@@ -150,8 +150,8 @@ export type RenewedKey = Sent<S['RenewedKey']>;
 
 /**
  * The header the admin's one-time code goes in, with the changes that ask for it: adding an approver or an admin and
- * opening the account of one again, a reset, a level's rule, connecting a system and renewing its key. Read from the
- * API document, so that a header the backend renames is an error where it is used.
+ * opening the account of one again, a reset, a level's rule, connecting a system, renewing its key and opening a closed
+ * one again. Read from the API document, so that a header the backend renames is an error where it is used.
  */
 export type CodeHeader = keyof NonNullable<operations['changeRule']['parameters']['header']>;
 

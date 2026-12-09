@@ -346,7 +346,7 @@ describe('SystemsPage', () => {
       expect(document.activeElement).toBe(buttonIn(row(), 'Kapat'));
     });
 
-    it('asks one question at a time: another action, a panel, or Yeniden aç takes the open one back', async () => {
+    it('asks one question at a time: another action, or a panel, takes the open one back', async () => {
       const fixture = await render(IN_REAL_USE);
       const asked = () => finishers(fixture, 'tamamla');
 
@@ -365,16 +365,29 @@ describe('SystemsPage', () => {
       click(fixture, buttonIn(rowOf(fixture, 'Müşteri sistemi'), 'Kapat'));
       expect(asked()).toEqual(['Kapatmayı tamamla Müşteri sistemi']);
       click(fixture, buttonIn(rowOf(fixture, 'Eski sistem'), 'Yeniden aç'));
-      expect(asked()).toEqual([]);
-      await answer(call('POST', `${SYSTEMS}/s-eski/reopen`), null);
-      await reload(fixture, [{ ...eski, active: true }, musteri, portal]);
+      expect(asked()).toEqual(['Yeniden açmayı tamamla Eski sistem']);
+      click(fixture, buttonIn(rowOf(fixture, 'Müşteri sistemi'), 'Kapat'));
+      expect(asked()).toEqual(['Kapatmayı tamamla Müşteri sistemi']);
     });
 
-    it('posts Yeniden aç at once, and the row is Etkin again', async () => {
+    it('asks for the admin\'s code before it opens a system again: Yeniden aç posts nothing, and its question takes the code', async () => {
+      const fixture = await render([{ ...musteri, active: false }, magaza]);
+      const row = () => rowOf(fixture, 'Müşteri sistemi');
+
+      click(fixture, buttonIn(row(), 'Yeniden aç'));
+
+      backend.expectNone(`${SYSTEMS}/s-musteri/reopen`);
+      expect(buttonsIn(row())).toEqual(['Düzenle Müşteri sistemi', 'Anahtarı yenile Müşteri sistemi', 'Yeniden açmayı tamamla Müşteri sistemi', 'Vazgeç Müşteri sistemi']);
+      expect(document.activeElement).toBe(field(fixture, ROW_CODE));
+      expect(buttonIn(row(), 'Yeniden açmayı tamamla')!.disabled).toBe(true);
+    });
+
+    it('posts the opening with the admin\'s code in the header, and the row is Etkin again', async () => {
       const fixture = await render([{ ...musteri, active: false }, magaza]);
 
-      click(fixture, buttonIn(rowOf(fixture, 'Müşteri sistemi'), 'Yeniden aç'));
+      askAndFinish(fixture, () => rowOf(fixture, 'Müşteri sistemi'), 'Yeniden aç', 'Yeniden açmayı tamamla', CODE);
       const sent = call('POST', `${SYSTEMS}/s-musteri/reopen`);
+      expect(sent.request.headers.get('X-One-Time-Code')).toBe(CODE);
       expect(sent.request.body).toBeNull();
       await answer(sent, null);
       await reload(fixture, [musteri, magaza]);
@@ -383,6 +396,46 @@ describe('SystemsPage', () => {
       expect(buttonsIn(rowOf(fixture, 'Müşteri sistemi'))).toEqual(['Düzenle Müşteri sistemi', 'Anahtarı yenile Müşteri sistemi', 'Kapat Müşteri sistemi']);
       expect(announced(fixture)).toBe('Müşteri sistemi: Etkin');
       expect(document.activeElement).toBe(buttonIn(rowOf(fixture, 'Müşteri sistemi'), 'Kapat'));
+    });
+
+    it('keeps the question of an opening open when the code is turned down, and says why under the field', async () => {
+      const fixture = await render([{ ...musteri, active: false }, magaza]);
+      const row = () => rowOf(fixture, 'Müşteri sistemi');
+
+      askAndFinish(fixture, row, 'Yeniden aç', 'Yeniden açmayı tamamla', CODE);
+      await answer(call('POST', `${SYSTEMS}/s-musteri/reopen`), { violation: 'CODE_REFUSED' }, FORBIDDEN);
+      fixture.detectChanges();
+
+      expect(text(row().querySelector('#row-admin-code-error'))).toBe('Kod kabul edilmedi.');
+      expect(cellsOf(row())[4]).toBe('Kapalı');
+      expect(field(fixture, ROW_CODE).value).toBe('');
+      expect(document.activeElement).toBe(field(fixture, ROW_CODE));
+
+      type(fixture, ROW_CODE, '135790');
+      click(fixture, buttonIn(row(), 'Yeniden açmayı tamamla'));
+      const again = call('POST', `${SYSTEMS}/s-musteri/reopen`);
+      expect(again.request.headers.get('X-One-Time-Code')).toBe('135790');
+      await answer(again, null);
+      await reload(fixture, [musteri, magaza]);
+    });
+
+    it('says until when code entry is closed, under the field of the question', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date(2026, 11, 9, 14, 10));
+      try {
+        const fixture = await render([{ ...musteri, active: false }, magaza]);
+        const row = () => rowOf(fixture, 'Müşteri sistemi');
+
+        askAndFinish(fixture, row, 'Yeniden aç', 'Yeniden açmayı tamamla', CODE);
+        await answer(call('POST', `${SYSTEMS}/s-musteri/reopen`), { violation: 'CODE_LOCKED', lockedUntil: new Date(2026, 11, 9, 14, 35).toISOString() },
+          { status: 429, statusText: 'Too Many Requests' });
+        fixture.detectChanges();
+
+        expect(text(row().querySelector('#row-admin-code-error'))).toBe('Kod girişi kapalı. Açılış saati: 14:35.');
+        expect(field(fixture, ROW_CODE).value).toBe(CODE);
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it('puts the cursor on the button the row has now, which the one pressed gave way to', async () => {

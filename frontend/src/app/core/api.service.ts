@@ -130,7 +130,10 @@ export class Api {
     return this.http.post<RenewedKey>(`/api/admin/systems/${id}/renew-key`, null, Api.withCode(code));
   }
   closeSystem(id: string): Observable<void> { return this.http.post<void>(`/api/admin/systems/${id}/close`, null); }
-  reopenSystem(id: string): Observable<void> { return this.http.post<void>(`/api/admin/systems/${id}/reopen`, null); }
+  /** With the admin's one-time code: the key the system has is accepted again. */
+  reopenSystem(id: string, code: string): Observable<void> {
+    return this.http.post<void>(`/api/admin/systems/${id}/reopen`, null, Api.withCode(code));
+  }
 
   /** What the requests of each connected system are called, and the system that sends them. */
   requestTypes(): Observable<RequestType[]> { return this.http.get<RequestType[]>('/api/request-types'); }

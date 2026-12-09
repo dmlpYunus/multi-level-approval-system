@@ -92,7 +92,7 @@ function failureOf(error: unknown): MessageKey {
       </div>
       <div class="field">
         <g-code-field [id]="code.id" [(value)]="code.value" [invalid]="code.invalid(checks.invalid('admin-code'))" errorId="pf-admin-code-err" />
-        @if (code.problemText(); as message) { <small class="err" id="pf-admin-code-err" role="alert">{{ i18n.t(message) }}</small> }
+        @if (code.problemText(); as message) { <small class="err" id="pf-admin-code-err" role="alert">{{ message }}</small> }
         @else if (checks.shown()['admin-code']; as message) { <small class="err" id="pf-admin-code-err">{{ i18n.t(message) }}</small> }
       </div>
       @if (checks.failure(); as message) { <p class="error" role="alert">{{ i18n.t(message) }}</p> }

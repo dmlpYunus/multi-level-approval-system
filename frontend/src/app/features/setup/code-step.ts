@@ -5,7 +5,7 @@ import { firstValueFrom } from 'rxjs';
 import { CodeSetup } from '../../api/models';
 import { Api } from '../../core/api.service';
 import { Auth } from '../../core/auth/auth.service';
-import { CODE_PROBLEM_TEXT, CodeProblem, codeProblemOf } from '../../core/code-problem';
+import { CodeRefusal, codeRefusalOf, codeRefusalText } from '../../core/code-problem';
 import { I18n } from '../../core/i18n/i18n.service';
 import { MessageKey } from '../../core/i18n/tr';
 import { reasonOf, refusalText } from '../../core/refusal';
@@ -55,7 +55,7 @@ function askingAgainCanHelp(error: unknown): boolean {
             <g-secret-once [label]="i18n.t('setup.key')" [value]="given.key" />
             <div class="code">
               <g-code-field id="setup-code" [(value)]="code" [invalid]="codeProblem() !== null" errorId="setup-code-error" />
-              @if (codeProblem(); as problem) { <p class="error" id="setup-code-error" role="alert">{{ i18n.t(problemText[problem]) }}</p> }
+              @if (problemText(); as message) { <p class="error" id="setup-code-error" role="alert">{{ message }}</p> }
             </div>
             @if (failure(); as message) { <p class="error" role="alert">{{ i18n.t(message) }}</p> }
             <div class="actions">
@@ -104,13 +104,16 @@ export class CodeStep {
   protected readonly loadFailure = signal<{ text: MessageKey; again: boolean } | null>(null);
   /** The digits of the code that the phone shows. */
   protected readonly code = signal('');
-  /** Why the server turned the code down; the step stays for the next one. */
-  protected readonly codeProblem = signal<CodeProblem | null>(null);
+  /** Why the server turned the code down, and until when code entry is closed; the step stays for the next one. */
+  protected readonly codeProblem = signal<CodeRefusal | null>(null);
   /** What else the server turned the code down for, in the words of this app. */
   protected readonly failure = signal<MessageKey | null>(null);
   /** Whether the code is on its way: nothing is sent twice. */
   protected readonly busy = signal(false);
-  protected readonly problemText = CODE_PROBLEM_TEXT;
+  protected readonly problemText = computed(() => {
+    const refusal = this.codeProblem();
+    return refusal ? codeRefusalText(this.i18n, refusal) : null;
+  });
   protected readonly codeLength = CODE_LENGTH;
 
   /** The link as a QR code, with the light around it that makes it readable on any ground. */
@@ -154,11 +157,11 @@ export class CodeStep {
       this.setup.set(null);
     } catch (e) {
       this.busy.set(false);
-      const problem = codeProblemOf(e);
-      if (problem) {
+      const refusal = codeRefusalOf(e);
+      if (refusal) {
         // the step stays for the next code; a refused or used one is not kept
-        this.codeProblem.set(problem);
-        if (problem !== 'locked') this.code.set('');
+        this.codeProblem.set(refusal);
+        if (refusal.problem !== 'locked') this.code.set('');
         afterNextRender(() => this.codeField()?.focus(), { injector: this.injector });
       } else {
         this.failure.set(refusalText(e, 'setup.codeFailed'));

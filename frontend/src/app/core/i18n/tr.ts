@@ -279,6 +279,7 @@ export const tr = {
   'code.refused': 'Kod kabul edilmedi.',
   'code.used': 'Bu kod kullanıldı. Sıradaki kodu girin.',
   'code.locked': 'Çok sayıda hatalı kod girildi. Bir süre sonra yeniden deneyin.',
+  'code.lockedUntil': 'Kod girişi kapalı. Açılış saati: {time}.',
   'code.errLength': 'Altı haneli kodu girin.',
 
   'decide.reason': 'Gerekçe',
@@ -428,6 +429,7 @@ export const tr = {
   'systems.reopen': 'Yeniden aç',
   'systems.finishRenew': 'Yenilemeyi tamamla',
   'systems.finishClose': 'Kapatmayı tamamla',
+  'systems.finishReopen': 'Yeniden açmayı tamamla',
   'systems.demoSystem': 'Demo sistemi',
   'systems.active': 'Etkin',
   'systems.closed': 'Kapalı',

@@ -91,7 +91,7 @@ type Field = 'name' | 'username' | 'email' | 'phone' | 'role' | 'level' | 'admin
       @if (asksForCode()) {
         <div class="field">
           <g-code-field [id]="code.id" [(value)]="code.value" [invalid]="code.invalid(checks.invalid('admin-code'))" errorId="uf-admin-code-err" />
-          @if (code.problemText(); as message) { <small class="err" id="uf-admin-code-err" role="alert">{{ i18n.t(message) }}</small> }
+          @if (code.problemText(); as message) { <small class="err" id="uf-admin-code-err" role="alert">{{ message }}</small> }
           @else if (checks.shown()['admin-code']; as message) { <small class="err" id="uf-admin-code-err">{{ i18n.t(message) }}</small> }
         </div>
       }

@@ -1,9 +1,9 @@
 import { ElementRef, Injector, afterNextRender, computed, inject, signal } from '@angular/core';
 
 import { Role } from '../../api/models';
-import { CODE_PROBLEM_TEXT, CodeProblem, codeProblemOf } from '../../core/code-problem';
+import { CodeRefusal, codeRefusalOf, codeRefusalText } from '../../core/code-problem';
 import { DemoCode } from '../../core/demo-code';
-import { MessageKey } from '../../core/i18n/tr';
+import { I18n } from '../../core/i18n/i18n.service';
 import { CODE_LENGTH } from '../../ui/code-field';
 
 /** Whether adding a person of this role, or opening their closed account again, asks for the admin's code: an approver's or an admin's does. */
@@ -13,10 +13,11 @@ export function roleAsksForCode(role: Role): boolean {
 
 /**
  * The admin's one-time code, for the changes that ask for it: adding an approver or an admin and opening the account of
- * one again, resetting a password or a phone, a level's rule, connecting a system and renewing its key. It is what the
- * bypass does with its code, for a form or for the question of a row: what is typed in the code field, and why the server
- * turned the last code down, which is told under the field until the next try. A code that was turned down or used is not
- * kept, and the cursor goes back to the field for the next one; a code that came while code entry is closed is kept.
+ * one again, resetting a password or a phone, a level's rule, connecting a system, renewing its key and opening a closed
+ * one again. It is what the bypass does with its code, for a form or for the question of a row: what is typed in the code
+ * field, and why the server turned the last code down, with until when code entry is closed, which is told under the
+ * field until the next try. A code that was turned down or used is not kept, and the cursor goes back to the field for
+ * the next one; a code that came while code entry is closed is kept.
  * After a try, however it ended, the demo is asked for its code again: the next one if this one was used.
  *
  * A form or a page makes its own in a field initializer (it needs the element the field is in, and its injector), with
@@ -26,15 +27,16 @@ export class AdminCode {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
   private readonly demo = inject(DemoCode);
+  private readonly i18n = inject(I18n);
 
   /** The digits typed, six at the most. */
   readonly value = signal('');
-  /** Why the server turned the last code down, if it did. */
-  readonly problem = signal<CodeProblem | null>(null);
-  /** The text of {@link problem}; null without one. */
-  readonly problemText = computed<MessageKey | null>(() => {
-    const problem = this.problem();
-    return problem ? CODE_PROBLEM_TEXT[problem] : null;
+  /** Why the server turned the last code down, if it did, and until when code entry is closed. */
+  readonly problem = signal<CodeRefusal | null>(null);
+  /** The words of {@link problem}, in the language of the screen; null without one. */
+  readonly problemText = computed<string | null>(() => {
+    const refusal = this.problem();
+    return refusal ? codeRefusalText(this.i18n, refusal) : null;
   });
   /** Whether the code is whole: six digits. */
   readonly complete = computed(() => this.value().length === CODE_LENGTH);
@@ -72,10 +74,10 @@ export class AdminCode {
    */
   failed(error: unknown): boolean {
     this.demo.refresh();
-    const problem = codeProblemOf(error);
-    if (!problem) return false;
-    this.problem.set(problem);
-    if (problem !== 'locked') this.value.set('');
+    const refusal = codeRefusalOf(error);
+    if (!refusal) return false;
+    this.problem.set(refusal);
+    if (refusal.problem !== 'locked') this.value.set('');
     afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>(`#${this.id}`)?.focus(), { injector: this.injector });
     return true;
   }

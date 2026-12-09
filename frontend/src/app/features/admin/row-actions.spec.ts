@@ -301,7 +301,7 @@ describe('RowActions', () => {
       fixture.detectChanges();
 
       expect(screen.rows.isAsked('1', 'renew')).toBe(true);
-      expect(screen.rows.code.problem()).toBe(problem);
+      expect(screen.rows.code.problem()?.problem).toBe(problem);
       expect(screen.rows.code.value()).toBe('');
       expect(screen.rows.problem()).toBeNull();
       expect(document.activeElement).toBe(box());
@@ -314,7 +314,7 @@ describe('RowActions', () => {
       await screen.rows.actWithCode('Portal', 'renew-1', turnedDown('CODE_LOCKED', 429));
 
       expect(screen.rows.isAsked('1', 'renew')).toBe(true);
-      expect(screen.rows.code.problem()).toBe('locked');
+      expect(screen.rows.code.problem()?.problem).toBe('locked');
       expect(screen.rows.code.value()).toBe('482913');
     });
 
@@ -335,7 +335,7 @@ describe('RowActions', () => {
       const { screen } = render();
       askWithCode(screen);
       await screen.rows.actWithCode('Portal', 'renew-1', turnedDown('CODE_REFUSED'));
-      expect(screen.rows.code.problem()).toBe('refused');
+      expect(screen.rows.code.problem()?.problem).toBe('refused');
 
       screen.rows.code.value.set('135790');
       await screen.rows.actWithCode('Portal', 'renew-1', async () => undefined);

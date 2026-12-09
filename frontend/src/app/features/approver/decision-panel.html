@@ -45,7 +45,7 @@
         <p class="conseq" id="conseq">{{ consequence() }}</p>
         @if (asksForCode()) {
           <g-code-field id="decide-code" [(value)]="code" [invalid]="codeProblem() !== null" errorId="decide-code-error" />
-          @if (codeProblem(); as problem) { <p class="error" id="decide-code-error" role="alert">{{ i18n.t(problemText[problem]) }}</p> }
+          @if (problemText(); as message) { <p class="error" id="decide-code-error" role="alert">{{ message }}</p> }
         }
         <div class="actions" [class.reverse]="choice() === 'reject'">
           <button #backBtn type="button" class="btn ghost" (click)="cancel()">{{ i18n.t('common.back') }}</button>

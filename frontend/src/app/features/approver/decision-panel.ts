@@ -6,7 +6,7 @@ import { finalize, firstValueFrom } from 'rxjs';
 import { ApprovalView, OrderView, UserSummary } from '../../api/models';
 import { Api } from '../../core/api.service';
 import { Auth } from '../../core/auth/auth.service';
-import { CODE_PROBLEM_TEXT, CodeProblem, codeProblemOf } from '../../core/code-problem';
+import { CodeRefusal, codeRefusalOf, codeRefusalText } from '../../core/code-problem';
 import { DemoCode } from '../../core/demo-code';
 import { I18n } from '../../core/i18n/i18n.service';
 import { isOrder } from '../../core/subject';
@@ -45,9 +45,12 @@ export class DecisionPanel {
   protected readonly choice = signal<Verdict | null>(null);
   protected readonly reason = signal('');
   protected readonly code = signal('');
-  /** Why the server turned the code down; the confirm step stays open with the text. */
-  protected readonly codeProblem = signal<CodeProblem | null>(null);
-  protected readonly problemText = CODE_PROBLEM_TEXT;
+  /** Why the server turned the code down, and until when code entry is closed; the confirm step stays open with the text. */
+  protected readonly codeProblem = signal<CodeRefusal | null>(null);
+  protected readonly problemText = computed(() => {
+    const refusal = this.codeProblem();
+    return refusal ? codeRefusalText(this.i18n, refusal) : null;
+  });
   protected readonly busy = signal(false);
   protected readonly failed = signal<'conflict' | 'late' | 'error' | null>(null);
   protected readonly decidedAt = signal<string | null>(null);
@@ -126,11 +129,11 @@ export class DecisionPanel {
       this.focusAfterRender(() => this.receipt());
       await this.store.refresh(this.approval().id);
     } catch (e) {
-      const problem = codeProblemOf(e);
-      if (problem) {
+      const refusal = codeRefusalOf(e);
+      if (refusal) {
         // the step stays open for the next code; a refused or used one is not kept, and the button that was pressed is off again
-        this.codeProblem.set(problem);
-        if (problem !== 'locked') this.code.set('');
+        this.codeProblem.set(refusal);
+        if (refusal.problem !== 'locked') this.code.set('');
         this.focusCode();
       } else {
         const late = e instanceof HttpErrorResponse && e.status === 409 && e.error?.violation === 'DEADLINE_PASSED';

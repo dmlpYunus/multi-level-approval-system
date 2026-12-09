@@ -85,9 +85,10 @@ export class SystemsStore {
     });
   }
 
-  reopen(id: string): Promise<void> {
+  /** Opens the system again, with the admin's one-time code: the key it has is accepted again. */
+  reopen(id: string, code: string): Promise<void> {
     return this.mutate(async () => {
-      await firstValueFrom(this.api.reopenSystem(id));
+      await firstValueFrom(this.api.reopenSystem(id, code));
       await this.load();
     });
   }

@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApprovalView, UserSummary } from '../../api/models';
 import { AppConfig } from '../../core/app-config';
@@ -328,6 +328,24 @@ describe('AdminActions', () => {
       expect(codeBox(fixture).value).toBe('');
       expect(codeBox(fixture).getAttribute('aria-invalid')).toBe('true');
       expect(reasonBox(fixture).value).toBe('Seviye 5 onaycısı izinde');
+    });
+
+    it('says until when code entry is closed, with the day when that is not today', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date(2026, 11, 9, 23, 50));
+      try {
+        const fixture = await render();
+        await fill(fixture);
+
+        submit(fixture).click();
+        backend.expectOne(BYPASS).flush({ violation: 'CODE_LOCKED', lockedUntil: new Date(2026, 11, 10, 9, 5).toISOString() }, LOCKED);
+        await settle();
+        fixture.detectChanges();
+
+        expect(alerts(fixture)).toEqual(['Kod girişi kapalı. Açılış saati: 10 Ara 09:05.']);
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it('says too many wrong codes were tried, on a 429, and keeps the form open', async () => {

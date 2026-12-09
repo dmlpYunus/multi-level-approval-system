@@ -506,6 +506,25 @@ describe('DecisionPanel', () => {
         expect(fixture.nativeElement.textContent).not.toContain('Kod kabul edilmedi.');
       });
 
+      it('says until when code entry is closed, on a 429 that says it, in the local time', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(new Date(2026, 11, 9, 14, 10));
+        try {
+          const fixture = render();
+          choose(fixture);
+
+          approveWith(fixture, '482913');
+          backend.expectOne(APPROVE).flush({ violation: 'CODE_LOCKED', lockedUntil: new Date(2026, 11, 9, 14, 35).toISOString() }, LOCKED);
+          await settle();
+          fixture.detectChanges();
+
+          expect(alert(fixture)?.textContent?.trim()).toBe('Kod girişi kapalı. Açılış saati: 14:35.');
+          expect(box(fixture).value).toBe('482913');
+        } finally {
+          vi.useRealTimers();
+        }
+      });
+
       it('says both in English', async () => {
         const fixture = render();
         TestBed.inject(I18n).setLang('en');

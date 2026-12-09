@@ -179,13 +179,13 @@ describe('Api', () => {
     it('gives one a new key, closes it and opens it again', () => {
       expect(sent(api.renewKey('s1', '482913'), 'POST', '/api/admin/systems/s1/renew-key')).toBeNull();
       expect(sent(api.closeSystem('s1'), 'POST', '/api/admin/systems/s1/close')).toBeNull();
-      expect(sent(api.reopenSystem('s1'), 'POST', '/api/admin/systems/s1/reopen')).toBeNull();
+      expect(sent(api.reopenSystem('s1', '482913'), 'POST', '/api/admin/systems/s1/reopen')).toBeNull();
     });
 
-    it('gives one a new key with the admin\'s code in the header, and closes and opens it again without one', () => {
+    it('gives one a new key and opens it again with the admin\'s code in the header, and closes it without one', () => {
       expect(codeSent(api.renewKey('s1', '482913'), 'POST', '/api/admin/systems/s1/renew-key')).toBe('482913');
       expect(codeSent(api.closeSystem('s1'), 'POST', '/api/admin/systems/s1/close')).toBeNull();
-      expect(codeSent(api.reopenSystem('s1'), 'POST', '/api/admin/systems/s1/reopen')).toBeNull();
+      expect(codeSent(api.reopenSystem('s1', '135790'), 'POST', '/api/admin/systems/s1/reopen')).toBe('135790');
     });
   });
 

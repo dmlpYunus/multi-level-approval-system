@@ -281,6 +281,7 @@ export const en: Record<MessageKey, string> = {
   'code.refused': 'The code was not accepted.',
   'code.used': 'This code was used. Enter the next one.',
   'code.locked': 'Too many wrong codes. Try again later.',
+  'code.lockedUntil': 'Code entry is closed until {time}.',
   'code.errLength': 'Enter the six-digit code.',
 
   'decide.reason': 'Reason',
@@ -430,6 +431,7 @@ export const en: Record<MessageKey, string> = {
   'systems.reopen': 'Reopen',
   'systems.finishRenew': 'Finish the renewal',
   'systems.finishClose': 'Finish closing',
+  'systems.finishReopen': 'Finish reopening',
   'systems.demoSystem': 'Demo system',
   'systems.active': 'Active',
   'systems.closed': 'Closed',
