@@ -1,5 +1,3 @@
-import { provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -27,7 +25,6 @@ class Screen {
 describe('OpenPanel', () => {
   beforeEach(() => {
     localStorage.setItem('mlas.lang', 'tr');
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
   });
   afterEach(() => TestBed.resetTestingModule());
 

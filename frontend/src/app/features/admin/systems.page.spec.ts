@@ -9,7 +9,7 @@ import { AdminSystem } from '../../api/models';
 import { I18n } from '../../core/i18n/i18n.service';
 import { Live } from '../../core/live.service';
 import { RequestTypes } from '../../core/request-types';
-import { ROW_CODE, alerts, announced, answer, askAndFinish, buttonIn, buttonsIn, cellsOf, click, el, factsIn, field, finishers, headers, labelsIn, messagesIn, liveStub, onBackend, panel, quiet, rowOf, rows, screen, settle, show, submit, text, type } from '../../ui/page.testing';
+import { NO_GUARD, guardDelay, ROW_CODE, alerts, announced, answer, askAndFinish, buttonIn, buttonsIn, cellsOf, click, el, factsIn, field, finishers, headers, labelsIn, messagesIn, liveStub, onBackend, panel, quiet, rowOf, rows, screen, settle, show, submit, text, type } from '../../ui/page.testing';
 import { SystemsPage } from './systems.page';
 import { SystemsStore } from './systems.store';
 
@@ -55,7 +55,7 @@ describe('SystemsPage', () => {
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: vi.fn().mockResolvedValue(undefined) } });
     TestBed.configureTestingModule({
       // the store's reload of the request types has its own spec: here it must not add a call to the ones a test expects
-      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), providePrimeNG({ theme: 'none' }),
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), providePrimeNG({ theme: 'none' }), NO_GUARD,
         { provide: RequestTypes, useValue: { refresh: () => Promise.resolve() } }, { provide: Live, useValue: live = liveStub() }]
     });
     backend = TestBed.inject(HttpTestingController);
@@ -403,6 +403,27 @@ describe('SystemsPage', () => {
       await reload(fixture, [duyuru, { ...musteri, active: false }, magaza]);
 
       expect(announced(fixture)).toBe('Müşteri sistemi: Kapalı');
+    });
+
+    it('does not finish what it asked within 400 ms of the question, and does from 400 ms on', async () => {
+      guardDelay.ms = 400;
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+        const fixture = await render();
+        click(fixture, buttonIn(rowOf(fixture, 'Müşteri sistemi'), 'Kapat'));
+        const finish = () => buttonIn(rowOf(fixture, 'Müşteri sistemi'), 'Kapatmayı tamamla')!;
+
+        vi.advanceTimersByTime(399);
+        click(fixture, finish());
+        backend.expectNone(`${SYSTEMS}/s-musteri/close`);
+
+        vi.advanceTimersByTime(1);
+        click(fixture, finish());
+        call('POST', `${SYSTEMS}/s-musteri/close`);
+      } finally {
+        guardDelay.ms = 0;
+        vi.useRealTimers();
+      }
     });
 
     it('sends nothing twice while the first is on its way', async () => {

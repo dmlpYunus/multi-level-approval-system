@@ -5,6 +5,7 @@ import { Subject } from 'rxjs';
 import { vi } from 'vitest';
 
 import { LiveMessage } from '../core/live.service';
+import { JUST_ASKED_MS } from './just-asked';
 
 /**
  * What the specs of the screens (the admin pages of users, of systems and of the level rules and the forms of each, and the
@@ -12,6 +13,11 @@ import { LiveMessage } from '../core/live.service';
  * answer what it asks of the server. A spec takes what it uses; what is its own (how it renders, what it fills in, which
  * list it loads again) stays in the spec.
  */
+
+/** For a screen's spec that is not about the guard of the button that finishes a question: it answers at once. */
+export const NO_GUARD = { provide: JUST_ASKED_MS, useFactory: () => guardDelay.ms };
+/** What {@link NO_GUARD} gives: 0; a spec of the guard sets it to 400 before it renders, and puts it back. */
+export const guardDelay = { ms: 0 };
 
 export const settle = () => new Promise(resolve => setTimeout(resolve));
 

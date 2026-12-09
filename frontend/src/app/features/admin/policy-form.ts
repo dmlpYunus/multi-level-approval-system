@@ -91,7 +91,7 @@ function failureOf(error: unknown): MessageKey {
         </div>
       </div>
       <div class="field">
-        <g-code-field [id]="code.id" [(value)]="code.value" [invalid]="checks.invalid('admin-code') !== null || code.problem() !== null" errorId="pf-admin-code-err" />
+        <g-code-field [id]="code.id" [(value)]="code.value" [invalid]="code.invalid(checks.invalid('admin-code'))" errorId="pf-admin-code-err" />
         @if (code.problemText(); as message) { <small class="err" id="pf-admin-code-err" role="alert">{{ i18n.t(message) }}</small> }
         @else if (checks.shown()['admin-code']; as message) { <small class="err" id="pf-admin-code-err">{{ i18n.t(message) }}</small> }
       </div>
@@ -173,10 +173,11 @@ export class PolicyForm {
   }
 
   protected async submit(): Promise<void> {
-    if (!this.checks.begin()) return;
     this.code.begin();
+    if (!this.checks.begin()) return;
     try {
       await this.store.change(this.policy().level, this.change(), this.code.value());
+      this.code.used();
       this.saved.emit();
     } catch (e) {
       if (!this.code.failed(e)) this.checks.failure.set(failureOf(e));

@@ -343,6 +343,16 @@ describe('RowActions', () => {
       expect(screen.rows.code.problem()).toBeNull();
     });
 
+    it('asks the demo for its code again after a try that went through, so that no other field keeps showing the code that was used', async () => {
+      const { screen } = render();
+      const refresh = vi.spyOn(TestBed.inject(DemoCode), 'refresh');
+      askWithCode(screen);
+
+      await screen.rows.actWithCode('Portal', 'renew-1', async () => undefined);
+
+      expect(refresh).toHaveBeenCalledTimes(1);
+    });
+
     it('asks the demo for its code again after a try that failed, the next one if this one was used', async () => {
       const { screen } = render();
       const refresh = vi.spyOn(TestBed.inject(DemoCode), 'refresh');

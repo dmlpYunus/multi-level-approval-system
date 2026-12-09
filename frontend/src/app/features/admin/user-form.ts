@@ -90,7 +90,7 @@ type Field = 'name' | 'username' | 'email' | 'phone' | 'role' | 'level' | 'admin
       </div>
       @if (asksForCode()) {
         <div class="field">
-          <g-code-field [id]="code.id" [(value)]="code.value" [invalid]="checks.invalid('admin-code') !== null || code.problem() !== null" errorId="uf-admin-code-err" />
+          <g-code-field [id]="code.id" [(value)]="code.value" [invalid]="code.invalid(checks.invalid('admin-code'))" errorId="uf-admin-code-err" />
           @if (code.problemText(); as message) { <small class="err" id="uf-admin-code-err" role="alert">{{ i18n.t(message) }}</small> }
           @else if (checks.shown()['admin-code']; as message) { <small class="err" id="uf-admin-code-err">{{ i18n.t(message) }}</small> }
         </div>
@@ -179,16 +179,18 @@ export class UserForm {
   }
 
   protected async submit(): Promise<void> {
+    this.code.begin();
     if (!this.checks.begin()) return;
     const code = this.asksForCode() ? this.code.value() : undefined;
-    this.code.begin();
     try {
       const person = this.user();
       if (person) {
         await this.store.change(person.id, this.change());
         this.saved.emit();
       } else {
-        this.added.emit(await this.store.add(this.newUser(), code));
+        const added = await this.store.add(this.newUser(), code);
+        if (code) this.code.used();
+        this.added.emit(added);
       }
     } catch (e) {
       if (code && this.code.failed(e)) return;

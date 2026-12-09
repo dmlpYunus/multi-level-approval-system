@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AdminUser, PolicyView } from '../../api/models';
 import { AppConfig } from '../../core/app-config';
 import { Live } from '../../core/live.service';
-import { ROW_CODE, alerts, announced, answer, askAndFinish, buttonIn, buttonsIn, cellsOf, click, el, factsIn, field, finishers, headers, labelsIn, messagesIn, liveStub, onBackend, panel, pick, quiet, rowOf, rows, screen, settle, show, submit, text, type } from '../../ui/page.testing';
+import { NO_GUARD, guardDelay, ROW_CODE, alerts, announced, answer, askAndFinish, buttonIn, buttonsIn, cellsOf, click, el, factsIn, field, finishers, headers, labelsIn, messagesIn, liveStub, onBackend, panel, pick, quiet, rowOf, rows, screen, settle, show, submit, text, type } from '../../ui/page.testing';
 import { UsersPage } from './users.page';
 import { UsersStore } from './users.store';
 
@@ -58,7 +58,7 @@ describe('UsersPage', () => {
     // a browser that gives a clipboard, as every address that is secure does; the tests of one that does not take it away
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: vi.fn().mockResolvedValue(undefined) } });
     TestBed.configureTestingModule({
-      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), providePrimeNG({ theme: 'none' }), { provide: Live, useValue: live = liveStub() }]
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), providePrimeNG({ theme: 'none' }), NO_GUARD, { provide: Live, useValue: live = liveStub() }]
     });
     backend = TestBed.inject(HttpTestingController);
   });
@@ -547,6 +547,27 @@ describe('UsersPage', () => {
       await reload(fixture, [{ ...ayse, active: false }, deniz, elif, umut]);
 
       expect(announced(fixture)).toBe('Ayşe Şahin: Kapalı');
+    });
+
+    it('does not finish what it asked within 400 ms of the question, and does from 400 ms on', async () => {
+      guardDelay.ms = 400;
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+        const fixture = await render();
+        click(fixture, buttonIn(rowOf(fixture, 'Ayşe Şahin'), 'Kapat'));
+        const finish = () => buttonIn(rowOf(fixture, 'Ayşe Şahin'), 'Kapatmayı tamamla')!;
+
+        vi.advanceTimersByTime(399);
+        click(fixture, finish());
+        backend.expectNone(`${USERS}/u-ayse/close`);
+
+        vi.advanceTimersByTime(1);
+        click(fixture, finish());
+        call('POST', `${USERS}/u-ayse/close`);
+      } finally {
+        guardDelay.ms = 0;
+        vi.useRealTimers();
+      }
     });
 
     it('sends nothing twice while the first is on its way', async () => {

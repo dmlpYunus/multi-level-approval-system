@@ -1,6 +1,6 @@
 <ng-template #cancelCell let-o>
   @if (confirming() === o.id) {
-    <span class="confirm"><button type="button" class="g-btn-sm fill-no js-confirm" (click)="cancel(o)">{{ i18n.t('trader.cancelDone') }}</button><button type="button" class="g-btn-sm" (click)="ask(null, '.js-cancel-' + o.id)">{{ i18n.t('common.back') }}</button></span>
+    <span class="confirm"><button type="button" class="g-btn-sm fill-no js-confirm" gJustAsked (click)="cancel(o)">{{ i18n.t('trader.cancelDone') }}</button><button type="button" class="g-btn-sm" (click)="ask(null, '.js-cancel-' + o.id)">{{ i18n.t('common.back') }}</button></span>
   } @else {
     <button type="button" class="g-btn-sm danger" [class]="'g-btn-sm danger js-cancel-' + o.id" (click)="ask(o.id, '.js-confirm')">{{ i18n.t('trader.cancel') }}<span class="sr-only"> {{ o.symbol }}</span></button>
   }

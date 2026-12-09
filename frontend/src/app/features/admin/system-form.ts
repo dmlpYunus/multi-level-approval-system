@@ -108,7 +108,7 @@ type Field = 'name' | 'type-tr' | 'type-en' | 'code' | 'webhook' | 'admin-code';
       </div>
       @if (!system()) {
         <div class="field">
-          <g-code-field [id]="adminCode.id" [(value)]="adminCode.value" [invalid]="checks.invalid('admin-code') !== null || adminCode.problem() !== null" errorId="sf-admin-code-err" />
+          <g-code-field [id]="adminCode.id" [(value)]="adminCode.value" [invalid]="adminCode.invalid(checks.invalid('admin-code'))" errorId="sf-admin-code-err" />
           @if (adminCode.problemText(); as message) { <small class="err" id="sf-admin-code-err" role="alert">{{ i18n.t(message) }}</small> }
           @else if (checks.shown()['admin-code']; as message) { <small class="err" id="sf-admin-code-err">{{ i18n.t(message) }}</small> }
         </div>
@@ -177,15 +177,17 @@ export class SystemForm {
   }
 
   protected async submit(): Promise<void> {
+    this.adminCode.begin();
     if (!this.checks.begin()) return;
     const connected = this.system();
-    this.adminCode.begin();
     try {
       if (connected) {
         await this.store.change(connected.id, this.change());
         this.saved.emit();
       } else {
-        this.added.emit(await this.store.add(this.newSystem(), this.adminCode.value()));
+        const added = await this.store.add(this.newSystem(), this.adminCode.value());
+        this.adminCode.used();
+        this.added.emit(added);
       }
     } catch (e) {
       if (!connected && this.adminCode.failed(e)) return;

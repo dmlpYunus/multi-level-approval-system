@@ -436,6 +436,18 @@ describe('PolicyForm', () => {
       expect(messagesIn(el(fixture))).toEqual(['Altı haneli kodu girin.']);
     });
 
+    it('says to enter the code, not that it was not accepted, when it is saved again with the box empty after a refusal', async () => {
+      const { fixture } = await render();
+      fill(fixture, { minutes: '20' });
+      await answer(call('PUT', rule(3)), { violation: 'CODE_REFUSED' }, FORBIDDEN);
+      fixture.detectChanges();
+      expect(alerts(el(fixture))).toEqual(['Kod kabul edilmedi.']);
+
+      press(fixture, save(fixture));
+
+      expect(messagesIn(el(fixture))).toEqual(['Altı haneli kodu girin.']);
+    });
+
     it.each([
       ['not accepted', { violation: 'CODE_REFUSED' }, FORBIDDEN, 'Kod kabul edilmedi.', ''],
       ['used before', { violation: 'CODE_USED' }, FORBIDDEN, 'Bu kod kullanıldı. Sıradaki kodu girin.', ''],

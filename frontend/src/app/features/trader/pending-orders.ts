@@ -7,6 +7,7 @@ import { OrderView } from '../../api/models';
 import { I18n } from '../../core/i18n/i18n.service';
 import { media } from '../../core/media';
 import { trackById } from '../../core/track';
+import { JustAsked } from '../../ui/just-asked';
 import { AmountBlock } from '../../ui/amount-block';
 import { Countdown } from '../../ui/countdown';
 import { StatusChip } from '../../ui/status-chip';
@@ -15,7 +16,7 @@ import { TraderStore } from './trader.store';
 /** Orders still waiting: status and estimated result time only. Never counts, names, level or reasons. */
 @Component({
   selector: 'g-pending-orders',
-  imports: [NgTemplateOutlet, TableModule, AmountBlock, Countdown, StatusChip],
+  imports: [NgTemplateOutlet, TableModule, AmountBlock, Countdown, JustAsked, StatusChip],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './pending-orders.html',
   styleUrl: './pending-orders.css'
@@ -32,6 +33,8 @@ export class PendingOrders {
   protected readonly trackById = trackById;
   protected readonly confirming = signal<string | null>(null);
   /** Why the last cancellation did not go through: the order's time had run out, or any other failure. */
+  /** Whether a cancellation is on its way: a second one for the same order would be refused after the first went through. */
+  private cancelling = false;
   protected readonly cancelProblem = signal<'late' | 'failed' | null>(null);
   protected readonly selected = computed(() => {
     const pending = this.store.pending();
@@ -45,6 +48,8 @@ export class PendingOrders {
   }
 
   protected async cancel(order: OrderView): Promise<void> {
+    if (this.cancelling) return;
+    this.cancelling = true;
     this.confirming.set(null);
     this.cancelProblem.set(null);
     try {
@@ -52,6 +57,8 @@ export class PendingOrders {
     } catch (e) {
       this.cancelProblem.set(e instanceof HttpErrorResponse && e.error?.violation === 'DEADLINE_PASSED' ? 'late' : 'failed');
       await this.store.load();
+    } finally {
+      this.cancelling = false;
     }
   }
 }

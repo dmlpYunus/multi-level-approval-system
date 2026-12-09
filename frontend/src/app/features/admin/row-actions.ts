@@ -1,4 +1,4 @@
-import { ElementRef, Injector, Signal, afterNextRender, inject, signal } from '@angular/core';
+import { ElementRef, Injector, Signal, afterNextRender, inject, runInInjectionContext, signal } from '@angular/core';
 
 import { MessageKey } from '../../core/i18n/tr';
 import { refusalText } from '../../core/refusal';
@@ -35,8 +35,7 @@ export class RowActions<Action extends string> {
   readonly problem = signal<{ name: string; text: MessageKey } | null>(null);
   /** How the last action of a row ended, for a reader of the screen. */
   readonly announcement = signal('');
-  /** The admin's code, for the question of an action that asks for one: one question is open at a time, so one code. */
-  readonly code = new AdminCode('row-admin-code');
+  private codeOfQuestion?: AdminCode;
 
   /**
    * @param options.busy whether something is being changed: nothing is asked or done until it is not
@@ -46,6 +45,14 @@ export class RowActions<Action extends string> {
    * @param options.codes the actions whose question asks for the admin's code
    */
   constructor(private readonly options: { busy: Signal<boolean>; failure: MessageKey; toggle?: readonly Action[]; codes?: readonly Action[] }) {}
+
+  /**
+   * The admin's code, for the question of an action that asks for one: one question is open at a time, so one code. Made
+   * when first asked for, so that a screen with no such action needs nothing the code needs.
+   */
+  get code(): AdminCode {
+    return (this.codeOfQuestion ??= runInInjectionContext(this.injector, () => new AdminCode('row-admin-code')));
+  }
 
   /** The key of the button that starts an action, which gets the cursor back. The toggling actions share one: a row has the one or the other. */
   buttonOf(action: Action, id: string): string {
@@ -75,8 +82,8 @@ export class RowActions<Action extends string> {
   ask(id: string, action: Action): void {
     if (this.options.busy()) return;
     this.confirming.set({ id, action });
-    this.code.clear();
     if (this.asksForCode(action)) {
+      this.code.clear();
       afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>(`#${this.code.id}`)?.focus(), { injector: this.injector });
     } else {
       this.giveBackTheCursor(this.finishKey(action, id));
@@ -132,6 +139,7 @@ export class RowActions<Action extends string> {
     let failed = false;
     try {
       await action(this.code.value());
+      this.code.used();
     } catch (e) {
       if (this.code.failed(e)) return;
       failed = true;

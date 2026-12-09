@@ -17,7 +17,7 @@ export function roleAsksForCode(role: Role): boolean {
  * bypass does with its code, for a form or for the question of a row: what is typed in the code field, and why the server
  * turned the last code down, which is told under the field until the next try. A code that was turned down or used is not
  * kept, and the cursor goes back to the field for the next one; a code that came while code entry is closed is kept.
- * After a try that failed the demo is asked for its code again: the next one if this one was used.
+ * After a try, however it ended, the demo is asked for its code again: the next one if this one was used.
  *
  * A form or a page makes its own in a field initializer (it needs the element the field is in, and its injector), with
  * the id of the field's box.
@@ -48,9 +48,22 @@ export class AdminCode {
     this.problem.set(null);
   }
 
+  /**
+   * Whether the field is marked: the server turned the last code down, or {@code checked} (the form's own check of the
+   * code, which a form passes as what it says is wrong with it) is something.
+   */
+  invalid(checked: unknown = null): boolean {
+    return !!checked || this.problem() !== null;
+  }
+
   /** A try begins: what was said of the last code goes. */
   begin(): void {
     this.problem.set(null);
+  }
+
+  /** A try went through: the code is used up, so the demo is asked for its next one, which another field on the page shows. */
+  used(): void {
+    this.demo.refresh();
   }
 
   /**

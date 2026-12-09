@@ -9,6 +9,7 @@ import { media } from '../../core/media';
 import { nameIn } from '../../core/request-types';
 import { trackById } from '../../core/track';
 import { CodeField } from '../../ui/code-field';
+import { JustAsked } from '../../ui/just-asked';
 import { OpenPanel } from './open-panel';
 import { RowActions } from './row-actions';
 import { SystemForm } from './system-form';
@@ -43,7 +44,7 @@ const ASKING: Record<Action, { label: MessageKey; finish: MessageKey }> = {
  */
 @Component({
   selector: 'g-systems-page',
-  imports: [NgTemplateOutlet, TableModule, CodeField, SystemForm, SystemHandover],
+  imports: [NgTemplateOutlet, TableModule, CodeField, JustAsked, SystemForm, SystemHandover],
   providers: [SystemsStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -64,10 +65,10 @@ const ASKING: Record<Action, { label: MessageKey; finish: MessageKey }> = {
       @if (rows.isAsked(s.id, action)) {
         <span class="confirm">
           @if (rows.asksForCode(action)) {
-            <g-code-field [id]="rows.code.id" [(value)]="rows.code.value" [invalid]="rows.code.problem() !== null" errorId="row-admin-code-error" />
+            <g-code-field [id]="rows.code.id" [(value)]="rows.code.value" [invalid]="rows.code.invalid()" errorId="row-admin-code-error" />
             @if (rows.code.problemText(); as message) { <span class="err" id="row-admin-code-error" role="alert">{{ i18n.t(message) }}</span> }
           }
-          <button type="button" class="g-btn-sm fill-no" [attr.data-focus]="rows.finishKey(action, s.id)" [disabled]="store.busy() || (rows.asksForCode(action) && !rows.code.complete())" (click)="finish(s, action)">{{ i18n.t(asking[action].finish) }}<span class="sr-only"> {{ s.name }}</span></button>
+          <button type="button" class="g-btn-sm fill-no" [gJustAsked]="!rows.asksForCode(action)" [attr.data-focus]="rows.finishKey(action, s.id)" [disabled]="store.busy() || (rows.asksForCode(action) && !rows.code.complete())" (click)="finish(s, action)">{{ i18n.t(asking[action].finish) }}<span class="sr-only"> {{ s.name }}</span></button>
           <button type="button" class="g-btn-sm" [disabled]="store.busy()" (click)="rows.back(s.id, action)">{{ i18n.t('common.back') }}<span class="sr-only"> {{ s.name }}</span></button>
         </span>
       } @else {

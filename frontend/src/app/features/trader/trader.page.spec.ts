@@ -5,8 +5,9 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { providePrimeNG } from 'primeng/config';
 import { Subject } from 'rxjs';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { NO_GUARD, guardDelay } from '../../ui/page.testing';
 import { OrderView } from '../../api/models';
 import { Live, LiveMessage } from '../../core/live.service';
 import { TraderPage } from './trader.page';
@@ -28,7 +29,7 @@ describe('TraderPage', () => {
     localStorage.setItem('mlas.lang', 'tr');
     live = new Subject<LiveMessage>();
     TestBed.configureTestingModule({
-      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), providePrimeNG({ theme: 'none' }),
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), providePrimeNG({ theme: 'none' }), NO_GUARD,
         { provide: Live, useValue: { changes: live.asObservable(), connected: signal(true) } }]
     });
     backend = TestBed.inject(HttpTestingController);
@@ -113,6 +114,51 @@ describe('TraderPage', () => {
     fixture.detectChanges();
     return (fixture.nativeElement.querySelector('[role="alert"]') as HTMLElement | null)?.textContent?.replace(/\s+/g, ' ').trim();
   }
+
+  it('sends one cancellation when the confirm button is pressed twice, and says nothing of a refusal', async () => {
+    const fixture = await render();
+    const click = (selector: string) => { (fixture.nativeElement.querySelector(selector) as HTMLButtonElement).click(); fixture.detectChanges(); };
+    click('.js-cancel-p1');
+    const confirm = fixture.nativeElement.querySelector('.js-confirm') as HTMLButtonElement;
+
+    confirm.click();
+    confirm.click();
+
+    const sent = backend.match(r => r.method === 'POST' && r.url === '/api/orders/p1/cancel');
+    expect(sent).toHaveLength(1);
+    sent[0].flush(null);
+    await new Promise(resolve => setTimeout(resolve));
+    backend.expectOne('/api/orders').flush([rejected]);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  describe('the confirm button, within 400 ms of appearing', () => {
+    afterEach(() => {
+      guardDelay.ms = 0;
+      vi.useRealTimers();
+    });
+
+    it('does nothing then, and cancels from 400 ms on', async () => {
+      guardDelay.ms = 400;
+      const fixture = await render();
+      vi.useFakeTimers({ toFake: ['Date'] });
+      (fixture.nativeElement.querySelector('.js-cancel-p1') as HTMLButtonElement).click();
+      fixture.detectChanges();
+      const confirm = () => fixture.nativeElement.querySelector('.js-confirm') as HTMLButtonElement;
+
+      vi.advanceTimersByTime(399);
+      confirm().click();
+      backend.expectNone(r => r.method === 'POST' && r.url === '/api/orders/p1/cancel');
+
+      vi.advanceTimersByTime(1);
+      confirm().click();
+      backend.expectOne(r => r.method === 'POST' && r.url === '/api/orders/p1/cancel').flush(null);
+      await new Promise(resolve => setTimeout(resolve));
+      backend.expectOne('/api/orders').flush([rejected]);
+    });
+  });
 
   it('says the order has expired when its cancellation comes after the deadline, and reloads the orders', async () => {
     expect(await cancelRefused({ status: 409, body: { violation: 'DEADLINE_PASSED' } })).toBe('Durum: Süresi doldu');
