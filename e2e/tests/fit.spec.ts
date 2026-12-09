@@ -133,3 +133,26 @@ test('the columns of the requester\'s desk are sized to what they hold', async (
     await sent.cancel();
   }
 });
+
+for (const lang of ['tr', 'en']) {
+  for (const width of DESK_WIDTHS) {
+    test(`the pending table shows the biggest amount and a five-letter symbol on the sell side whole at ${width} pixels in ${lang}`, async ({ trader, request }) => {
+      const big = await pendingOrder(request, { symbol: 'THYAO', side: 'SELL', quantity: 100_000, price: 125 });
+      try {
+        await trader.setViewportSize({ width, height: 900 });
+        await trader.evaluate(l => localStorage.setItem('mlas.lang', l), lang);
+        await trader.reload();
+        const row = trader.locator('p-table tbody tr').filter({ hasText: 'THYAO' }).first();
+        // the selected row is the bold one, which is the widest
+        await row.locator('.g-pick').click();
+        await expect(row).toHaveClass(/is-current/);
+        expect(big.amount).toBe('₺12,500,000.00');
+        for (const cell of await row.locator('td').all()) expect(await whole(cell)).toBe(true);
+        expect(await whole(trader.locator('.p-datatable-table-container').first())).toBe(true);
+        expect(await trader.evaluate(overflow)).toBe(0);
+      } finally {
+        await big.cancelIfWaiting();
+      }
+    });
+  }
+}

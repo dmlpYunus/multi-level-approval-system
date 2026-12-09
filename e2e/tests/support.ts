@@ -149,16 +149,19 @@ export async function placeOrder(page: Page, order: { symbol: string; quantity: 
  * The test cancels it when done. A test that decides the order itself cancels it only if it still waits: one that has
  * been decided is in a final state already, and the cancellation leaves it so.
  */
-export async function pendingOrder(api: APIRequestContext) {
+export async function pendingOrder(
+  api: APIRequestContext,
+  order: { symbol: string; side: 'BUY' | 'SELL'; quantity: number; price: number } = { symbol: 'SISE', side: 'BUY', quantity: quantity(10, 98), price: 101.25 }
+) {
   const trader = await bearer(api, 'trader');
-  const response = await api.post('/api/orders', { headers: trader, data: { symbol: 'SISE', side: 'BUY', quantity: quantity(10, 98), price: 101.25 } });
+  const response = await api.post('/api/orders', { headers: trader, data: order });
   expect(response.status()).toBe(201);
-  const order: { id: string; amount: number } = await response.json();
+  const placed: { id: string; amount: number } = await response.json();
   const pending: { id: string; subject: { id: string } }[] = await (await api.get('/api/approvals/pending', { headers: await bearer(api, 'approver5') })).json();
-  const cancelling = () => api.post(`/api/orders/${order.id}/cancel`, { headers: trader });
+  const cancelling = () => api.post(`/api/orders/${placed.id}/cancel`, { headers: trader });
   return {
-    approvalRequestId: pending.find(request => request.subject.id === order.id)!.id,
-    amount: lira.format(order.amount),
+    approvalRequestId: pending.find(request => request.subject.id === placed.id)!.id,
+    amount: lira.format(placed.amount),
     cancel: async () => expect((await cancelling()).ok()).toBe(true),
     cancelIfWaiting: async () => expect([204, 409]).toContain((await cancelling()).status())
   };

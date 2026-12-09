@@ -1,5 +1,5 @@
 :host { display: block; min-width: 0; }
-/* On a desk the pair is one under the other, as wide as its column, which a table of 619 pixels (a 1280-pixel window) leaves 190 for; on a phone it sits side by side */
+/* On a desk the pair is one under the other, as wide as its column, which a table of 619 pixels (a 1280-pixel window) leaves 173 for (the columns are budgeted for the largest amount in bold, a five-letter symbol with Sell, and Tomorrow 14:08, with the narrow padding of the snug table); on a phone it sits side by side */
 .confirm { display: inline-flex; flex-direction: column; gap: 6px; }
 @media (max-width: 720px) { .confirm { flex-direction: row; } }
 .rows { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--g-rule); }

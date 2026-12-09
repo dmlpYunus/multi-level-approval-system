@@ -12,14 +12,14 @@
   }
   @if (store.pending().length) {
     @if (!phone()) {
-      <p-table [rowTrackBy]="trackById" [value]="store.pending()" dataKey="id" styleClass="g-table" [resizableColumns]="true" columnResizeMode="expand" [tableStyle]="{ 'table-layout': 'fixed' }">
+      <p-table [rowTrackBy]="trackById" [value]="store.pending()" dataKey="id" styleClass="g-table snug" [resizableColumns]="true" columnResizeMode="expand" [tableStyle]="{ 'table-layout': 'fixed' }">
         <ng-template #header>
           <tr>
-            <th pResizableColumn style="width: 88px">{{ i18n.t('col.order') }}</th>
-            <th pResizableColumn class="num" style="width: 92px">{{ i18n.t('col.amount') }}</th>
-            <th pResizableColumn class="num" style="width: 128px">{{ i18n.t('col.estimate') }}</th>
-            <th pResizableColumn class="num" style="width: 122px">{{ i18n.t('col.left') }}</th>
-            <th style="width: 180px"><span class="sr-only">{{ i18n.t('col.action') }}</span></th>
+            <th pResizableColumn style="width: 94px">{{ i18n.t('col.order') }}</th>
+            <th pResizableColumn class="num" style="width: 128px">{{ i18n.t('col.amount') }}</th>
+            <th pResizableColumn class="num" style="width: 126px">{{ i18n.t('col.estimate') }}</th>
+            <th pResizableColumn class="num" style="width: 98px">{{ i18n.t('col.left') }}</th>
+            <th style="width: 173px"><span class="sr-only">{{ i18n.t('col.action') }}</span></th>
           </tr>
         </ng-template>
         <ng-template #body let-o>
