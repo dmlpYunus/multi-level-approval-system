@@ -212,10 +212,11 @@ class MessageDeliveryTests {
 		RequestId id = announce(3, "requester", title);
 		List<Row> refused = awaitRows(id, row -> row.lastError() != null);
 
-		// the time it was of use for has passed, and the next try is due: it is the last one
+		// the next try is due, and the one after it, a minute later, would come after the time it is of use for: it is
+		// the last one
 		Instant now = Instant.now();
 		jdbc.update("UPDATE notification_message SET give_up_at = ?, next_attempt_at = ? WHERE request_id = ?",
-				OffsetDateTime.ofInstant(now.minusSeconds(1), ZoneOffset.UTC),
+				OffsetDateTime.ofInstant(now.plusSeconds(30), ZoneOffset.UTC),
 				OffsetDateTime.ofInstant(now.minusSeconds(1), ZoneOffset.UTC), id.value());
 
 		List<Row> failed = awaitRows(id, row -> row.delivery().equals("FAILED"));
@@ -319,6 +320,64 @@ class MessageDeliveryTests {
 			assertThat(mailbox.tried(title)).hasSameSizeAs(refused);
 			assertThat(mailbox.delivered(title)).isEmpty();
 		});
+	}
+
+	@Test
+	void aNewRequestMessageIsDroppedAfterTheDeadline() {
+		String holding = title("Bekleten");
+		String title = title("Süresi geçen");
+		CountDownLatch release = new CountDownLatch(1);
+		phone.hold(holding, release);
+		RequestId id;
+		try {
+			// a text in the hands of an SMS sender that does not answer holds up the texts behind it
+			announce(4, "requester", holding);
+			await().atMost(PATIENCE).until(() -> phone.holding(holding));
+
+			// level 4: an e-mail and a text for approver4 and the three approvers at level 5; the texts wait behind the held
+			// one
+			id = announce(4, "requester", title);
+			awaitRows(id, "SMS", row -> row.delivery().equals("WAITING"));
+			// meanwhile the deadline passes, before the expiry runs: the request is still pending
+			deadlinePassed(id);
+		}
+		finally {
+			release.countDown();
+		}
+
+		// what asked for a decision that can no longer be made is not sent, at its first try
+		List<Row> dropped = awaitRows(id, "SMS", row -> row.delivery().equals("DROPPED"));
+		assertThat(dropped).allSatisfy(row -> {
+			assertThat(row.kind()).isEqualTo("NEW_REQUEST");
+			assertThat(row.attempts()).isOne();
+			assertThat(row.nextAttemptAt()).isNull();
+		});
+		assertThat(approvals.statusOf(id)).isEqualTo(ApprovalStatus.PENDING_APPROVAL);
+		await().during(Duration.ofSeconds(1)).atMost(PATIENCE)
+			.untilAsserted(() -> assertThat(phone.tried(title)).isEmpty());
+	}
+
+	@Test
+	void aReminderMessageIsDroppedAfterTheDeadline() {
+		String title = title("Geç hatırlatma");
+
+		// level 3: an e-mail for approver3 and each approver above
+		RequestId id = announce(3, "requester", title);
+		List<Row> asked = awaitRows(id, row -> row.delivery().equals("SENT"));
+		// the deadline passes, before the expiry runs: the request is still pending
+		Instant deadline = deadlinePassed(id);
+		// and a reminder that was planned before it comes to its first try only now
+		transactions.executeWithoutResult(status -> messages.addIfNew(reminder(id, DemoUsers.APPROVER_LEVEL_4,
+				"Mert Kaya", "approver4@example.com", title, deadline, deadline.minus(Duration.ofMinutes(3)))));
+
+		List<Row> rows = awaitRows(id, row -> row.delivery().equals(row.kind().equals("NEW_REQUEST") ? "SENT" : "DROPPED"));
+		assertThat(rows).filteredOn(row -> row.kind().equals("FIRST_REMINDER")).singleElement().satisfies(row -> {
+			assertThat(row.attempts()).isOne();
+			assertThat(row.nextAttemptAt()).isNull();
+		});
+		assertThat(approvals.statusOf(id)).isEqualTo(ApprovalStatus.PENDING_APPROVAL);
+		await().during(Duration.ofSeconds(1)).atMost(PATIENCE)
+			.untilAsserted(() -> assertThat(mailbox.tried(title)).hasSameSizeAs(asked));
 	}
 
 	@Test
@@ -591,6 +650,19 @@ class MessageDeliveryTests {
 	private void dueNow(RequestId id) {
 		jdbc.update("UPDATE notification_message SET next_attempt_at = ? WHERE request_id = ?",
 				OffsetDateTime.ofInstant(Instant.now().minusSeconds(1), ZoneOffset.UTC), id.value());
+	}
+
+	/**
+	 * Moves the deadline of the request, and of its messages, which carry it, to a second ago, and returns it: the time
+	 * that the request waits for a decision has run out. The expiry does not run in tests, so the request stays pending.
+	 */
+	private Instant deadlinePassed(RequestId id) {
+		Instant deadline = Instant.now().minusSeconds(1);
+		OffsetDateTime at = OffsetDateTime.ofInstant(deadline, ZoneOffset.UTC);
+		jdbc.update("UPDATE approval_request SET deadline = ? WHERE id = ?", at, id.value());
+		jdbc.update("UPDATE notification_message SET deadline = ?, give_up_at = ? WHERE request_id = ?", at, at,
+				id.value());
+		return deadline;
 	}
 
 	/**

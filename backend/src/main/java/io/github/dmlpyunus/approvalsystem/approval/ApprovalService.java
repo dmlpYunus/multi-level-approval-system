@@ -1,7 +1,10 @@
 package io.github.dmlpyunus.approvalsystem.approval;
 
 import io.github.dmlpyunus.approvalsystem.approval.ApprovalRuleViolation.Violation;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -26,6 +29,8 @@ import java.util.stream.Stream;
 @Service
 @Transactional
 public class ApprovalService {
+
+	private static final Logger log = LoggerFactory.getLogger(ApprovalService.class);
 
 	private final ApprovalRequestRepository requests;
 	private final ApprovalPolicyProvider policies;
@@ -131,35 +136,31 @@ public class ApprovalService {
 		update(id, request -> request.cancel(requester, clock.instant()));
 	}
 
-	/** Expires every pending request whose deadline has passed. Returns the expired ids. */
+	/**
+	 * Expires every pending request whose deadline has passed, each in a transaction of its own, see
+	 * {@link #eachOnItsOwn}. Returns the expired ids. Opens transactions of its own, so call it outside one: a
+	 * transaction of the caller is suspended, not joined.
+	 */
+	@Transactional(propagation = Propagation.NOT_SUPPORTED)
 	public List<RequestId> expireDue() {
 		Instant now = clock.instant();
-		List<RequestId> expired = new ArrayList<>();
-		for (ApprovalRequest request : requests.findByStatusAndDeadlineLessThanEqual(ApprovalStatus.PENDING_APPROVAL, now)) {
-			if (request.expireIfDue(now)) {
-				save(request);
-				expired.add(request.id());
-			}
-		}
-		return expired;
+		List<RequestId> due = transactions.execute(status -> ids(
+				requests.findByStatusAndDeadlineLessThanEqual(ApprovalStatus.PENDING_APPROVAL, now)));
+		return eachOnItsOwn(due, id -> expire(id, now));
 	}
 
 	/**
 	 * Reminds the approvers who have not decided of every pending request whose first or second reminder is due, once
-	 * each. Returns the requests that published a reminder: one with nobody awaiting is marked, and not named.
+	 * each, and each request in a transaction of its own, see {@link #eachOnItsOwn}. Returns the requests that published
+	 * a reminder: one with nobody awaiting is marked, and not named. Opens transactions of its own, so call it outside
+	 * one: a transaction of the caller is suspended, not joined.
 	 */
+	@Transactional(propagation = Propagation.NOT_SUPPORTED)
 	public List<RequestId> remindDue() {
 		Instant now = clock.instant();
-		List<RequestId> reminded = new ArrayList<>();
-		for (ApprovalRequest request : requests.findByStatusAndSecondRemindedAtIsNull(ApprovalStatus.PENDING_APPROVAL)) {
-			if (request.remindIfDue(now)) {
-				boolean published = save(request);
-				if (published) {
-					reminded.add(request.id());
-				}
-			}
-		}
-		return reminded;
+		List<RequestId> candidates = transactions.execute(status -> ids(
+				requests.findByStatusAndSecondRemindedAtIsNull(ApprovalStatus.PENDING_APPROVAL)));
+		return eachOnItsOwn(candidates, id -> remind(id, now));
 	}
 
 	/** Pending requests that {@code approver} may still decide on, the most urgent first. */
@@ -308,6 +309,51 @@ public class ApprovalService {
 		}
 	}
 
+	/**
+	 * Runs {@code action} for each of the requests, in a transaction of its own, and returns those it returned true for.
+	 * A request that another transaction changed meanwhile, as another instance's run may, fails its own transaction
+	 * alone: it is logged and left to the next run, and the others are kept. A listener that holds a lock until the
+	 * transaction commits, as the audit trail does, holds it for one request at a time, and not for the whole run.
+	 */
+	private List<RequestId> eachOnItsOwn(List<RequestId> ids, Predicate<RequestId> action) {
+		List<RequestId> done = new ArrayList<>();
+		for (RequestId id : ids) {
+			try {
+				if (Boolean.TRUE.equals(transactions.execute(status -> action.test(id)))) {
+					done.add(id);
+				}
+			}
+			catch (OptimisticLockingFailureException e) {
+				log.info("The approval request {} was changed by another transaction meanwhile, and is left to the next "
+						+ "run", id);
+			}
+		}
+		return done;
+	}
+
+	/** Expires the request when its deadline has passed, and publishes it. Returns whether it expired. */
+	private boolean expire(RequestId id, Instant now) {
+		ApprovalRequest request = load(id);
+		if (!request.expireIfDue(now)) {
+			return false;
+		}
+		save(request);
+		return true;
+	}
+
+	/**
+	 * Marks the reminder of the request that is due, and publishes it. Returns whether it published one. The mark is
+	 * written on its own, see {@link ApprovalRequestRepository#markReminder}: when another run made the reminder
+	 * meanwhile, or the request was settled, nothing is published.
+	 */
+	private boolean remind(RequestId id, Instant now) {
+		ApprovalRequest request = load(id);
+		if (!request.remindIfDue(now) || !requests.markReminder(request)) {
+			return false;
+		}
+		return publish(request);
+	}
+
 	private void update(RequestId id, Consumer<ApprovalRequest> action) {
 		ApprovalRequest request = load(id);
 		action.accept(request);
@@ -318,9 +364,18 @@ public class ApprovalService {
 		return requests.findById(id.value()).orElseThrow(() -> new UnknownApprovalRequest(id));
 	}
 
+	private static List<RequestId> ids(List<ApprovalRequest> found) {
+		return found.stream().map(ApprovalRequest::id).toList();
+	}
+
 	/** Saves the request and publishes what it recorded. Returns whether it published anything. */
 	private boolean save(ApprovalRequest request) {
 		requests.save(request);
+		return publish(request);
+	}
+
+	/** Publishes what the request recorded, in the caller's transaction. Returns whether it published anything. */
+	private boolean publish(ApprovalRequest request) {
 		List<Object> events = request.pullEvents();
 		events.forEach(publisher::publishEvent);
 		return !events.isEmpty();

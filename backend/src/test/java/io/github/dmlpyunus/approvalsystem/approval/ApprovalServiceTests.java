@@ -19,9 +19,11 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
+import org.springframework.context.event.EventListener;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.modulith.test.ApplicationModuleTest;
 import org.springframework.modulith.test.AssertablePublishedEvents;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -37,6 +39,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -58,6 +61,7 @@ class ApprovalServiceTests {
 	@Autowired InMemoryDirectory directory;
 	@Autowired InMemoryPolicies policies;
 	@Autowired StubCodes codes;
+	@Autowired WhileExpiring whileExpiring;
 
 	final UserId requester = UserId.random();
 	List<UserId> approvers;
@@ -518,6 +522,94 @@ class ApprovalServiceTests {
 			.matching(reminder -> reminder.requestId().equals(settled) || reminder.requestId().equals(nobody))).isEmpty();
 	}
 
+	@Test
+	void aReminderSavedMeanwhileDoesNotFailTheDecision() {
+		RequestId id = approvals.submit(ORDER, 3, requester, TITLE);
+		clock.advance(Duration.ofMinutes(15)); // half of its 30 minutes: the first reminder is due
+
+		decideWhileReminded(id, approvers.get(0));
+
+		ApprovalView view = approvals.view(id);
+		assertThat(view.approvals()).isOne();
+		assertThat(view.status()).isEqualTo(ApprovalStatus.PENDING_APPROVAL);
+	}
+
+	@Test
+	void aDecisionKeepsTheReminderMark(AssertablePublishedEvents events) {
+		RequestId id = approvals.submit(ORDER, 3, requester, TITLE);
+		clock.advance(Duration.ofMinutes(15)); // half of its 30 minutes: the first reminder is due
+
+		decideWhileReminded(id, approvers.get(0));
+
+		// the decision did not write over the mark: the reminder is not made again
+		assertThat(approvals.remindDue()).doesNotContain(id);
+		assertThat(events.ofType(ApprovalReminderDue.class).matching(reminder -> reminder.requestId().equals(id)))
+			.singleElement()
+			.satisfies(reminder -> assertThat(reminder.reminder()).isEqualTo(Reminder.FIRST));
+	}
+
+	/**
+	 * Two runs read a request whose reminder is due, as on two instances at once: the one that comes to mark it second
+	 * finds it marked, and so publishes nothing.
+	 */
+	@Test
+	void aReminderIsMarkedOnceByRunsThatReadTheRequestAtOnce() {
+		RequestId id = approvals.submit(ORDER, 3, requester, TITLE);
+		clock.advance(Duration.ofMinutes(15)); // half of its 30 minutes: the first reminder is due
+		ApprovalRequest late = tx.execute(status -> repository.findById(id.value()).orElseThrow());
+
+		assertThat(approvals.remindDue()).contains(id);
+
+		assertThat(late.remindIfDue(clock.instant())).isTrue();
+		boolean markedAgain = tx.execute(status -> repository.markReminder(late));
+		assertThat(markedAgain).isFalse();
+	}
+
+	/**
+	 * Another instance expires one of two due requests while this one is expiring it: this one's expiry of that request
+	 * fails on its version, and the other request expires all the same.
+	 */
+	@Test
+	void oneConflictDoesNotUndoTheOtherExpiries(AssertablePublishedEvents events) {
+		RequestId contested = approvals.submit(ORDER, 3, requester, TITLE);
+		RequestId other = approvals.submit(SubjectRef.of("trade-order", "43"), 3, requester, TITLE);
+		clock.advance(Duration.ofMinutes(30)); // their deadline
+		whileExpiring.then(contested, () -> separately().executeWithoutResult(status -> {
+			ApprovalRequest elsewhere = repository.findById(contested.value()).orElseThrow();
+			elsewhere.expireIfDue(clock.instant());
+			repository.save(elsewhere);
+		}));
+
+		// Requests left over from other tests may expire too, so only these two are checked
+		assertThat(approvals.expireDue()).contains(other).doesNotContain(contested);
+
+		assertThat(approvals.statusOf(other)).isEqualTo(ApprovalStatus.EXPIRED);
+		assertThat(events).contains(ApprovalExpired.class).matchingValue(ApprovalExpired::requestId, other);
+		// expired once, by the other instance
+		assertThat(approvals.statusOf(contested)).isEqualTo(ApprovalStatus.EXPIRED);
+	}
+
+	/**
+	 * Decides as a decision does, in one transaction that loads the request and commits the decision, while the first
+	 * reminder is marked and published in between, from a transaction of its own.
+	 */
+	private void decideWhileReminded(RequestId id, UserId approver) {
+		tx.executeWithoutResult(decision -> {
+			ApprovalRequest request = repository.findById(id.value()).orElseThrow();
+			List<RequestId> reminded = separately().execute(reminder -> approvals.remindDue());
+			assertThat(reminded).contains(id);
+			request.approve(approver, clock.instant());
+			repository.save(request);
+		});
+	}
+
+	/** Transactions apart from any that the test has open, as another thread or another instance has them. */
+	private TransactionTemplate separately() {
+		TransactionTemplate separate = new TransactionTemplate(tx.getTransactionManager());
+		separate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+		return separate;
+	}
+
 	/**
 	 * Opens a request at a level that asks for a code and for {@code approvalsNeeded} approvals. {@code approver}
 	 * reads {@code code} from their phone.
@@ -555,6 +647,30 @@ class ApprovalServiceTests {
 		@Bean
 		StubCodes stubCodes() {
 			return new StubCodes();
+		}
+
+		@Bean
+		WhileExpiring whileExpiring() {
+			return new WhileExpiring();
+		}
+	}
+
+	/** Runs an action when a request expires, before its expiry commits: what another instance may do meanwhile. */
+	static class WhileExpiring {
+
+		private final Map<RequestId, Runnable> actions = new ConcurrentHashMap<>();
+
+		/** {@code action} runs once, when {@code id} is next expired. */
+		void then(RequestId id, Runnable action) {
+			actions.put(id, action);
+		}
+
+		@EventListener
+		void on(ApprovalExpired event) {
+			Runnable action = actions.remove(event.requestId());
+			if (action != null) {
+				action.run();
+			}
 		}
 	}
 

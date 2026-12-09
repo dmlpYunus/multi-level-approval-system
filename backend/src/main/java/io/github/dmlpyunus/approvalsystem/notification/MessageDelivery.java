@@ -36,9 +36,11 @@ import java.util.UUID;
  * instance or another, pass over them. It then writes each one in the installation's language and time zone and sends
  * it, outside any transaction. A message that is sent is never sent again. One that fails is tried again after 30
  * seconds, then after a minute, two, four and so on up to ten minutes, until the next try would come after it is of
- * use: it has failed then. A message whose recipient's account was closed meanwhile is dropped instead of sent, and so
- * is a new request or a reminder whose request was decided meanwhile, or that its recipient has decided on. An alert to
- * the admins is sent whatever became of its request.
+ * use: it has failed then. A message that comes to a try only once the time it is of use for has run out, as after the
+ * application was down, is dropped instead of sent, at its first try too: a new request or a reminder once the
+ * request's deadline has passed, whether or not the request has been expired yet. So is a message whose recipient's
+ * account was closed meanwhile, and a new request or a reminder whose request was decided meanwhile, or that its
+ * recipient has decided on. An alert to the admins is sent whatever became of its request.
  * <p>
  * The scheduler runs every fixed-delay job of the application on one thread, the engine's expiry and reminders and the
  * resubmission of events included, and a run that waited on a provider there would hold them all up. A run therefore
@@ -173,12 +175,16 @@ class MessageDelivery implements DisposableBean {
 	}
 
 	/**
-	 * Whether the message is of no use any more: its recipient's account was closed, as a closed user is never told
-	 * anything, or it asks them for a decision that is not wanted from them now, a new request or a reminder of a
-	 * request that no longer waits, or that waits no more for them as they have decided on it. An alert to the admins is
-	 * news whatever became of the request.
+	 * Whether the message is of no use any more: the time it is of use for has run out, the request's deadline for a new
+	 * request or a reminder, though the request may not be expired yet; its recipient's account was closed, as a closed
+	 * user is never told anything; or it asks them for a decision that is not wanted from them now, a new request or a
+	 * reminder of a request that no longer waits, or that waits no more for them as they have decided on it. An alert to
+	 * the admins is news whatever became of the request.
 	 */
 	private boolean ofNoUse(Message message) {
+		if (!clock.instant().isBefore(message.giveUpAt())) {
+			return true;
+		}
 		if (contacts.active(message.recipientId()).isEmpty()) {
 			return true;
 		}
