@@ -37,9 +37,10 @@ import java.util.UUID;
  * lock on the row. Once an admin has published to the trail, a request does wait for the trail's lock until the
  * admin's transaction ends: that is why every change publishes last.
  * <p>
- * Connecting a system and renewing a key ask for the one-time code of the admin who does it: a stolen password alone
- * does not connect a system, nor give one a key of the thief's. These run in three steps that share no transaction, as
- * a decision of the engine that asks for a code does. First what the change can be refused for without the code is
+ * Connecting a system, renewing a key and opening a closed system again ask for the one-time code of the admin who
+ * does it: a stolen password alone does not connect a system, give one a key of the thief's, nor bring back the key of
+ * one that was closed. These run in three steps that share no transaction, as a decision of the engine that asks for a
+ * code does. First what the change can be refused for without the code is
  * checked, so that the code is neither used up nor counted for a change that is bound to fail. Then the code is
  * checked, in the transaction of its own that the verifier opens, so that a wrong attempt stays counted. Last the
  * change is made, in a new transaction that checks again: what was true at the first step may not be by then, and a
@@ -253,8 +254,35 @@ class SystemAdministration {
 	}
 
 	/**
-	 * Opens the system again on behalf of the admin {@code adminId}: its key is accepted again. A system that is open
-	 * already stays as it is, and records nothing.
+	 * Opens the system again on behalf of the admin {@code adminId}, as {@link #reopen(UUID, UUID)} does, once the
+	 * admin's {@code oneTimeCode} is accepted. A system of the demo and a system that is not there are refused first,
+	 * and a system that is open already is left as it is, without the code: opening it changes nothing, so a code that
+	 * comes with it is neither used up nor counted. The steps are the ones of the class comment; a system that another
+	 * admin opened in between is left as it is by the last one, and a code that was accepted for it stays used. Opens
+	 * transactions of its own, so call it outside one: a transaction of the caller is suspended, not joined.
+	 *
+	 * @throws SystemRefused with the demo data on, for a system of the demo itself
+	 * @throws UnknownSystem when there is no such system
+	 * @throws ApprovalRuleViolation when the one-time code is not accepted, see {@link CodeVerifier#requireAccepted}
+	 */
+	@Transactional(propagation = Propagation.NOT_SUPPORTED)
+	void reopen(UUID adminId, UUID id, String oneTimeCode) {
+		requireNotADemoSystem(id);
+		boolean open = transactions.execute(status -> systems.findById(id)
+			.orElseThrow(() -> new UnknownSystem(id))
+			.active());
+		if (open) {
+			return;
+		}
+		requireTheAdminsCode(adminId, oneTimeCode);
+		transactions.executeWithoutResult(status -> reopen(adminId, id));
+	}
+
+	/**
+	 * Opens the system again on behalf of the admin {@code adminId}, in the caller's transaction where there is one:
+	 * the key it has is accepted again. It asks for no one-time code: it is the last step of
+	 * {@link #reopen(UUID, UUID, String)}, which an admin's call comes through. A system that is open already stays as
+	 * it is, and records nothing.
 	 *
 	 * @throws SystemRefused with the demo data on, for a system of the demo itself
 	 * @throws UnknownSystem when there is no such system

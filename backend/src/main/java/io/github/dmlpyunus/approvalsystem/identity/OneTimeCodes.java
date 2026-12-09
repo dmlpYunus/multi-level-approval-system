@@ -86,6 +86,13 @@ class OneTimeCodes implements CodeVerifier {
 			.orElse(CodeVerdict.REFUSED);
 	}
 
+	/** Until when the person's code entry is closed: empty while it is open, and for a person without a code. */
+	@Override
+	public Optional<Instant> lockedUntil(UserId user) {
+		Instant now = clock.instant();
+		return codes.findById(user.value()).filter(code -> code.lockedAt(now)).map(UserCode::lockedUntil);
+	}
+
 	/**
 	 * Checks the first code of a setup that waits for one, and links the person's phone when it is accepted. The code
 	 * is read and checked as {@link #verify} does, with the same tolerance for a clock that is a step off, the same

@@ -31,7 +31,7 @@ import java.util.UUID;
 		+ "and for a reset with the demo data on. Adding an approver or an admin, opening the closed account of one "
 		+ "again, and both resets ask for the admin's one-time code in the X-One-Time-Code header: a code that is not "
 		+ "accepted is a 403 or a 429 whose problem detail names it as its violation, CODE_REFUSED, CODE_USED or "
-		+ "CODE_LOCKED.")
+		+ "CODE_LOCKED, which says in lockedUntil when code entry opens again.")
 @RestController
 @RequestMapping("/api/admin/users")
 @PreAuthorize("hasRole('ADMIN')")

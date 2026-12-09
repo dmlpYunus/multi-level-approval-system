@@ -28,7 +28,8 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
  * Turns business rule violations into RFC 9457 problem responses. The engine's carry the name of the rule in
  * {@code violation}, as does a one-time code that an admin's change does not accept, and the refusals of users, logins,
  * setup steps and systems carry theirs in {@code reason}: a client words each one itself, and does not read the English
- * of the detail.
+ * of the detail. A code entry that is closed, {@code CODE_LOCKED} either way, says in {@code lockedUntil}, an ISO-8601
+ * instant, when it opens again.
  */
 @RestControllerAdvice
 class ApiExceptionHandler {
@@ -49,6 +50,7 @@ class ApiExceptionHandler {
 		};
 		ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, e.getMessage());
 		problem.setProperty("violation", e.violation().name());
+		e.lockedUntil().ifPresent(until -> problem.setProperty("lockedUntil", until.toString()));
 		return problem;
 	}
 
@@ -60,7 +62,9 @@ class ApiExceptionHandler {
 			case DEMO_DATA, CODE_LINKED, CODE_NOT_FOR_ROLE, CODE_SETUP_RACE -> HttpStatus.CONFLICT;
 			case CODE_LOCKED -> HttpStatus.TOO_MANY_REQUESTS;
 		};
-		return refusal(status, e.getMessage(), e.reason());
+		ProblemDetail problem = refusal(status, e.getMessage(), e.reason());
+		e.lockedUntil().ifPresent(until -> problem.setProperty("lockedUntil", until.toString()));
+		return problem;
 	}
 
 	@ExceptionHandler

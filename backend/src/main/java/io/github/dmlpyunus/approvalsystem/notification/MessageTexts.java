@@ -25,7 +25,8 @@ import java.util.regex.Pattern;
  * The alert of an admin's change is about no request. It holds what the change is called, as the audit trail calls it,
  * what it was made to, a user or a system by its name and a level by its number, the name of the admin who made it,
  * and a link to the audit trail, which keeps the change with its values before and after. A password, a key or a code
- * is not among the facts of a message, so no text can hold one.
+ * is not among the facts of a message, so no text can hold one, and nor is an address: the alert of a new e-mail
+ * address or phone number says that one changed, and the trail says to what.
  * <p>
  * An order is an {@code Emir} or an {@code Order}. The request of a connected system is called what the system calls
  * it in the language of the message, or in the other one when the system gives no name in that one: a title is never
@@ -44,11 +45,15 @@ class MessageTexts {
 	private static final Language TURKISH = new Language(
 			DateTimeFormatter.ofPattern("d MMMM uuuu HH:mm", Locale.forLanguageTag("tr")), "Emir", "Sayın ", "Tür:",
 			"Talep:", "Son tarih:", "son tarih", "Bu iletiyi yanıtlamayın.", MessageTexts::turkish,
-			new AdminWords("İşlem:", "Yönetici:", "Kullanıcı", "Sistem", "Seviye", MessageTexts::turkishChange));
+			new AdminWords("İşlem:", "Yönetici:", "Kullanıcı", "Sistem", "Seviye", MessageTexts::turkishChange,
+					"Bir yönetici, bir kullanıcının e-posta adresini ya da telefon numarasını değiştirdi.",
+					"Bir yönetici, bir kullanıcının hesabını kapattı."));
 
 	private static final Language ENGLISH = new Language(DateTimeFormatter.ofPattern("d MMMM uuuu, HH:mm", Locale.ENGLISH),
 			"Order", "Dear ", "Type:", "Request:", "Deadline:", "deadline", "Do not reply to this message.",
-			MessageTexts::english, new AdminWords("Action:", "Admin:", "User", "System", "Level", MessageTexts::englishChange));
+			MessageTexts::english, new AdminWords("Action:", "Admin:", "User", "System", "Level",
+					MessageTexts::englishChange, "An admin changed a user's e-mail address or phone number.",
+					"An admin closed a user's account."));
 
 	/**
 	 * A message as it is written: the subject, which an SMS does not have, the text, and the link as a path within the
@@ -76,10 +81,12 @@ class MessageTexts {
 
 	/**
 	 * The words of an admin's change: the labels of the change's line and of the admin's, what a user, a system and a
-	 * level are called, which also label the line of what the change was made to, and what each change is called.
+	 * level are called, which also label the line of what the change was made to, and what each change is called. The
+	 * alert of a change that takes the admin's code opens with its kind's words; the two that take none open with
+	 * their own: {@code contactChanged} for a new e-mail address or phone number, {@code userClosed} for a closing.
 	 */
 	private record AdminWords(String changeLabel, String adminLabel, String user, String system, String level,
-			Function<AuditAction, String> change) {
+			Function<AuditAction, String> change, String contactChanged, String userClosed) {
 	}
 
 	private final ConnectedSystems systems;
@@ -152,7 +159,12 @@ class MessageTexts {
 		if (message.channel() == Channel.SMS) {
 			return new Rendered(null, subject + ". " + words.adminLabel() + " " + admin + ". " + url, path);
 		}
-		String text = String.join("\n", language.greeting() + message.recipientName() + ",", "", wording.opening(), "",
+		String opening = switch (message.action()) {
+			case USER_CHANGED -> words.contactChanged();
+			case USER_CLOSED -> words.userClosed();
+			default -> wording.opening();
+		};
+		String text = String.join("\n", language.greeting() + message.recipientName() + ",", "", opening, "",
 				words.changeLabel() + " " + change, called + ": " + name, words.adminLabel() + " " + admin, "",
 				wording.openLabel() + " " + url, "", language.noReply());
 		return new Rendered(subject, text, path);
@@ -211,12 +223,15 @@ class MessageTexts {
 	private static String turkishChange(AuditAction action) {
 		return switch (action) {
 			case USER_ADDED -> "Kullanıcı eklendi";
+			case USER_CHANGED -> "Kullanıcı değiştirildi";
+			case USER_CLOSED -> "Kullanıcı kapatıldı";
 			case USER_REOPENED -> "Kullanıcı yeniden açıldı";
 			case PASSWORD_RESET -> "Şifre sıfırlandı";
 			case CODE_RESET -> "Kod sıfırlandı";
 			case RULE_CHANGED -> "Kural değiştirildi";
 			case SYSTEM_ADDED -> "Sistem bağlandı";
 			case SYSTEM_KEY_RENEWED -> "Anahtar yenilendi";
+			case SYSTEM_REOPENED -> "Sistem yeniden açıldı";
 			default -> action.name();
 		};
 	}
@@ -224,12 +239,15 @@ class MessageTexts {
 	private static String englishChange(AuditAction action) {
 		return switch (action) {
 			case USER_ADDED -> "User added";
+			case USER_CHANGED -> "User changed";
+			case USER_CLOSED -> "User closed";
 			case USER_REOPENED -> "User reopened";
 			case PASSWORD_RESET -> "Password reset";
 			case CODE_RESET -> "Code reset";
 			case RULE_CHANGED -> "Rule changed";
 			case SYSTEM_ADDED -> "System connected";
 			case SYSTEM_KEY_RENEWED -> "Key renewed";
+			case SYSTEM_REOPENED -> "System reopened";
 			default -> action.name();
 		};
 	}

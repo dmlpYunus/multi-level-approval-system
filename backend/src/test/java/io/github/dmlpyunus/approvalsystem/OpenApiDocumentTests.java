@@ -48,7 +48,8 @@ class OpenApiDocumentTests {
 	private static final List<String> WITH_THE_ADMINS_CODE = List.of("POST /api/admin/users",
 			"POST /api/admin/users/{id}/reopen", "POST /api/admin/users/{id}/reset-password",
 			"POST /api/admin/users/{id}/reset-code",
-			"PUT /api/admin/policies/{level}", "POST /api/admin/systems", "POST /api/admin/systems/{id}/renew-key");
+			"PUT /api/admin/policies/{level}", "POST /api/admin/systems", "POST /api/admin/systems/{id}/renew-key",
+			"POST /api/admin/systems/{id}/reopen");
 
 	@Autowired MockMvcTester mvc;
 	final JsonMapper json = new JsonMapper();
@@ -110,5 +111,27 @@ class OpenApiDocumentTests {
 			}
 		}
 		assertThat(wrong).as("changes that do not say they ask for the admin's code").isEmpty();
+	}
+
+	/**
+	 * Each operation, and each group of them, whose answer can be that code entry is closed says that the answer tells
+	 * until when: a person who is locked out for up to a day is told when to try again.
+	 */
+	@Test
+	void aClosedCodeEntrySaysUntilWhen() throws Exception {
+		JsonNode doc = json.readTree(mvc.get().uri("/v3/api-docs").exchange().getResponse().getContentAsString());
+
+		List<String> texts = new ArrayList<>();
+		doc.path("paths").properties().forEach(path -> path.getValue().properties().forEach(operation -> texts.add(
+				operation.getKey().toUpperCase() + " " + path.getKey() + ": "
+						+ operation.getValue().path("description").asString(""))));
+		doc.path("tags").values().forEach(tag -> texts.add(tag.path("name").asString("") + ": "
+				+ tag.path("description").asString("")));
+
+		List<String> closing = texts.stream()
+			.filter(text -> text.contains("CODE_LOCKED") || text.contains("code entry is closed"))
+			.toList();
+		assertThat(closing).as("what says that code entry closes").hasSizeGreaterThanOrEqualTo(10);
+		assertThat(closing).as("what does not say until when").allMatch(text -> text.contains("lockedUntil"));
 	}
 }

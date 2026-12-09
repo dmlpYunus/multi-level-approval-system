@@ -113,7 +113,14 @@ class MessageTextsTest {
 			new AdminWording(AuditAction.SYSTEM_ADDED, "system", "Online mağaza", "Sistem bağlandı", "System connected",
 					"Online mağaza", "Online mağaza", "Sistem: Online mağaza", "System: Online mağaza"),
 			new AdminWording(AuditAction.SYSTEM_KEY_RENEWED, "system", "Online mağaza", "Anahtar yenilendi",
-					"Key renewed", "Online mağaza", "Online mağaza", "Sistem: Online mağaza", "System: Online mağaza"));
+					"Key renewed", "Online mağaza", "Online mağaza", "Sistem: Online mağaza", "System: Online mağaza"),
+			new AdminWording(AuditAction.SYSTEM_REOPENED, "system", "Online mağaza", "Sistem yeniden açıldı",
+					"System reopened", "Online mağaza", "Online mağaza", "Sistem: Online mağaza",
+					"System: Online mağaza"),
+			new AdminWording(AuditAction.USER_CHANGED, "user", "Zeynep Çelik", "Kullanıcı değiştirildi", "User changed",
+					"Zeynep Çelik", "Zeynep Çelik", "Kullanıcı: Zeynep Çelik", "User: Zeynep Çelik"),
+			new AdminWording(AuditAction.USER_CLOSED, "user", "Zeynep Çelik", "Kullanıcı kapatıldı", "User closed",
+					"Zeynep Çelik", "Zeynep Çelik", "Kullanıcı: Zeynep Çelik", "User: Zeynep Çelik"));
 
 	private static Message adminChange(AuditAction action, String type, String target, Channel channel) {
 		String address = channel == Channel.EMAIL ? "ayse@example.com" : "+905551234567";
@@ -499,6 +506,32 @@ class MessageTextsTest {
 				Open the audit trail: https://approvals.example.com/admin/audit
 
 				Do not reply to this message.""");
+	}
+
+	/**
+	 * A change that takes the admin's code opens with that; a new e-mail address or phone number, and a closing, take
+	 * none, and open with what was done instead.
+	 */
+	@Test
+	void anAdminsChangeOpensWithWhatKindOfChangeItIs() {
+		for (AdminWording wording : ADMIN_WORDINGS) {
+			String change = wording.action().name();
+			String turkish = switch (wording.action()) {
+				case USER_CHANGED -> "Bir yönetici, bir kullanıcının e-posta adresini ya da telefon numarasını değiştirdi.";
+				case USER_CLOSED -> "Bir yönetici, bir kullanıcının hesabını kapattı.";
+				default -> "Bir yönetici, tek kullanımlık kod isteyen bir işlem yaptı.";
+			};
+			String english = switch (wording.action()) {
+				case USER_CHANGED -> "An admin changed a user's e-mail address or phone number.";
+				case USER_CLOSED -> "An admin closed a user's account.";
+				default -> "An admin made a change that takes a one-time code.";
+			};
+
+			assertThat(texts.render(adminChange(wording, Channel.EMAIL), TURKISH, UTC).text()).as(change)
+				.startsWith("Sayın Ayşe Yılmaz,\n\n" + turkish + "\n\n");
+			assertThat(texts.render(adminChange(wording, Channel.EMAIL), ENGLISH, UTC).text()).as(change)
+				.startsWith("Dear Ayşe Yılmaz,\n\n" + english + "\n\n");
+		}
 	}
 
 	@Test

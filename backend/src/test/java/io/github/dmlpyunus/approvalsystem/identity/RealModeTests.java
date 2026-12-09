@@ -848,8 +848,15 @@ class RealModeTests {
 			MvcTestResult closedNow = post(token, "/api/auth/code/confirm", codeBody("not a code"));
 			assertThat(closedNow).hasStatus(HttpStatus.TOO_MANY_REQUESTS);
 			assertThat(closedNow).bodyJson().extractingPath("$.reason").isEqualTo("CODE_LOCKED");
-			// and it stays closed to the right code
-			assertThat(post(token, "/api/auth/code/confirm", codeBody(codeFor(key)))).hasStatus(HttpStatus.TOO_MANY_REQUESTS);
+			Instant lockedUntil = jdbc.queryForObject("SELECT locked_until FROM user_code WHERE user_id = ?",
+					OffsetDateTime.class, approver.id().value()).toInstant();
+			assertThat(closedNow).bodyJson().extractingPath("$.lockedUntil").asString()
+				.satisfies(until -> assertThat(Instant.parse(until)).isEqualTo(lockedUntil));
+			// and it stays closed to the right code, which is told the same moment
+			MvcTestResult stillClosed = post(token, "/api/auth/code/confirm", codeBody(codeFor(key)));
+			assertThat(stillClosed).hasStatus(HttpStatus.TOO_MANY_REQUESTS);
+			assertThat(stillClosed).bodyJson().extractingPath("$.lockedUntil").asString()
+				.satisfies(until -> assertThat(Instant.parse(until)).isEqualTo(lockedUntil));
 			assertThat(codes.linked(approver.id())).isFalse();
 			assertThat(jdbc.queryForObject("SELECT locked_until > now() FROM user_code WHERE user_id = ?", Boolean.class,
 					approver.id().value())).isTrue();

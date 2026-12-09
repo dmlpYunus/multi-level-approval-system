@@ -25,8 +25,10 @@ enum MessageKind {
 	NO_APPROVER,
 
 	/**
-	 * An admin made a change that asks for their one-time code, which tells every other admin: an approver or an admin
-	 * added or opened again, a password or a code reset, a level's rule changed, a system connected or given a new key.
+	 * An admin made a change that every other admin is told of: one that asks for their one-time code, an approver or
+	 * an admin added or opened again, a password or a code reset, a level's rule changed, a system connected, given a
+	 * new key or opened again; or a new e-mail address or phone number of an approver or an admin, which the person is
+	 * told of too, at the one they had, or the closing of one.
 	 */
 	ADMIN_ACTION
 }

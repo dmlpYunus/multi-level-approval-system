@@ -442,9 +442,12 @@ class ApiTests {
 			MvcTestResult locked = approveWithCode("approver4", requestId, wrong);
 			assertThat(locked).hasStatus(HttpStatus.TOO_MANY_REQUESTS);
 			assertThat(locked).bodyJson().extractingPath("$.violation").isEqualTo("CODE_LOCKED");
+			// and says until when, as every answer while it is closed does
+			DemoCodes.assertSaysUntilWhen(locked, "approver4");
 			MvcTestResult stillLocked = approveWithCode("approver4", requestId, right);
 			assertThat(stillLocked).hasStatus(HttpStatus.TOO_MANY_REQUESTS);
 			assertThat(stillLocked).bodyJson().extractingPath("$.violation").isEqualTo("CODE_LOCKED");
+			DemoCodes.assertSaysUntilWhen(stillLocked, "approver4");
 			assertThat(demo.as("admin", mvc.get().uri("/api/approvals/{id}", requestId)))
 				.bodyJson().extractingPath("$.approvals").isEqualTo(0);
 		}

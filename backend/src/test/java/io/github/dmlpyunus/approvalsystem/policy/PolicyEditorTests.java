@@ -277,7 +277,9 @@ class PolicyEditorTests {
 			jdbc.update("UPDATE user_code SET locked_until = now() + interval '5 minutes' WHERE user_id = ?",
 					DemoUsers.ADMIN);
 
-			DemoCodes.assertRefusedFor(changeWith(code, 3, rule(COUNT_3, 1800, false, false)), "CODE_LOCKED");
+			MvcTestResult refused = changeWith(code, 3, rule(COUNT_3, 1800, false, false));
+			DemoCodes.assertRefusedFor(refused, "CODE_LOCKED");
+			DemoCodes.assertSaysUntilWhen(refused, "admin");
 
 			assertThat(approvalsOfLevel3()).isEqualTo(2);
 		}

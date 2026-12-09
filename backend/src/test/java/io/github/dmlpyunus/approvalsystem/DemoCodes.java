@@ -9,6 +9,8 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 import java.io.UnsupportedEncodingException;
+import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.util.Map;
 
 /**
@@ -72,6 +74,18 @@ public final class DemoCodes {
 	public static void assertRefusedFor(MvcTestResult answer, String violation) {
 		assertThat(answer).hasStatus(violation.equals("CODE_LOCKED") ? HttpStatus.TOO_MANY_REQUESTS : HttpStatus.FORBIDDEN);
 		assertThat(answer).bodyJson().extractingPath("$.violation").isEqualTo(violation);
+	}
+
+	/**
+	 * Says, in {@code lockedUntil}, the moment the code entry of {@code username} opens again, as the server keeps it: a
+	 * person who is locked out is told when to try again.
+	 */
+	public static void assertSaysUntilWhen(MvcTestResult answer, String username) {
+		OffsetDateTime until = JDBC.queryForObject("SELECT locked_until FROM user_code "
+				+ "WHERE user_id = (SELECT id FROM app_user WHERE username = ?)", OffsetDateTime.class, username);
+		assertThat(until).as("the end of the lock of %s", username).isNotNull();
+		assertThat(answer).bodyJson().extractingPath("$.lockedUntil").asString()
+			.satisfies(text -> assertThat(Instant.parse(text)).isEqualTo(until.toInstant()));
 	}
 
 	/** The code in the answer of the demo endpoint, or null while the server accepts none. */

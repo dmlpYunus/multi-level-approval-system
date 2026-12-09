@@ -28,9 +28,10 @@ import java.util.UUID;
 /** Everything here is for admins. */
 @Tag(name = "System administration", description = "Admins connect, change, renew the key of, close and reopen the "
 		+ "systems that send requests to the gate. A refusal is a 409 whose problem detail names its reason: "
-		+ "CODE_TAKEN, or DEMO_DATA for a system of the demo itself. Connecting a system and renewing a key ask for the "
-		+ "admin's one-time code in the X-One-Time-Code header: a code that is not accepted is a 403 or a 429 whose "
-		+ "problem detail names it as its violation, CODE_REFUSED, CODE_USED or CODE_LOCKED.")
+		+ "CODE_TAKEN, or DEMO_DATA for a system of the demo itself. Connecting a system, renewing a key and opening a "
+		+ "closed system again ask for the admin's one-time code in the X-One-Time-Code header: a code that is not "
+		+ "accepted is a 403 or a 429 whose problem detail names it as its violation, CODE_REFUSED, CODE_USED or "
+		+ "CODE_LOCKED, which says in lockedUntil when code entry opens again.")
 @RestController
 @RequestMapping("/api/admin/systems")
 @PreAuthorize("hasRole('ADMIN')")
@@ -119,13 +120,18 @@ class SystemAdminController {
 
 	@Operation(summary = "Admin: open a system again",
 			description = "The system's key, the one it has, is accepted again, and the system goes on with the same "
-					+ "code. Opening a system that is open already changes nothing. With the demo data on, the systems "
-					+ "of the demo itself stay as shipped (409), and a system that is not there is not found (404). "
-					+ "The change goes into the audit trail.")
+					+ "code. Opening a system that is open already changes nothing, and asks for no code: a code sent "
+					+ "with it is not checked, so it is neither used up nor counted (one of more than 32 characters is "
+					+ "a 400 all the same). With the demo data on, the systems of the demo itself stay as shipped "
+					+ "(409), and a system that is not there is not found (404). The change goes into the audit trail, "
+					+ "and the other admins are told of it. " + CodeVerifier.HEADER_DESCRIPTION)
 	@PostMapping("/{id}/reopen")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
-	void reopenSystem(@PathVariable UUID id, @AuthenticationPrincipal Jwt caller) {
-		administration.reopen(adminOf(caller), id);
+	void reopenSystem(@PathVariable UUID id, @AuthenticationPrincipal Jwt caller,
+			@Parameter(description = "The admin's one-time code")
+			@RequestHeader(name = CodeVerifier.HEADER, required = false)
+			@Size(max = CodeVerifier.MAX_CODE_LENGTH) String oneTimeCode) {
+		administration.reopen(adminOf(caller), id, oneTimeCode);
 	}
 
 	private static UUID adminOf(Jwt caller) {

@@ -102,7 +102,7 @@ The requester learns the state of their request, not how the vote is going. They
 ## 6. Admins
 
 - Admins manage users ([section 15](#15-user-management)), connected systems ([section 12](#12-connected-systems)) and the rules of the levels ([section 3](#3-policies)).
-- A change that asks for the admin's one-time code ([section 14](#14-one-time-codes)) is told to every other admin, by e-mail and by SMS ([section 7](#7-notifications)).
+- A change that asks for the admin's one-time code ([section 14](#14-one-time-codes)) is told to every other admin, by e-mail and by SMS ([section 7](#7-notifications)). So are two that ask for none: a new e-mail address or phone number of an approver or an admin, which the person is also told of at the address or number they had, and the closing of an approver or an admin. Either could otherwise keep the next alert from those who would read it.
 - Admins see every request, their own included.
 - **Admin bypass:** an admin can approve any pending request on their own, at any level. Because this skips the multi-party rule, it is protected:
   - the admin must enter a **one-time code**, whatever the request's level;
@@ -123,7 +123,8 @@ The requester learns the state of their request, not how the vote is going. They
 | 90% of its time has passed | the eligible approvers who have not decided | – | ✓ | ✓ |
 | An admin bypassed | every other admin | an alert | ✓ | ✓ |
 | The quorum was reduced, or nobody is eligible | every admin | an alert | ✓ | – |
-| An admin made a change that asks for their one-time code ([section 14](#14-one-time-codes)) | every other admin | – | ✓ | ✓ |
+| An admin made a change that asks for their one-time code ([section 14](#14-one-time-codes)), changed the e-mail address or phone number of an approver or an admin, or closed one | every other admin | – | ✓ | ✓ |
+| An admin changed the e-mail address or phone number of an approver or an admin | the person, where they were reached before | – | at the old address, if it changed | at the old number, if it changed |
 | A request arrives, gets a decision or closes | its eligible approvers and every admin | the screens update | – | – |
 | A request is submitted or closes | its requester | their list updates | – | – |
 | An order is placed or settles | its trader | their orders update | – | – |
@@ -143,7 +144,7 @@ A request that needs no approval (level `0`) asks nobody: it sends no message an
 
 - An e-mail or SMS goes only to an approver or an admin whose account is open: requesters and traders get none.
 - It holds the request's type, its title, its deadline and a link, with the recipient's name: no details, no requester, no level and no counts.
-- The alert of an admin's change is about no request. It holds the change, the name of the user or the system it was made to or the level's number, the name of the admin who made it and a link, with the recipient's name, and never a password, a key or a code.
+- The alert of an admin's change is about no request. It holds the change, the name of the user or the system it was made to or the level's number, the name of the admin who made it and a link, with the recipient's name, and never a password, a key or a code, nor a new e-mail address or phone number: the audit trail keeps those.
 - Approvers decide in the **web app**, after logging in. The **link** opens the request in the web app; for an alert to the admins, it opens the page that deals with it: the pending requests, or the audit trail after a bypass or an admin's change. The link is not signed, and it still requires login.
 - E-mail goes out through the installation's SMTP server (`MAIL_HOST`). SMS goes out through the SMS webhook (`SMS_WEBHOOK_URL`), which is POSTed `{"to": "+90…", "text": "…"}`, or through a sender of one's own. A channel without one sends nothing. The live updates need no setup.
 - Messages are written in the installation's language, English or Turkish (`NOTIFICATION_LANGUAGE`), with the deadline in its time zone (`NOTIFICATION_TIME_ZONE`). The demo's test mailbox and phone show them in the language and the time zone of the screen. A request's title and a system's name are never translated.
@@ -287,7 +288,7 @@ A connected system is another application that puts its requests behind the gate
   - change the name, the request type's names and the webhook address;
   - **renew the key**: a new key and a new secret together, shown once. The old ones stop working at once;
   - **close** the system, and open it again with the same code and the same key.
-- Connecting a system and renewing its key ask for the admin's one-time code ([section 14](#14-one-time-codes)).
+- Connecting a system, renewing its key and opening a closed system again ask for the admin's one-time code ([section 14](#14-one-time-codes)): opening one brings back the key it had. Opening a system that is open already changes nothing and asks for none.
 - A closed system's key is refused on every call: it can send no request, ask after none and cancel none. Its pending requests go on, and their outcomes still reach its webhook.
 - Renewing the key or closing the system changes no pending request.
 - A key that cannot be checked at all, as when the database cannot be reached, is answered 503, not 401: the system tries again later instead of taking its key for revoked.
@@ -338,12 +339,12 @@ A system sends `POST /api/requests` with its key as `Authorization: Bearer <key>
 - **When a code is asked:**
   - when an approver approves at a level with `otpRequired` (4 and 5 by default);
   - on every bypass, whatever the request's level;
-  - when an admin adds an approver or an admin, opens the closed account of one again, resets a password or a code, changes the rule of a level, connects a system or renews a system's key. A stolen password alone does not add an approver or an admin, bring a closed one back, take an account over, weaken a level or connect a system. Every other admin is told of each such change, by e-mail and by SMS ([section 7](#7-notifications)).
-- Rejecting asks for none, an admin's rejection included. Neither do adding or reopening a trader or a requester, opening an account that is open already, and an admin's other changes, such as a user's details, an approver's level or a system's webhook address.
+  - when an admin adds an approver or an admin, opens the closed account of one again, resets a password or a code, changes the rule of a level, connects a system, renews a system's key or opens a closed system again. A stolen password alone does not add an approver or an admin, bring a closed one back, take an account over, weaken a level, connect a system or bring back a closed system's key. Every other admin is told of each such change, by e-mail and by SMS ([section 7](#7-notifications)).
+- Rejecting asks for none, an admin's rejection included. Neither do adding or reopening a trader or a requester, opening an account or a system that is open already, and an admin's other changes, such as a user's details, an approver's level, closing a user or a system, or a system's webhook address. Of these, a new e-mail address or phone number of an approver or an admin and the closing of one are told to the other admins all the same ([section 6](#6-admins)).
 - The code is checked on the server, in the same call as the decision or the change; an admin's change takes it in the `X-One-Time-Code` header. Calling the API directly does not skip it.
 - The code of the current step is accepted, and so is the code of the step before or after it, for a phone whose clock is a little off. Spaces in a code are ignored.
 - **One use.** A code is accepted once. After it, that code and every earlier one are refused as used, and the next code is needed. A used code is not counted as a wrong one.
-- **The lock.** Five wrong codes in a row close code entry for that person for five minutes, to the right code too. Each lock after it lasts twice the one before (10, 20 minutes…), at most a day. A right code starts the count again, and the next lock lasts five minutes.
+- **The lock.** Five wrong codes in a row close code entry for that person for five minutes, to the right code too. Each lock after it lasts twice the one before (10, 20 minutes…), at most a day. A right code starts the count again, and the next lock lasts five minutes. Every answer while code entry is closed (429, `CODE_LOCKED`) says in `lockedUntil` when it opens again, and the screen shows that time.
 - A decision that cannot be made is refused before the code is looked at, so the code is neither used up nor counted: a request that is not pending or is past its deadline, an approver who is not eligible or has decided already, or a person's own request. A code that is accepted stays used even when the decision then fails, for example because the request was decided meanwhile. A wrong code stays counted whatever becomes of the decision.
 - An admin's change that cannot be made is refused the same way, before the code is looked at: a value that is not valid, a user, a level or a system that is not there, level 0, a username or a system's code that is taken, an account or a system of the demo, a reset with the demo data on, or a code reset for someone who has no phone. A code that is accepted stays used when the change then fails, for example because another admin took the same username at the same moment.
 - Only approvers and admins have codes. The secrets are made by the server and kept encrypted, and nobody is shown one after it is set up.
@@ -355,13 +356,14 @@ A system sends `POST /api/requests` with its key as `Authorization: Bearer <key>
 - The roles are Trader, Requester, Approver and Admin.
 - An admin adds a user with a name (at most 80 characters), a username (3 to 32 lower-case letters, digits, dots, underscores and hyphens, the first a letter or a digit, unique), an e-mail address (at most 120 characters), a phone number in international form (`+90…`), a role and, for an approver, an approval level.
 - Adding an approver or an admin asks for the admin's one-time code ([section 14](#14-one-time-codes)); adding a trader or a requester does not.
-- An admin can change a user's name, e-mail address, phone number and approval level. The username and the role never change.
+- An admin can change a user's name, e-mail address, phone number and approval level. The username and the role never change. A new e-mail address or phone number of an approver or an admin is told to every other admin, and to the person at the address or number they had ([section 7](#7-notifications)).
 - In the demo, a user an admin adds logs in at once with the password `demo`, with a code that is ready. In real use, the admin is shown a one-time password once. At their first login the person chooses a password of their own, of at least 10 characters and at most 72 bytes, and an approver or an admin links a phone.
 - **Closing an account:**
   - the person can no longer log in;
   - every session they have ends at once: an open live stream is closed, and any other call is refused, not when its token expires;
   - a closed approver is not eligible for new requests, and messages to a closed person are not sent;
-  - the pending requests keep their snapshot ([section 2](#2-approvers)).
+  - the pending requests keep their snapshot ([section 2](#2-approvers));
+  - closing an approver or an admin is told to every other admin ([section 7](#7-notifications)).
 - **Opening it again:** the person logs in again. The sessions that ended stay ended. Opening the account of an approver or an admin again asks for the admin's one-time code ([section 14](#14-one-time-codes)); opening one that is open already changes nothing and asks for none.
 - An admin cannot close their own account, and the last active admin cannot be closed.
 - **In real use only:**

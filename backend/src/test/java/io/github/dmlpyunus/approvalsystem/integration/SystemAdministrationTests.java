@@ -257,15 +257,59 @@ class SystemAdministrationTests {
 	}
 
 	/**
-	 * A system that cannot be connected, and a key that cannot be renewed, are refused for that before the code is
-	 * looked at, so a right code is not used up and a wrong one is not counted.
+	 * Opening a closed system again brings back the key it had, so a stolen password alone does not do it: it asks for
+	 * the admin's one-time code, as renewing a key does. The system stays closed, and its key refused, until a code is
+	 * accepted.
+	 */
+	@Test
+	void aClosedSystemIsOpenedAgainOnlyWithTheAdminsCode() {
+		String code = unique("reopened");
+		MvcTestResult added = add("admin", system("Reopened " + code, "Talep", code, null));
+		String id = read(added, "$.system.id");
+		String key = read(added, "$.key");
+		assertThat(close("admin", id)).hasStatus(HttpStatus.NO_CONTENT);
+		DemoCodes.forget("admin");
+		try {
+			String adminCode = DemoCodes.current(demo, "admin");
+			long end = endOfTrail();
+
+			DemoCodes.assertRefusedFor(reopenWith(null, id), "CODE_REFUSED");
+			DemoCodes.assertRefusedFor(reopenWith(" ", id), "CODE_REFUSED");
+			assertThat(DemoCodes.stateOf("admin")).containsEntry("failures", 0).containsEntry("last_step", null);
+			DemoCodes.assertRefusedFor(reopenWith(DemoCodes.wrongLike(adminCode), id), "CODE_REFUSED");
+			assertThat(DemoCodes.stateOf("admin")).containsEntry("failures", 1);
+
+			// the system is closed still, its key is refused, and nothing was recorded
+			assertTheKeyIsRefused(key);
+			assertThat(endOfTrail()).isEqualTo(end);
+
+			assertThat(reopenWith(adminCode, id)).hasStatus(HttpStatus.NO_CONTENT);
+			assertTheKeyWorks(key);
+			assertThat(trailOf(id).getFirst()).containsEntry("action", "SYSTEM_REOPENED");
+			// the code counted once
+			assertThat(close("admin", id)).hasStatus(HttpStatus.NO_CONTENT);
+			DemoCodes.assertRefusedFor(reopenWith(adminCode, id), "CODE_USED");
+			assertTheKeyIsRefused(key);
+			assertThat(endOfTrail()).isEqualTo(end + 2);
+		}
+		finally {
+			DemoCodes.forget("admin");
+		}
+	}
+
+	/**
+	 * A system that cannot be connected, a key that cannot be renewed and a system that cannot be opened again are
+	 * refused for that before the code is looked at, and a system that is open already is left as it is without it: a
+	 * right code is not used up, and a wrong one is not counted.
 	 */
 	@Test
 	void whatCannotBeDoneTakesNoCode() {
+		String open = read(add("admin", system("Open " + unique("open"), "Talep", unique("open"), null)), "$.system.id");
 		DemoCodes.forget("admin");
 		try {
 			String adminCode = DemoCodes.current(demo, "admin");
 			Map<String, Object> before = DemoCodes.stateOf("admin");
+			long end = endOfTrail();
 
 			for (String sent : List.of(adminCode, DemoCodes.wrongLike(adminCode))) {
 				// a body that is not valid, the reserved code and an address that is not one (PrivateWebhookTests has
@@ -284,9 +328,16 @@ class SystemAdministrationTests {
 				assertThat(demoSystem).hasStatus(HttpStatus.CONFLICT);
 				assertThat(demoSystem).bodyJson().extractingPath("$.reason").isEqualTo("DEMO_DATA");
 				assertThat(renewWith(sent, UUID.randomUUID().toString())).hasStatus(HttpStatus.NOT_FOUND);
+				// opening again: a system of the demo, one that is not there, and one that is open already
+				MvcTestResult demoReopened = reopenWith(sent, DemoSystems.PRICE_CHANGES.toString());
+				assertThat(demoReopened).hasStatus(HttpStatus.CONFLICT);
+				assertThat(demoReopened).bodyJson().extractingPath("$.reason").isEqualTo("DEMO_DATA");
+				assertThat(reopenWith(sent, UUID.randomUUID().toString())).hasStatus(HttpStatus.NOT_FOUND);
+				assertThat(reopenWith(sent, open)).hasStatus(HttpStatus.NO_CONTENT);
 			}
 
 			assertThat(DemoCodes.stateOf("admin")).isEqualTo(before);
+			assertThat(endOfTrail()).isEqualTo(end);
 			assertTheKeyWorks(DemoSystems.PRICE_CHANGES_KEY);
 			assertThat(addWith(adminCode, system("Name", "Talep", unique("after"), null)))
 				.hasStatus(HttpStatus.CREATED);
@@ -1123,8 +1174,15 @@ class SystemAdministrationTests {
 		return demo.as(admin, mvc.post().uri(ADMIN_SYSTEMS + "/{id}/close", id));
 	}
 
+	/** Opens the system again as the admin does, with the code the demo shows them. */
 	private MvcTestResult reopen(String admin, String id) {
-		return demo.as(admin, mvc.post().uri(ADMIN_SYSTEMS + "/{id}/reopen", id));
+		return demo.withCode(admin, mvc.post().uri(ADMIN_SYSTEMS + "/{id}/reopen", id));
+	}
+
+	/** Opens the system again as the demo admin, with {@code code} in the header, or without it when it is null. */
+	private MvcTestResult reopenWith(String code, String id) {
+		var request = mvc.post().uri(ADMIN_SYSTEMS + "/{id}/reopen", id);
+		return demo.as("admin", code == null ? request : request.header(DemoCodes.HEADER, code));
 	}
 
 	// What the tests do as a system does

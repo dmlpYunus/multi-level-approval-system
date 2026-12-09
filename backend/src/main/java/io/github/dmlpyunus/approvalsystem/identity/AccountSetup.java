@@ -155,7 +155,8 @@ class AccountSetup {
 		CodeVerdict verdict = codes.confirm(user.id(), code);
 		if (verdict == CodeVerdict.LOCKED) {
 			throw new SetupRefused(Reason.CODE_LOCKED,
-					"Too many wrong one-time codes in a row: code entry is closed for a while");
+					"Too many wrong one-time codes in a row: code entry is closed for a while",
+					codes.lockedUntil(user.id()).orElse(null));
 		}
 		if (verdict == CodeVerdict.USED) {
 			throw new SetupRefused(Reason.CODE_USED, "The one-time code was used already: the next one is needed");

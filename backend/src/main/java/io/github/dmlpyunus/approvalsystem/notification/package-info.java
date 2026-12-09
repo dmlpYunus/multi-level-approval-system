@@ -17,7 +17,9 @@
  * 90% of the time (reminders), every other admin when an admin bypasses, and every admin when the quorum was reduced or
  * nobody may approve (alerts to the admins). Every other admin is also told, by e-mail and SMS, of an admin's change
  * that asks for the admin's one-time code: an approver or an admin added or opened again, a password or a code reset,
- * a level's rule changed, a system connected or given a new key. A message keeps the facts, the request's type, title
+ * a level's rule changed, a system connected, given a new key or opened again; and of a new e-mail address or phone
+ * number of an approver or an admin, which the person hears of at the one they had, and of the closing of one. A
+ * message keeps the facts, the request's type, title
  * and deadline, or who made the change, which change and what it was made to, and the recipient's name and address as
  * they were then, and not the text. Only users with an open account are told, and only through a channel that has a
  * sender or, with the demo data, a test box. A message waits for its sender, or, where the channel has none, is kept

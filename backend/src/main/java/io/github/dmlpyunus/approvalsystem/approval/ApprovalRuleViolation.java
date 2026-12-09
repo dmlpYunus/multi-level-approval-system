@@ -1,5 +1,8 @@
 package io.github.dmlpyunus.approvalsystem.approval;
 
+import java.time.Instant;
+import java.util.Optional;
+
 /**
  * Thrown when an action on an approval request breaks one of the business rules, and when the one-time code that a
  * decision or an admin's change asks for is not accepted, see {@link CodeVerifier#requireAccepted}.
@@ -31,12 +34,25 @@ public class ApprovalRuleViolation extends RuntimeException {
 
 	private final Violation violation;
 
+	/** When code entry opens again, for {@link Violation#CODE_LOCKED}; null for any other, and where it is not known. */
+	private final Instant lockedUntil;
+
 	ApprovalRuleViolation(Violation violation, String message) {
+		this(violation, message, null);
+	}
+
+	ApprovalRuleViolation(Violation violation, String message, Instant lockedUntil) {
 		super(message);
 		this.violation = violation;
+		this.lockedUntil = lockedUntil;
 	}
 
 	public Violation violation() {
 		return violation;
+	}
+
+	/** When code entry opens again, for {@link Violation#CODE_LOCKED} where it is known; empty for any other. */
+	public Optional<Instant> lockedUntil() {
+		return Optional.ofNullable(lockedUntil);
 	}
 }
