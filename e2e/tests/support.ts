@@ -378,6 +378,16 @@ export async function shownCode(field: Locator): Promise<string> {
 }
 
 /**
+ * Types the admin's code into the code field in {@code scope}, a form or the question of a row, as the demo shows it beside
+ * the field: the changes of an admin that ask for it are adding an approver or an admin and opening the account of one
+ * again, a reset, a level's rule, connecting a system and renewing its key. It waits for a code as {@link shownCode} does,
+ * so a test that calls it needs a test timeout above {@link NEXT_CODE_WAIT_MS}.
+ */
+export async function typeShownCode(scope: Locator): Promise<void> {
+  await scope.getByLabel('One-time code').fill(await shownCode(scope));
+}
+
+/**
  * Opens a request at the demo approver and presses Approve, so that the one-time code field stands on screen with the
  * demo's code beside it, for the accessibility and the phone check of that step. The request is one at level 4 or 5, see
  * {@link announcement}, and the test cancels it. This returns once the step has finished fading in: it comes in half
@@ -410,12 +420,24 @@ export async function bypassAs(api: APIRequestContext, username: string, request
 }
 
 /**
- * Adds an admin through the API, as the demo admin: a second one, for a test that needs somebody who is told what the first
- * one does. In the demo the new admin logs in at once with the password demo ({@link logInAs}) and their code is ready. The
- * test closes them in a `finally`, with {@link closeUser}.
+ * The headers of a change the demo admin makes through the API that asks for the admin's one-time code (adding an approver
+ * or an admin and opening the account of one again, a reset, a level's rule, connecting a system and renewing its key):
+ * {@code headers}, the admin's bearer, with their current demo code. As {@link approveAs} does, this waits up to
+ * {@link NEXT_CODE_WAIT_MS} for a code when the admin has used the codes of this step and of the next one, so a test that
+ * may call it needs a test timeout above that, as codes.spec.ts sets.
+ */
+async function withAdminCode(api: APIRequestContext, headers: Record<string, string>): Promise<Record<string, string>> {
+  return { ...headers, 'X-One-Time-Code': await demoCode(api, 'admin', headers) };
+}
+
+/**
+ * Adds an admin through the API, as the demo admin, with the admin's code: a second one, for a test that needs somebody who
+ * is told what the first one does. In the demo the new admin logs in at once with the password demo ({@link logInAs}) and
+ * their code is ready. The test closes them in a `finally`, with {@link closeUser}. It waits for a code as
+ * {@link withAdminCode} does.
  */
 export async function addAdmin(api: APIRequestContext, username: string): Promise<void> {
-  const headers = await bearer(api, 'admin');
+  const headers = await withAdminCode(api, await bearer(api, 'admin'));
   const response = await api.post('/api/admin/users', {
     headers,
     data: { displayName: `Test Admin ${username}`, username, email: `${username}@example.com`, phoneNumber: '+905551234567', role: 'ADMIN' }
@@ -479,7 +501,8 @@ export async function closeSystem(api: APIRequestContext, code: string): Promise
  * API, and the way to put it back as it was: for a test that changes a rule, on screen or through the API, and must leave
  * it as it found it, whatever its assertions say. Saving the rule a level has already records nothing, so putting back a rule that did not
  * change adds nothing to the audit trail. A rule applies to every request that comes while it is changed, and the tests run
- * one at a time (`workers: 1`), so no other test sends one meanwhile; the caller sees to the demo's sample requests.
+ * one at a time (`workers: 1`), so no other test sends one meanwhile; the caller sees to the demo's sample requests. Each
+ * save takes the admin's code, which it waits for as {@link withAdminCode} does.
  *
  * "As it was" is as it is when this is called. A run that a test timeout killed, when `finally` cannot run, leaves the
  * rule changed, and the next run takes the changed rule for the original and puts that back. If a run was killed so, put
@@ -492,8 +515,10 @@ export async function ruleOf(api: APIRequestContext, level: number) {
   const { quorum, timeout, otpRequired, smsEnabled } = rules.find(rule => rule.level === level)!.policy;
   const [hours, minutes, seconds] = /^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(timeout)!.slice(1).map(part => Number(part ?? 0));
   const timeoutSeconds = hours * 3600 + minutes * 60 + seconds;
-  const save = async (rule: { quorum: object }) =>
-    expect((await api.put(`/api/admin/policies/${level}`, { headers, data: { quorum: rule.quorum, timeoutSeconds, otpRequired, smsEnabled } })).status()).toBe(200);
+  const save = async (rule: { quorum: object }) => {
+    const data = { quorum: rule.quorum, timeoutSeconds, otpRequired, smsEnabled };
+    expect((await api.put(`/api/admin/policies/${level}`, { headers: await withAdminCode(api, headers), data })).status()).toBe(200);
+  };
   return {
     minutes: timeoutSeconds / 60,
     /** Has the level ask for {@code approvals} approvals, with the rest of its rule as it is. */

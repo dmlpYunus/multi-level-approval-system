@@ -279,6 +279,7 @@ export const en: Record<MessageKey, string> = {
   'code.refused': 'The code was not accepted.',
   'code.used': 'This code was used. Enter the next one.',
   'code.locked': 'Too many wrong codes. Try again later.',
+  'code.errLength': 'Enter the six-digit code.',
 
   'decide.reason': 'Reason',
   'decide.optional': '(optional)',
@@ -394,6 +395,7 @@ export const en: Record<MessageKey, string> = {
   'users.finishClose': 'Finish closing',
   'users.finishPassword': 'Finish the password reset',
   'users.finishCode': 'Finish the code reset',
+  'users.finishReopen': 'Finish reopening',
   'users.demoAccount': 'Demo account',
   'users.active': 'Active',
   'users.closed': 'Closed',

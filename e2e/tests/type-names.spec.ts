@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { announcement, closeSystem, expect, logInAs, test, violations } from './support';
+import { announcement, closeSystem, expect, logInAs, test, typeShownCode, violations } from './support';
 
 // A connected system's request type has a Turkish and an English name, and each screen shows the one of its own language,
 // or the other when only one was given. The switch renames the types on the screen that is open, with no reload.
@@ -52,6 +52,8 @@ test("the requester's My requests names the request type in the language of the 
 });
 
 test('a system connected with a Turkish type name only shows that name in the English list', async ({ admin, request }) => {
+  // connecting a system asks for the admin's code, which may wait for the next step: see codes.spec.ts
+  test.setTimeout(90_000);
   const id = randomUUID().slice(0, 8);
   const name = `Test System ${id}`;
   const code = `e2e-${id}`;
@@ -61,6 +63,7 @@ test('a system connected with a Turkish type name only shows that name in the En
     await admin.getByRole('button', { name: 'Connect system' }).click();
     await admin.getByLabel('Name', { exact: true }).fill(name);
     await admin.getByLabel('Code', { exact: true }).fill(code);
+    await typeShownCode(admin.locator('g-system-form'));
 
     // neither name given: the message stands under the Turkish field, and the form is still accessible
     await admin.getByRole('button', { name: 'Connect', exact: true }).click();

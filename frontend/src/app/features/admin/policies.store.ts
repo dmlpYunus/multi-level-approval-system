@@ -51,11 +51,11 @@ export class PoliciesStore {
     }
   }
 
-  /** Gives a level its rule, every part of it; the level then shows as the server answers. */
-  async change(level: number, change: PolicyChange): Promise<void> {
+  /** Gives a level its rule, every part of it, with the admin's one-time code; the level then shows as the server answers. */
+  async change(level: number, change: PolicyChange, code: string): Promise<void> {
     this.working.set(true);
     try {
-      const changed = await firstValueFrom(this.api.changePolicy(level, change));
+      const changed = await firstValueFrom(this.api.changePolicy(level, change, code));
       this.policies.update(all => all.map(p => (p.level === changed.level ? changed : p)));
     } finally {
       this.working.set(false);

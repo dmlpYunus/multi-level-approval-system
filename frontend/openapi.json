@@ -11,7 +11,7 @@
   },
   "servers": [
     {
-      "url": "http://localhost:8080",
+      "url": "http://localhost:58080",
       "description": "Generated server url"
     }
   ],
@@ -24,6 +24,10 @@
     {
       "name": "Authentication",
       "description": "Log in to get a bearer token"
+    },
+    {
+      "name": "Account setup",
+      "description": "A person's first login: a password of their own, and a phone for one-time codes. A refusal names its reason in its problem detail: NO_ACCOUNT (401), WRONG_PASSWORD, CODE_REFUSED and CODE_USED (403), CODE_LOCKED (429), and DEMO_DATA, CODE_LINKED, CODE_NOT_FOR_ROLE and CODE_SETUP_RACE (409). Choosing a password with a one-time password whose time is over is refused as at a login: ONE_TIME_PASSWORD_EXPIRED (401)."
     },
     {
       "name": "Sample requests",
@@ -55,15 +59,15 @@
     },
     {
       "name": "System administration",
-      "description": "Admins connect, change, renew the key of, close and reopen the systems that send requests to the gate. A refusal is a 409 whose problem detail names its reason: CODE_TAKEN, or DEMO_DATA for a system of the demo itself."
+      "description": "Admins connect, change, renew the key of, close and reopen the systems that send requests to the gate. A refusal is a 409 whose problem detail names its reason: CODE_TAKEN, or DEMO_DATA for a system of the demo itself. Connecting a system and renewing a key ask for the admin's one-time code in the X-One-Time-Code header: a code that is not accepted is a 403 or a 429 whose problem detail names it as its violation, CODE_REFUSED, CODE_USED or CODE_LOCKED."
     },
     {
       "name": "One-time codes",
-      "description": "The codes that approving at some levels and every bypass ask for"
+      "description": "The codes that approving at some levels, every bypass and an admin's changes of people, rules and systems ask for"
     },
     {
-      "name": "Account setup",
-      "description": "A person's first login: a password of their own, and a phone for one-time codes. A refusal names its reason in its problem detail: NO_ACCOUNT (401), WRONG_PASSWORD, CODE_REFUSED and CODE_USED (403), CODE_LOCKED (429), and DEMO_DATA, CODE_LINKED, CODE_NOT_FOR_ROLE and CODE_SETUP_RACE (409)."
+      "name": "User administration",
+      "description": "Admins add, change, close and reopen users, and without the demo data reset a person's password or code. A refusal is a 409 whose problem detail names its reason: USERNAME_TAKEN, OWN_ACCOUNT, LAST_ADMIN, NO_PHONE_FOR_ROLE, or DEMO_DATA, for an account of the demo itself and for a reset with the demo data on. Adding an approver or an admin, opening the closed account of one again, and both resets ask for the admin's one-time code in the X-One-Time-Code header: a code that is not accepted is a 403 or a 429 whose problem detail names it as its violation, CODE_REFUSED, CODE_USED or CODE_LOCKED."
     },
     {
       "name": "Test mailbox and phone",
@@ -76,10 +80,6 @@
     {
       "name": "Audit trail",
       "description": "Everything the approval engine did and every change an admin made, in one append-only, hash-chained record. A change an admin makes to a user, a connected system or a level's rule records who made it, when, what it changed and the values before and after, never a secret."
-    },
-    {
-      "name": "User administration",
-      "description": "Admins add, change, close and reopen users, and without the demo data reset a person's password or code. A refusal is a 409 whose problem detail names its reason: USERNAME_TAKEN, OWN_ACCOUNT, LAST_ADMIN, NO_PHONE_FOR_ROLE, or DEMO_DATA, for an account of the demo itself and for a reset with the demo data on."
     },
     {
       "name": "Demo",
@@ -187,7 +187,7 @@
           "Policies"
         ],
         "summary": "Admin: change the rule of a level",
-        "description": "Gives a level its rule: how many approvals it needs (a number of at least 1, a majority or all), the time limit in seconds (60 to 86400), whether approving asks for a code, and whether an SMS is sent. Requests made afterwards follow it; a request that is waiting keeps the rule it was made under. Level 0 always passes without approval and cannot change (409), no other level can pass without approval (400), and a level that does not exist is not found (404). The change goes into the audit trail with its values before and after; saving the rule a level already has records nothing.",
+        "description": "Gives a level its rule: how many approvals it needs (a number of at least 1, a majority or all), the time limit in seconds (60 to 86400), whether approving asks for a code, and whether an SMS is sent. Requests made afterwards follow it; a request that is waiting keeps the rule it was made under. Level 0 always passes without approval and cannot change (409), no other level can pass without approval (400), and a level that does not exist is not found (404). The change goes into the audit trail with its values before and after; saving the rule a level already has records nothing, and takes the code all the same. The admin's one-time code goes in the X-One-Time-Code header, of at most 32 characters (400 otherwise). Without it, or with a code that is wrong, the answer is 403 with the violation CODE_REFUSED; with a code that was used before, 403 with CODE_USED: the next code is needed. After too many wrong codes in a row, code entry is closed for a while: 429 with CODE_LOCKED, to the right code too. Every other refusal comes before the code is checked, so the code is neither used up nor counted for it.",
         "operationId": "changeRule",
         "parameters": [
           {
@@ -197,6 +197,17 @@
             "schema": {
               "type": "integer",
               "format": "int32"
+            }
+          },
+          {
+            "name": "X-One-Time-Code",
+            "in": "header",
+            "description": "The admin's one-time code",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 32,
+              "minLength": 0
             }
           }
         ],
@@ -569,7 +580,7 @@
           "Authentication"
         ],
         "summary": "Log in",
-        "description": "Returns an access token. Send it as 'Authorization: Bearer <token>'. A person who has a step of their first login to take, choosing a password of their own or, for an approver or an admin, linking a phone, gets a token that opens only the steps of the first login and /api/auth/me; setup names the step that is next (PASSWORD or CODE). Without a step to take, setup is not there and the token has the person's role. A username or a password with a NUL character is a 400.",
+        "description": "Returns an access token. Send it as 'Authorization: Bearer <token>'. A person who has a step of their first login to take, choosing a password of their own or, for an approver or an admin, linking a phone, gets a token that opens only the steps of the first login and /api/auth/me; setup names the step that is next (PASSWORD or CODE). Without a step to take, setup is not there and the token has the person's role. A username or a password with a NUL character is a 400. A wrong username or password is a 401 with no reason; a right one-time password whose time is over is a 401 with the reason ONE_TIME_PASSWORD_EXPIRED.",
         "operationId": "login",
         "requestBody": {
           "content": {
@@ -820,8 +831,21 @@
           "User administration"
         ],
         "summary": "Admin: add a user",
-        "description": "The username (3 to 32 characters: lower-case letters, digits, dots, underscores and hyphens, the first a letter or a digit), the name (at most 80 characters), the e-mail address (at most 120, in ASCII), the phone number (international form, like +905551234567) and the role are needed (400 otherwise). An approver needs a level from 1 to the highest level that has a rule, and nobody else may have one (400). A username that is taken is a 409. With the demo data the person logs in at once with the password demo, an approver or an admin has a code that is ready, and oneTimePassword is null. Without it oneTimePassword is a password of 16 characters in four groups, for the admin to hand over: this answer is the only time it is shown, it is kept only as a hash, and the person replaces it with a password of their own at their first login, where an approver or an admin also links a phone. The change goes into the audit trail with the values the user began with.",
+        "description": "The username (3 to 32 characters: lower-case letters, digits, dots, underscores and hyphens, the first a letter or a digit), the name (at most 80 characters), the e-mail address (at most 120, in ASCII), the phone number (international form, like +905551234567) and the role are needed (400 otherwise). An approver needs a level from 1 to the highest level that has a rule, and nobody else may have one (400). A username that is taken is a 409. With the demo data the person logs in at once with the password demo, an approver or an admin has a code that is ready, and oneTimePassword is null. Without it oneTimePassword is a password of 16 characters in four groups, for the admin to hand over: this answer is the only time it is shown, it is kept only as a hash, and the person replaces it with a password of their own at their first login, where an approver or an admin also links a phone. The change goes into the audit trail with the values the user began with. Adding an approver or an admin asks for the admin's code; adding a trader or a requester does not, and a code sent with one is not checked, so it is neither used up nor counted (one of more than 32 characters is a 400 all the same). The admin's one-time code goes in the X-One-Time-Code header, of at most 32 characters (400 otherwise). Without it, or with a code that is wrong, the answer is 403 with the violation CODE_REFUSED; with a code that was used before, 403 with CODE_USED: the next code is needed. After too many wrong codes in a row, code entry is closed for a while: 429 with CODE_LOCKED, to the right code too. Every other refusal comes before the code is checked, so the code is neither used up nor counted for it. A code that is accepted is used up even when the user is then refused: a 409 because the same username was taken at the same moment.",
         "operationId": "add",
+        "parameters": [
+          {
+            "name": "X-One-Time-Code",
+            "in": "header",
+            "description": "The admin's one-time code, for an approver or an admin",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 32,
+              "minLength": 0
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -852,7 +876,7 @@
           "User administration"
         ],
         "summary": "Admin: give a user a new one-time password",
-        "description": "Only without the demo data, where the demo people share their passwords: 409 otherwise. The password the person has stops logging in, every token they hold ends at its next call, and oneTimePassword, in this answer, is the new one: the only time it is shown, and replaced by the person's own at their next login, which counts at once. A user who is not there is not found (404). The change goes into the audit trail, without the password.",
+        "description": "Only without the demo data, where the demo people share their passwords: 409 otherwise. The password the person has stops logging in, every token they hold ends at its next call, and oneTimePassword, in this answer, is the new one: the only time it is shown, and replaced by the person's own at their next login, which counts at once. A user who is not there is not found (404). The change goes into the audit trail, without the password. The admin's one-time code goes in the X-One-Time-Code header, of at most 32 characters (400 otherwise). Without it, or with a code that is wrong, the answer is 403 with the violation CODE_REFUSED; with a code that was used before, 403 with CODE_USED: the next code is needed. After too many wrong codes in a row, code entry is closed for a while: 429 with CODE_LOCKED, to the right code too. Every other refusal comes before the code is checked, so the code is neither used up nor counted for it.",
         "operationId": "resetPassword",
         "parameters": [
           {
@@ -862,6 +886,17 @@
             "schema": {
               "type": "string",
               "format": "uuid"
+            }
+          },
+          {
+            "name": "X-One-Time-Code",
+            "in": "header",
+            "description": "The admin's one-time code",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 32,
+              "minLength": 0
             }
           }
         ],
@@ -885,7 +920,7 @@
           "User administration"
         ],
         "summary": "Admin: take a user's linked phone away",
-        "description": "Only without the demo data, where the demo people share their codes: 409 otherwise. The person's code is removed, every token they hold ends at its next call, and they link a phone again at their next login; an approver is not among the approvers of a new request until they have. Only approvers and admins have a phone (409 otherwise), and a user who is not there is not found (404). The change goes into the audit trail.",
+        "description": "Only without the demo data, where the demo people share their codes: 409 otherwise. The person's code is removed, every token they hold ends at its next call, and they link a phone again at their next login; an approver is not among the approvers of a new request until they have. Only approvers and admins have a phone (409 otherwise), and a user who is not there is not found (404). The change goes into the audit trail. The admin's one-time code goes in the X-One-Time-Code header, of at most 32 characters (400 otherwise). Without it, or with a code that is wrong, the answer is 403 with the violation CODE_REFUSED; with a code that was used before, 403 with CODE_USED: the next code is needed. After too many wrong codes in a row, code entry is closed for a while: 429 with CODE_LOCKED, to the right code too. Every other refusal comes before the code is checked, so the code is neither used up nor counted for it.",
         "operationId": "resetCode",
         "parameters": [
           {
@@ -895,6 +930,17 @@
             "schema": {
               "type": "string",
               "format": "uuid"
+            }
+          },
+          {
+            "name": "X-One-Time-Code",
+            "in": "header",
+            "description": "The admin's one-time code",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 32,
+              "minLength": 0
             }
           }
         ],
@@ -911,7 +957,7 @@
           "User administration"
         ],
         "summary": "Admin: open a user's account again",
-        "description": "The person can log in again, and a login after this counts at once. The tokens that ended when the account was closed stay ended. With the demo data on, the accounts of the demo itself stay as shipped (409). Opening an account that is open already changes nothing, and a user who is not there is not found (404). The change goes into the audit trail.",
+        "description": "The person can log in again, and a login after this counts at once. The tokens that ended when the account was closed stay ended. With the demo data on, the accounts of the demo itself stay as shipped (409). Opening an account that is open already changes nothing, and a user who is not there is not found (404). The change goes into the audit trail. Opening the account of an approver or an admin again asks for the admin's code; opening a trader's or a requester's, or an account that is open already, does not, and a code sent with one is not checked, so it is neither used up nor counted (one of more than 32 characters is a 400 all the same). The admin's one-time code goes in the X-One-Time-Code header, of at most 32 characters (400 otherwise). Without it, or with a code that is wrong, the answer is 403 with the violation CODE_REFUSED; with a code that was used before, 403 with CODE_USED: the next code is needed. After too many wrong codes in a row, code entry is closed for a while: 429 with CODE_LOCKED, to the right code too. Every other refusal comes before the code is checked, so the code is neither used up nor counted for it.",
         "operationId": "reopen",
         "parameters": [
           {
@@ -921,6 +967,17 @@
             "schema": {
               "type": "string",
               "format": "uuid"
+            }
+          },
+          {
+            "name": "X-One-Time-Code",
+            "in": "header",
+            "description": "The admin's one-time code, for an approver or an admin",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 32,
+              "minLength": 0
             }
           }
         ],
@@ -986,8 +1043,21 @@
           "System administration"
         ],
         "summary": "Admin: connect a system",
-        "description": "The name (at most 60 characters, not only spaces), the request type in Turkish, in English or both (at most 60 characters each; a blank one counts as not given) and the code (2 to 40 characters: lower-case letters, digits and hyphens, the first a letter) are needed (400 otherwise), and the code trade-order is reserved (400). The webhook address is optional: an http or https address with a host, internal ones too, and without a user name or a password, which would never be sent (400 otherwise). A code that is taken, also by a closed system, is a 409, also when two admins add it at the same moment. The answer holds the system, its key (mlas_...) and its webhook secret (whsec_...): the only time either is shown. The gate keeps the hash of the key and the secret sealed, and the audit trail never holds either. The change goes into the audit trail with the values the system began with.",
+        "description": "The name (at most 60 characters, not only spaces), the request type in Turkish, in English or both (at most 60 characters each; a blank one counts as not given) and the code (2 to 40 characters: lower-case letters, digits and hyphens, the first a letter) are needed (400 otherwise), and the code trade-order is reserved (400). The webhook address is optional: an http or https address with a host, internal ones too, and without a user name or a password, which would never be sent (400 otherwise). A code that is taken, also by a closed system, is a 409, also when two admins add it at the same moment. The answer holds the system, its key (mlas_...) and its webhook secret (whsec_...): the only time either is shown. The gate keeps the hash of the key and the secret sealed, and the audit trail never holds either. The change goes into the audit trail with the values the system began with. The admin's one-time code goes in the X-One-Time-Code header, of at most 32 characters (400 otherwise). Without it, or with a code that is wrong, the answer is 403 with the violation CODE_REFUSED; with a code that was used before, 403 with CODE_USED: the next code is needed. After too many wrong codes in a row, code entry is closed for a while: 429 with CODE_LOCKED, to the right code too. Every other refusal comes before the code is checked, so the code is neither used up nor counted for it. A code that is accepted is used up even when the system is then refused: a 409 because the same code was taken at the same moment.",
         "operationId": "connect",
+        "parameters": [
+          {
+            "name": "X-One-Time-Code",
+            "in": "header",
+            "description": "The admin's one-time code",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 32,
+              "minLength": 0
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -1044,7 +1114,7 @@
           "System administration"
         ],
         "summary": "Admin: give a system a new key",
-        "description": "Gives the system a new key and a new webhook secret together. They are in this answer, the only time they are shown. The old key is refused from this moment on every call, and a webhook that is delivered from now on is signed with the new secret. The code and the requests of the system stay as they are. A closed system can be given a new key too, and it is refused until the system is opened again. With the demo data on, the systems of the demo itself stay as shipped (409), and a system that is not there is not found (404). The change goes into the audit trail, without the key, its hash or the secret.",
+        "description": "Gives the system a new key and a new webhook secret together. They are in this answer, the only time they are shown. The old key is refused from this moment on every call, and a webhook that is delivered from now on is signed with the new secret. The code and the requests of the system stay as they are. A closed system can be given a new key too, and it is refused until the system is opened again. With the demo data on, the systems of the demo itself stay as shipped (409), and a system that is not there is not found (404). The change goes into the audit trail, without the key, its hash or the secret. The admin's one-time code goes in the X-One-Time-Code header, of at most 32 characters (400 otherwise). Without it, or with a code that is wrong, the answer is 403 with the violation CODE_REFUSED; with a code that was used before, 403 with CODE_USED: the next code is needed. After too many wrong codes in a row, code entry is closed for a while: 429 with CODE_LOCKED, to the right code too. Every other refusal comes before the code is checked, so the code is neither used up nor counted for it.",
         "operationId": "renewKey",
         "parameters": [
           {
@@ -1054,6 +1124,17 @@
             "schema": {
               "type": "string",
               "format": "uuid"
+            }
+          },
+          {
+            "name": "X-One-Time-Code",
+            "in": "header",
+            "description": "The admin's one-time code",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 32,
+              "minLength": 0
             }
           }
         ],
@@ -1642,7 +1723,8 @@
         "tags": [
           "Approvals"
         ],
-        "summary": "Admin: every request with a status, the most urgent first",
+        "summary": "Admin: requests with a status, at most 200",
+        "description": "Pending ones are the 200 with the closest deadline, the most urgent first. With any other status, the 200 submitted last, the newest first.",
         "operationId": "withStatus",
         "parameters": [
           {
@@ -1684,7 +1766,7 @@
           "Approvals"
         ],
         "summary": "A request and its progress",
-        "description": "Votes appear once the caller has decided; admins see everything. An approver's own request is not found.",
+        "description": "Votes appear once the caller has decided; admins see everything. An approver finds a request only when they may decide on it or decided on it; any other request, and their own, is not found.",
         "operationId": "get_2",
         "parameters": [
           {

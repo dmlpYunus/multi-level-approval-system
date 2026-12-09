@@ -102,13 +102,18 @@ export async function unreachable(request: TestRequest): Promise<void> {
 }
 
 /**
- * Presses what an admin presses for an action that asks first, and then the button that finishes it. The row is looked
- * up again for each press: the screen draws it anew.
+ * Presses what an admin presses for an action that asks first, types the admin's code where the question asks for one
+ * ({@code code}), and then presses the button that finishes it. The row is looked up again for each press: the screen
+ * draws it anew.
  */
-export function askAndFinish(fixture: ComponentFixture<unknown>, scope: () => Element | undefined, action: string, finishing: string): void {
+export function askAndFinish(fixture: ComponentFixture<unknown>, scope: () => Element | undefined, action: string, finishing: string, code?: string): void {
   click(fixture, buttonIn(scope(), action));
+  if (code !== undefined) type(fixture, ROW_CODE, code);
   click(fixture, buttonIn(scope(), finishing));
 }
+
+/** The id of the box of the admin's code in the question of a row. */
+export const ROW_CODE = 'row-admin-code';
 
 /** The buttons on the screen that finish what a question asked, by name. */
 export const finishers = (fixture: ComponentFixture<unknown>, word: string) => buttonsIn(el(fixture)).filter(name => name.includes(word));

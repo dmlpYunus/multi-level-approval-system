@@ -277,6 +277,7 @@ export const tr = {
   'code.refused': 'Kod kabul edilmedi.',
   'code.used': 'Bu kod kullanıldı. Sıradaki kodu girin.',
   'code.locked': 'Çok sayıda hatalı kod girildi. Bir süre sonra yeniden deneyin.',
+  'code.errLength': 'Altı haneli kodu girin.',
 
   'decide.reason': 'Gerekçe',
   'decide.optional': '(isteğe bağlı)',
@@ -392,6 +393,7 @@ export const tr = {
   'users.finishClose': 'Kapatmayı tamamla',
   'users.finishPassword': 'Şifre sıfırlamayı tamamla',
   'users.finishCode': 'Kod sıfırlamayı tamamla',
+  'users.finishReopen': 'Yeniden açmayı tamamla',
   'users.demoAccount': 'Demo hesabı',
   'users.active': 'Etkin',
   'users.closed': 'Kapalı',

@@ -1,3 +1,5 @@
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -17,13 +19,16 @@ type Panel = { kind: 'add' } | { kind: 'edit'; id: string } | { kind: 'handover'
 })
 class Screen {
   readonly busy = signal(false);
-  readonly rows = new RowActions<'close'>({ busy: this.busy, failure: 'users.actionFailed', toggle: 'close' });
+  readonly rows = new RowActions<'close'>({ busy: this.busy, failure: 'users.actionFailed', toggle: ['close'] });
   readonly panel = new OpenPanel<Panel>({ busy: this.busy, rows: this.rows });
 }
 
 /** The panel that an admin screen opens in place, one at a time; the pages' specs say that each page works with it. */
 describe('OpenPanel', () => {
-  beforeEach(() => localStorage.setItem('mlas.lang', 'tr'));
+  beforeEach(() => {
+    localStorage.setItem('mlas.lang', 'tr');
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+  });
   afterEach(() => TestBed.resetTestingModule());
 
   const render = () => {

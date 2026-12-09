@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { expect, test } from '@playwright/test';
 
-import { LOGIN_TABS, closeUser, logIn, loginTab, personRow } from './support';
+import { LOGIN_TABS, closeUser, logIn, loginTab, personRow, typeShownCode } from './support';
 
 test('the login lists the people in two tabs and logs in with one click', async ({ page }) => {
   // the traders and the requesters first
@@ -30,6 +30,8 @@ test('the login lists the people in two tabs and logs in with one click', async 
 });
 
 test('a person the admin adds can log in from the list at once', async ({ page, request }) => {
+  // adding an approver asks for the admin's code, which may wait for the next step: see codes.spec.ts
+  test.setTimeout(90_000);
   // a level-2 approver: none of the requests the demo systems send waits for them while they are there
   const id = randomUUID().slice(0, 8);
   const name = `Test Approver ${id}`;
@@ -45,6 +47,7 @@ test('a person the admin adds can log in from the list at once', async ({ page, 
     await page.getByRole('textbox', { name: 'Phone' }).fill('+905551234567');
     await page.getByLabel('Role').selectOption({ label: 'Approver' });
     await page.getByLabel('Level').selectOption({ label: '2 Moderate' });
+    await typeShownCode(page.locator('g-user-form'));
     await page.getByRole('button', { name: 'Add', exact: true }).click();
     await expect(page.getByRole('region', { name: 'User added' })).toContainText(username);
 

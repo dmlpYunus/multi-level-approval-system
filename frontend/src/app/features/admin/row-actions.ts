@@ -2,6 +2,7 @@ import { ElementRef, Injector, Signal, afterNextRender, inject, signal } from '@
 
 import { MessageKey } from '../../core/i18n/tr';
 import { refusalText } from '../../core/refusal';
+import { AdminCode } from './admin-code';
 
 /** The question a screen has open: which action, for which row, is waiting to be finished. */
 export type Question<Action extends string> = { id: string; action: Action };
@@ -11,6 +12,9 @@ export type Question<Action extends string> = { id: string; action: Action };
  *
  * - an action that has a consequence asks once, in place, as the trader's İptal et does: its button gives way to the one
  *   that finishes it and the one that gives it up, and the cursor goes with it; one question is open at a time;
+ * - an action that asks for the admin's one-time code asks for it in its question, whose field gets the cursor; the
+ *   question stays open while the action is on its way, and after it when the server turns the code down, for the next
+ *   code ({@link actWithCode});
  * - one thing is done at a time, so what answers finds the screen as it was ({@code busy});
  * - what the server turns an action down for is said in the words of this app, with the name of the row it was for, and
  *   the message goes when the next action starts;
@@ -31,18 +35,26 @@ export class RowActions<Action extends string> {
   readonly problem = signal<{ name: string; text: MessageKey } | null>(null);
   /** How the last action of a row ended, for a reader of the screen. */
   readonly announcement = signal('');
+  /** The admin's code, for the question of an action that asks for one: one question is open at a time, so one code. */
+  readonly code = new AdminCode('row-admin-code');
 
   /**
    * @param options.busy whether something is being changed: nothing is asked or done until it is not
    * @param options.failure what an action is told as when the server names no reason this app has a text for
-   * @param options.toggle the action whose button and its opposite (Kapat and Yeniden aç) are one place on a row, and so
-   * share a key; none where a screen has no such pair
+   * @param options.toggle the actions whose buttons are one place on a row (Kapat, and Yeniden aç, at once or asking
+   * first), and so share a key; none where a screen has no such pair
+   * @param options.codes the actions whose question asks for the admin's code
    */
-  constructor(private readonly options: { busy: Signal<boolean>; failure: MessageKey; toggle?: Action }) {}
+  constructor(private readonly options: { busy: Signal<boolean>; failure: MessageKey; toggle?: readonly Action[]; codes?: readonly Action[] }) {}
 
-  /** The key of the button that starts an action, which gets the cursor back. The toggling action shares one with its opposite: a row has the one or the other. */
+  /** The key of the button that starts an action, which gets the cursor back. The toggling actions share one: a row has the one or the other. */
   buttonOf(action: Action, id: string): string {
-    return `${action === this.options.toggle ? 'toggle' : action}-${id}`;
+    return `${this.options.toggle?.includes(action) ? 'toggle' : action}-${id}`;
+  }
+
+  /** Whether the question of this action asks for the admin's code. */
+  asksForCode(action: Action): boolean {
+    return this.options.codes?.includes(action) ?? false;
   }
 
   /** Whether the question that is open is this action for this row. */
@@ -56,11 +68,19 @@ export class RowActions<Action extends string> {
     return `finish-${action}-${id}`;
   }
 
-  /** Asks once before an action that has a consequence: its button gives way in place to the one that finishes it, which gets the cursor. */
+  /**
+   * Asks once before an action that has a consequence: its button gives way in place to the one that finishes it, which
+   * gets the cursor; or, where the action asks for the admin's code, to the code field, which gets it, with an empty box.
+   */
   ask(id: string, action: Action): void {
     if (this.options.busy()) return;
     this.confirming.set({ id, action });
-    this.giveBackTheCursor(this.finishKey(action, id));
+    this.code.clear();
+    if (this.asksForCode(action)) {
+      afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>(`#${this.code.id}`)?.focus(), { injector: this.injector });
+    } else {
+      this.giveBackTheCursor(this.finishKey(action, id));
+    }
   }
 
   /** Gives the question up, and the cursor back to the button that asked it. */
@@ -95,6 +115,29 @@ export class RowActions<Action extends string> {
       failed = true;
       this.problem.set({ name, text: refusalText(e, this.options.failure) });
     }
+    if (failed || cursorBack) this.giveBackTheCursor(button);
+  }
+
+  /**
+   * Does what the question that is open finishes, with the admin's code that is typed in it: nothing while the code is
+   * not six digits. The question stays open while it is on its way, and after it when the server turns the code down,
+   * which is told under the field, whose box takes the next code and gets the cursor. Otherwise it ends as {@link act}
+   * does: the question goes, a failure is told with {@code name}, and the cursor goes back to {@code button}.
+   */
+  async actWithCode(name: string, button: string, action: (code: string) => Promise<void>, cursorBack = true): Promise<void> {
+    if (this.options.busy() || !this.code.complete()) return;
+    const asked = this.confirming();
+    this.problem.set(null);
+    this.code.begin();
+    let failed = false;
+    try {
+      await action(this.code.value());
+    } catch (e) {
+      if (this.code.failed(e)) return;
+      failed = true;
+      this.problem.set({ name, text: refusalText(e, this.options.failure) });
+    }
+    if (this.confirming() === asked) this.confirming.set(null);
     if (failed || cursorBack) this.giveBackTheCursor(button);
   }
 

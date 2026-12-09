@@ -1,9 +1,12 @@
-import { announcement, approveAs, expect, pendingOrder, pickRequest, shownCode, test, wrongCode } from './support';
+import { randomUUID } from 'node:crypto';
 
-// Levels 4 and 5 ask for the approver's one-time code with every approval, and every bypass asks for the admin's. The
-// demo shows each person's code beside the field, and gives it to its owner alone through the API. A code is accepted
-// once, and a person is shown the code of this step and of the next one, so a third within a step waits for the step to
-// turn: the time a test may take allows for that.
+import { addAdmin, announcement, approveAs, closeUser, expect, pendingOrder, pickRequest, shownCode, test, violations, wrongCode } from './support';
+
+// Levels 4 and 5 ask for the approver's one-time code with every approval, and every bypass asks for the admin's, as do
+// the admin's changes that matter most (adding an approver or an admin and opening the account of one again, a reset, a
+// rule, a system and its key). The demo shows each person's code beside the field, and gives it to its owner alone through
+// the API. A code is accepted once, and a person is shown the code of this step and of the next one, so a third within a
+// step waits for the step to turn: the time a test may take allows for that.
 test.describe.configure({ timeout: 90_000 });
 
 test('a level-4 announcement is approved by three approvers, each with a code of their own, and its requester sees the outcome', async ({ requester, approver, request }) => {
@@ -100,5 +103,44 @@ test('an admin bypasses an order with a one-time code and a reason, and the audi
     await expect(admin.getByRole('status')).toContainText('Verified');
   } finally {
     await order.cancelIfWaiting();
+  }
+});
+
+test('an admin opens the closed account of another admin again with a code: a wrong one is told in the row, and the next one goes through', async ({ admin, request }) => {
+  // two of the admin's codes, adding and opening again, and each may wait for the next step
+  test.setTimeout(120_000);
+  const username = `e2e.${randomUUID().slice(0, 8)}`;
+  const name = `Test Admin ${username}`;
+  try {
+    // an admin whose account is closed: opening it again asks for the code, as it does for an approver
+    await addAdmin(request, username);
+    await closeUser(request, username);
+    await admin.getByRole('link', { name: 'Users', exact: true }).click();
+    const row = admin.locator('tbody tr').filter({ hasText: username });
+    await expect(row).toContainText('Closed');
+    await row.getByRole('button', { name: `Reopen ${name}` }).click();
+
+    // the question asks for the code, which stands beside its field, and the button that finishes it waits for it
+    const code = row.getByLabel('One-time code');
+    const finish = row.getByRole('button', { name: `Finish reopening ${name}` });
+    await expect(code).toBeFocused();
+    await expect(finish).toBeDisabled();
+    const digits = await shownCode(row);
+    expect(await violations(admin)).toEqual([]);
+
+    // one wrong code only: five in a row close code entry for a while, and the demo admin is the admin of other tests
+    await code.fill(wrongCode(digits));
+    await finish.click();
+    await expect(row.getByRole('alert')).toHaveText('The code was not accepted.');
+    await expect(code).toHaveValue('');
+    await expect(code).toBeFocused();
+
+    // the question stays for the next code, and the account opens with it
+    await code.fill(await shownCode(row));
+    await finish.click();
+    await expect(row).toContainText('Active');
+    await expect(row.getByRole('button', { name: `Close ${name}` })).toBeFocused();
+  } finally {
+    await closeUser(request, username);
   }
 });

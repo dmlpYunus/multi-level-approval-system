@@ -54,7 +54,7 @@ export interface paths {
         get?: never;
         /**
          * Admin: change the rule of a level
-         * @description Gives a level its rule: how many approvals it needs (a number of at least 1, a majority or all), the time limit in seconds (60 to 86400), whether approving asks for a code, and whether an SMS is sent. Requests made afterwards follow it; a request that is waiting keeps the rule it was made under. Level 0 always passes without approval and cannot change (409), no other level can pass without approval (400), and a level that does not exist is not found (404). The change goes into the audit trail with its values before and after; saving the rule a level already has records nothing.
+         * @description Gives a level its rule: how many approvals it needs (a number of at least 1, a majority or all), the time limit in seconds (60 to 86400), whether approving asks for a code, and whether an SMS is sent. Requests made afterwards follow it; a request that is waiting keeps the rule it was made under. Level 0 always passes without approval and cannot change (409), no other level can pass without approval (400), and a level that does not exist is not found (404). The change goes into the audit trail with its values before and after; saving the rule a level already has records nothing, and takes the code all the same. The admin's one-time code goes in the X-One-Time-Code header, of at most 32 characters (400 otherwise). Without it, or with a code that is wrong, the answer is 403 with the violation CODE_REFUSED; with a code that was used before, 403 with CODE_USED: the next code is needed. After too many wrong codes in a row, code entry is closed for a while: 429 with CODE_LOCKED, to the right code too. Every other refusal comes before the code is checked, so the code is neither used up nor counted for it.
          */
         put: operations["changeRule"];
         post?: never;
@@ -213,7 +213,7 @@ export interface paths {
         put?: never;
         /**
          * Log in
-         * @description Returns an access token. Send it as 'Authorization: Bearer <token>'. A person who has a step of their first login to take, choosing a password of their own or, for an approver or an admin, linking a phone, gets a token that opens only the steps of the first login and /api/auth/me; setup names the step that is next (PASSWORD or CODE). Without a step to take, setup is not there and the token has the person's role. A username or a password with a NUL character is a 400.
+         * @description Returns an access token. Send it as 'Authorization: Bearer <token>'. A person who has a step of their first login to take, choosing a password of their own or, for an approver or an admin, linking a phone, gets a token that opens only the steps of the first login and /api/auth/me; setup names the step that is next (PASSWORD or CODE). Without a step to take, setup is not there and the token has the person's role. A username or a password with a NUL character is a 400. A wrong username or password is a 401 with no reason; a right one-time password whose time is over is a 401 with the reason ONE_TIME_PASSWORD_EXPIRED.
          */
         post: operations["login"];
         delete?: never;
@@ -357,7 +357,7 @@ export interface paths {
         put?: never;
         /**
          * Admin: add a user
-         * @description The username (3 to 32 characters: lower-case letters, digits, dots, underscores and hyphens, the first a letter or a digit), the name (at most 80 characters), the e-mail address (at most 120, in ASCII), the phone number (international form, like +905551234567) and the role are needed (400 otherwise). An approver needs a level from 1 to the highest level that has a rule, and nobody else may have one (400). A username that is taken is a 409. With the demo data the person logs in at once with the password demo, an approver or an admin has a code that is ready, and oneTimePassword is null. Without it oneTimePassword is a password of 16 characters in four groups, for the admin to hand over: this answer is the only time it is shown, it is kept only as a hash, and the person replaces it with a password of their own at their first login, where an approver or an admin also links a phone. The change goes into the audit trail with the values the user began with.
+         * @description The username (3 to 32 characters: lower-case letters, digits, dots, underscores and hyphens, the first a letter or a digit), the name (at most 80 characters), the e-mail address (at most 120, in ASCII), the phone number (international form, like +905551234567) and the role are needed (400 otherwise). An approver needs a level from 1 to the highest level that has a rule, and nobody else may have one (400). A username that is taken is a 409. With the demo data the person logs in at once with the password demo, an approver or an admin has a code that is ready, and oneTimePassword is null. Without it oneTimePassword is a password of 16 characters in four groups, for the admin to hand over: this answer is the only time it is shown, it is kept only as a hash, and the person replaces it with a password of their own at their first login, where an approver or an admin also links a phone. The change goes into the audit trail with the values the user began with. Adding an approver or an admin asks for the admin's code; adding a trader or a requester does not, and a code sent with one is not checked, so it is neither used up nor counted (one of more than 32 characters is a 400 all the same). The admin's one-time code goes in the X-One-Time-Code header, of at most 32 characters (400 otherwise). Without it, or with a code that is wrong, the answer is 403 with the violation CODE_REFUSED; with a code that was used before, 403 with CODE_USED: the next code is needed. After too many wrong codes in a row, code entry is closed for a while: 429 with CODE_LOCKED, to the right code too. Every other refusal comes before the code is checked, so the code is neither used up nor counted for it. A code that is accepted is used up even when the user is then refused: a 409 because the same username was taken at the same moment.
          */
         post: operations["add"];
         delete?: never;
@@ -377,7 +377,7 @@ export interface paths {
         put?: never;
         /**
          * Admin: give a user a new one-time password
-         * @description Only without the demo data, where the demo people share their passwords: 409 otherwise. The password the person has stops logging in, every token they hold ends at its next call, and oneTimePassword, in this answer, is the new one: the only time it is shown, and replaced by the person's own at their next login, which counts at once. A user who is not there is not found (404). The change goes into the audit trail, without the password.
+         * @description Only without the demo data, where the demo people share their passwords: 409 otherwise. The password the person has stops logging in, every token they hold ends at its next call, and oneTimePassword, in this answer, is the new one: the only time it is shown, and replaced by the person's own at their next login, which counts at once. A user who is not there is not found (404). The change goes into the audit trail, without the password. The admin's one-time code goes in the X-One-Time-Code header, of at most 32 characters (400 otherwise). Without it, or with a code that is wrong, the answer is 403 with the violation CODE_REFUSED; with a code that was used before, 403 with CODE_USED: the next code is needed. After too many wrong codes in a row, code entry is closed for a while: 429 with CODE_LOCKED, to the right code too. Every other refusal comes before the code is checked, so the code is neither used up nor counted for it.
          */
         post: operations["resetPassword"];
         delete?: never;
@@ -397,7 +397,7 @@ export interface paths {
         put?: never;
         /**
          * Admin: take a user's linked phone away
-         * @description Only without the demo data, where the demo people share their codes: 409 otherwise. The person's code is removed, every token they hold ends at its next call, and they link a phone again at their next login; an approver is not among the approvers of a new request until they have. Only approvers and admins have a phone (409 otherwise), and a user who is not there is not found (404). The change goes into the audit trail.
+         * @description Only without the demo data, where the demo people share their codes: 409 otherwise. The person's code is removed, every token they hold ends at its next call, and they link a phone again at their next login; an approver is not among the approvers of a new request until they have. Only approvers and admins have a phone (409 otherwise), and a user who is not there is not found (404). The change goes into the audit trail. The admin's one-time code goes in the X-One-Time-Code header, of at most 32 characters (400 otherwise). Without it, or with a code that is wrong, the answer is 403 with the violation CODE_REFUSED; with a code that was used before, 403 with CODE_USED: the next code is needed. After too many wrong codes in a row, code entry is closed for a while: 429 with CODE_LOCKED, to the right code too. Every other refusal comes before the code is checked, so the code is neither used up nor counted for it.
          */
         post: operations["resetCode"];
         delete?: never;
@@ -417,7 +417,7 @@ export interface paths {
         put?: never;
         /**
          * Admin: open a user's account again
-         * @description The person can log in again, and a login after this counts at once. The tokens that ended when the account was closed stay ended. With the demo data on, the accounts of the demo itself stay as shipped (409). Opening an account that is open already changes nothing, and a user who is not there is not found (404). The change goes into the audit trail.
+         * @description The person can log in again, and a login after this counts at once. The tokens that ended when the account was closed stay ended. With the demo data on, the accounts of the demo itself stay as shipped (409). Opening an account that is open already changes nothing, and a user who is not there is not found (404). The change goes into the audit trail. Opening the account of an approver or an admin again asks for the admin's code; opening a trader's or a requester's, or an account that is open already, does not, and a code sent with one is not checked, so it is neither used up nor counted (one of more than 32 characters is a 400 all the same). The admin's one-time code goes in the X-One-Time-Code header, of at most 32 characters (400 otherwise). Without it, or with a code that is wrong, the answer is 403 with the violation CODE_REFUSED; with a code that was used before, 403 with CODE_USED: the next code is needed. After too many wrong codes in a row, code entry is closed for a while: 429 with CODE_LOCKED, to the right code too. Every other refusal comes before the code is checked, so the code is neither used up nor counted for it.
          */
         post: operations["reopen"];
         delete?: never;
@@ -461,7 +461,7 @@ export interface paths {
         put?: never;
         /**
          * Admin: connect a system
-         * @description The name (at most 60 characters, not only spaces), the request type in Turkish, in English or both (at most 60 characters each; a blank one counts as not given) and the code (2 to 40 characters: lower-case letters, digits and hyphens, the first a letter) are needed (400 otherwise), and the code trade-order is reserved (400). The webhook address is optional: an http or https address with a host, internal ones too, and without a user name or a password, which would never be sent (400 otherwise). A code that is taken, also by a closed system, is a 409, also when two admins add it at the same moment. The answer holds the system, its key (mlas_...) and its webhook secret (whsec_...): the only time either is shown. The gate keeps the hash of the key and the secret sealed, and the audit trail never holds either. The change goes into the audit trail with the values the system began with.
+         * @description The name (at most 60 characters, not only spaces), the request type in Turkish, in English or both (at most 60 characters each; a blank one counts as not given) and the code (2 to 40 characters: lower-case letters, digits and hyphens, the first a letter) are needed (400 otherwise), and the code trade-order is reserved (400). The webhook address is optional: an http or https address with a host, internal ones too, and without a user name or a password, which would never be sent (400 otherwise). A code that is taken, also by a closed system, is a 409, also when two admins add it at the same moment. The answer holds the system, its key (mlas_...) and its webhook secret (whsec_...): the only time either is shown. The gate keeps the hash of the key and the secret sealed, and the audit trail never holds either. The change goes into the audit trail with the values the system began with. The admin's one-time code goes in the X-One-Time-Code header, of at most 32 characters (400 otherwise). Without it, or with a code that is wrong, the answer is 403 with the violation CODE_REFUSED; with a code that was used before, 403 with CODE_USED: the next code is needed. After too many wrong codes in a row, code entry is closed for a while: 429 with CODE_LOCKED, to the right code too. Every other refusal comes before the code is checked, so the code is neither used up nor counted for it. A code that is accepted is used up even when the system is then refused: a 409 because the same code was taken at the same moment.
          */
         post: operations["connect"];
         delete?: never;
@@ -501,7 +501,7 @@ export interface paths {
         put?: never;
         /**
          * Admin: give a system a new key
-         * @description Gives the system a new key and a new webhook secret together. They are in this answer, the only time they are shown. The old key is refused from this moment on every call, and a webhook that is delivered from now on is signed with the new secret. The code and the requests of the system stay as they are. A closed system can be given a new key too, and it is refused until the system is opened again. With the demo data on, the systems of the demo itself stay as shipped (409), and a system that is not there is not found (404). The change goes into the audit trail, without the key, its hash or the secret.
+         * @description Gives the system a new key and a new webhook secret together. They are in this answer, the only time they are shown. The old key is refused from this moment on every call, and a webhook that is delivered from now on is signed with the new secret. The code and the requests of the system stay as they are. A closed system can be given a new key too, and it is refused until the system is opened again. With the demo data on, the systems of the demo itself stay as shipped (409), and a system that is not there is not found (404). The change goes into the audit trail, without the key, its hash or the secret. The admin's one-time code goes in the X-One-Time-Code header, of at most 32 characters (400 otherwise). Without it, or with a code that is wrong, the answer is 403 with the violation CODE_REFUSED; with a code that was used before, 403 with CODE_USED: the next code is needed. After too many wrong codes in a row, code entry is closed for a while: 429 with CODE_LOCKED, to the right code too. Every other refusal comes before the code is checked, so the code is neither used up nor counted for it.
          */
         post: operations["renewKey"];
         delete?: never;
@@ -874,7 +874,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Admin: every request with a status, the most urgent first */
+        /**
+         * Admin: requests with a status, at most 200
+         * @description Pending ones are the 200 with the closest deadline, the most urgent first. With any other status, the 200 submitted last, the newest first.
+         */
         get: operations["withStatus"];
         put?: never;
         post?: never;
@@ -893,7 +896,7 @@ export interface paths {
         };
         /**
          * A request and its progress
-         * @description Votes appear once the caller has decided; admins see everything. An approver's own request is not found.
+         * @description Votes appear once the caller has decided; admins see everything. An approver finds a request only when they may decide on it or decided on it; any other request, and their own, is not found.
          */
         get: operations["get_2"];
         put?: never;
@@ -1424,7 +1427,10 @@ export interface operations {
     changeRule: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description The admin's one-time code */
+                "X-One-Time-Code"?: string;
+            };
             path: {
                 level: number;
             };
@@ -1898,7 +1904,10 @@ export interface operations {
     add: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description The admin's one-time code, for an approver or an admin */
+                "X-One-Time-Code"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -1922,7 +1931,10 @@ export interface operations {
     resetPassword: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description The admin's one-time code */
+                "X-One-Time-Code"?: string;
+            };
             path: {
                 id: string;
             };
@@ -1944,7 +1956,10 @@ export interface operations {
     resetCode: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description The admin's one-time code */
+                "X-One-Time-Code"?: string;
+            };
             path: {
                 id: string;
             };
@@ -1964,7 +1979,10 @@ export interface operations {
     reopen: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description The admin's one-time code, for an approver or an admin */
+                "X-One-Time-Code"?: string;
+            };
             path: {
                 id: string;
             };
@@ -2024,7 +2042,10 @@ export interface operations {
     connect: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description The admin's one-time code */
+                "X-One-Time-Code"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -2068,7 +2089,10 @@ export interface operations {
     renewKey: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description The admin's one-time code */
+                "X-One-Time-Code"?: string;
+            };
             path: {
                 id: string;
             };

@@ -90,10 +90,10 @@ test('an approver who is logged in sees a toast for a new request and opens it f
   }
 });
 
-// A bypass asks for the admin's one-time code. A person who has used the codes of this step and of the next one is given none
-// until the step turns, so a step and some slack: the same time that codes.spec.ts allows.
+// Adding the second admin and the bypass each ask for the admin's one-time code. A person who has used the codes of this step
+// and of the next one is given none until the step turns, so each code may wait a step: two steps and some slack.
 test('the other admin hears of a bypass in the web app, the mailbox and the phone', async ({ admin, page, request }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(120_000);
   const username = `e2e.${randomUUID().slice(0, 8)}`;
   let probe: Announcement | undefined;
   let sent: Announcement | undefined;
@@ -144,6 +144,8 @@ test('the other admin hears of a bypass in the web app, the mailbox and the phon
 // The no-eligible-approver alert, which the demo cannot set up, stays covered by MessagePlannerTests, MessageDeliveryTests, LiveUpdatesTests and ApprovalRequestTest,
 // and its mark on the admin's desk by the web app's admin-pending.page.spec.ts and request-spread.spec.ts.
 test('the admin hears of a request whose quorum was reduced, in the web app and the mailbox', async ({ admin, request }) => {
+  // changing a rule asks for the admin's code, twice here, and each may wait for the next step: two steps and some slack
+  test.setTimeout(120_000);
   // the admin's live stream is proved open before the request: the toast comes from a live event alone. The probe is an
   // announcement, and while one waits the announcement system sends no sample of its own, so no request at level 5 but this
   // test's comes while its rule is changed

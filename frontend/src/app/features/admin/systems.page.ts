@@ -8,6 +8,7 @@ import { MessageKey } from '../../core/i18n/tr';
 import { media } from '../../core/media';
 import { nameIn } from '../../core/request-types';
 import { trackById } from '../../core/track';
+import { CodeField } from '../../ui/code-field';
 import { OpenPanel } from './open-panel';
 import { RowActions } from './row-actions';
 import { SystemForm } from './system-form';
@@ -36,12 +37,13 @@ const ASKING: Record<Action, { label: MessageKey; finish: MessageKey }> = {
  * shows them, and by nothing else: they are gone when the panel closes.
  *
  * Giving a new key and closing a system ask once, in place, as the trader's İptal et does: a new key refuses the old one
- * at once, and a closed system's key is refused until it is opened again. That, and the panel that the forms and the
- * hand-overs open in, are shared with the page of the users ({@link RowActions}, {@link OpenPanel}).
+ * at once, and a closed system's key is refused until it is opened again. A new key asks for the admin's one-time code in
+ * that question. That, and the panel that the forms and the hand-overs open in, are shared with the page of the users
+ * ({@link RowActions}, {@link OpenPanel}).
  */
 @Component({
   selector: 'g-systems-page',
-  imports: [NgTemplateOutlet, TableModule, SystemForm, SystemHandover],
+  imports: [NgTemplateOutlet, TableModule, CodeField, SystemForm, SystemHandover],
   providers: [SystemsStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -61,7 +63,11 @@ const ASKING: Record<Action, { label: MessageKey; finish: MessageKey }> = {
     <ng-template #asks let-s let-action="action">
       @if (rows.isAsked(s.id, action)) {
         <span class="confirm">
-          <button type="button" class="g-btn-sm fill-no" [attr.data-focus]="rows.finishKey(action, s.id)" [disabled]="store.busy()" (click)="finish(s, action)">{{ i18n.t(asking[action].finish) }}<span class="sr-only"> {{ s.name }}</span></button>
+          @if (rows.asksForCode(action)) {
+            <g-code-field [id]="rows.code.id" [(value)]="rows.code.value" [invalid]="rows.code.problem() !== null" errorId="row-admin-code-error" />
+            @if (rows.code.problemText(); as message) { <span class="err" id="row-admin-code-error" role="alert">{{ i18n.t(message) }}</span> }
+          }
+          <button type="button" class="g-btn-sm fill-no" [attr.data-focus]="rows.finishKey(action, s.id)" [disabled]="store.busy() || (rows.asksForCode(action) && !rows.code.complete())" (click)="finish(s, action)">{{ i18n.t(asking[action].finish) }}<span class="sr-only"> {{ s.name }}</span></button>
           <button type="button" class="g-btn-sm" [disabled]="store.busy()" (click)="rows.back(s.id, action)">{{ i18n.t('common.back') }}<span class="sr-only"> {{ s.name }}</span></button>
         </span>
       } @else {
@@ -138,8 +144,8 @@ export class SystemsPage {
   protected readonly tableStyle = { 'table-layout': 'fixed', 'min-width': '1180px' };
 
   protected readonly asking = ASKING;
-  /** The question that is open, what the server turned the last action down for, and how it ended, for a reader of the screen. */
-  protected readonly rows = new RowActions<Action>({ busy: this.store.busy, failure: 'systems.actionFailed', toggle: 'close' });
+  /** The question that is open, with the admin's code for a new key, what the server turned the last action down for, and how it ended, for a reader of the screen. */
+  protected readonly rows = new RowActions<Action>({ busy: this.store.busy, failure: 'systems.actionFailed', toggle: ['close'], codes: ['renew'] });
   /** The form to connect a system or to change one, or what is handed over: one at a time, above the list. */
   protected readonly panel = new OpenPanel<Panel>({ busy: this.store.busy, rows: this.rows });
 
@@ -200,8 +206,8 @@ export class SystemsPage {
 
   /** The new key and secret go to the panel, where the cursor goes; the button gets it back when the panel closes. */
   private renew(system: AdminSystem): Promise<void> {
-    return this.rows.act(system.name, this.rows.buttonOf('renew', system.id), async () => {
-      const renewed = await this.store.renewKey(system.id);
+    return this.rows.actWithCode(system.name, this.rows.buttonOf('renew', system.id), async code => {
+      const renewed = await this.store.renewKey(system.id, code);
       this.panel.handOver(
         { kind: 'handover', system, key: renewed.key, webhookSecret: renewed.webhookSecret, title: 'systems.renewed' }, this.rows.buttonOf('renew', system.id));
     }, false);

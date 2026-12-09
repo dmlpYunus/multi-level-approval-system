@@ -4,6 +4,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { AddedSystem, AdminSystem } from '../../api/models';
+import { AppConfig } from '../../core/app-config';
 import { I18n } from '../../core/i18n/i18n.service';
 import { RequestTypes } from '../../core/request-types';
 import { alerts, answer, buttonIn, click as press, el, factsIn, field, labelsIn, messagesIn, onBackend, settle, text, type } from '../../ui/page.testing';
@@ -15,6 +16,9 @@ const CREATED = { status: 201, statusText: 'Created' };
 const CONFLICT = { status: 409, statusText: 'Conflict' };
 const BAD_REQUEST = { status: 400, statusText: 'Bad Request' };
 const FAILED = { status: 500, statusText: 'Internal Server Error' };
+const FORBIDDEN = { status: 403, statusText: 'Forbidden' };
+const LOCKED = { status: 429, statusText: 'Too Many Requests' };
+const DEMO_CODE = '/api/auth/code/demo';
 const KEY = 'mlas_7Hk2VnQx9TzLp4RwB1cEa8YdUo3JfGm6SiXe0NtAqPw';
 const SECRET = 'whsec_Zk3mV8qT1xRwN5pLc7YbHd2JfUe4SaGo9iXt6AuQnBE=';
 
@@ -74,9 +78,11 @@ describe('SystemForm', () => {
 
   const submit = (fixture: ComponentFixture<unknown>) => el(fixture).querySelector('button[type="submit"]') as HTMLButtonElement;
 
-  const NEW_SYSTEM = { name: 'Müşteri sistemi', requestTypeTr: 'Kredi limiti', requestTypeEn: 'Credit limit', code: 'credit-limit', webhook: 'https://crm.sirket.com/hooks/approval' };
+  const NEW_SYSTEM = {
+    name: 'Müşteri sistemi', requestTypeTr: 'Kredi limiti', requestTypeEn: 'Credit limit', code: 'credit-limit', webhook: 'https://crm.sirket.com/hooks/approval', adminCode: '482913'
+  };
 
-  /** Fills the fields of a new system as an admin would. */
+  /** Fills the fields of a new system as an admin would, the admin's code last. */
   function fillAdd(fixture: ComponentFixture<unknown>, values: Partial<typeof NEW_SYSTEM> = {}): void {
     const v = { ...NEW_SYSTEM, ...values };
     type(fixture, 'sf-name', v.name);
@@ -84,6 +90,7 @@ describe('SystemForm', () => {
     type(fixture, 'sf-type-en', v.requestTypeEn);
     type(fixture, 'sf-code', v.code);
     type(fixture, 'sf-webhook', v.webhook);
+    type(fixture, 'sf-admin-code', v.adminCode);
   }
 
   /** The list that the store loads again after a change, which the server answers with nothing of interest here. */
@@ -99,7 +106,7 @@ describe('SystemForm', () => {
     it('has the fields of a new system, each labelled, the webhook marked as optional, and the cursor in the first', async () => {
       const { fixture } = await render();
 
-      expect(labelsIn(el(fixture))).toEqual(['Ad', 'Talep türü (Türkçe)', 'Talep türü (İngilizce)', 'Kod', 'Webhook adresi (isteğe bağlı)']);
+      expect(labelsIn(el(fixture))).toEqual(['Ad', 'Talep türü (Türkçe)', 'Talep türü (İngilizce)', 'Kod', 'Webhook adresi (isteğe bağlı)', 'Doğrulama kodu']);
       expect(document.activeElement).toBe(field(fixture, 'sf-name'));
       expect(text(submit(fixture))).toBe('Bağla');
       expect(text(buttonIn(el(fixture), 'Vazgeç'))).toBe('Vazgeç');
@@ -111,7 +118,8 @@ describe('SystemForm', () => {
       for (const label of Array.from(el(fixture).querySelectorAll('label'))) {
         const box = el(fixture).querySelector('#' + label.htmlFor) as HTMLInputElement;
         expect(box, text(label)).not.toBeNull();
-        expect(box.getAttribute('autocomplete') ?? 'off', text(label)).toBe('off');
+        // the admin's own code is the one box the browser may fill in, from a message it was sent
+        expect(box.getAttribute('autocomplete') ?? 'off', text(label)).toBe(box.id === 'sf-admin-code' ? 'one-time-code' : 'off');
       }
       expect(field(fixture, 'sf-webhook').type).toBe('url');
       expect(field(fixture, 'sf-code').getAttribute('autocapitalize')).toBe('none');
@@ -285,7 +293,8 @@ describe('SystemForm', () => {
         expect(messagesIn(el(fixture))).toEqual([
           'Ad girin (en fazla 60 karakter).',
           'Talep türünü Türkçe, İngilizce ya da iki dilde girin (her biri en çok 60 karakter).',
-          'Kod 2 ile 40 karakter olmalı, harfle başlamalı: küçük harf, rakam, tire (ör. price-change).'
+          'Kod 2 ile 40 karakter olmalı, harfle başlamalı: küçük harf, rakam, tire (ör. price-change).',
+          'Altı haneli kodu girin.'
         ]);
         expect(document.activeElement).toBe(field(fixture, 'sf-name'));
       });
@@ -634,6 +643,81 @@ describe('SystemForm', () => {
     });
   });
 
+  describe('the admin\'s code', () => {
+    const codeBox = (fixture: ComponentFixture<unknown>) => field(fixture, 'sf-admin-code');
+
+    it('goes in the header of the connection, and not in the body', async () => {
+      const { fixture } = await render();
+      fillAdd(fixture, { adminCode: '135 790' });
+
+      press(fixture, submit(fixture));
+
+      const sent = call('POST', SYSTEMS);
+      expect(sent.request.headers.get('X-One-Time-Code')).toBe('135790');
+      expect(sent.request.body).toEqual({
+        name: 'Müşteri sistemi', requestTypeTr: 'Kredi limiti', requestTypeEn: 'Credit limit', code: 'credit-limit', webhookUrl: 'https://crm.sirket.com/hooks/approval'
+      });
+      await answer(sent, added(), CREATED);
+      await reload();
+    });
+
+    it('is not asked for to change a system that is there', async () => {
+      const { fixture } = await render({ system: crm });
+
+      expect(codeBox(fixture)).toBeNull();
+      press(fixture, submit(fixture));
+      const sent = call('PUT', `${SYSTEMS}/s-crm`);
+      expect(sent.request.headers.get('X-One-Time-Code')).toBeNull();
+      await answer(sent, crm);
+      await reload();
+    });
+
+    it('turns a code that is not six digits back, under the field, and sends nothing', async () => {
+      const { fixture } = await render();
+      fillAdd(fixture, { adminCode: '4829' });
+
+      press(fixture, submit(fixture));
+
+      backend.expectNone(r => r.method === 'POST');
+      expect(messagesIn(el(fixture))).toEqual(['Altı haneli kodu girin.']);
+      expect(codeBox(fixture).getAttribute('aria-describedby')).toBe('sf-admin-code-err');
+      expect(document.activeElement).toBe(codeBox(fixture));
+    });
+
+    it.each([
+      ['not accepted', { violation: 'CODE_REFUSED' }, FORBIDDEN, 'Kod kabul edilmedi.', ''],
+      ['used before', { violation: 'CODE_USED' }, FORBIDDEN, 'Bu kod kullanıldı. Sıradaki kodu girin.', ''],
+      ['turned down while code entry is closed', { violation: 'CODE_LOCKED' }, LOCKED, 'Çok sayıda hatalı kod girildi. Bir süre sonra yeniden deneyin.', '482913']
+    ])('keeps the form open for a code that was %s, says so under the field, and puts the cursor there', async (_, body, status, said, left) => {
+      const { fixture, told } = await render();
+      fillAdd(fixture);
+
+      press(fixture, submit(fixture));
+      await answer(call('POST', SYSTEMS), body, status);
+      fixture.detectChanges();
+
+      expect(alerts(el(fixture))).toEqual([said]);
+      expect(text(el(fixture).querySelector('#sf-admin-code-err'))).toBe(said);
+      expect(codeBox(fixture).value).toBe(left);
+      expect(codeBox(fixture).getAttribute('aria-invalid')).toBe('true');
+      expect(document.activeElement).toBe(codeBox(fixture));
+      expect(field(fixture, 'sf-code').value).toBe('credit-limit');
+      expect(told).toEqual({ added: [], saved: 0, closed: 0 });
+    });
+
+    it('shows the admin\'s code beside the field in the demo', async () => {
+      const loaded = TestBed.inject(AppConfig).load();
+      backend.expectOne('/api/config').flush({ demo: true });
+      await loaded;
+      const { fixture } = await render();
+
+      backend.expectOne(DEMO_CODE).flush({ code: '482913', validUntil: new Date(Date.now() + 20_000).toISOString() });
+      fixture.detectChanges();
+
+      expect(text(el(fixture).querySelector('g-code-field .demo'))).toBe('Demo kodu: 482 913');
+    });
+  });
+
   describe('a system that is there', () => {
     it('has what the system has, and tells the code without a box', async () => {
       const { fixture } = await render({ system: crm });
@@ -770,7 +854,7 @@ describe('SystemForm', () => {
 
     it('speaks it in the labels, in what it checks and in what it says of a refusal', async () => {
       const { fixture } = await render();
-      expect(labelsIn(el(fixture))).toEqual(['Name', 'Request type (Turkish)', 'Request type (English)', 'Code', 'Webhook URL (optional)']);
+      expect(labelsIn(el(fixture))).toEqual(['Name', 'Request type (Turkish)', 'Request type (English)', 'Code', 'Webhook URL (optional)', 'One-time code']);
       expect(text(submit(fixture))).toBe('Connect');
       expect(text(buttonIn(el(fixture), 'Back'))).toBe('Back');
 
@@ -778,7 +862,8 @@ describe('SystemForm', () => {
       expect(messagesIn(el(fixture))).toEqual([
         'Enter a name (at most 60 characters).',
         'Enter the request type in Turkish, in English or both (at most 60 characters each).',
-        'Use 2 to 40 characters, starting with a letter: lower-case letters, digits, hyphens (for example price-change).'
+        'Use 2 to 40 characters, starting with a letter: lower-case letters, digits, hyphens (for example price-change).',
+        'Enter the six-digit code.'
       ]);
 
       fillAdd(fixture, { code: 'trade-order', webhook: 'nope' });

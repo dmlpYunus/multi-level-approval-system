@@ -9,6 +9,9 @@
 .state.off, .demo { color: var(--g-muted); }
 .acts { display: flex; flex-wrap: wrap; gap: 6px; }
 .confirm { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+/* the question of an action that asks for the admin's code: the field, and what the server said of the code, across the actions, then the buttons */
+.confirm g-code-field, .confirm .err { flex: 1 1 100%; }
+.confirm .err { color: var(--g-no); font-size: 12.5px; font-weight: 600; }
 .rows { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--g-rule); }
 .rows li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; align-items: start; padding: 10px 16px; border-bottom: 1px solid var(--g-rule-soft); }
 .rows li:last-child { border-bottom: 0; }

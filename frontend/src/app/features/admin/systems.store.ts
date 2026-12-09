@@ -48,10 +48,10 @@ export class SystemsStore {
     }
   }
 
-  /** The system that was connected, with its key and its webhook secret to hand over. */
-  add(system: NewSystem): Promise<AddedSystem> {
+  /** The system that was connected with the admin's one-time code, with its key and its webhook secret to hand over. */
+  add(system: NewSystem, code: string): Promise<AddedSystem> {
     return this.mutate(async () => {
-      const added = await firstValueFrom(this.api.addSystem(system));
+      const added = await firstValueFrom(this.api.addSystem(system, code));
       void this.load();
       void this.types.refresh();
       return added;
@@ -66,10 +66,13 @@ export class SystemsStore {
     });
   }
 
-  /** The new key and the new webhook secret of the system, to hand over. The old ones are refused from now on. */
-  renewKey(id: string): Promise<RenewedKey> {
+  /**
+   * The new key and the new webhook secret of the system, given with the admin's one-time code, to hand over. The old
+   * ones are refused from now on.
+   */
+  renewKey(id: string, code: string): Promise<RenewedKey> {
     return this.mutate(async () => {
-      const renewed = await firstValueFrom(this.api.renewKey(id));
+      const renewed = await firstValueFrom(this.api.renewKey(id, code));
       void this.load();
       return renewed;
     });

@@ -4,7 +4,9 @@ import { AddedUser, AdminUser, NewUser, Role, UserChange } from '../../api/model
 import { I18n } from '../../core/i18n/i18n.service';
 import { MessageKey } from '../../core/i18n/tr';
 import { reasonOf, refusalText } from '../../core/refusal';
+import { CodeField } from '../../ui/code-field';
 import { FormChecks } from '../../ui/form-checks';
+import { AdminCode, roleAsksForCode } from './admin-code';
 import { UsersStore } from './users.store';
 
 /** What the server takes of a user, so that a 400 is rare: the limits of `UserRules` in the backend. */
@@ -16,17 +18,19 @@ const EMAIL = /^(?=.{1,120}$)[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[A-Za-z0-9!#$%&
 
 const ROLES: Role[] = ['TRADER', 'REQUESTER', 'APPROVER', 'ADMIN'];
 
-type Field = 'name' | 'username' | 'email' | 'phone' | 'role' | 'level';
+type Field = 'name' | 'username' | 'email' | 'phone' | 'role' | 'level' | 'admin-code';
 
 /**
  * The fields of a user: all of `NewUser` to add one, and those of `UserChange` for a person who is there, whose user
  * name and role are told and cannot be typed, as they never change. An approver has a level, from 1 to the highest
- * level that has a rule, and nobody else has one. What is wrong shows from the first try on, under its field; what the
- * server turns down shows in the words of this app (its own `detail` is English), under the user name when the user
- * name is taken and above the buttons otherwise.
+ * level that has a rule, and nobody else has one. Adding an approver or an admin takes the admin's one-time code, in a
+ * field under the others ({@link AdminCode}). What is wrong shows from the first try on, under its field; what the server
+ * turns down shows in the words of this app (its own `detail` is English), under the user name when the user name is
+ * taken, under the code when the code is turned down, and above the buttons otherwise.
  */
 @Component({
   selector: 'g-user-form',
+  imports: [CodeField],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <form #form class="g-form" novalidate (submit)="$event.preventDefault(); submit()">
@@ -84,6 +88,13 @@ type Field = 'name' | 'username' | 'email' | 'phone' | 'role' | 'level';
           </div>
         }
       </div>
+      @if (asksForCode()) {
+        <div class="field">
+          <g-code-field [id]="code.id" [(value)]="code.value" [invalid]="checks.invalid('admin-code') !== null || code.problem() !== null" errorId="uf-admin-code-err" />
+          @if (code.problemText(); as message) { <small class="err" id="uf-admin-code-err" role="alert">{{ i18n.t(message) }}</small> }
+          @else if (checks.shown()['admin-code']; as message) { <small class="err" id="uf-admin-code-err">{{ i18n.t(message) }}</small> }
+        </div>
+      }
       @if (checks.failure(); as message) { <p class="error" role="alert">{{ i18n.t(message) }}</p> }
       <div class="actions">
         <button type="submit" class="g-btn primary" [disabled]="store.busy()" [attr.aria-busy]="store.busy()">{{ i18n.t(user() ? 'common.save' : 'users.addSubmit') }}</button>
@@ -119,6 +130,12 @@ export class UserForm {
 
   /** An approver has a level, which a person who is there has by their role, and a new user by the role that is chosen. */
   protected readonly asksForLevel = computed(() => (this.user()?.role ?? this.role()) === 'APPROVER');
+  /** Adding an approver or an admin takes the admin's code; adding anyone else, or changing a person, does not. */
+  protected readonly asksForCode = computed(() => {
+    const role = this.role();
+    return !this.user() && role !== '' && roleAsksForCode(role);
+  });
+  protected readonly code = new AdminCode('uf-admin-code');
   protected readonly errors = computed(() => {
     const found: Partial<Record<Field, MessageKey>> = {};
     const name = this.name().trim();
@@ -132,6 +149,7 @@ export class UserForm {
     if (!EMAIL.test(this.email().trim())) found.email = 'users.errEmail';
     if (!PHONE.test(this.phone().trim())) found.phone = 'users.errPhone';
     if (this.asksForLevel() && !this.store.levels().includes(this.level() ?? 0)) found.level = 'users.errLevel';
+    if (this.asksForCode() && !this.code.complete()) found['admin-code'] = 'code.errLength';
     return found;
   });
 
@@ -162,15 +180,18 @@ export class UserForm {
 
   protected async submit(): Promise<void> {
     if (!this.checks.begin()) return;
+    const code = this.asksForCode() ? this.code.value() : undefined;
+    this.code.begin();
     try {
       const person = this.user();
       if (person) {
         await this.store.change(person.id, this.change());
         this.saved.emit();
       } else {
-        this.added.emit(await this.store.add(this.newUser()));
+        this.added.emit(await this.store.add(this.newUser(), code));
       }
     } catch (e) {
+      if (code && this.code.failed(e)) return;
       if (reasonOf(e) === 'USERNAME_TAKEN') {
         this.checks.taken.set(this.username().trim());
         this.checks.focusFirstError();

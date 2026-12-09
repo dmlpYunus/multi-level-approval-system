@@ -4,7 +4,9 @@ import { AddedSystem, AdminSystem, NewSystem, SystemChange } from '../../api/mod
 import { I18n } from '../../core/i18n/i18n.service';
 import { MessageKey } from '../../core/i18n/tr';
 import { reasonOf, refusalText } from '../../core/refusal';
+import { CodeField } from '../../ui/code-field';
 import { FormChecks } from '../../ui/form-checks';
+import { AdminCode } from './admin-code';
 import { SystemsStore } from './systems.store';
 
 /** What the server takes of a system, so that a 400 is rare: the limits of `ConnectedSystem` in the backend. */
@@ -49,16 +51,19 @@ const WEBHOOK = new RegExp(String.raw`^https?://${HOST}(?::[0-9]*)?(?:/${PATH})?
  */
 const WITH_USER = /^https?:\/\/[^/?#]*@/i;
 
-type Field = 'name' | 'type-tr' | 'type-en' | 'code' | 'webhook';
+type Field = 'name' | 'type-tr' | 'type-en' | 'code' | 'webhook' | 'admin-code';
 
 /**
  * The fields of a connected system: all of `NewSystem` to connect one, and those of `SystemChange` for a system that is
  * there, whose code is told and cannot be typed, as it never changes. The webhook is optional: blank, it is sent as
- * null. What is wrong shows from the first try on, under its field; what the server turns down shows in the words of this
- * app (its own `detail` is English), under the code when the code is taken and above the buttons otherwise.
+ * null. Connecting a system takes the admin's one-time code, in a field under the others ({@link AdminCode}); a change
+ * does not. What is wrong shows from the first try on, under its field; what the server turns down shows in the words of
+ * this app (its own `detail` is English), under the system's code when that code is taken, under the admin's code when it
+ * is turned down, and above the buttons otherwise.
  */
 @Component({
   selector: 'g-system-form',
+  imports: [CodeField],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <form #form class="g-form" novalidate (submit)="$event.preventDefault(); submit()">
@@ -101,6 +106,13 @@ type Field = 'name' | 'type-tr' | 'type-en' | 'code' | 'webhook';
           @if (checks.shown().webhook; as message) { <small class="err" id="sf-webhook-err">{{ i18n.t(message) }}</small> }
         </div>
       </div>
+      @if (!system()) {
+        <div class="field">
+          <g-code-field [id]="adminCode.id" [(value)]="adminCode.value" [invalid]="checks.invalid('admin-code') !== null || adminCode.problem() !== null" errorId="sf-admin-code-err" />
+          @if (adminCode.problemText(); as message) { <small class="err" id="sf-admin-code-err" role="alert">{{ i18n.t(message) }}</small> }
+          @else if (checks.shown()['admin-code']; as message) { <small class="err" id="sf-admin-code-err">{{ i18n.t(message) }}</small> }
+        </div>
+      }
       @if (checks.failure(); as message) { <p class="error" role="alert">{{ i18n.t(message) }}</p> }
       <div class="actions">
         <button type="submit" class="g-btn primary" [disabled]="store.busy()" [attr.aria-busy]="store.busy()">{{ i18n.t(system() ? 'common.save' : 'systems.addSubmit') }}</button>
@@ -131,6 +143,8 @@ export class SystemForm {
   protected readonly requestTypeEn = linkedSignal(() => this.system()?.requestTypeEn ?? '');
   protected readonly code = signal('');
   protected readonly webhook = linkedSignal(() => this.system()?.webhookUrl ?? '');
+  /** The admin's one-time code, which connecting a system takes (the system's own code is {@link code}). */
+  protected readonly adminCode = new AdminCode('sf-admin-code');
 
   protected readonly errors = computed(() => {
     const found: Partial<Record<Field, MessageKey>> = {};
@@ -150,6 +164,7 @@ export class SystemForm {
     const webhook = this.webhook().trim();
     if (webhook && WITH_USER.test(webhook)) found.webhook = 'systems.errWebhookUser';
     else if (webhook && !WEBHOOK.test(webhook)) found.webhook = 'systems.errWebhook';
+    if (!this.system() && !this.adminCode.complete()) found['admin-code'] = 'code.errLength';
     return found;
   });
 
@@ -163,15 +178,17 @@ export class SystemForm {
 
   protected async submit(): Promise<void> {
     if (!this.checks.begin()) return;
+    const connected = this.system();
+    this.adminCode.begin();
     try {
-      const connected = this.system();
       if (connected) {
         await this.store.change(connected.id, this.change());
         this.saved.emit();
       } else {
-        this.added.emit(await this.store.add(this.newSystem()));
+        this.added.emit(await this.store.add(this.newSystem(), this.adminCode.value()));
       }
     } catch (e) {
+      if (!connected && this.adminCode.failed(e)) return;
       if (reasonOf(e) === 'CODE_TAKEN') {
         this.checks.taken.set(this.code().trim());
         this.checks.focusFirstError();
