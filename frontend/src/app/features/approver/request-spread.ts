@@ -64,10 +64,13 @@ export class RequestSpread {
   protected readonly aboutOrder = computed(() => isOrder(this.approval().subject));
   protected readonly pending = computed(() => this.approval().status === 'PENDING_APPROVAL');
   protected readonly ref = computed(() => shortRef(this.approval().id));
-  protected readonly requester = computed(() => this.context()?.requester ?? this.users()[this.approval().requesterId] ?? null);
+  protected readonly requester = computed(() => {
+    const listed = this.users()[this.approval().requesterId] as UserSummary | undefined;
+    return this.context()?.requester ?? listed ?? null;
+  });
   protected readonly signals = computed(() => this.context()?.signals ?? []);
   protected readonly cautious = computed(() => this.signals().some(s => s.tone === 'warn'));
-  protected readonly strongest = computed(() => this.signals().find(s => s.tone === 'warn') ?? this.signals()[0] ?? null);
+  protected readonly strongest = computed(() => this.signals().find(s => s.tone === 'warn') ?? this.signals().at(0) ?? null);
   protected readonly rest = computed(() => this.signals().filter(s => s !== this.strongest()));
   protected readonly recent = computed(() => this.context()?.recent ?? []);
   protected readonly shownRecent = computed(() => (this.phone() ? this.recent().slice(0, 5) : this.recent()));

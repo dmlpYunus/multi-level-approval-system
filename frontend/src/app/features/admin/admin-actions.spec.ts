@@ -10,6 +10,7 @@ import { Auth } from '../../core/auth/auth.service';
 import { I18n } from '../../core/i18n/i18n.service';
 import { AdminActions } from './admin-actions';
 import { AdminStore } from './admin.store';
+import { Body } from '../../ui/page.testing';
 
 const BYPASS = '/api/approvals/r1/bypass';
 const DEMO_CODE = '/api/auth/code/demo';
@@ -44,7 +45,7 @@ describe('AdminActions', () => {
   const settle = () => new Promise(resolve => setTimeout(resolve));
 
   /** Answers the call the store has made to {@code url}. */
-  async function answer(url: string, body: unknown): Promise<void> {
+  async function answer(url: string, body: Body): Promise<void> {
     await settle();
     backend.expectOne(r => r.url === url).flush(body);
   }

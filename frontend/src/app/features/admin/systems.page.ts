@@ -69,11 +69,11 @@ const ASKING: Record<Action, { label: MessageKey; finish: MessageKey }> = {
             <g-code-field [id]="rows.code.id" [(value)]="rows.code.value" [invalid]="rows.code.invalid()" errorId="row-admin-code-error" (entered)="rows.code.complete() && finish(s, action)" />
             @if (rows.code.problemText(); as message) { <span class="err" id="row-admin-code-error" role="alert">{{ message }}</span> }
           }
-          <button type="button" class="g-btn-sm fill-no" [gJustAsked]="!rows.asksForCode(action)" [attr.data-focus]="rows.finishKey(action, s.id)" [disabled]="store.busy() || (rows.asksForCode(action) && !rows.code.complete())" (click)="finish(s, action)">{{ i18n.t(asking[action].finish) }}<span class="sr-only"> {{ s.name }}</span></button>
+          <button type="button" class="g-btn-sm fill-no" [gJustAsked]="!rows.asksForCode(action)" [attr.data-focus]="rows.finishKey(action, s.id)" [disabled]="store.busy() || (rows.asksForCode(action) && !rows.code.complete())" (click)="finish(s, action)">{{ i18n.t(asking(action).finish) }}<span class="sr-only"> {{ s.name }}</span></button>
           <button type="button" class="g-btn-sm" [disabled]="store.busy()" (click)="rows.back(s.id, action)">{{ i18n.t('common.back') }}<span class="sr-only"> {{ s.name }}</span></button>
         </span>
       } @else {
-        <button type="button" class="g-btn-sm" [attr.data-focus]="rows.buttonOf(action, s.id)" [disabled]="store.busy()" (click)="rows.ask(s.id, action)">{{ i18n.t(asking[action].label) }}<span class="sr-only"> {{ s.name }}</span></button>
+        <button type="button" class="g-btn-sm" [attr.data-focus]="rows.buttonOf(action, s.id)" [disabled]="store.busy()" (click)="rows.ask(s.id, action)">{{ i18n.t(asking(action).label) }}<span class="sr-only"> {{ s.name }}</span></button>
       }
     </ng-template>
     <section class="g-panel" aria-labelledby="systems-h">
@@ -145,7 +145,10 @@ export class SystemsPage {
   protected readonly trackById = trackById;
   protected readonly tableStyle = { 'table-layout': 'fixed', 'min-width': '1180px' };
 
-  protected readonly asking = ASKING;
+  /** The words of an action; a template hands the action over untyped. */
+  protected asking(action: Action): { label: MessageKey; finish: MessageKey } {
+    return ASKING[action];
+  }
   /**
    * The question that is open, with the admin's code for a new key and for opening a system again, what the server turned
    * the last action down for, and how it ended, for a reader of the screen. Kapat and Yeniden aç are one place on a row.

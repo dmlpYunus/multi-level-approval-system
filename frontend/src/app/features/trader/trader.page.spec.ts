@@ -11,6 +11,7 @@ import { NO_GUARD, guardDelay } from '../../ui/page.testing';
 import { OrderView } from '../../api/models';
 import { Live, LiveMessage } from '../../core/live.service';
 import { TraderPage } from './trader.page';
+import { Body } from '../../ui/page.testing';
 
 const pending: OrderView = {
   id: 'p1', traderId: 't', symbol: 'ASELS', side: 'BUY', quantity: 2000, price: 142.3, amount: 284600,
@@ -102,7 +103,7 @@ describe('TraderPage', () => {
     expect(resend.map((b: HTMLButtonElement) => b.textContent)).toEqual(['Yeniden gönder ASELS']);
   });
 
-  async function cancelRefused(problem: { status: number; body: unknown }) {
+  async function cancelRefused(problem: { status: number; body: Body }) {
     const fixture = await render();
     const click = (selector: string) => { (fixture.nativeElement.querySelector(selector) as HTMLButtonElement).click(); fixture.detectChanges(); };
     click('.js-cancel-p1');

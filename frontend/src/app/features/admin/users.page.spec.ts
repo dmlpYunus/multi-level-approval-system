@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AdminUser, PolicyView } from '../../api/models';
 import { AppConfig } from '../../core/app-config';
 import { Live } from '../../core/live.service';
-import { NO_GUARD, guardDelay, ROW_CODE, alerts, announced, answer, askAndFinish, buttonIn, buttonsIn, cellsOf, click, el, factsIn, field, finishers, headers, labelsIn, messagesIn, liveStub, onBackend, panel, pick, quiet, rowOf, rows, screen, settle, show, submit, text, type } from '../../ui/page.testing';
+import { Body, NO_GUARD, guardDelay, ROW_CODE, alerts, announced, answer, askAndFinish, buttonIn, buttonsIn, cellsOf, click, el, factsIn, field, finishers, headers, labelsIn, messagesIn, liveStub, onBackend, panel, pick, quiet, rowOf, rows, screen, settle, show, submit, text, type } from '../../ui/page.testing';
 import { UsersPage } from './users.page';
 import { UsersStore } from './users.store';
 
@@ -119,7 +119,7 @@ describe('UsersPage', () => {
   const reload = (fixture: ComponentFixture<unknown>, users: AdminUser[]) => reloadFrom(fixture, USERS, users);
 
   /** Answers the add that is on its way as the server does, and the list that is loaded after it. */
-  async function finishAdd(fixture: ComponentFixture<unknown>, added: unknown = { user: ayse, oneTimePassword: null }, list: AdminUser[] = IN_DEMO): Promise<void> {
+  async function finishAdd(fixture: ComponentFixture<unknown>, added: Body = { user: ayse, oneTimePassword: null }, list: AdminUser[] = IN_DEMO): Promise<void> {
     await answer(call('POST', USERS), added, CREATED);
     await reload(fixture, list);
   }

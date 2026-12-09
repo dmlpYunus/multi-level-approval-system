@@ -83,11 +83,11 @@ const ASKING: Record<Action, { label: MessageKey; finish: MessageKey }> = {
             <g-code-field [id]="rows.code.id" [(value)]="rows.code.value" [invalid]="rows.code.invalid()" errorId="row-admin-code-error" (entered)="rows.code.complete() && finish(u, action)" />
             @if (rows.code.problemText(); as message) { <span class="err" id="row-admin-code-error" role="alert">{{ message }}</span> }
           }
-          <button type="button" class="g-btn-sm fill-no" [gJustAsked]="!rows.asksForCode(action)" [attr.data-focus]="rows.finishKey(action, u.id)" [disabled]="store.busy() || (rows.asksForCode(action) && !rows.code.complete())" (click)="finish(u, action)">{{ i18n.t(asking[action].finish) }}<span class="sr-only"> {{ u.displayName }}</span></button>
+          <button type="button" class="g-btn-sm fill-no" [gJustAsked]="!rows.asksForCode(action)" [attr.data-focus]="rows.finishKey(action, u.id)" [disabled]="store.busy() || (rows.asksForCode(action) && !rows.code.complete())" (click)="finish(u, action)">{{ i18n.t(asking(action).finish) }}<span class="sr-only"> {{ u.displayName }}</span></button>
           <button type="button" class="g-btn-sm" [disabled]="store.busy()" (click)="rows.back(u.id, action)">{{ i18n.t('common.back') }}<span class="sr-only"> {{ u.displayName }}</span></button>
         </span>
       } @else {
-        <button type="button" class="g-btn-sm" [attr.data-focus]="rows.buttonOf(action, u.id)" [disabled]="store.busy()" (click)="rows.ask(u.id, action)">{{ i18n.t(asking[action].label) }}<span class="sr-only"> {{ u.displayName }}</span></button>
+        <button type="button" class="g-btn-sm" [attr.data-focus]="rows.buttonOf(action, u.id)" [disabled]="store.busy()" (click)="rows.ask(u.id, action)">{{ i18n.t(asking(action).label) }}<span class="sr-only"> {{ u.displayName }}</span></button>
       }
     </ng-template>
     <section class="g-panel" aria-labelledby="users-h">
@@ -176,7 +176,10 @@ export class UsersPage {
   /** Outside the demo, people finish a first login, and passwords and phones are reset; a server that could not say is taken for outside it. */
   protected readonly inDemo = computed(() => this.config.demo() === true);
   protected readonly tableStyle = computed(() => ({ 'table-layout': 'fixed', 'min-width': this.inDemo() ? '1080px' : '1210px' }));
-  protected readonly asking = ASKING;
+  /** The words of an action; a template hands the action over untyped. */
+  protected asking(action: Action): { label: MessageKey; finish: MessageKey } {
+    return ASKING[action];
+  }
   /** The admin who is signed in, whose own row offers no Kapat and no Şifreyi sıfırla. */
   protected readonly me = computed(() => this.auth.user()?.id);
   /**

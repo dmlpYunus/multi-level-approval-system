@@ -7,6 +7,9 @@ import { vi } from 'vitest';
 import { LiveMessage } from '../core/live.service';
 import { JUST_ASKED_MS } from './just-asked';
 
+/** What a test answers a call with. */
+export type Body = object | string | number | boolean | null;
+
 /**
  * What the specs of the screens (the admin pages of users, of systems and of the level rules and the forms of each, and the
  * steps of the first login) do alike: read what a screen shows, press its buttons, type in its fields, choose and tick, and
@@ -96,7 +99,7 @@ export function tick(fixture: ComponentFixture<unknown>, id: string, ticked: boo
 export const submit = (fixture: ComponentFixture<unknown>) => panel(fixture)!.querySelector('button[type="submit"]') as HTMLButtonElement;
 
 /** Answers a call, and lets what follows from it happen. */
-export async function answer(request: TestRequest, body: unknown, status?: { status: number; statusText: string }): Promise<void> {
+export async function answer(request: TestRequest, body: Body, status?: { status: number; statusText: string }): Promise<void> {
   request.flush(body, status);
   await settle();
 }
@@ -174,7 +177,7 @@ export function onBackend(backend: () => HttpTestingController) {
   const call = (method: string, url: string): TestRequest => backend().expectOne(r => r.method === method && r.url === url);
 
   /** The list a screen loads again after a change, which the server answers with {@code body}. */
-  async function reload(fixture: ComponentFixture<unknown>, url: string, body: unknown): Promise<void> {
+  async function reload(fixture: ComponentFixture<unknown>, url: string, body: Body): Promise<void> {
     await settle();
     call('GET', url).flush(body);
     await show(fixture);

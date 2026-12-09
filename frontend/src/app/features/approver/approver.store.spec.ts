@@ -8,6 +8,7 @@ import { ApprovalView, OrderView, RequesterContext } from '../../api/models';
 import { Auth } from '../../core/auth/auth.service';
 import { QueueCount } from '../../core/queue-count';
 import { ApproverStore } from './approver.store';
+import { Body } from '../../ui/page.testing';
 
 function request(id: string, subject: ApprovalView['subject'], title: string): ApprovalView {
   return {
@@ -48,7 +49,7 @@ describe('ApproverStore', () => {
   const sent = (url: string) => backend.match(r => r.url === url);
 
   /** Answers the request the store has made to {@code url}. */
-  async function answer(url: string, body: unknown): Promise<void> {
+  async function answer(url: string, body: Body): Promise<void> {
     await settle();
     backend.expectOne(r => r.url === url).flush(body);
   }

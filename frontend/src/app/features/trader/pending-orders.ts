@@ -38,7 +38,7 @@ export class PendingOrders {
   protected readonly cancelProblem = signal<'late' | 'failed' | null>(null);
   protected readonly selected = computed(() => {
     const pending = this.store.pending();
-    return pending.find(o => o.id === this.selectedId()) ?? pending[0] ?? null;
+    return pending.find(o => o.id === this.selectedId()) ?? pending.at(0) ?? null;
   });
 
   /** Asking puts focus on the confirm button; going back returns it to İptal et. */

@@ -9,7 +9,7 @@ import { AdminSystem } from '../../api/models';
 import { I18n } from '../../core/i18n/i18n.service';
 import { Live } from '../../core/live.service';
 import { RequestTypes } from '../../core/request-types';
-import { NO_GUARD, guardDelay, ROW_CODE, alerts, announced, answer, askAndFinish, buttonIn, buttonsIn, cellsOf, click, el, factsIn, field, finishers, headers, labelsIn, messagesIn, liveStub, onBackend, panel, quiet, rowOf, rows, screen, settle, show, submit, text, type } from '../../ui/page.testing';
+import { Body, NO_GUARD, guardDelay, ROW_CODE, alerts, announced, answer, askAndFinish, buttonIn, buttonsIn, cellsOf, click, el, factsIn, field, finishers, headers, labelsIn, messagesIn, liveStub, onBackend, panel, quiet, rowOf, rows, screen, settle, show, submit, text, type } from '../../ui/page.testing';
 import { SystemsPage } from './systems.page';
 import { SystemsStore } from './systems.store';
 
@@ -109,7 +109,7 @@ describe('SystemsPage', () => {
   const reload = (fixture: ComponentFixture<unknown>, systems: AdminSystem[]) => reloadFrom(fixture, SYSTEMS, systems);
 
   /** Answers the add that is on its way as the server does, and the list that is loaded after it. */
-  async function finishAdd(fixture: ComponentFixture<unknown>, added: unknown = ADDED, list: AdminSystem[] = IN_DEMO): Promise<void> {
+  async function finishAdd(fixture: ComponentFixture<unknown>, added: Body = ADDED, list: AdminSystem[] = IN_DEMO): Promise<void> {
     await answer(call('POST', SYSTEMS), added, CREATED);
     await reload(fixture, list);
   }

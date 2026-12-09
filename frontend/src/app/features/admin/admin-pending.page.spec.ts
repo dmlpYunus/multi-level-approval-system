@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApprovalView, OrderView, RequesterContext, UserSummary } from '../../api/models';
 import { AppConfig } from '../../core/app-config';
 import { AdminPendingPage } from './admin-pending.page';
+import { Body } from '../../ui/page.testing';
 
 function request(id: string, subject: ApprovalView['subject'], title: string): ApprovalView {
   return {
@@ -57,7 +58,7 @@ describe('AdminPendingPage', () => {
   const settle = () => new Promise(resolve => setTimeout(resolve));
 
   /** Answers the request the page's store has made to {@code url}. */
-  async function answer(url: string, body: unknown): Promise<void> {
+  async function answer(url: string, body: Body): Promise<void> {
     await settle();
     backend.expectOne(r => r.url === url).flush(body);
   }

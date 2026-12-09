@@ -4,13 +4,15 @@ import { homeRedirect, roleGuard, setupGuard } from './core/auth/role.guard';
 import { LoginPage } from './features/login/login.page';
 import { AppShell } from './shell/app-shell';
 
+const idOf = (segment: UrlSegment | undefined): Record<string, UrlSegment> => (segment ? { id: segment } : {});
+
 /**
  * /approvals and /approvals/:id are one route, so going from the queue to a request keeps the desk (and its store)
  * instead of building the page again; the page reads the id as an input.
  */
 export const approvalsMatcher: UrlMatcher = (segments: UrlSegment[]) =>
   segments[0]?.path === 'approvals' && segments.length <= 2
-    ? { consumed: segments, posParams: segments[1] ? { id: segments[1] } : {} }
+    ? { consumed: segments, posParams: idOf(segments[1]) }
     : null;
 
 export const routes: Routes = [
