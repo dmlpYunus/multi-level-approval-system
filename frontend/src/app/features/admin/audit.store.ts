@@ -58,13 +58,15 @@ export class AuditStore {
   /** The latest page, kept joined to older pages already loaded; or every entry of the chosen request. */
   async load(): Promise<void> {
     const request = this.request();
-    const current = this.latest.begin();
+    const load = this.latest.begin();
+    // for another request than the one now shown, the load counts for nothing
+    const live = () => request === this.request() && load.live();
     try {
       const page = await firstValueFrom(request ? this.api.auditOf(request) : this.api.audit());
       await this.directory.know(page.map(e => e.actorId));
       await this.loadSubjects(request ? [...page].reverse() : this.joined(page));
       // a newer load applied meanwhile, or the admin chose another request
-      if (request !== this.request() || !current()) return;
+      if (!live() || !load.apply()) return;
       // joined only now, so that an older page that landed meanwhile is kept
       const entries = request ? [...page].reverse() : this.joined(page);
       this.entries.set(entries);
@@ -72,9 +74,9 @@ export class AuditStore {
       else if (entries.length === page.length) this.more.set(page.length === PAGE);
       this.failed.set(false);
     } catch {
-      if (current()) this.failed.set(true);
+      if (live()) this.failed.set(true);
     } finally {
-      if (current()) this.loaded.set(true);
+      if (live()) this.loaded.set(true);
     }
   }
 

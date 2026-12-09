@@ -15,13 +15,20 @@ export class Latest {
     inject(DestroyRef).onDestroy(() => { this.open = false; });
   }
 
-  /** Starts a load. The returned check says whether its answer may be applied; a yes makes it the last applied. */
-  begin(): () => boolean {
+  /**
+   * Starts a load. Its ticket says with {@code live()} whether the load is still worth going on with, and with
+   * {@code apply()}, called where the state is written, whether its answer may be applied; a yes makes it the last applied.
+   */
+  begin(): { live: () => boolean; apply: () => boolean } {
     const mine = ++this.sequence;
-    return () => {
-      if (!this.open || mine < this.applied) return false;
-      this.applied = mine;
-      return true;
+    const live = () => this.open && mine >= this.applied;
+    return {
+      live,
+      apply: () => {
+        if (!live()) return false;
+        this.applied = mine;
+        return true;
+      }
     };
   }
 }

@@ -27,18 +27,18 @@ export class MyRequestsStore {
   }
 
   async load(): Promise<void> {
-    const current = this.latest.begin();
+    const load = this.latest.begin();
     try {
       const rows = await firstValueFrom(this.api.myRequests());
       // the names come first, so that the rows are never shown with a type's code
       await this.types.ensure(rows.map(r => r.type));
-      if (!current()) return;
+      if (!load.apply()) return;
       this.rows.set(rows);
       this.failed.set(false);
     } catch {
-      if (current()) this.failed.set(true);
+      if (load.live()) this.failed.set(true);
     } finally {
-      if (current()) this.loaded.set(true);
+      if (load.live()) this.loaded.set(true);
     }
   }
 }

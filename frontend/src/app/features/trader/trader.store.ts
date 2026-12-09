@@ -26,16 +26,16 @@ export class TraderStore {
   }
 
   async load(): Promise<void> {
-    const current = this.latest.begin();
+    const load = this.latest.begin();
     try {
       const orders = await firstValueFrom(this.api.myOrders());
-      if (!current()) return;
+      if (!load.apply()) return;
       this.orders.set(orders);
       this.failed.set(false);
     } catch {
-      if (current()) this.failed.set(true);
+      if (load.live()) this.failed.set(true);
     } finally {
-      if (current()) this.loaded.set(true);
+      if (load.live()) this.loaded.set(true);
     }
   }
 

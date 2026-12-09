@@ -75,9 +75,9 @@ export class ApproverStore {
    * the store was destroyed applies nothing, neither rows nor the queue count.
    */
   async load(): Promise<void> {
-    const current = this.latest.begin();
+    const load = this.latest.begin();
     const token = this.auth.token();
-    const live = () => current() && this.auth.token() === token;
+    const live = () => load.live() && this.auth.token() === token;
     try {
       const [queue, decided] = await Promise.all([
         firstValueFrom(this.api.pendingForMe()), firstValueFrom(this.api.decidedSince(this.decidedSince))
@@ -89,7 +89,7 @@ export class ApproverStore {
       if (!live()) return;
       const extra = await this.subjects.kept(this.focus(), [...queue, ...decided], this.find(this.focus())?.approval ?? null);
       if (extra) await this.directory.know(peopleOf([extra]));
-      if (!live()) return;
+      if (!live() || !load.apply()) return;
       // set together, so the request on screen never drops out between two lists
       this.queue.set(queue);
       this.queueCount.count.set(queue.length);

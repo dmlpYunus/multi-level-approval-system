@@ -39,25 +39,25 @@ export class AdminStore {
 
   /** Loads the pending list. Only the newest load applies its answer. */
   async load(): Promise<void> {
-    const current = this.latest.begin();
+    const load = this.latest.begin();
     try {
       const pending = await firstValueFrom(this.api.allPending());
-      if (!current()) return;
+      if (!load.live()) return;
       await this.directory.know(peopleOf(pending));
-      if (!current()) return;
+      if (!load.live()) return;
       await this.subjects.load(pending);
-      if (!current()) return;
+      if (!load.live()) return;
       const extra = await this.subjects.kept(this.focus(), pending, this.find(this.focus())?.approval ?? null);
       if (extra) await this.directory.know(peopleOf([extra]));
-      if (!current()) return;
+      if (!load.apply()) return;
       // set together, so the request on screen never drops out
       this.pending.set(pending);
       this.extra.set(extra);
       this.failed.set(false);
     } catch {
-      if (current()) this.failed.set(true);
+      if (load.live()) this.failed.set(true);
     } finally {
-      if (current()) this.loaded.set(true);
+      if (load.live()) this.loaded.set(true);
     }
   }
 
