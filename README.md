@@ -274,7 +274,7 @@ Pass `body` as the bytes received, before any JSON parsing.
 
 **The address holds no secret.** The receiver knows the gate by the signature. A webhook address is shown on the list of systems and kept in the audit trail, so one with a user name or a password is refused, and a secret in its query string, which cannot be told from an ordinary parameter, would be shown and kept the same.
 
-The demo systems have no webhook address. To try one, connect a system of your own as the admin under Connected systems, with your receiver's address: its key and its webhook signing secret are shown that once, and the key works with the commands above. The backend runs in a container, so with Docker Desktop a receiver on your own machine is at `http://host.docker.internal:<port>/…`.
+The demo systems have no webhook address. To try one, connect a system of your own as the admin under Connected systems, with your receiver's address: its key and its webhook signing secret are shown that once, and the key works with the commands above. The backend runs in a container, so with Docker Desktop a receiver on your own machine is at `http://host.docker.internal:<port>/…`. The gate does not call a private address: `localhost`, a loopback, private, link-local or multicast address, or a name that resolves to one, which is refused when the system is saved or, for a name, when the webhook is sent. Set `WEBHOOK_ALLOW_PRIVATE=true` for receivers on your own machine or network, such as this one.
 
 ### Read every event: Kafka
 
@@ -795,6 +795,7 @@ All settings come from environment variables; `.env.example` lists them with the
 | `MAIL_FROM` | unset | The address e-mails are sent from, such as `Approvals <approvals@example.com>`; needed with `MAIL_HOST` |
 | `SMS_WEBHOOK_URL` | unset | Where every SMS is `POST`ed; a sender of your own can replace it |
 | `SMS_WEBHOOK_TOKEN` | unset | Sent as `Authorization: Bearer <token>` when set |
+| `WEBHOOK_ALLOW_PRIVATE` | `false` | `true` lets the webhooks of connected systems go to private addresses, such as a receiver on your own machine or network. `false` refuses `localhost`, loopback, private, link-local and multicast addresses, and any name that resolves to one |
 | `WEB_PORT`, `BACKEND_PORT` | `4200`, `8080` | The host ports of the web app and the API in `docker-compose.yml` |
 | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | `localhost`, `5432`, `approval`, `approval`, `approval` | PostgreSQL. `docker-compose.yml`'s backend always connects to its own `postgres` service, and `DB_PORT` is that service's host port |
 | `KAFKA_BOOTSTRAP_SERVERS`, `KAFKA_PORT` | `localhost:9092`, `9092` | Kafka, for a backend run on the host, and the host port Kafka is published on |

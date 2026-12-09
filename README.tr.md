@@ -274,7 +274,7 @@ def verify(secret: str, headers, body: bytes, tolerance=5 * 60) -> bool:
 
 **Adres gizli bilgi taşımaz.** Alıcı onay kapısını imzadan tanır. Webhook adresi sistemler listesinde gösterilir ve denetim kaydında saklanır; bu yüzden kullanıcı adı ya da şifre içeren bir adres reddedilir. Sorgu dizesindeki (query string) bir gizli bilgi ise sıradan bir parametreden ayırt edilemez; o da aynı şekilde gösterilir ve saklanır.
 
-Demo sistemlerinin webhook adresi yoktur. Bir webhook denemek için yönetici olarak Bağlı sistemler altında, alıcınızın adresiyle kendi sisteminizi bağlayın: sistemin anahtarı ve webhook imza sırrı o bir kez gösterilir; anahtar yukarıdaki komutlarla çalışır. Backend bir container'da çalışır; bu yüzden Docker Desktop ile kendi makinenizdeki bir alıcının adresi `http://host.docker.internal:<port>/…` olur.
+Demo sistemlerinin webhook adresi yoktur. Bir webhook denemek için yönetici olarak Bağlı sistemler altında, alıcınızın adresiyle kendi sisteminizi bağlayın: sistemin anahtarı ve webhook imza sırrı o bir kez gösterilir; anahtar yukarıdaki komutlarla çalışır. Backend bir container'da çalışır; bu yüzden Docker Desktop ile kendi makinenizdeki bir alıcının adresi `http://host.docker.internal:<port>/…` olur. Onay kapısı özel bir adrese çağrı yapmaz: `localhost`, loopback, özel ağ, link-local ya da multicast adresleri ve bunlardan birine çözümlenen adlar, sistem kaydedilirken ya da (ad ise) webhook gönderilirken reddedilir. Kendi makinenizdeki ya da ağınızdaki alıcılar için, bunun gibi, `WEBHOOK_ALLOW_PRIVATE=true` verin.
 
 ### Her olayı okuyun: Kafka
 
@@ -795,6 +795,7 @@ Tüm ayarlar ortam değişkenlerinden okunur; `.env.example` hepsini varsayılan
 | `MAIL_FROM` | verilmemiş | E-postaların gönderildiği adres, örneğin `Approvals <approvals@example.com>`; `MAIL_HOST` ile birlikte gerekir |
 | `SMS_WEBHOOK_URL` | verilmemiş | Her SMS'in `POST` edildiği adres; yerine kendi göndericiniz geçebilir |
 | `SMS_WEBHOOK_TOKEN` | verilmemiş | Verilirse `Authorization: Bearer <token>` olarak gönderilir |
+| `WEBHOOK_ALLOW_PRIVATE` | `false` | `true`, bağlı sistemlerin webhook'larının özel adreslere, örneğin kendi makinenizdeki ya da ağınızdaki bir alıcıya gitmesine izin verir. `false`, `localhost`, loopback, özel ağ, link-local ve multicast adreslerini ve bunlardan birine çözümlenen her adı reddeder |
 | `WEB_PORT`, `BACKEND_PORT` | `4200`, `8080` | `docker-compose.yml`'de web uygulamasının ve API'nin ana makinedeki portları |
 | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | `localhost`, `5432`, `approval`, `approval`, `approval` | PostgreSQL. `docker-compose.yml`'deki backend her zaman kendi `postgres` servisine bağlanır; `DB_PORT` o servisin ana makinedeki portudur |
 | `KAFKA_BOOTSTRAP_SERVERS`, `KAFKA_PORT` | `localhost:9092`, `9092` | Makinenizde çalışan bir backend için Kafka ve Kafka'nın ana makinede yayınlandığı port |

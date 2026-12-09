@@ -34,11 +34,11 @@ import java.util.UUID;
  * which tells a person that a message was written for them, is sent by {@link MessagePlanner}, after it has committed
  * the message.
  * <p>
- * The listeners are {@code @Async @TransactionalEventListener}, not {@code @ApplicationModuleListener}: that would hold a
- * pooled database connection in a transaction of its own while a send to a slow browser blocks. A listener that reads
- * the database before it sends, such as {@link ApprovalService#eligibleApprovers}, does so in the short transaction of
- * that call, and the send is made outside any. A live message is a push the app can do without, as it loads the lists
- * again when it opens, so a send that fails is not made again.
+ * The listeners are {@code @Async @TransactionalEventListener}, not {@code @ApplicationModuleListener}: that would
+ * hold a pooled database connection in a transaction of its own while a send to a slow browser blocks. A listener that
+ * reads the database before it sends, such as {@link ApprovalService#eligibleApprovers}, does so in the short
+ * transaction of that call, and the send is made outside any. A live message is a push the app can do without, as it
+ * loads the lists again when it opens, so a send that fails is not made again.
  */
 @Component
 class LiveMessages {

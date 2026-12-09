@@ -129,6 +129,7 @@ class SystemAdministration {
 	 */
 	SystemAdminView change(UUID adminId, UUID id, SystemChange change) {
 		requireNotADemoSystem(id);
+		registry.requireAllowedWebhook(change.webhookUrl());
 		ConnectedSystem system = locked(id);
 		List<Change> changes = system.change(change.name(), change.requestTypeTr(), change.requestTypeEn(),
 				change.webhookUrl());

@@ -99,6 +99,10 @@ app:
     # answered with anything but 2xx is sent again with the events that did not reach a listener, see
     # events.resubmission.
     timeout: 10s
+    # Whether a webhook may go to a private address: localhost, a loopback, private, link-local or multicast address, or
+    # a name that resolves to one. Off, so that an address typed in by an admin cannot make the gate call what only the
+    # gate can reach. Turn it on when the receivers are on the gate's own network
+    allow-private: ${WEBHOOK_ALLOW_PRIVATE:false}
   notifications:
     # The web app's address, which the links in e-mails and SMS messages open; a trailing / is dropped
     app-url: ${APP_URL:http://localhost:4200}

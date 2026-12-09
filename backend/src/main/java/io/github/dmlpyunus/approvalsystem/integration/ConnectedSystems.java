@@ -3,6 +3,7 @@ package io.github.dmlpyunus.approvalsystem.integration;
 import io.github.dmlpyunus.approvalsystem.secrets.SecretCipher;
 import org.hibernate.exception.ConstraintViolationException;
 import org.hibernate.exception.ConstraintViolationException.ConstraintKind;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -60,6 +61,10 @@ public class ConnectedSystems {
 	private final SecretCipher cipher;
 	private final Clock clock;
 
+	/** {@code app.webhooks.allow-private}: whether a webhook address may be a private one. */
+	@Value("${app.webhooks.allow-private:false}")
+	private boolean allowPrivateWebhooks;
+
 	ConnectedSystems(ConnectedSystemRepository systems, SecretCipher cipher, Clock clock) {
 		this.systems = systems;
 		this.cipher = cipher;
@@ -106,12 +111,26 @@ public class ConnectedSystems {
 		if (systems.existsById(id)) {
 			throw new IllegalArgumentException("There is a connected system " + id + " already");
 		}
+		requireAllowedWebhook(webhookUrl);
 		ConnectedSystem system = ConnectedSystem.register(id, name, requestTypeTr, requestTypeEn, code, webhookUrl,
 				SystemKey.hash(key), cipher.encrypt(webhookSecret), clock.instant());
 		if (systems.existsByCode(code)) {
 			throw codeTaken();
 		}
 		save(system);
+	}
+
+	/**
+	 * Refuses a webhook address that is a private one, written as a literal IP address or as {@code localhost}, unless
+	 * {@code app.webhooks.allow-private} allows it. A name that resolves to one is refused when the webhook is sent.
+	 *
+	 * @throws IllegalArgumentException when the address is refused
+	 */
+	void requireAllowedWebhook(URI webhookUrl) {
+		if (!allowPrivateWebhooks && webhookUrl != null && WebhookAddress.isPrivateLiteral(webhookUrl)) {
+			throw new IllegalArgumentException("The webhook address must not be a private address: the host is "
+					+ "localhost or a loopback, private, link-local or multicast address");
+		}
 	}
 
 	private void save(ConnectedSystem system) {

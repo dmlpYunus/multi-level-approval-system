@@ -20,7 +20,8 @@ import java.util.UUID;
 
 @Tag(name = "Account setup", description = "A person's first login: a password of their own, and a phone for one-time "
 		+ "codes. A refusal names its reason in its problem detail: NO_ACCOUNT (401), WRONG_PASSWORD, CODE_REFUSED and "
-		+ "CODE_USED (403), CODE_LOCKED (429), and DEMO_DATA, CODE_LINKED, CODE_NOT_FOR_ROLE and CODE_SETUP_RACE (409). Choosing a password with a "
+		+ "CODE_USED (403), CODE_LOCKED (429), and DEMO_DATA, CODE_LINKED, CODE_NOT_FOR_ROLE and CODE_SETUP_RACE "
+		+ "(409). Choosing a password with a "
 		+ "one-time password whose time is over is refused as at a login: ONE_TIME_PASSWORD_EXPIRED (401).")
 @RestController
 @RequestMapping("/api/auth")
