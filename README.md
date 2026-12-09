@@ -678,7 +678,7 @@ Swagger UI at `/swagger-ui.html` describes each endpoint with its request, its a
 | `GET` | `/api/approvals/{id}` | staff | A request and its progress; votes appear once the caller has decided |
 | `POST` | `/api/approvals/{id}/approve` | approver | Approve, with an optional reason and, where the level asks, a code: `204` |
 | `POST` | `/api/approvals/{id}/reject` | approver | Reject, with an optional reason: `204` |
-| `GET` | `/api/approvals?status=` | admin | Every request with a status, the most urgent first |
+| `GET` | `/api/approvals?status=` | admin | The newest 200 requests with a status: pending ones the most urgent first, the others the newest first |
 | `POST` | `/api/approvals/{id}/bypass` | admin | Approve alone, with a reason and a code: `204` |
 | `POST` | `/api/approvals/{id}/admin-reject` | admin | Reject alone, with a reason: `204` |
 | `GET` | `/api/policies` | staff | Every severity level and its rule |

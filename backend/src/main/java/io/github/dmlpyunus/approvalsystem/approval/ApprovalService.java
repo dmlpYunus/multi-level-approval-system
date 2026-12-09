@@ -30,6 +30,9 @@ import java.util.stream.Stream;
 @Transactional
 public class ApprovalService {
 
+	/** The most requests {@link #withStatus} answers: the newest ones. */
+	static final int STATUS_LIST_SIZE = 200;
+
 	private static final Logger log = LoggerFactory.getLogger(ApprovalService.class);
 
 	private final ApprovalRequestRepository requests;
@@ -151,16 +154,18 @@ public class ApprovalService {
 
 	/**
 	 * Reminds the approvers who have not decided of every pending request whose first or second reminder is due, once
-	 * each, and each request in a transaction of its own, see {@link #eachOnItsOwn}. Returns the requests that published
-	 * a reminder: one with nobody awaiting is marked, and not named. Opens transactions of its own, so call it outside
-	 * one: a transaction of the caller is suspended, not joined.
+	 * each, and each request in a transaction of its own, see {@link #eachOnItsOwn}. Only those requests are read, see
+	 * {@link ApprovalRequestRepository#findIdsWithAReminderDue}. Returns the requests that published a reminder: one
+	 * with nobody awaiting is marked, and not named. Opens transactions of its own, so call it outside one: a
+	 * transaction of the caller is suspended, not joined.
 	 */
 	@Transactional(propagation = Propagation.NOT_SUPPORTED)
 	public List<RequestId> remindDue() {
 		Instant now = clock.instant();
-		List<RequestId> candidates = transactions.execute(status -> ids(
-				requests.findByStatusAndSecondRemindedAtIsNull(ApprovalStatus.PENDING_APPROVAL)));
-		return eachOnItsOwn(candidates, id -> remind(id, now));
+		List<RequestId> due = transactions.execute(status -> requests.findIdsWithAReminderDue(now).stream()
+			.map(RequestId::new)
+			.toList());
+		return eachOnItsOwn(due, id -> remind(id, now));
 	}
 
 	/** Pending requests that {@code approver} may still decide on, the most urgent first. */
@@ -181,10 +186,17 @@ public class ApprovalService {
 			.toList();
 	}
 
-	/** Every request with {@code status}, the most urgent first. */
+	/**
+	 * The newest {@value #STATUS_LIST_SIZE} requests with {@code status}, by submission: pending ones the most urgent
+	 * first, the others the newest first.
+	 */
 	@Transactional(readOnly = true)
 	public List<ApprovalView> withStatus(ApprovalStatus status) {
-		return requests.findByStatusOrderByDeadline(status).stream().map(request -> view(request, null, true)).toList();
+		List<ApprovalRequest> newest = requests.findByStatusOrderBySubmittedAtDesc(status, Limit.of(STATUS_LIST_SIZE));
+		Stream<ApprovalRequest> listed = status == ApprovalStatus.PENDING_APPROVAL
+				? newest.stream().sorted(Comparator.comparing(ApprovalRequest::deadline))
+				: newest.stream();
+		return listed.map(request -> view(request, null, true)).toList();
 	}
 
 	/**
@@ -344,7 +356,8 @@ public class ApprovalService {
 	/**
 	 * Marks the reminder of the request that is due, and publishes it. Returns whether it published one. The mark is
 	 * written on its own, see {@link ApprovalRequestRepository#markReminder}: when another run made the reminder
-	 * meanwhile, or the request was settled, nothing is published.
+	 * meanwhile, or the request changed since it was read here, as a decision changes it, nothing is published. A
+	 * request that is still pending is then reminded by the next run, which reads who is awaited then.
 	 */
 	private boolean remind(RequestId id, Instant now) {
 		ApprovalRequest request = load(id);

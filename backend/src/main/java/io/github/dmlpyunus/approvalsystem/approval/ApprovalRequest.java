@@ -337,6 +337,11 @@ public class ApprovalRequest {
 		return secondRemindedAt;
 	}
 
+	/** The version the request was read at: every change that is saved raises it, and a reminder's mark does not. */
+	long version() {
+		return version;
+	}
+
 	public RequestId id() {
 		return new RequestId(id);
 	}

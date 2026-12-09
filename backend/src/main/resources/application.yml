@@ -9,10 +9,17 @@ spring:
     open-in-view: false
     hibernate:
       ddl-auto: validate
+    properties:
+      hibernate:
+        # The collections of the requests in a list are read for up to 64 requests at a time, not request by request
+        default_batch_fetch_size: 64
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
   modulith:
     events:
+      # A publication is deleted once its listener has the event, so the table keeps only what is on its way, failed
+      # or given up on, and does not grow with every event
+      completion-mode: delete
       # An event that a stop left on its way to a listener is marked failed after these times, and so handed over
       # again by app.events.resubmission. An event waits a moment for its listener's thread, and a listener takes far
       # less than five minutes, its own timeouts included.

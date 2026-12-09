@@ -302,9 +302,12 @@ class WebhookTests {
 		return webhookPublications(request, "status = 'FAILED'") == 1;
 	}
 
-	/** Whether the request's webhook was delivered, as far as the event publication registry knows. */
+	/**
+	 * Whether the request's webhook was delivered, as far as the event publication registry knows: the registry deletes
+	 * a publication once its listener has it. Asked after the decision, which stored the publication.
+	 */
 	private boolean delivered(RequestId request) {
-		return webhookPublications(request, "completion_date IS NOT NULL") == 1;
+		return webhookPublications(request, "TRUE") == 0;
 	}
 
 	private int webhookPublications(RequestId request, String condition) {

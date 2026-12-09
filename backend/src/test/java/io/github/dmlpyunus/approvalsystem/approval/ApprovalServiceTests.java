@@ -1,5 +1,6 @@
 package io.github.dmlpyunus.approvalsystem.approval;
 
+import static io.github.dmlpyunus.approvalsystem.LockWaits.awaitAWaiterBehindThisTransaction;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -11,7 +12,10 @@ import io.github.dmlpyunus.approvalsystem.approval.ApprovalEvents.ApprovalRemind
 import io.github.dmlpyunus.approvalsystem.approval.ApprovalEvents.ApprovalRequested;
 import io.github.dmlpyunus.approvalsystem.approval.ApprovalRuleViolation.Violation;
 import io.github.dmlpyunus.approvalsystem.approval.QuorumRule.Count;
+import jakarta.persistence.EntityManager;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
+import org.hibernate.Session;
+import org.hibernate.SessionEventListener;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -20,9 +24,11 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.context.event.EventListener;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.modulith.test.ApplicationModuleTest;
 import org.springframework.modulith.test.AssertablePublishedEvents;
+import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -40,6 +46,12 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -57,6 +69,8 @@ class ApprovalServiceTests {
 	@Autowired ApprovalService approvals;
 	@Autowired ApprovalRequestRepository repository;
 	@Autowired TransactionTemplate tx;
+	@Autowired JdbcTemplate jdbc;
+	@Autowired EntityManager entityManager;
 	@Autowired MutableClock clock;
 	@Autowired InMemoryDirectory directory;
 	@Autowired InMemoryPolicies policies;
@@ -523,6 +537,91 @@ class ApprovalServiceTests {
 	}
 
 	@Test
+	void remindDueReadsOnlyRequestsWithAReminderDue() {
+		RequestId due = approvals.submit(ORDER, 3, requester, TITLE);
+		RequestId settled = approvals.submit(SubjectRef.of("trade-order", "43"), 3, requester, TITLE);
+		approvals.cancel(settled, requester);
+		clock.advance(Duration.ofSeconds(1));
+		RequestId notYet = approvals.submit(SubjectRef.of("trade-order", "44"), 3, requester, TITLE);
+
+		clock.advance(Duration.ofMinutes(15).minusSeconds(1)); // half of the first one's 30 minutes, not yet the last's
+
+		// Requests left over from other tests may be due too, so only these three are checked
+		assertThat(dueNow()).contains(due.value()).doesNotContain(settled.value(), notYet.value());
+	}
+
+	@Test
+	void remindDueReadsTheSecondReminderAt90PercentAndNoneFromTheDeadline() {
+		RequestId early = approvals.submit(ORDER, 3, requester, TITLE);
+		clock.advance(Duration.ofMinutes(15)); // half of its 30 minutes
+		assertThat(approvals.remindDue()).contains(early);
+		RequestId late = approvals.submit(SubjectRef.of("trade-order", "43"), 3, requester, TITLE);
+
+		clock.advance(Duration.ofSeconds(1));
+		assertThat(dueNow()).doesNotContain(early.value(), late.value());
+
+		clock.advance(Duration.ofMinutes(12).minusSeconds(1)); // 27 minutes, 90% of the early one's time
+		assertThat(dueNow()).contains(early.value()).doesNotContain(late.value());
+		assertThat(approvals.remindDue()).contains(early);
+		assertThat(dueNow()).doesNotContain(early.value());
+
+		// the late one is first looked at after 90% of its time: its second reminder is due, its first never made
+		clock.advance(Duration.ofMinutes(15)); // 27 minutes after it was submitted
+		assertThat(dueNow()).contains(late.value());
+		clock.advance(Duration.ofMinutes(3)); // its deadline
+		assertThat(dueNow()).doesNotContain(late.value());
+	}
+
+	@Test
+	void withStatusAnswersTheNewest200() {
+		// a year after every other test's, so that these are the newest approved requests
+		clock.set(Instant.parse("2090-01-01T10:00:00Z"));
+		policies.set(0, new ApprovalPolicy(new QuorumRule.Auto(), Duration.ZERO, false, false));
+		List<UUID> approved = new ArrayList<>();
+		for (int i = 0; i < 201; i++) {
+			clock.advance(Duration.ofSeconds(1));
+			approved.add(approvals.submit(SubjectRef.of("trade-order", "a" + i), 0, requester, TITLE).value());
+		}
+
+		assertThat(approvals.withStatus(ApprovalStatus.APPROVED)).extracting(ApprovalView::id)
+			.containsExactlyElementsOf(approved.reversed().subList(0, 200));
+	}
+
+	@Test
+	void pendingRequestsWithAStatusAreListedTheMostUrgentFirst() {
+		// a year after every other test's but the one above, so that these are among the newest pending requests
+		clock.set(Instant.parse("2089-01-01T10:00:00Z"));
+		policies.set(1, new ApprovalPolicy(new Count(1), Duration.ofHours(1), false, false));
+		// level 3 times out in 30 minutes and level 1 in an hour, so the later submission has the closer deadline
+		RequestId level1 = approvals.submit(SubjectRef.of("trade-order", "50"), 1, requester, TITLE);
+		clock.advance(Duration.ofMinutes(1));
+		RequestId level3 = approvals.submit(SubjectRef.of("trade-order", "51"), 3, requester, TITLE);
+
+		assertThat(approvals.withStatus(ApprovalStatus.PENDING_APPROVAL)).extracting(ApprovalView::id)
+			.containsSubsequence(level3.value(), level1.value());
+	}
+
+	@Test
+	void aListReadsTheCollectionsOfItsRequestsInBatches() {
+		// not the shared field: the requests of the other tests would be listed too
+		UserId owner = UserId.random();
+		for (int i = 0; i < 30; i++) {
+			approvals.submit(SubjectRef.of("trade-order", "7" + i), 3, owner, TITLE);
+		}
+		Statements statements = new Statements();
+
+		List<ApprovalView> listed = tx.execute(status -> {
+			entityManager.unwrap(Session.class).addEventListeners(statements);
+			return approvals.requestedBy(owner, 10);
+		});
+
+		assertThat(listed).hasSize(30);
+		// the pending requests, the settled ones, and each of the three collections of all 30 at once: not one query
+		// for every collection of every request
+		assertThat(statements.executed()).isEqualTo(2 + 3);
+	}
+
+	@Test
 	void aReminderSavedMeanwhileDoesNotFailTheDecision() {
 		RequestId id = approvals.submit(ORDER, 3, requester, TITLE);
 		clock.advance(Duration.ofMinutes(15)); // half of its 30 minutes: the first reminder is due
@@ -566,6 +665,60 @@ class ApprovalServiceTests {
 	}
 
 	/**
+	 * A reminder run reads a request that a decision is settling, and comes to mark it while the decision holds it: the
+	 * request is settled by the time the mark is written, so nothing is marked or published, then or later.
+	 */
+	@Test
+	void aReminderReadBeforeADecisionThatSettlesTheRequestPublishesNothing(AssertablePublishedEvents events)
+			throws Exception {
+		RequestId id = approvals.submit(ORDER, 3, requester, TITLE);
+		clock.advance(Duration.ofMinutes(15)); // half of its 30 minutes: the first reminder is due
+
+		List<RequestId> reminded = remindWhileDeciding(id,
+				request -> request.rejectAsAdmin(UserId.random(), "No longer needed", clock.instant()));
+
+		assertThat(reminded).doesNotContain(id);
+		assertThat(approvals.remindDue()).doesNotContain(id);
+		assertThat(events.ofType(ApprovalReminderDue.class).matching(reminder -> reminder.requestId().equals(id)))
+			.isEmpty();
+	}
+
+	/**
+	 * A reminder run reads a request before an approver decides on it, and comes to mark it while the decision holds
+	 * it: the request changed since it was read, so the run marks and publishes nothing, rather than a reminder that
+	 * names the approver who decided. The next run reminds the approvers who are left.
+	 */
+	@Test
+	void aReminderReadBeforeADecisionIsLeftToTheNextRun(AssertablePublishedEvents events) throws Exception {
+		RequestId id = approvals.submit(ORDER, 3, requester, TITLE);
+		clock.advance(Duration.ofMinutes(15)); // half of its 30 minutes: the first reminder is due
+
+		List<RequestId> reminded = remindWhileDeciding(id,
+				request -> request.approve(approvers.get(0), clock.instant()));
+
+		assertThat(reminded).doesNotContain(id);
+		assertThat(approvals.remindDue()).contains(id);
+		assertThat(events.ofType(ApprovalReminderDue.class).matching(reminder -> reminder.requestId().equals(id)))
+			.singleElement()
+			.satisfies(reminder -> {
+				assertThat(reminder.reminder()).isEqualTo(Reminder.FIRST);
+				assertThat(reminder.awaiting()).containsExactlyInAnyOrderElementsOf(approvers.subList(1, 4));
+			});
+	}
+
+	@Test
+	void aReminderIsMarkedOnlyInATransactionOfTheCaller() {
+		RequestId id = approvals.submit(ORDER, 3, requester, TITLE);
+		clock.advance(Duration.ofMinutes(15)); // half of its 30 minutes: the first reminder is due
+		ApprovalRequest request = tx.execute(status -> repository.findById(id.value()).orElseThrow());
+		assertThat(request.remindIfDue(clock.instant())).isTrue();
+
+		assertThatThrownBy(() -> repository.markReminder(request)).isInstanceOf(IllegalTransactionStateException.class);
+		// nothing was marked: the run makes the reminder
+		assertThat(approvals.remindDue()).contains(id);
+	}
+
+	/**
 	 * Another instance expires one of two due requests while this one is expiring it: this one's expiry of that request
 	 * fails on its version, and the other request expires all the same.
 	 */
@@ -601,6 +754,34 @@ class ApprovalServiceTests {
 			request.approve(approver, clock.instant());
 			repository.save(request);
 		});
+	}
+
+	/**
+	 * Runs remindDue() while a decision on the request is under way on a thread of its own, as another person's
+	 * decision comes: the decision holds the request, the run reads the request as it was and comes to mark it, and the
+	 * decision commits only once the mark waits behind it, so that the two overlap every time. Returns what the run
+	 * returned.
+	 */
+	private List<RequestId> remindWhileDeciding(RequestId id, Consumer<ApprovalRequest> decision) throws Exception {
+		CountDownLatch held = new CountDownLatch(1);
+		try (ExecutorService decider = Executors.newSingleThreadExecutor()) {
+			Future<?> decided = decider.submit(() -> tx.executeWithoutResult(status -> {
+				ApprovalRequest request = repository.findById(id.value()).orElseThrow();
+				decision.accept(request);
+				repository.saveAndFlush(request);
+				held.countDown();
+				awaitAWaiterBehindThisTransaction(jdbc);
+			}));
+			assertThat(held.await(30, TimeUnit.SECONDS)).as("the decision holds the request").isTrue();
+			List<RequestId> reminded = approvals.remindDue();
+			decided.get(30, TimeUnit.SECONDS);
+			return reminded;
+		}
+	}
+
+	/** The requests whose reminder the reminder job finds due now. */
+	private List<UUID> dueNow() {
+		return repository.findIdsWithAReminderDue(clock.instant());
 	}
 
 	/** Transactions apart from any that the test has open, as another thread or another instance has them. */
@@ -652,6 +833,21 @@ class ApprovalServiceTests {
 		@Bean
 		WhileExpiring whileExpiring() {
 			return new WhileExpiring();
+		}
+	}
+
+	/** Counts the statements that a session runs once it is added to it. */
+	static class Statements implements SessionEventListener {
+
+		private int executed;
+
+		@Override
+		public void jdbcExecuteStatementStart() {
+			executed++;
+		}
+
+		int executed() {
+			return executed;
 		}
 	}
 

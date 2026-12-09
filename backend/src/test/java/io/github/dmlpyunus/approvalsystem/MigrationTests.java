@@ -126,6 +126,48 @@ class MigrationTests {
 			.hasMessageContaining("connected_system_request_type_named");
 	}
 
+	@Test
+	void theRequestListsAndTheReminderJobReadByIndexes() {
+		jdbc.execute("DROP SCHEMA IF EXISTS " + SCHEMA + " CASCADE");
+
+		flyway("latest").migrate();
+
+		String index = "SELECT indexdef FROM pg_indexes WHERE schemaname = 'upgrade_check' AND indexname = ?";
+		// a requester's requests, the latest submitted first
+		assertThat(jdbc.queryForObject(index, String.class, "approval_request_requester_idx")).isEqualTo(
+				"CREATE INDEX approval_request_requester_idx ON upgrade_check.approval_request USING btree "
+						+ "(requester_id, submitted_at DESC)");
+		// an approver's decisions since a moment
+		assertThat(jdbc.queryForObject(index, String.class, "approval_decision_approver_idx")).isEqualTo(
+				"CREATE INDEX approval_decision_approver_idx ON upgrade_check.approval_decision USING btree "
+						+ "(approver_id, decided_at)");
+		// the pending requests that may still be reminded, by their deadline
+		assertThat(jdbc.queryForObject(index, String.class, "approval_request_reminder_idx")).isEqualTo(
+				"CREATE INDEX approval_request_reminder_idx ON upgrade_check.approval_request USING btree (deadline) "
+						+ "WHERE ((status = 'PENDING_APPROVAL'::text) AND (second_reminded_at IS NULL))");
+	}
+
+	@Test
+	void completedEventPublicationsAreDeletedAndTheOthersKept() {
+		jdbc.execute("DROP SCHEMA IF EXISTS " + SCHEMA + " CASCADE");
+		flyway("19").migrate();
+		String publication = """
+				INSERT INTO upgrade_check.event_publication (id, listener_id, event_type, serialized_event,
+						publication_date, completion_date, status)
+				VALUES (?::uuid, 'listener', 'event', '{}', '2026-11-01T10:00:00Z', ?::timestamptz, ?)
+				""";
+		jdbc.update(publication, "5d1c3f7e-0000-4000-8000-0000000000e1", "2026-11-01T10:00:01Z", "COMPLETED");
+		jdbc.update(publication, "5d1c3f7e-0000-4000-8000-0000000000e2", null, "FAILED");
+		jdbc.update(publication, "5d1c3f7e-0000-4000-8000-0000000000e3", null, "PUBLISHED");
+		jdbc.update(publication, "5d1c3f7e-0000-4000-8000-0000000000e4", "2026-11-01T10:00:01Z", "ABANDONED");
+
+		flyway("latest").migrate();
+
+		// what is still on its way, or failed, is handed over again, and what was given up on stays on record
+		assertThat(jdbc.queryForList("SELECT status FROM upgrade_check.event_publication ORDER BY id", String.class))
+			.containsExactly("FAILED", "PUBLISHED", "ABANDONED");
+	}
+
 	/** The application's migrations, up to {@code target}, applied to the schema of this test. */
 	private Flyway flyway(String target) {
 		return Flyway.configure().dataSource(database).schemas(SCHEMA).locations("classpath:db/migration")

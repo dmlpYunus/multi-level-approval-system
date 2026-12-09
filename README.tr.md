@@ -678,7 +678,7 @@ Hiçbir kayıt bir şifre, bir anahtar, bir anahtarın hash'i ya da bir sır tut
 | `GET` | `/api/approvals/{id}` | onaycı, yönetici | Bir talep ve ilerleyişi; oylar, çağıran karar verdikten sonra görünür |
 | `POST` | `/api/approvals/{id}/approve` | onaycı | İsteğe bağlı gerekçeyle ve seviye istiyorsa kodla onaylar: `204` |
 | `POST` | `/api/approvals/{id}/reject` | onaycı | İsteğe bağlı gerekçeyle reddeder: `204` |
-| `GET` | `/api/approvals?status=` | yönetici | Belirli durumdaki tüm talepler, en acil olan önce |
+| `GET` | `/api/approvals?status=` | yönetici | Belirli durumdaki en yeni 200 talep: bekleyenler en acil olan önce, diğerleri en yeni olan önce |
 | `POST` | `/api/approvals/{id}/bypass` | yönetici | Gerekçe ve kodla tek başına onaylar: `204` |
 | `POST` | `/api/approvals/{id}/admin-reject` | yönetici | Gerekçeyle tek başına reddeder: `204` |
 | `GET` | `/api/policies` | onaycı, yönetici | Her önem seviyesi ve kuralı |
