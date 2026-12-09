@@ -93,6 +93,7 @@
       }
     </section>
     <div class="leaf">
+      <div class="leaf-in">
       <ng-container *ngTemplateOutlet="leafBody" />
       @if (aboutOrder()) {
         <dl class="facts">
@@ -121,6 +122,7 @@
         <div class="counts"><b>{{ i18n.t('counts', { approvals: approval().approvals, needed: approval().requiredApprovals, rejections: approval().rejections }) }}</b></div>
         <g-decision-panel [approval]="approval()" [order]="order()" [cautious]="cautious()" [users]="users()" />
       }
+      </div>
     </div>
   </section>
 } @else {

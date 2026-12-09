@@ -1,5 +1,6 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { Component } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -98,7 +99,6 @@ describe('RequestSpread', () => {
     it('keeps its spread, with the counterfoil beside the leaf', () => {
       const fixture = TestBed.createComponent(RequestSpread);
       const host: HTMLElement = fixture.nativeElement;
-      host.style.width = '1400px';
       fixture.componentRef.setInput('approval', orderRequest);
       fixture.componentRef.setInput('order', order('o1', 'ASELS', 284600));
       fixture.componentRef.setInput('context', context);
@@ -198,7 +198,6 @@ describe('RequestSpread', () => {
       await nameKinds();
       const fixture = TestBed.createComponent(RequestSpread);
       const host: HTMLElement = fixture.nativeElement;
-      host.style.width = '1100px';
       fixture.componentRef.setInput('approval', priceChange);
       fixture.componentRef.setInput('users', users);
       fixture.detectChanges();
@@ -209,7 +208,21 @@ describe('RequestSpread', () => {
       expect(follows(stub, leaf)).toBe(true);
       // the leaf is no longer the fixed 340px column: it takes the width of the desk up to a readable line
       expect(getComputedStyle(spread).gridTemplateColumns).not.toContain('340px');
-      expect(getComputedStyle(leaf.querySelector('.counts')!).maxWidth).toBe('760px');
+      expect(getComputedStyle(spread).getPropertyValue('--g-measure').trim()).toMatch(/^\d+px$/);
+      expect(getComputedStyle(leaf.querySelector('.leaf-in')!).maxWidth).toBe('var(--g-measure)');
+      expect(leaf.querySelector('.leaf-in .counts')).not.toBeNull();
+    });
+
+    it('keeps what an admin projects into the leaf inside the one column with the facts', async () => {
+      await nameKinds();
+      @Component({ imports: [RequestSpread], template: '<g-request-spread [approval]="a" [users]="u" [admin]="true"><button class="projected">Reject</button></g-request-spread>' })
+      class Host { a = priceChange; u = users; }
+      const fixture = TestBed.createComponent(Host);
+      fixture.detectChanges();
+
+      const inner = fixture.nativeElement.querySelector('.leaf .leaf-in') as HTMLElement;
+      expect(inner.querySelector('g-request-facts')).not.toBeNull();
+      expect(inner.querySelector('.projected')).not.toBeNull();
     });
 
     it('stands its requester above the card, without a counterfoil, signals or a profile to open', async () => {
