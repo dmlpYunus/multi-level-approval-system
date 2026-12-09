@@ -126,7 +126,7 @@ Then, as **Umut Aydın** (Admin): add a user under Users and log in as them at o
 
 ### Running from source
 
-To step through the code or change it, run the backend and the web app on your machine. You need Java 25 and Node.js 24.15 or newer (or 22.22.2 or newer). The dev server on port 4200 reloads on every change and forwards `/api` to the backend on port 8080.
+To step through the code or change it, run the backend and the web app on your machine. You need Java 25 and Node.js 22.22.2 or newer on 22, 24.15 or newer on 24, or 26 and later. The dev server on port 4200 reloads on every change and forwards `/api` to the backend on port 8080.
 
 **With PostgreSQL and Kafka in Docker.** If the full stack is running, stop its backend and web app first, since they use the same ports: `docker compose stop backend frontend`.
 
@@ -607,7 +607,7 @@ No entry holds a password, a key, the hash of a key or a secret. A reminder is n
 | springdoc-openapi | API documentation | Swagger UI generated from code |
 | JUnit 5 + Testcontainers | Testing | Real PostgreSQL and Kafka in tests |
 | Docker Compose | Local run | One command to start everything |
-| GitHub Actions | CI | Build and test on pushes to `main` and pull requests, by folder |
+| GitHub Actions | CI | Build and test on pushes to `main` and pull requests; the backend and frontend checks run when their folder changes, the end-to-end tests on every one |
 
 ---
 
@@ -725,7 +725,7 @@ Swagger UI at `/swagger-ui.html` describes each endpoint with its request, its a
 | End to end | Every role in a real browser against the whole stack: the login tabs, orders, the systems' samples, codes, the test mailbox and phone, the admin pages; axe's automated WCAG 2.2 AA checks on every page; phone width | Playwright, axe |
 | Load | 50 virtual users sending orders at once, on two trader accounts | k6 |
 
-The backend has 1,193 tests, the web app 1,435 and the end-to-end suite 96.
+The backend has 1,193 tests, the web app 1,438 and the end-to-end suite 100.
 
 ```bash
 cd backend && ./mvnw verify                 # needs Docker, a few minutes

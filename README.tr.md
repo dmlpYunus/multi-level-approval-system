@@ -126,7 +126,7 @@ Ardından **Umut Aydın** (Yönetici) olarak: Kullanıcılar altında bir kullan
 
 ### Kaynak koddan çalıştırma
 
-Kodu adım adım izlemek ya da değiştirmek için backend'i ve web uygulamasını kendi makinenizde çalıştırın. Java 25 ve Node.js 24.15 veya üstü (ya da 22.22.2 veya üstü) gerekir. 4200 portundaki geliştirme sunucusu her değişiklikte yenilenir ve `/api` çağrılarını 8080 portundaki backend'e iletir.
+Kodu adım adım izlemek ya da değiştirmek için backend'i ve web uygulamasını kendi makinenizde çalıştırın. Java 25 ve Node.js 22'de 22.22.2 veya üstü, 24'te 24.15 veya üstü, ya da 26 ve sonrası gerekir. 4200 portundaki geliştirme sunucusu her değişiklikte yenilenir ve `/api` çağrılarını 8080 portundaki backend'e iletir.
 
 **PostgreSQL ve Kafka Docker'da.** Tüm yığın çalışıyorsa önce onun backend'ini ve web uygulamasını durdurun, çünkü aynı portları kullanırlar: `docker compose stop backend frontend`.
 
@@ -354,7 +354,7 @@ Bu görüntüleri Playwright demo verisinden çeker; bu yüzden güncel arayüzl
 
 | Bağlı bir sistemin talebi | Doğrulama kodu, yanında demo kodu |
 |---|---|
-| <img src="docs/images/tr/request-card.png" alt="Planlı bakım duyurusu talebinin kartı: seviye 5, geri sayım, talep sahibi, sistem, 3 / 3 yetkili onaycı onay kuralı, süre sonu, doğrulama kodu, sistemin gönderdiği haliyle ayrıntılar, 0 / 3 onay ve karar düğmeleri" width="440"> | <img src="docs/images/tr/code-field.png" alt="Onayla düğmesinden sonra karar paneli: kalan gerekli onay, yanında demo kodu olan Doğrulama kodu alanı, Vazgeç ve Onayı tamamla düğmeleri" width="440"> |
+| <img src="docs/images/tr/request-card.png" alt="Planlı bakım duyurusu talebinin kartı: seviye 5, geri sayım, talep sahibi, sistem, 3 / 3 yetkili onaycı onay kuralı, son tarih, doğrulama kodu, sistemin gönderdiği haliyle ayrıntılar, 0 / 3 onay ve karar düğmeleri" width="440"> | <img src="docs/images/tr/code-field.png" alt="Onayla düğmesinden sonra karar paneli: kalan gerekli onay, yanında demo kodu olan Doğrulama kodu alanı, Vazgeç ve Onayı tamamla düğmeleri" width="440"> |
 
 | Test e-posta kutusu | Test telefonu |
 |---|---|
@@ -607,7 +607,7 @@ Hiçbir kayıt bir şifre, bir anahtar, bir anahtarın hash'i ya da bir sır tut
 | springdoc-openapi | API dokümanı | Koddan üretilen Swagger UI |
 | JUnit 5 + Testcontainers | Test | Testlerde gerçek PostgreSQL ve Kafka |
 | Docker Compose | Yerelde çalıştırma | Her şeyi tek komutla başlatma |
-| GitHub Actions | CI | `main`'e yapılan push'larda ve pull request'lerde, klasöre göre build ve test |
+| GitHub Actions | CI | `main`'e yapılan push'larda ve pull request'lerde, build ve test; backend ve frontend kontrolleri klasörleri değişince, uçtan uca testler her seferinde çalışır |
 
 ---
 
@@ -725,7 +725,7 @@ Hiçbir kayıt bir şifre, bir anahtar, bir anahtarın hash'i ya da bir sır tut
 | Uçtan uca | Bütün yığına karşı gerçek bir tarayıcıda her rol: giriş sekmeleri, emirler, sistemlerin örnekleri, kodlar, test e-posta kutusu ve telefonu, yönetici sayfaları; her sayfada axe ile otomatik WCAG 2.2 AA denetimleri; telefon genişliği | Playwright, axe |
 | Yük | Aynı anda emir gönderen, iki yatırımcı hesabı üzerinden 50 sanal kullanıcı | k6 |
 
-Backend'de 1.193, web uygulamasında 1.435, uçtan uca pakette 96 test vardır.
+Backend'de 1.193, web uygulamasında 1.438, uçtan uca pakette 100 test vardır.
 
 ```bash
 cd backend && ./mvnw verify                 # Docker gerekir, birkaç dakika sürer
