@@ -38,6 +38,16 @@ describe('authInterceptor', () => {
     expect(navigate).toHaveBeenCalledWith(['/login'], { queryParams: { reason: 'expired' } });
   });
 
+  it('remembers the page the session ended on, so that the login returns to it', () => {
+    const router = TestBed.inject(Router);
+    vi.spyOn(router, 'url', 'get').mockReturnValue('/approvals/r1?tab=votes');
+    const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    http.get('/api/orders').subscribe({ error: () => undefined });
+    backend.expectOne('/api/orders').flush(null, { status: 401, statusText: 'Unauthorized' });
+
+    expect(navigate).toHaveBeenCalledWith(['/login'], { queryParams: { reason: 'expired', next: '/approvals/r1?tab=votes' } });
+  });
+
   describe('a 401 for a call that was sent with an earlier token', () => {
     /** The password step answered: the new token is the person's, and the server has ended the one used before. */
     const stepTaken = () => auth.applyLogin({

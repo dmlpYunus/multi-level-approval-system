@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { SetupStep } from '../api/models';
 import { Auth } from './auth/auth.service';
-import { Live } from './live.service';
+import { Live, pause } from './live.service';
 
 /** A response whose stream stays open after {@code text}, like the server's. */
 function stream(text: string): Response {
@@ -32,6 +32,25 @@ describe('Live', () => {
     logout.mockReset();
     token.set('t0k3n');
     setup.set(null);
+  });
+
+  it('leaves no abort listener behind however often it pauses and resumes', async () => {
+    vi.useFakeTimers();
+    const controller = new AbortController();
+    const add = vi.spyOn(controller.signal, 'addEventListener');
+    const remove = vi.spyOn(controller.signal, 'removeEventListener');
+
+    for (let i = 0; i < 50; i++) {
+      const waiting = pause(1_000, controller.signal);
+      await vi.advanceTimersByTimeAsync(1_000);
+      await waiting;
+    }
+
+    expect(add).toHaveBeenCalledTimes(50);
+    expect(remove).toHaveBeenCalledTimes(50);
+    const waiting = pause(1_000, controller.signal);
+    controller.abort();
+    await waiting;
   });
 
   it('sends the token and passes on what changed', async () => {

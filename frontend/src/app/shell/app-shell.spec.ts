@@ -108,6 +108,20 @@ describe('AppShell', () => {
     expect(Array.from(shell.querySelectorAll('button')).map(b => b.textContent?.trim())).toContain('Çıkış');
   });
 
+  it('shows the name and level the server says, each time the stream (re)connects', async () => {
+    const fixture = shellOf('APPROVER');
+    const shell = fixture.nativeElement as HTMLElement;
+    const backend = TestBed.inject(HttpTestingController);
+
+    changes.next({ kind: 'resync' });
+    backend.expectOne('/api/auth/me').flush({ id: 'u1', username: 'x', displayName: 'Umut Aydınoğlu', role: 'APPROVER', approvalLevel: 4 });
+    await settle();
+    fixture.detectChanges();
+
+    expect(shell.querySelector('.who b')?.textContent).toBe('Umut Aydınoğlu');
+    expect(shell.querySelector('.who small')?.textContent).toContain('4');
+  });
+
   it('starts the alerts with the live stream and stops them when the shell goes', () => {
     const fixture = shellOf('APPROVER');
 

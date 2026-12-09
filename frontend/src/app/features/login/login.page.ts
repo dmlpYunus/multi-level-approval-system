@@ -109,12 +109,16 @@ export class LoginPage {
   /** The server refused the username and password typed in the form: both fields are marked so until either is typed in again or the next login starts. */
   protected readonly refused = signal(false);
 
+  /** The form was submitted once: a field left empty says it is needed. */
+  protected readonly submitted = signal(false);
+
   protected async demo(person: DemoPerson): Promise<void> {
     await this.logIn(person.username, 'demo', person.username);
   }
 
   protected async submit(): Promise<void> {
-    if (!this.username || !this.password) return;
+    this.submitted.set(true);
+    if (!this.username.trim() || !this.password) return;
     await this.logIn(this.username.trim(), this.password, null);
   }
 

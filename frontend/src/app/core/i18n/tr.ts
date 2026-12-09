@@ -107,6 +107,8 @@ export const tr = {
   'login.level': 'seviye {level}',
   'login.username': 'Kullanıcı adı',
   'login.password': 'Şifre',
+  'login.usernameRequired': 'Kullanıcı adınızı girin.',
+  'login.passwordRequired': 'Şifrenizi girin.',
   'login.submit': 'Giriş yap',
   'login.failed': 'Kullanıcı adı ya da şifre hatalı.',
   'login.unavailable': 'Giriş yapılamadı.',

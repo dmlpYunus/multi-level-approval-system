@@ -203,6 +203,26 @@ describe('LoginPage', () => {
       backend.expectNone('/api/config');
     });
 
+    it('says what is missing when the form is sent with empty fields, and sends nothing', async () => {
+      await configure(false);
+      const fixture = render();
+      await fixture.whenStable();
+      expect(el(fixture).textContent).not.toContain('girin');
+
+      el(fixture).querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+      fixture.detectChanges();
+
+      expect(el(fixture).textContent).toContain('Kullanıcı adınızı girin.');
+      expect(el(fixture).textContent).toContain('Şifrenizi girin.');
+      expect(el(fixture).querySelector('input[name="username"]')!.getAttribute('aria-invalid')).toBe('true');
+      backend.expectNone('/api/auth/login');
+
+      type(fixture, 'username', 'ada.admin');
+      fixture.detectChanges();
+      expect(el(fixture).textContent).not.toContain('Kullanıcı adınızı girin.');
+      expect(el(fixture).textContent).toContain('Şifrenizi girin.');
+    });
+
     it('marks both fields as refused, by the message, until either is typed in again or the next login starts', async () => {
       await configure(false);
       const fixture = render();

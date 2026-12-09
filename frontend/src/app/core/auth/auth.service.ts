@@ -57,6 +57,25 @@ export class Auth {
     else sessionStorage.removeItem(SETUP_KEY);
   }
 
+  /**
+   * Asks the server who the person is now, and takes in the answer: an admin may have renamed them or changed an
+   * approver's level since the login. An answer that comes after the person has logged out or in as someone else is
+   * dropped; a 401 ends the session through the interceptor, and any other failure leaves what is known as it is.
+   */
+  async refresh(): Promise<void> {
+    const token = this.token();
+    if (!token) return;
+    try {
+      const user = await firstValueFrom(this.http.get<UserProfile>('/api/auth/me'));
+      if (this.token() !== token) return;
+      this.user.set(user);
+      sessionStorage.setItem(USER_KEY, JSON.stringify(user));
+    } catch {
+      // offline or a server error: the next resync asks again
+    }
+  }
+
+  /** Ends the session. An expired one remembers the page it ended on, so that the login can return to it. */
   logout(reason?: 'expired'): void {
     this.token.set(null);
     this.user.set(null);
@@ -65,7 +84,9 @@ export class Auth {
     sessionStorage.removeItem(TOKEN_KEY);
     sessionStorage.removeItem(USER_KEY);
     sessionStorage.removeItem(SETUP_KEY);
-    void this.router.navigate(['/login'], reason ? { queryParams: { reason } } : {});
+    const page = this.router.url;
+    const next = reason && page !== '/' && !page.startsWith('/login') ? page : null;
+    void this.router.navigate(['/login'], reason ? { queryParams: next ? { reason, next } : { reason } } : {});
   }
 
   private static read<T>(key: string): T | null {

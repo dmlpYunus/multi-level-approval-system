@@ -109,6 +109,8 @@ export const en: Record<MessageKey, string> = {
   'login.level': 'level {level}',
   'login.username': 'Username',
   'login.password': 'Password',
+  'login.usernameRequired': 'Enter your username.',
+  'login.passwordRequired': 'Enter your password.',
   'login.submit': 'Log in',
   'login.failed': 'Wrong username or password.',
   'login.unavailable': 'The login could not be completed.',
