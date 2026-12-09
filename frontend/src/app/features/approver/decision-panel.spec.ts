@@ -486,7 +486,7 @@ describe('DecisionPanel', () => {
         await settle();
         fixture.detectChanges();
 
-        expect(alert(fixture)?.textContent?.trim()).toBe('Çok sayıda hatalı kod girildi. 5 dakika sonra yeniden deneyin.');
+        expect(alert(fixture)?.textContent?.trim()).toBe('Çok sayıda hatalı kod girildi. Bir süre sonra yeniden deneyin.');
         expect(fixture.nativeElement.querySelector('.conseq')).not.toBeNull();
         expect(box(fixture).getAttribute('aria-invalid')).toBe('true');
         expect((box(fixture).getAttribute('aria-describedby') ?? '').split(' ')).toContain(alert(fixture)!.id);
@@ -512,7 +512,7 @@ describe('DecisionPanel', () => {
         backend.expectOne(APPROVE).flush({ violation: 'CODE_LOCKED' }, LOCKED);
         await settle();
         fixture.detectChanges();
-        expect(alert(fixture)?.textContent?.trim()).toBe('Too many wrong codes. Try again in 5 minutes.');
+        expect(alert(fixture)?.textContent?.trim()).toBe('Too many wrong codes. Try again later.');
       });
 
       it('clears the text when the person backs out and chooses again', async () => {

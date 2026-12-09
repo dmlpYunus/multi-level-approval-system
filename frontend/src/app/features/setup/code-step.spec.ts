@@ -233,7 +233,7 @@ describe('CodeStep', () => {
     await answer(linkWith(fixture, '482913'), { reason: 'CODE_LOCKED', detail: 'Too many wrong one-time codes in a row' }, TOO_MANY);
     await show(fixture);
 
-    expect(alerts(el(fixture))).toEqual(['Çok sayıda hatalı kod girildi. 5 dakika sonra yeniden deneyin.']);
+    expect(alerts(el(fixture))).toEqual(['Çok sayıda hatalı kod girildi. Bir süre sonra yeniden deneyin.']);
     expect(field(fixture, 'setup-code').value).toBe('482913');
     expect(document.activeElement).toBe(field(fixture, 'setup-code'));
     expect(el(fixture).textContent).not.toContain('Too many');

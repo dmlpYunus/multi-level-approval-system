@@ -339,7 +339,7 @@ describe('AdminActions', () => {
       await settle();
       fixture.detectChanges();
 
-      expect(alerts(fixture)).toEqual(['Çok sayıda hatalı kod girildi. 5 dakika sonra yeniden deneyin.']);
+      expect(alerts(fixture)).toEqual(['Çok sayıda hatalı kod girildi. Bir süre sonra yeniden deneyin.']);
       expect(form(fixture)).not.toBeNull();
       expect(codeBox(fixture).getAttribute('aria-invalid')).toBe('true');
     });
@@ -361,7 +361,7 @@ describe('AdminActions', () => {
       backend.expectOne(BYPASS).flush({ violation: 'CODE_LOCKED' }, LOCKED);
       await settle();
       fixture.detectChanges();
-      expect(alerts(fixture)).toEqual(['Too many wrong codes. Try again in 5 minutes.']);
+      expect(alerts(fixture)).toEqual(['Too many wrong codes. Try again later.']);
     });
 
     it('says the decision could not be recorded for any other failure, and does not blame the code', async () => {
@@ -418,7 +418,7 @@ describe('AdminActions', () => {
         backend.expectOne(BYPASS).flush({ violation: 'CODE_LOCKED' }, LOCKED);
         await settle();
         fixture.detectChanges();
-        expect(alerts(fixture)).toEqual(['Çok sayıda hatalı kod girildi. 5 dakika sonra yeniden deneyin.']);
+        expect(alerts(fixture)).toEqual(['Çok sayıda hatalı kod girildi. Bir süre sonra yeniden deneyin.']);
         expect(codeBox(fixture).value).toBe('482913');
 
         close(fixture);

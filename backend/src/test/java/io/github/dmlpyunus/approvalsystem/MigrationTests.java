@@ -172,6 +172,28 @@ class MigrationTests {
 			.containsExactly("FAILED", "PUBLISHED", "ABANDONED");
 	}
 
+	@Test
+	void codesFromBeforeTheLockCountHaveNeverBeenLocked() {
+		jdbc.execute("DROP SCHEMA IF EXISTS " + SCHEMA + " CASCADE");
+		flyway("20").migrate();
+		String person = "5d1c3f7e-0000-4000-8000-0000000000f1";
+		jdbc.update("""
+				INSERT INTO upgrade_check.app_user (id, username, display_name, email, phone_number, role, active)
+				VALUES (?::uuid, 'locked-once', 'Locked Once', 'l@example.com', '+900000000000', 'ADMIN', true)
+				""", person);
+		jdbc.update("""
+				INSERT INTO upgrade_check.user_code (user_id, secret, linked_at, locked_until)
+				VALUES (?::uuid, 'sealed', '2026-11-01T10:00:00Z', '2026-11-01T11:00:00Z')
+				""", person);
+
+		flyway("latest").migrate();
+
+		assertThat(jdbc.queryForObject("SELECT locks FROM upgrade_check.user_code WHERE user_id = ?::uuid",
+				Integer.class, person)).isZero();
+		assertThatThrownBy(() -> jdbc.update("UPDATE upgrade_check.user_code SET locks = -1"))
+			.isInstanceOf(DataIntegrityViolationException.class);
+	}
+
 	/** The application's migrations, up to {@code target}, applied to the schema of this test. */
 	private Flyway flyway(String target) {
 		return Flyway.configure().dataSource(database).schemas(SCHEMA).locations("classpath:db/migration")

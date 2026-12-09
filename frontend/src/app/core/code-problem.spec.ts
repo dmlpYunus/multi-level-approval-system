@@ -56,9 +56,9 @@ describe('CODE_PROBLEM_TEXT', () => {
     expect(new Set(Object.values(CODE_PROBLEM_TEXT)).size).toBe(3);
     expect(tr[CODE_PROBLEM_TEXT.refused]).toBe('Kod kabul edilmedi.');
     expect(tr[CODE_PROBLEM_TEXT.used]).toBe('Bu kod kullanıldı. Sıradaki kodu girin.');
-    expect(tr[CODE_PROBLEM_TEXT.locked]).toBe('Çok sayıda hatalı kod girildi. 5 dakika sonra yeniden deneyin.');
+    expect(tr[CODE_PROBLEM_TEXT.locked]).toBe('Çok sayıda hatalı kod girildi. Bir süre sonra yeniden deneyin.');
     expect(en[CODE_PROBLEM_TEXT.refused]).toBe('The code was not accepted.');
     expect(en[CODE_PROBLEM_TEXT.used]).toBe('This code was used. Enter the next one.');
-    expect(en[CODE_PROBLEM_TEXT.locked]).toBe('Too many wrong codes. Try again in 5 minutes.');
+    expect(en[CODE_PROBLEM_TEXT.locked]).toBe('Too many wrong codes. Try again later.');
   });
 });
