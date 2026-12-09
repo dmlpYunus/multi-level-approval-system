@@ -66,6 +66,18 @@ test('the page carries the policy, and nginx names no version', async ({ request
   expect(page.headers()['server'] ?? '').not.toMatch(/\d/);
 });
 
+test('a bundle file is kept for a year, and one that is not there is not kept at all', async ({ request }) => {
+  const script = (await (await request.get('/login')).text()).match(/<script src="([^"]+\.js)"/)?.[1];
+  expect(script).toBeTruthy();
+  expect((await request.get(`/${script}`)).headers()['cache-control']).toContain('immutable');
+
+  const missing = await request.get('/chunk-NOTTHERE.js');
+  expect(missing.status()).toBe(404);
+  expect(missing.headers()['cache-control'] ?? '').not.toContain('immutable');
+  // the security headers go with an error page too
+  expect(missing.headers()['x-content-type-options']).toBe('nosniff');
+});
+
 test('an API path that ends like a file is answered by the backend, not by nginx', async ({ request }) => {
   for (const headers of [await bearer(request, 'approver5'), { Authorization: `Bearer ${DEMO_KEYS.priceChange}` }]) {
     const answer = await request.get('/api/requests/abc.css', { headers });
