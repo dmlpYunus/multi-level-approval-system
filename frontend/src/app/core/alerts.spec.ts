@@ -79,21 +79,21 @@ describe('Alerts', () => {
   });
 
   it('gives the day of a deadline that is not today, as a time limit can reach into tomorrow', async () => {
-    approval.mockReturnValue(of(view('Alış emri, GARAN', new Date(2026, 10, 8, 14, 11))));
+    approval.mockReturnValue(of(view('Alış emri, GARAN', new Date(2026, 10, 10, 14, 11))));
 
     await hear('APPROVER', submitted);
 
-    expect(toast).toHaveBeenCalledWith({ title: 'Yeni talep: Alış emri, GARAN', detail: 'Son tarih 8 Kas 14:11', open: '/approvals/r1' });
-    expect(notice).toHaveBeenCalledWith('Yeni talep: Alış emri, GARAN', 'Son tarih 8 Kas 14:11', '/approvals/r1');
+    expect(toast).toHaveBeenCalledWith({ title: 'Yeni talep: Alış emri, GARAN', detail: 'Son tarih 10 Kas 14:11', open: '/approvals/r1' });
+    expect(notice).toHaveBeenCalledWith('Yeni talep: Alış emri, GARAN', 'Son tarih 10 Kas 14:11', '/approvals/r1');
   });
 
   it('gives the day in English too', async () => {
     localStorage.setItem('mlas.lang', 'en');
-    approval.mockReturnValue(of(view('Alış emri, GARAN', new Date(2026, 10, 8, 14, 11))));
+    approval.mockReturnValue(of(view('Alış emri, GARAN', new Date(2026, 10, 10, 14, 11))));
 
     await hear('APPROVER', submitted);
 
-    expect(toast).toHaveBeenCalledWith(expect.objectContaining({ detail: 'Deadline 8 Nov 14:11' }));
+    expect(toast).toHaveBeenCalledWith(expect.objectContaining({ detail: 'Deadline 10 Nov 14:11' }));
   });
 
   it('gives only the time of a deadline later today, however late', async () => {

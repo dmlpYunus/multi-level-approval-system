@@ -342,7 +342,7 @@ describe('AdminActions', () => {
         await settle();
         fixture.detectChanges();
 
-        expect(alerts(fixture)).toEqual(['Kod girişi kapalı. Açılış saati: 10 Ara 09:05.']);
+        expect(alerts(fixture)).toEqual(['Kod girişi kapalı. Açılış saati: Yarın 09:05.']);
       } finally {
         vi.useRealTimers();
       }

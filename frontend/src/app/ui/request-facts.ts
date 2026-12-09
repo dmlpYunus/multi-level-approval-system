@@ -19,9 +19,9 @@ import { RuleValue } from './rule-value';
     <dl class="facts">
       <dt>{{ i18n.t('leaf.requester') }}</dt><dd>{{ requester()?.displayName }}</dd>
       @if (system(); as name) { <dt>{{ i18n.t('leaf.system') }}</dt><dd>{{ name }}</dd> }
-      <dt>{{ i18n.t('leaf.submitted') }}</dt><dd>{{ i18n.time(approval().submittedAt) }}</dd>
+      <dt>{{ i18n.t('leaf.submitted') }}</dt><dd>{{ i18n.when(approval().submittedAt) }}</dd>
       <dt>{{ i18n.t('leaf.rule') }}</dt><dd><g-rule-value [approval]="approval()" /></dd>
-      <dt>{{ i18n.t('leaf.deadline') }}</dt><dd>{{ i18n.time(approval().deadline) }}</dd>
+      <dt>{{ i18n.t('leaf.deadline') }}</dt><dd>{{ i18n.when(approval().deadline) }}</dd>
       <dt>{{ i18n.t('leaf.verification') }}</dt><dd>{{ i18n.t(approval().otpRequired ? 'code.label' : 'leaf.otpNone') }}</dd>
     </dl>
     @if (approval().details.length) {

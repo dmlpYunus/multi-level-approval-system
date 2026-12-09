@@ -10,6 +10,13 @@ export function mmss(seconds: number): string {
   return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 }
 
+/** An hour or more as hours and minutes ("20 h 05 min"), under an hour as minutes and seconds ("06:12"). */
+export function remaining(i18n: I18n, seconds: number): string {
+  const s = Math.max(0, seconds);
+  if (s < 3600) return mmss(s);
+  return i18n.t('common.hoursMinutes', { hours: Math.floor(s / 3600), minutes: String(Math.floor((s % 3600) / 60)).padStart(2, '0') });
+}
+
 /** Time left until a deadline, live; red under two minutes. */
 @Component({
   selector: 'g-countdown',
@@ -30,5 +37,5 @@ export class Countdown {
   readonly suffix = input(false);
   readonly seconds = computed(() => this.clock.secondsUntil(this.deadline()));
   protected readonly urgent = computed(() => this.seconds() < URGENT_SECONDS);
-  protected readonly text = computed(() => mmss(this.seconds()));
+  protected readonly text = computed(() => remaining(this.i18n, this.seconds()));
 }

@@ -39,7 +39,7 @@ import { MyRequestsStore } from './my-requests.store';
                 <td class="wrap">{{ r.title }}</td>
                 <td>{{ types.kind(r.type) }}</td>
                 <td><g-status-chip [status]="r.status" /></td>
-                <td class="num">{{ r.decideBy ? i18n.time(r.decideBy) : '' }}</td>
+                <td class="num">{{ r.decideBy ? i18n.when(r.decideBy) : '' }}</td>
               </tr>
             </ng-template>
           </p-table>
@@ -50,7 +50,7 @@ import { MyRequestsStore } from './my-requests.store';
                 <span class="txt">{{ r.title }}</span>
                 <g-status-chip [status]="r.status" />
                 <span class="meta">{{ types.kind(r.type) }}</span>
-                @if (r.decideBy) { <span class="meta when">{{ i18n.t('col.estimate') }} <b>{{ i18n.time(r.decideBy) }}</b></span> }
+                @if (r.decideBy) { <span class="meta when">{{ i18n.t('col.estimate') }} <b>{{ i18n.when(r.decideBy) }}</b></span> }
               </li>
             }
           </ul>

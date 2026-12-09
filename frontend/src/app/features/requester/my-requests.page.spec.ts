@@ -36,6 +36,9 @@ describe('MyRequestsPage', () => {
   let live: Subject<LiveMessage>;
 
   beforeEach(() => {
+    // the day the fixtures' results are due, so their times read as today's
+    vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true });
+    vi.setSystemTime(new Date('2026-11-04T09:00:00Z'));
     localStorage.setItem('mlas.lang', 'tr');
     live = new Subject<LiveMessage>();
     TestBed.configureTestingModule({
@@ -49,6 +52,7 @@ describe('MyRequestsPage', () => {
     backend.verify();
     TestBed.resetTestingModule();
     vi.unstubAllGlobals();
+    vi.useRealTimers();
   });
 
   /** Answers the list of requests, and the names of their types that the page then asks for. */

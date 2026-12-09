@@ -3,7 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { Component } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApprovalView, OrderView, RequesterContext, UserSummary } from '../../api/models';
 import { I18n } from '../../core/i18n/i18n.service';
@@ -47,6 +47,9 @@ describe('RequestSpread', () => {
   let backend: HttpTestingController;
 
   beforeEach(() => {
+    // the day the fixtures' times fall on, so they read as today's
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-04T09:00:00Z'));
     localStorage.setItem('mlas.lang', 'tr');
     TestBed.configureTestingModule({
       providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), ApproverStore]
@@ -54,7 +57,10 @@ describe('RequestSpread', () => {
     backend = TestBed.inject(HttpTestingController);
   });
 
-  afterEach(() => TestBed.resetTestingModule());
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    vi.useRealTimers();
+  });
 
   /** The server has named the kinds of request, as the stores ask it to before a spread opens. */
   async function nameKinds(): Promise<void> {
@@ -126,7 +132,7 @@ describe('RequestSpread', () => {
       await nameKinds();
       const fixture = render({ approval: priceChange, users });
 
-      const time = (iso: string) => TestBed.inject(I18n).time(iso);
+      const time = (iso: string) => TestBed.inject(I18n).when(iso);
       const [facts] = fixture.nativeElement.querySelectorAll('g-request-facts dl');
       expect(pairs(facts)).toEqual([
         ['Talep sahibi', 'Ayşe Şahin'],

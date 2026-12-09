@@ -35,7 +35,7 @@ import { Row } from '../../core/request-subjects';
                 <th pResizableColumn style="width: 290px">{{ i18n.t('col.request') }}</th>
                 <th pResizableColumn style="width: 170px">{{ i18n.t('col.requester') }}</th>
                 <th pResizableColumn style="width: 220px">{{ i18n.t('col.votes') }}</th>
-                <th pResizableColumn class="num" style="width: 110px">{{ i18n.t('col.left') }}</th>
+                <th pResizableColumn class="num" style="width: 120px">{{ i18n.t('col.left') }}</th>
               </tr>
             </ng-template>
             <ng-template #body let-r>

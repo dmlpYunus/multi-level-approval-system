@@ -15,6 +15,7 @@ import { UserDirectory } from '../../core/user-directory';
 /** How many days back the decisions are loaded; without it, only today's. */
 export const DECIDED_DAYS = new InjectionToken<number>('DECIDED_DAYS');
 
+/** Where the decisions begin: the start of today as of this load, or {@link DECIDED_DAYS} days back when the page asks for them. */
 function daysBack(days: number | null): Date {
   if (days) return new Date(Date.now() - days * 24 * 3600 * 1000);
   const d = new Date();
@@ -50,8 +51,7 @@ export class ApproverStore {
   /** The request on screen when it is in neither list: closed by others, or opened from a link. */
   readonly extra = signal<ApprovalView | null>(null);
   readonly notFound = signal(false);
-  /** Where the decisions begin: the start of today, or {@link DECIDED_DAYS} days back when the page asks for them. */
-  readonly decidedSince = daysBack(inject(DECIDED_DAYS, { optional: true }));
+  private readonly decidedDays = inject(DECIDED_DAYS, { optional: true });
 
   readonly rows = computed<Row[]>(() => this.queue().map(a => this.row(a)));
 
@@ -80,7 +80,7 @@ export class ApproverStore {
     const live = () => load.live() && this.auth.token() === token;
     try {
       const [queue, decided] = await Promise.all([
-        firstValueFrom(this.api.pendingForMe()), firstValueFrom(this.api.decidedSince(this.decidedSince))
+        firstValueFrom(this.api.pendingForMe()), firstValueFrom(this.api.decidedSince(daysBack(this.decidedDays)))
       ]);
       if (!live()) return;
       await this.directory.know(peopleOf([...queue, ...decided]));

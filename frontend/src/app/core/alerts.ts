@@ -57,17 +57,10 @@ export class Alerts {
 
   private newRequest(id: string, request: ApprovalView): void {
     const title = this.i18n.t('alerts.newRequest', { title: request.title });
-    const detail = this.i18n.t('alerts.deadline', { time: this.deadline(request.deadline) });
+    const detail = this.i18n.t('alerts.deadline', { time: this.i18n.when(request.deadline) });
     const open = `/approvals/${id}`;
     this.toasts.show({ title, detail, open });
     this.notices.show(title, detail, open);
-  }
-
-  /** The time of a deadline later today, and the day with it otherwise, as a time limit can reach into tomorrow. */
-  private deadline(iso: string): string {
-    const at = new Date(iso), now = new Date();
-    const today = at.getFullYear() === now.getFullYear() && at.getMonth() === now.getMonth() && at.getDate() === now.getDate();
-    return today ? this.i18n.time(at) : `${this.i18n.day(at)} ${this.i18n.time(at)}`;
   }
 
   /**

@@ -18,7 +18,7 @@
             <th pResizableColumn style="width: 100px">{{ i18n.t('col.order') }}</th>
             <th pResizableColumn class="num" style="width: 100px">{{ i18n.t('col.amount') }}</th>
             <th pResizableColumn class="num" style="width: 132px">{{ i18n.t('col.estimate') }}</th>
-            <th pResizableColumn class="num" style="width: 88px">{{ i18n.t('col.left') }}</th>
+            <th pResizableColumn class="num" style="width: 120px">{{ i18n.t('col.left') }}</th>
             <th style="width: 190px"><span class="sr-only">{{ i18n.t('col.action') }}</span></th>
           </tr>
         </ng-template>
@@ -26,7 +26,7 @@
           <tr [class.is-current]="o.id === selected()?.id">
             <td><button type="button" class="g-pick" [attr.aria-current]="o.id === selected()?.id" (click)="selectedIdChange.emit(o.id)">{{ o.symbol }} {{ i18n.t(o.side === 'BUY' ? 'side.BUY' : 'side.SELL') }}</button></td>
             <td class="num">{{ i18n.money(o.amount) }}</td>
-            <td class="num">{{ o.decideBy ? i18n.time(o.decideBy) : '' }}</td>
+            <td class="num">{{ o.decideBy ? i18n.when(o.decideBy) : '' }}</td>
             <td class="num">@if (o.decideBy) { <g-countdown [deadline]="o.decideBy" /> }</td>
             <td><ng-container *ngTemplateOutlet="cancelCell; context: { $implicit: o }" /></td>
           </tr>
@@ -38,7 +38,7 @@
           <li [class.current]="o.id === selected()?.id">
             <button type="button" class="g-pick" [attr.aria-current]="o.id === selected()?.id" (click)="selectedIdChange.emit(o.id)"><b>{{ o.symbol }}</b> {{ i18n.t(o.side === 'BUY' ? 'side.BUY' : 'side.SELL') }}</button>
             <span class="amt">{{ i18n.money(o.amount) }}</span>
-            <span class="meta">{{ i18n.t('col.estimate') }} <b>{{ o.decideBy ? i18n.time(o.decideBy) : '' }}</b></span>
+            <span class="meta">{{ i18n.t('col.estimate') }} <b>{{ o.decideBy ? i18n.when(o.decideBy) : '' }}</b></span>
             <ng-container *ngTemplateOutlet="cancelCell; context: { $implicit: o }" />
           </li>
         }
@@ -51,7 +51,7 @@
         <dl class="facts">
           <div><dt>{{ i18n.t('trader.status') }}</dt><dd><g-status-chip status="PENDING_APPROVAL" /></dd></div>
           @if (s.decideBy) {
-            <div><dt>{{ i18n.t('trader.estimate') }}</dt><dd><b>{{ i18n.time(s.decideBy) }}</b></dd></div>
+            <div><dt>{{ i18n.t('trader.estimate') }}</dt><dd><b>{{ i18n.when(s.decideBy) }}</b></dd></div>
             <div><dt>{{ i18n.t('common.timeLeft') }}</dt><dd><g-countdown [deadline]="s.decideBy" /></dd></div>
           }
         </dl>
