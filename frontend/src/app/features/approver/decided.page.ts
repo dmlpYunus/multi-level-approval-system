@@ -15,7 +15,10 @@ const DAYS = 30;
   template: `
     @if (store.failed()) { <p class="g-error" role="alert">{{ i18n.t('common.error') }} <button type="button" class="g-btn-sm" (click)="store.load()">{{ i18n.t('common.retry') }}</button></p> }
     <g-decisions-table heading="nav.decisions" [loaded]="store.ready()" [decided]="store.decided()" [orders]="store.orders()" [users]="store.users()" />`,
-  styles: `:host { display: block; min-width: 0; }`
+  styles: `
+    :host { display: block; min-width: 0; }
+    @media (max-width: 720px) { :host { padding: 16px; } }
+  `
 })
 export class DecidedPage {
   protected readonly i18n = inject(I18n);

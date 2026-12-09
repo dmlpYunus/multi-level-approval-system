@@ -3,7 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { providePrimeNG } from 'primeng/config';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApprovalView, OrderView } from '../../api/models';
 import { RequestTypes } from '../../core/request-types';
@@ -26,6 +26,14 @@ const orderApproval = approval('r1', { type: 'trade-order', id: 'o1' }, 'THYAO S
 const priceChange = approval('r2', { type: 'price-change', id: 'shop-17' }, 'Kulaklık indirimi %20');
 const TYPES = [{ type: 'price-change', nameTr: 'Fiyat değişikliği', nameEn: 'Price change', system: 'Online mağaza' }];
 
+
+/** The answer {@code window.matchMedia} gives: a phone's screen. jsdom has none, and a list that finds none is a desk's. */
+function phoneScreen(): void {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: true, media: query, addEventListener: () => undefined, removeEventListener: () => undefined
+  }));
+}
+
 describe('DecisionsTable', () => {
   let backend: HttpTestingController;
 
@@ -37,7 +45,7 @@ describe('DecisionsTable', () => {
     backend = TestBed.inject(HttpTestingController);
   });
 
-  afterEach(() => TestBed.resetTestingModule());
+  afterEach(() => { vi.unstubAllGlobals(); TestBed.resetTestingModule(); });
 
   /** The table, with the kinds of request its store would already have asked the server to name. */
   async function render(decided: ApprovalView[], orders: Record<string, OrderView> = { o1: order }): Promise<ComponentFixture<DecisionsTable>> {
@@ -109,6 +117,41 @@ describe('DecisionsTable', () => {
 
     it('says nothing was decided once the list has loaded', async () => {
       expect((await renderEmpty(true)).nativeElement.querySelector('.empty')?.textContent).toContain('Bugün henüz karar vermediniz');
+    });
+  });
+  describe('on a phone', () => {
+    const items = (fixture: ComponentFixture<DecisionsTable>) => Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('ul.rows > li'));
+    const flat = (el: Element) => el.textContent?.replace(/\s+/g, ' ').trim();
+
+    it('lists what was decided as items, with the kind, the decision, the result, the time and the votes, and no table', async () => {
+      phoneScreen();
+      const voted: ApprovalView = {
+        ...priceChange, status: 'REJECTED',
+        votes: [{ approverId: 'a1', verdict: 'REJECT', reason: 'Çok yüksek', decidedAt: '2026-11-04T10:15:00Z' }]
+      };
+      const fixture = await render([orderApproval, voted]);
+
+      expect(fixture.nativeElement.querySelector('table')).toBeNull();
+      const [first, second] = items(fixture);
+      expect(flat(first)).toContain('THYAO Sat ₺60.000,00');
+      expect(flat(first)).toContain('Emir');
+      expect(first.querySelector('g-status-chip')).not.toBeNull();
+      expect(flat(second)).toContain('Kulaklık indirimi %20');
+      expect(flat(second)).toContain('Fiyat değişikliği');
+      expect(flat(second)).toContain('Çok yüksek');
+      expect(flat(second)).toContain('Reddedildi');
+    });
+
+    it('says nothing was decided only once the list has loaded', async () => {
+      phoneScreen();
+      const fixture = TestBed.createComponent(DecisionsTable);
+      fixture.componentRef.setInput('decided', []);
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('.empty')).toBeNull();
+
+      fixture.componentRef.setInput('loaded', true);
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('.empty')?.textContent).toContain('Bugün henüz karar vermediniz');
     });
   });
 });

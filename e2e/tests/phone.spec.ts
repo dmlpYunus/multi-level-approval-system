@@ -110,7 +110,7 @@ test('a toast leaves the decision dock free', async ({ page, request }) => {
   const open = await liveStreamOpen(request, page.getByRole('region', { name: 'Requests awaiting approval' }));
   let arrived: Announcement | undefined;
   try {
-    await page.getByRole('region', { name: 'Requests awaiting approval' }).locator('tbody tr').filter({ hasText: open.title })
+    await page.getByRole('region', { name: 'Requests awaiting approval' }).locator('.rows li').filter({ hasText: open.title })
       .getByRole('button', { name: open.title }).press('Enter');
     await expect(page).toHaveURL(new RegExp(`/approvals/${open.requestId}$`));
     const approve = page.locator('g-decision-panel').getByRole('button', { name: 'Approve', exact: true });

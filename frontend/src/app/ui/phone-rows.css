@@ -1,0 +1,13 @@
+/* The list a phone gets instead of a table (the same as Taleplerim's and the users'): each item holds the facts of a row, the name of the request first and in bold, the rest in muted lines. */
+.rows { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--g-rule); }
+.rows li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; align-items: start; padding: 10px 16px; border-bottom: 1px solid var(--g-rule-soft); }
+.rows li:last-child { border-bottom: 0; }
+.rows .txt { font-weight: 600; overflow-wrap: anywhere; }
+.rows g-status-chip, .rows g-level-badge { justify-self: end; }
+.rows .meta { color: var(--g-muted); font-size: 13px; overflow-wrap: anywhere; }
+.rows .meta b { color: var(--g-ink); }
+.rows .when { justify-self: end; white-space: nowrap; }
+.rows .wide { grid-column: 1 / -1; }
+/* the button that opens a request wraps its text where the table's cell cuts it short */
+.rows .g-pick { align-items: flex-start; white-space: normal; text-align: left; overflow: visible; font-weight: 600; }
+.rows .g-pick .txt { overflow: visible; text-overflow: clip; }

@@ -268,10 +268,10 @@ export async function demoSystems(api: APIRequestContext) {
  */
 export async function liveStreamOpen(api: APIRequestContext, list: Locator): Promise<Announcement> {
   // a row that came with the page's own load would prove nothing, so the list is loaded first
-  await expect(list.locator('tbody tr, .empty').first()).toBeVisible();
+  await expect(list.locator('tbody tr, .rows li, .empty').first()).toBeVisible();
   const probe = await announcement(api, 4);
   try {
-    await expect(list.locator('tbody tr').filter({ hasText: probe.title })).toBeVisible();
+    await expect(list.locator('tbody tr, .rows li').filter({ hasText: probe.title })).toBeVisible();
   } catch (failure) {
     await probe.cancel().catch(() => undefined);
     throw failure;
