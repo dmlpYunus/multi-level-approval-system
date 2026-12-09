@@ -85,7 +85,9 @@ test('an admin connects a system and is shown its key once, and closes it', asyn
 
     // closing asks once, in the row
     await row.getByRole('button', { name: `Close ${name}` }).click();
-    await row.getByRole('button', { name: `Finish closing ${name}` }).click();
+    const finish = row.getByRole('button', { name: `Finish closing ${name}` });
+    await expect(finish).toHaveAttribute('data-ready', 'true');
+    await finish.click();
     await expect(row).toContainText('Closed');
     await expect(row.getByRole('button', { name: `Reopen ${name}` })).toBeVisible();
   } finally {

@@ -21,7 +21,10 @@ test('an order awaiting approval can be cancelled', async ({ trader }) => {
   const amount = await placeOrder(trader, { symbol: 'GARAN', quantity: quantity(10, 98), price: 101.25 });
 
   await pendingRow(trader, 'GARAN', amount).getByRole('button', { name: 'Cancel GARAN' }).click();
-  await trader.getByRole('button', { name: 'Confirm cancellation' }).click();
+  // like a person, it waits for the button to answer: a click within 400 ms of the question is a double click
+  const confirm = trader.getByRole('button', { name: 'Confirm cancellation' });
+  await expect(confirm).toHaveAttribute('data-ready', 'true');
+  await confirm.click();
 
   await expect(pendingRow(trader, 'GARAN', amount)).toHaveCount(0);
   await expect(historyRow(trader, 'GARAN', amount)).toContainText('Cancelled');
