@@ -113,7 +113,7 @@ const ASKING: Record<Action, { label: MessageKey; finish: MessageKey }> = {
           <div class="g-scroll" role="region" tabindex="0" [attr.aria-label]="i18n.t('nav.users')">
             <p-table [rowTrackBy]="trackById" [value]="store.users()" dataKey="id" styleClass="g-table" [tableStyle]="tableStyle()">
               <ng-template #header>
-                <!-- With the actions, which have what is left (216 pixels in real use), the table is 1210 pixels: a 1280-pixel window
+                <!-- With the actions, 216 pixels, and the e-mail, which has what is left (162 pixels at the least), the table is 1210 pixels: a 1280-pixel window
                      leaves it 1230, and 1213 beside a scrollbar, so the actions stay in view. They wrap, a question's buttons too.
                      A Turkish number, +90 and ten digits, fits its column whole. A name, a username, an e-mail or a number that is
                      cut short is whole on hover. -->
@@ -122,11 +122,11 @@ const ASKING: Record<Action, { label: MessageKey; finish: MessageKey }> = {
                   <th style="width: 120px">{{ i18n.t('col.username') }}</th>
                   <th style="width: 100px">{{ i18n.t('col.role') }}</th>
                   <th style="width: 116px">{{ i18n.t('col.level') }}</th>
-                  <th style="width: 162px">{{ i18n.t('col.email') }}</th>
+                  <th>{{ i18n.t('col.email') }}</th>
                   <th style="width: 144px">{{ i18n.t('col.phone') }}</th>
                   <th style="width: 72px">{{ i18n.t('col.status') }}</th>
                   @if (!inDemo()) { <th style="width: 130px">{{ i18n.t('col.verification') }}</th> }
-                  <th><span class="sr-only">{{ i18n.t('col.action') }}</span></th>
+                  <th style="width: 216px"><span class="sr-only">{{ i18n.t('col.action') }}</span></th>
                 </tr>
               </ng-template>
               <ng-template #body let-u>

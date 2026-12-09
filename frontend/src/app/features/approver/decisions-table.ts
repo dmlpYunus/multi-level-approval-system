@@ -22,15 +22,15 @@ import { StatusChip } from '../../ui/status-chip';
         @if (!phone()) {
           <p-table [rowTrackBy]="trackById" [value]="decided()" dataKey="id" styleClass="g-table" [resizableColumns]="true" columnResizeMode="expand" [tableStyle]="{ 'table-layout': 'fixed' }">
             <ng-template #header>
-              <!-- 1210 pixels, as wide as a 1280-pixel window leaves. The result holds its longest chip (Awaiting approval) and the
+              <!-- 1210 pixels, as wide as a 1280-pixel window leaves. The type holds its longest name (Mass announcement), the result its longest chip (Awaiting approval) and the
                    time its longest day (28 Sept 23:59) whole; the votes, which wrap, give up the room for them. -->
               <tr>
-                <th pResizableColumn style="width: 140px">{{ i18n.t('col.kind') }}</th>
+                <th pResizableColumn style="width: 168px">{{ i18n.t('col.kind') }}</th>
                 <th pResizableColumn style="width: 280px">{{ i18n.t('col.request') }}</th>
                 <th pResizableColumn style="width: 110px">{{ i18n.t('col.yourDecision') }}</th>
                 <th pResizableColumn style="width: 162px">{{ i18n.t('col.result') }}</th>
                 <th pResizableColumn class="num" style="width: 112px">{{ i18n.t('col.time') }}</th>
-                <th pResizableColumn style="width: 406px">{{ i18n.t('col.votesReasons') }}</th>
+                <th pResizableColumn style="width: 378px">{{ i18n.t('col.votesReasons') }}</th>
               </tr>
             </ng-template>
             <ng-template #body let-a>

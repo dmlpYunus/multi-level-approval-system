@@ -28,10 +28,10 @@ import { MyRequestsStore } from './my-requests.store';
           <p-table [rowTrackBy]="trackByRequestId" [value]="store.pending()" dataKey="requestId" styleClass="g-table" [resizableColumns]="true" columnResizeMode="expand" [tableStyle]="{ 'table-layout': 'fixed' }">
             <ng-template #header>
               <tr>
-                <th pResizableColumn style="width: 210px">{{ i18n.t('col.request') }}</th>
-                <th pResizableColumn style="width: 160px">{{ i18n.t('col.kind') }}</th>
-                <th pResizableColumn style="width: 160px">{{ i18n.t('col.status') }}</th>
-                <th pResizableColumn class="num" style="width: 130px">{{ i18n.t('col.estimate') }}</th>
+                <th pResizableColumn>{{ i18n.t('col.request') }}</th>
+                <th pResizableColumn style="width: 176px">{{ i18n.t('col.kind') }}</th>
+                <th pResizableColumn style="width: 168px">{{ i18n.t('col.status') }}</th>
+                <th pResizableColumn class="num" style="width: 132px">{{ i18n.t('col.estimate') }}</th>
               </tr>
             </ng-template>
             <ng-template #body let-r>
@@ -66,10 +66,10 @@ import { MyRequestsStore } from './my-requests.store';
           <p-table [rowTrackBy]="trackByRequestId" [value]="store.settled()" dataKey="requestId" styleClass="g-table" [resizableColumns]="true" columnResizeMode="expand" [tableStyle]="{ 'table-layout': 'fixed' }">
             <ng-template #header>
               <tr>
-                <th pResizableColumn style="width: 210px">{{ i18n.t('col.request') }}</th>
-                <th pResizableColumn style="width: 160px">{{ i18n.t('col.kind') }}</th>
-                <th pResizableColumn style="width: 160px">{{ i18n.t('col.status') }}</th>
-                <th pResizableColumn class="num" style="width: 130px">{{ i18n.t('col.date') }}</th>
+                <th pResizableColumn>{{ i18n.t('col.request') }}</th>
+                <th pResizableColumn style="width: 176px">{{ i18n.t('col.kind') }}</th>
+                <th pResizableColumn style="width: 168px">{{ i18n.t('col.status') }}</th>
+                <th pResizableColumn class="num" style="width: 132px">{{ i18n.t('col.date') }}</th>
               </tr>
             </ng-template>
             <ng-template #body let-r>

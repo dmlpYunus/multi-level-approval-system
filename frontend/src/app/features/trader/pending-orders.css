@@ -1,8 +1,13 @@
 :host { display: block; min-width: 0; }
-.confirm { display: inline-flex; gap: 6px; }
+/* On a desk the pair is one under the other, as wide as its column, which a table of 619 pixels (a 1280-pixel window) leaves 190 for; on a phone it sits side by side */
+.confirm { display: inline-flex; flex-direction: column; gap: 6px; }
+@media (max-width: 720px) { .confirm { flex-direction: row; } }
 .rows { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--g-rule); }
 .rows li { display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--g-rule-soft); }
 .rows li.current { background: var(--g-acc-tint); }
+/* The question's pair and İptal et sit at the end of their row, whatever the width of the amount above them */
+.rows li > .g-btn-sm, .rows li > .confirm { justify-self: end; }
+.rows li > .g-btn-sm { min-width: 96px; }
 .rows .amt { text-align: right; font-weight: 600; }
 .rows .meta { color: var(--g-muted); font-size: 13px; }
 .rows .meta b { color: var(--g-ink); }

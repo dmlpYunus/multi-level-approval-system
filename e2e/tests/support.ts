@@ -478,6 +478,18 @@ export async function bearer(api: APIRequestContext, username: string): Promise<
 }
 
 /**
+ * Adds a trader or a requester, through the API, with the name given (a name of forty characters, say): neither needs the
+ * admin's code. The test closes them in a `finally`, with {@link closeUser}.
+ */
+export async function addUser(api: APIRequestContext, username: string, displayName: string, role: 'TRADER' | 'REQUESTER'): Promise<void> {
+  const response = await api.post('/api/admin/users', {
+    headers: await bearer(api, 'admin'),
+    data: { displayName, username, email: `${username}@example.com`, phoneNumber: '+905551234567', role }
+  });
+  expect(response.status()).toBe(201);
+}
+
+/**
  * Closes a user an admin added, through the API, so that a test leaves nobody behind who could be asked to approve the
  * next request. A user who was never added, because the test stopped before it, is nothing to close.
  */

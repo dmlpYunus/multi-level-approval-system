@@ -1092,7 +1092,7 @@ describe('UsersPage', () => {
   });
 
   describe('outside the demo', () => {
-    /** The widths the columns are given, the last one, which holds the actions, has the rest of the table's. */
+    /** The widths the columns are given: every one but the e-mail's, which has what is left of the table's. */
     function columnsOf(fixture: ComponentFixture<UsersPage>): { fixed: number[]; table: number } {
       const table = el(fixture).querySelector('p-table table') as HTMLTableElement;
       const fixed = Array.from<HTMLElement>(table.querySelectorAll('thead th')).map(th => Number.parseInt(th.style.width, 10)).filter(Number.isFinite);
@@ -1103,21 +1103,23 @@ describe('UsersPage', () => {
       const fixture = await render(IN_REAL_USE, { demo: false });
 
       const { fixed, table } = columnsOf(fixture);
-      // every column but the actions has its width
+      // every column but the e-mail's has its width: the actions' too
       expect(fixed).toHaveLength(8);
       // The page has 1230 pixels there inside the panel's borders, 1213 beside a scrollbar of 17 pixels (Chrome on
       // Windows): a table of 1210 is seen whole beside either.
       expect(table).toBeLessThanOrEqual(1210);
       // the actions wrap, and the widest of them on its own, Şifre sıfırlamayı tamamla or Finish the password reset,
-      // takes about 175 pixels, with 12 of padding on each side of the cell
-      expect(table - fixed.reduce((sum, width) => sum + width, 0)).toBeGreaterThanOrEqual(200);
+      // takes about 175 pixels, with 12 of padding on each side of the cell: the actions' column is the last width
+      expect(fixed[fixed.length - 1]).toBeGreaterThanOrEqual(200);
+      // the e-mail has what is left, 162 pixels at the least
+      expect(table - fixed.reduce((sum, width) => sum + width, 0)).toBeGreaterThanOrEqual(162);
     });
 
     it('gives a Turkish number its column whole', async () => {
       const fixture = await render(IN_REAL_USE, { demo: false });
 
       // +90 and ten digits take up to about 114 pixels at 13px, with 12 of padding on each side of the cell
-      expect(columnsOf(fixture).fixed[5]).toBeGreaterThanOrEqual(138);
+      expect(columnsOf(fixture).fixed[4]).toBeGreaterThanOrEqual(138);
     });
 
     it('offers Şifreyi sıfırla to everyone, and Kodu sıfırla to the people who have a phone linked', async () => {
