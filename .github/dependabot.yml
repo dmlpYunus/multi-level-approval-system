@@ -17,6 +17,21 @@ updates:
     groups:
       frontend:
         update-types: [minor, patch]
+    # PrimeNG 21 is the last release under the MIT licence, and it needs Angular 21.
+    # TypeScript and RxJS stay within the ranges Angular 21 supports.
+    ignore:
+      - dependency-name: "@angular/*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "primeng"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "primeicons"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@primeuix/*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "rxjs"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: npm
     directory: "/e2e"
