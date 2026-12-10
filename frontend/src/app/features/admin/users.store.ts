@@ -57,10 +57,13 @@ export class UsersStore {
     }
   }
 
-  /** The user that was added, with the one-time password to hand over (null with the demo data). */
-  add(user: NewUser): Promise<AddedUser> {
+  /**
+   * The user that was added, with the one-time password to hand over (null with the demo data). An approver or an admin
+   * is added with the admin's one-time code.
+   */
+  add(user: NewUser, code?: string): Promise<AddedUser> {
     return this.mutate(async () => {
-      const added = await firstValueFrom(this.api.addUser(user));
+      const added = await firstValueFrom(this.api.addUser(user, code));
       void this.load();
       return added;
     });
@@ -80,29 +83,30 @@ export class UsersStore {
     });
   }
 
-  reopen(id: string): Promise<void> {
+  /** The account of an approver or an admin is opened again with the admin's one-time code. */
+  reopen(id: string, code?: string): Promise<void> {
     return this.mutate(async () => {
-      await firstValueFrom(this.api.reopenUser(id));
+      await firstValueFrom(this.api.reopenUser(id, code));
       await this.load();
     });
   }
 
-  /** The new one-time password of the person, to hand over. */
-  resetPassword(id: string): Promise<ResetPassword> {
+  /** The new one-time password of the person, to hand over. It takes the admin's one-time code. */
+  resetPassword(id: string, code: string): Promise<ResetPassword> {
     return this.mutate(async () => {
-      const reset = await firstValueFrom(this.api.resetPassword(id));
+      const reset = await firstValueFrom(this.api.resetPassword(id, code));
       void this.load();
       return reset;
     });
   }
 
   /**
-   * Takes the person's phone away. The list is loaded again unless {@code reload} is false, as for the admin's own
-   * phone: that ends the admin's own session, and the list would be refused.
+   * Takes the person's phone away, with the admin's one-time code. The list is loaded again unless {@code reload} is
+   * false, as for the admin's own phone: that ends the admin's own session, and the list would be refused.
    */
-  resetCode(id: string, reload = true): Promise<void> {
+  resetCode(id: string, code: string, reload = true): Promise<void> {
     return this.mutate(async () => {
-      await firstValueFrom(this.api.resetCode(id));
+      await firstValueFrom(this.api.resetCode(id, code));
       if (reload) await this.load();
     });
   }

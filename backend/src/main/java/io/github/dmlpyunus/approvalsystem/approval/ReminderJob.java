@@ -11,7 +11,8 @@ import java.util.List;
 
 /**
  * Reminds the approvers who have not decided, at half and at 90% of a pending request's time. Safe to run on several
- * instances at once: the version check lets only one of them mark a reminder, and so publish it, for a given request.
+ * instances at once: a reminder is marked only where it is not marked yet, so only one of them marks it, and so
+ * publishes it, for a given request.
  */
 @Configuration(proxyBeanMethods = false)
 @EnableScheduling

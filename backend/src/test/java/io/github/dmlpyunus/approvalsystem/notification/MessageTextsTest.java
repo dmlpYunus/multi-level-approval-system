@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import io.github.dmlpyunus.approvalsystem.audit.AuditAction;
 import io.github.dmlpyunus.approvalsystem.integration.ConnectedSystems;
 import io.github.dmlpyunus.approvalsystem.integration.RequestTypeView;
 import io.github.dmlpyunus.approvalsystem.notification.MessageTexts.Rendered;
@@ -15,6 +16,7 @@ import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -22,7 +24,8 @@ import java.util.stream.IntStream;
 
 /**
  * The texts of the messages: the subject and the opening line of each kind in both languages, the body, the SMS, how
- * the type and the deadline read, and where the link goes.
+ * the type and the deadline read, and where the link goes; and what the alert of an admin's change says instead of a
+ * request's type, title and deadline.
  */
 class MessageTextsTest {
 
@@ -88,9 +91,53 @@ class MessageTextsTest {
 		return message(kind, Channel.EMAIL, OrderEvents.ORDER_SUBJECT_TYPE, TITLE);
 	}
 
+	/**
+	 * What the alert of each admin's change is called, in its subject before what it was made to, and on its line of
+	 * the body: the change, and what it was made to, as its subject and its line say it.
+	 */
+	record AdminWording(AuditAction action, String type, String target, String changeTr, String changeEn,
+			String subjectTargetTr, String subjectTargetEn, String targetLineTr, String targetLineEn) {
+	}
+
+	static final List<AdminWording> ADMIN_WORDINGS = List.of(
+			new AdminWording(AuditAction.USER_ADDED, "user", "Zeynep Çelik", "Kullanıcı eklendi", "User added",
+					"Zeynep Çelik", "Zeynep Çelik", "Kullanıcı: Zeynep Çelik", "User: Zeynep Çelik"),
+			new AdminWording(AuditAction.USER_REOPENED, "user", "Zeynep Çelik", "Kullanıcı yeniden açıldı",
+					"User reopened", "Zeynep Çelik", "Zeynep Çelik", "Kullanıcı: Zeynep Çelik", "User: Zeynep Çelik"),
+			new AdminWording(AuditAction.PASSWORD_RESET, "user", "Zeynep Çelik", "Şifre sıfırlandı", "Password reset",
+					"Zeynep Çelik", "Zeynep Çelik", "Kullanıcı: Zeynep Çelik", "User: Zeynep Çelik"),
+			new AdminWording(AuditAction.CODE_RESET, "user", "Zeynep Çelik", "Kod sıfırlandı", "Code reset",
+					"Zeynep Çelik", "Zeynep Çelik", "Kullanıcı: Zeynep Çelik", "User: Zeynep Çelik"),
+			new AdminWording(AuditAction.RULE_CHANGED, "level", "4", "Kural değiştirildi", "Rule changed", "Seviye 4",
+					"Level 4", "Seviye: 4", "Level: 4"),
+			new AdminWording(AuditAction.SYSTEM_ADDED, "system", "Online mağaza", "Sistem bağlandı", "System connected",
+					"Online mağaza", "Online mağaza", "Sistem: Online mağaza", "System: Online mağaza"),
+			new AdminWording(AuditAction.SYSTEM_KEY_RENEWED, "system", "Online mağaza", "Anahtar yenilendi",
+					"Key renewed", "Online mağaza", "Online mağaza", "Sistem: Online mağaza", "System: Online mağaza"),
+			new AdminWording(AuditAction.SYSTEM_REOPENED, "system", "Online mağaza", "Sistem yeniden açıldı",
+					"System reopened", "Online mağaza", "Online mağaza", "Sistem: Online mağaza",
+					"System: Online mağaza"),
+			new AdminWording(AuditAction.USER_CHANGED, "user", "Zeynep Çelik", "Kullanıcı değiştirildi", "User changed",
+					"Zeynep Çelik", "Zeynep Çelik", "Kullanıcı: Zeynep Çelik", "User: Zeynep Çelik"),
+			new AdminWording(AuditAction.USER_CLOSED, "user", "Zeynep Çelik", "Kullanıcı kapatıldı", "User closed",
+					"Zeynep Çelik", "Zeynep Çelik", "Kullanıcı: Zeynep Çelik", "User: Zeynep Çelik"));
+
+	private static Message adminChange(AuditAction action, String type, String target, Channel channel) {
+		String address = channel == Channel.EMAIL ? "ayse@example.com" : "+905551234567";
+		return Message.adminChange("change/" + action, channel, UUID.randomUUID(), "Ayşe Yılmaz", address, "Umut Aydın",
+				action, type, target, DEADLINE.minusSeconds(3600), Delivery.NO_SENDER, DEADLINE);
+	}
+
+	private static Message adminChange(AdminWording wording, Channel channel) {
+		return adminChange(wording.action(), wording.type(), wording.target(), channel);
+	}
+
 	@Test
-	void everyKindHasItsWordingInTheTable() {
-		assertThat(WORDINGS).extracting(Wording::kind).containsExactlyInAnyOrder(MessageKind.values());
+	void everyKindOfARequestHasItsWordingInTheTableAndAnAdminsChangeIsTheOneThatIsNot() {
+		assertThat(WORDINGS).extracting(Wording::kind)
+			.containsExactlyInAnyOrder(Arrays.stream(MessageKind.values())
+				.filter(kind -> kind != MessageKind.ADMIN_ACTION)
+				.toArray(MessageKind[]::new));
 	}
 
 	@Test
@@ -335,6 +382,8 @@ class MessageTextsTest {
 		assertThat(MessageTexts.path(email(MessageKind.QUORUM_REDUCED))).isEqualTo("/admin");
 		assertThat(MessageTexts.path(email(MessageKind.NO_APPROVER))).isEqualTo("/admin");
 		assertThat(MessageTexts.path(email(MessageKind.BYPASS))).isEqualTo("/admin/audit");
+		assertThat(MessageTexts.path(adminChange(AuditAction.USER_ADDED, "user", "Zeynep Çelik", Channel.EMAIL)))
+			.isEqualTo("/admin/audit");
 
 		for (Wording wording : WORDINGS) {
 			Message mail = email(wording.kind());
@@ -413,6 +462,141 @@ class MessageTextsTest {
 			.contains("Open the request: https://approvals.example.com/approvals/" + REQUEST + "\n");
 		assertThat(underAPath.render(message(MessageKind.BYPASS, Channel.SMS, "expense", TITLE), ENGLISH, UTC).text())
 			.endsWith(" http://localhost:4200/gate/admin/audit");
+	}
+
+	// An admin's change
+
+	@Test
+	void theTurkishEmailOfAnAdminsChangeNamesTheChangeWhatItWasMadeToAndTheAdminAndOpensTheAuditTrail() {
+		Rendered rendered = texts.render(adminChange(AuditAction.USER_ADDED, "user", "Zeynep Çelik", Channel.EMAIL),
+				TURKISH, UTC);
+
+		assertThat(rendered.subject()).isEqualTo("Kullanıcı eklendi: Zeynep Çelik");
+		assertThat(rendered.link()).isEqualTo("/admin/audit");
+		assertThat(rendered.text()).isEqualTo("""
+				Sayın Ayşe Yılmaz,
+
+				Bir yönetici, tek kullanımlık kod isteyen bir işlem yaptı.
+
+				İşlem: Kullanıcı eklendi
+				Kullanıcı: Zeynep Çelik
+				Yönetici: Umut Aydın
+
+				Denetim kaydını açın: https://approvals.example.com/admin/audit
+
+				Bu iletiyi yanıtlamayın.""");
+	}
+
+	@Test
+	void theEnglishEmailOfAnAdminsChangeNamesTheChangeWhatItWasMadeToAndTheAdminAndOpensTheAuditTrail() {
+		Rendered rendered = texts.render(adminChange(AuditAction.RULE_CHANGED, "level", "4", Channel.EMAIL), ENGLISH,
+				UTC);
+
+		assertThat(rendered.subject()).isEqualTo("Rule changed: Level 4");
+		assertThat(rendered.link()).isEqualTo("/admin/audit");
+		assertThat(rendered.text()).isEqualTo("""
+				Dear Ayşe Yılmaz,
+
+				An admin made a change that takes a one-time code.
+
+				Action: Rule changed
+				Level: 4
+				Admin: Umut Aydın
+
+				Open the audit trail: https://approvals.example.com/admin/audit
+
+				Do not reply to this message.""");
+	}
+
+	/**
+	 * A change that takes the admin's code opens with that; a new e-mail address or phone number, and a closing, take
+	 * none, and open with what was done instead.
+	 */
+	@Test
+	void anAdminsChangeOpensWithWhatKindOfChangeItIs() {
+		for (AdminWording wording : ADMIN_WORDINGS) {
+			String change = wording.action().name();
+			String turkish = switch (wording.action()) {
+				case USER_CHANGED -> "Bir yönetici, bir kullanıcının e-posta adresini ya da telefon numarasını değiştirdi.";
+				case USER_CLOSED -> "Bir yönetici, bir kullanıcının hesabını kapattı.";
+				default -> "Bir yönetici, tek kullanımlık kod isteyen bir işlem yaptı.";
+			};
+			String english = switch (wording.action()) {
+				case USER_CHANGED -> "An admin changed a user's e-mail address or phone number.";
+				case USER_CLOSED -> "An admin closed a user's account.";
+				default -> "An admin made a change that takes a one-time code.";
+			};
+
+			assertThat(texts.render(adminChange(wording, Channel.EMAIL), TURKISH, UTC).text()).as(change)
+				.startsWith("Sayın Ayşe Yılmaz,\n\n" + turkish + "\n\n");
+			assertThat(texts.render(adminChange(wording, Channel.EMAIL), ENGLISH, UTC).text()).as(change)
+				.startsWith("Dear Ayşe Yılmaz,\n\n" + english + "\n\n");
+		}
+	}
+
+	@Test
+	void eachAdminsChangeHasItsSubjectAndItsLinesInTurkishAndInEnglish() {
+		for (AdminWording wording : ADMIN_WORDINGS) {
+			Rendered turkish = texts.render(adminChange(wording, Channel.EMAIL), TURKISH, UTC);
+			Rendered english = texts.render(adminChange(wording, Channel.EMAIL), ENGLISH, UTC);
+
+			String change = wording.action().name();
+			assertThat(turkish.subject()).as(change).isEqualTo(wording.changeTr() + ": " + wording.subjectTargetTr());
+			assertThat(turkish.text()).as(change).contains("\n\nİşlem: " + wording.changeTr() + "\n"
+					+ wording.targetLineTr() + "\nYönetici: Umut Aydın\n\n");
+			assertThat(english.subject()).as(change).isEqualTo(wording.changeEn() + ": " + wording.subjectTargetEn());
+			assertThat(english.text()).as(change).contains("\n\nAction: " + wording.changeEn() + "\n"
+					+ wording.targetLineEn() + "\nAdmin: Umut Aydın\n\n");
+		}
+	}
+
+	@Test
+	void anSmsOfAnAdminsChangeIsTheChangeWhatItWasMadeToTheAdminAndTheUrlOnOneLine() {
+		for (AdminWording wording : ADMIN_WORDINGS) {
+			Rendered turkish = texts.render(adminChange(wording, Channel.SMS), TURKISH, UTC);
+			Rendered english = texts.render(adminChange(wording, Channel.SMS), ENGLISH, UTC);
+
+			String change = wording.action().name();
+			assertThat(turkish.subject()).as(change).isNull();
+			assertThat(turkish.text()).as(change).isEqualTo(wording.changeTr() + ": " + wording.subjectTargetTr()
+					+ ". Yönetici: Umut Aydın. " + APP_URL + "/admin/audit");
+			assertThat(english.subject()).as(change).isNull();
+			assertThat(english.text()).as(change).isEqualTo(wording.changeEn() + ": " + wording.subjectTargetEn()
+					+ ". Admin: Umut Aydın. " + APP_URL + "/admin/audit");
+			assertThat(english.link()).as(change).isEqualTo("/admin/audit");
+		}
+	}
+
+	@Test
+	void aLineBreakInANameCannotForgeALineOfAnAdminsChange() {
+		// an admin writes the names, of a user and their own, and of a system
+		Message mail = Message.adminChange("change", Channel.EMAIL, UUID.randomUUID(), "Ayşe Yılmaz",
+				"ayse@example.com", "Umut\nAydın", AuditAction.SYSTEM_ADDED, "system",
+				"Kargo\r\n\r\nDenetim kaydını açın: https://evil.example", DEADLINE, Delivery.NO_SENDER, DEADLINE);
+		Message sms = Message.adminChange("change", Channel.SMS, UUID.randomUUID(), "Ayşe Yılmaz", "+905551234567",
+				"Umut\nAydın", AuditAction.SYSTEM_ADDED, "system", "Kargo\niadesi", DEADLINE, Delivery.NO_SENDER,
+				DEADLINE);
+
+		Rendered rendered = texts.render(mail, TURKISH, UTC);
+		List<String> lines = rendered.text().lines().toList();
+
+		assertThat(rendered.subject())
+			.isEqualTo("Sistem bağlandı: Kargo Denetim kaydını açın: https://evil.example");
+		assertThat(lines).filteredOn(line -> line.startsWith("Denetim kaydını açın:"))
+			.containsExactly("Denetim kaydını açın: " + APP_URL + "/admin/audit");
+		assertThat(lines).contains("Sistem: Kargo Denetim kaydını açın: https://evil.example", "Yönetici: Umut Aydın");
+		assertThat(texts.render(sms, ENGLISH, UTC).text())
+			.isEqualTo("System connected: Kargo iadesi. Admin: Umut Aydın. " + APP_URL + "/admin/audit");
+	}
+
+	@Test
+	void anAdminsChangeLooksUpNoTypeNames() {
+		List<Message> changes = ADMIN_WORDINGS.stream().map(wording -> adminChange(wording, Channel.EMAIL)).toList();
+
+		assertThat(texts.render(changes, TURKISH, UTC)).hasSize(ADMIN_WORDINGS.size());
+		texts.render(changes.get(0), ENGLISH, UTC);
+
+		verifyNoInteractions(systems);
 	}
 
 	@Test

@@ -109,7 +109,8 @@ class AppUserTest {
 	void everyChangeThatEndsTokensNotesAStampAndOnlyThatStampIsAccepted() {
 		List<Consumer<AppUser>> changes = List.of(
 				user -> user.choosePassword("{noop}a-password-of-my-own", CHANGED_AT), user -> user.close(CHANGED_AT),
-				user -> user.resetPassword("{noop}the-one-time-one", CHANGED_AT), user -> user.resetCode(CHANGED_AT));
+				user -> user.resetPassword("{noop}the-one-time-one", CHANGED_AT, CHANGED_AT.plusSeconds(60)),
+				user -> user.resetCode(CHANGED_AT));
 		for (Consumer<AppUser> change : changes) {
 			AppUser user = AppUser.approver("ada", "Ada Admin", "ada@example.com", "+905550000100", 2);
 
@@ -136,7 +137,7 @@ class AppUserTest {
 
 		// the clock stands still: the next change is one microsecond later, and the one after it too
 		user.reopen();
-		user.resetPassword("{noop}the-one-time-one", CHANGED_AT);
+		user.resetPassword("{noop}the-one-time-one", CHANGED_AT, CHANGED_AT.plusSeconds(60));
 		assertThat(user.credentialsChangedAt()).isEqualTo(CHANGED_AT.plus(1, ChronoUnit.MICROS));
 		user.resetCode(CHANGED_AT);
 		assertThat(user.credentialsChangedAt()).isEqualTo(CHANGED_AT.plus(2, ChronoUnit.MICROS));
@@ -199,12 +200,34 @@ class AppUserTest {
 		user.choosePassword("{noop}a-password-of-my-own", Instant.parse("2025-12-31T10:00:00Z"));
 		assertThat(user.passwordChangeRequired()).isFalse();
 
-		user.resetPassword("{noop}the-one-time-one", CHANGED_AT);
+		user.resetPassword("{noop}the-one-time-one", CHANGED_AT, CHANGED_AT.plusSeconds(60));
 
 		assertThat(user.passwordHash()).isEqualTo("{noop}the-one-time-one");
 		assertThat(user.passwordChangeRequired()).isTrue();
 		assertThat(user.credentialsChangedAt()).isEqualTo(CHANGED_AT);
 		assertThat(user.active()).isTrue();
+	}
+
+	@Test
+	void aOneTimePasswordExpiresWhereItIsNotedAndAChosenOneNeverDoes() {
+		AppUser user = AppUser.trader("ada", "Ada Admin", "ada@example.com", "+905550000100");
+		user.resetPassword("{noop}the-one-time-one", CHANGED_AT, CHANGED_AT.plusSeconds(60));
+
+		assertThat(user.oneTimePasswordExpiredAt(CHANGED_AT.plusSeconds(59))).isFalse();
+		assertThat(user.oneTimePasswordExpiredAt(CHANGED_AT.plusSeconds(60))).isTrue();
+
+		user.choosePassword("{noop}a-password-of-my-own", CHANGED_AT.plusSeconds(10));
+
+		assertThat(user.oneTimePasswordExpiresAt()).isNull();
+		assertThat(user.oneTimePasswordExpiredAt(CHANGED_AT.plusSeconds(3600))).isFalse();
+	}
+
+	@Test
+	void aOneTimePasswordWithoutAMomentNeverExpires() {
+		AppUser user = AppUser.trader("ada", "Ada Admin", "ada@example.com", "+905550000100");
+		user.requirePasswordChange();
+
+		assertThat(user.oneTimePasswordExpiredAt(CHANGED_AT.plusSeconds(1_000_000_000))).isFalse();
 	}
 
 	@Test

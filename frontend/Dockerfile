@@ -9,6 +9,7 @@ RUN npm run build
 # Serve: nginx hands out the bundle and forwards /api to the backend service, as the image's unprivileged user.
 FROM nginxinc/nginx-unprivileged:1.30-alpine-slim
 COPY nginx.conf /etc/nginx/conf.d/default.conf
+COPY security-headers.conf /etc/nginx/security-headers.conf
 COPY --from=build /app/dist/frontend/browser/ /usr/share/nginx/html/
 USER nginx
 EXPOSE 8080

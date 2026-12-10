@@ -16,7 +16,8 @@ import java.time.Instant;
 import java.util.UUID;
 
 /** Shows the demo people their own code. It exists only with the demo data, as the demo seeders do. */
-@Tag(name = "One-time codes", description = "The codes that approving at some levels and every bypass ask for")
+@Tag(name = "One-time codes", description = "The codes that approving at some levels, every bypass and an admin's "
+		+ "changes of people, rules and systems ask for")
 @RestController
 @ConditionalOnBooleanProperty(name = "app.demo.enabled", matchIfMissing = true)
 @RequestMapping("/api/auth/code")

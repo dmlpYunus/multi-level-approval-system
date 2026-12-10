@@ -8,17 +8,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AdminUser, PolicyView } from '../../api/models';
 import { AppConfig } from '../../core/app-config';
 import { Live } from '../../core/live.service';
-import { alerts, announced, answer, askAndFinish, buttonIn, buttonsIn, cellsOf, click, el, factsIn, field, finishers, headers, labelsIn, messagesIn, liveStub, onBackend, panel, pick, quiet, rowOf, rows, screen, settle, show, submit, text, type } from '../../ui/page.testing';
+import { NO_GUARD, guardDelay, ROW_CODE, alerts, announced, answer, askAndFinish, buttonIn, buttonsIn, cellsOf, click, el, factsIn, field, finishers, headers, labelsIn, messagesIn, liveStub, onBackend, panel, pick, quiet, rowOf, rows, screen, settle, show, submit, text, type } from '../../ui/page.testing';
 import { UsersPage } from './users.page';
 import { UsersStore } from './users.store';
 
 const USERS = '/api/admin/users';
 const POLICIES = '/api/policies';
 const CONFIG = '/api/config';
+const DEMO_CODE = '/api/auth/code/demo';
 const CREATED = { status: 201, statusText: 'Created' };
 const CONFLICT = { status: 409, statusText: 'Conflict' };
 const FAILED = { status: 500, statusText: 'Internal Server Error' };
+const FORBIDDEN = { status: 403, statusText: 'Forbidden' };
 const ONE_TIME = 'k7mq-2xte-p9rw-hn4c';
+/** The admin's code, as it is typed. */
+const CODE = '482913';
 
 const user = (fields: Partial<AdminUser> = {}): AdminUser => ({
   id: 'u1', username: 'trader', displayName: 'Deniz Yılmaz', email: 'trader@example.com', phoneNumber: '+905550000001',
@@ -54,13 +58,15 @@ describe('UsersPage', () => {
     // a browser that gives a clipboard, as every address that is secure does; the tests of one that does not take it away
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: vi.fn().mockResolvedValue(undefined) } });
     TestBed.configureTestingModule({
-      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), providePrimeNG({ theme: 'none' }), { provide: Live, useValue: live = liveStub() }]
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), providePrimeNG({ theme: 'none' }), NO_GUARD, { provide: Live, useValue: live = liveStub() }]
     });
     backend = TestBed.inject(HttpTestingController);
   });
 
   afterEach(() => {
     try {
+      // in the demo a code field asks for the admin's code while it is on screen, which the tests of the code ask after; the others leave it be
+      backend.match(DEMO_CODE);
       backend.verify();
     } finally {
       // a test that left a call open fails once, and does not leave the module to fail the tests after it
@@ -94,9 +100,9 @@ describe('UsersPage', () => {
     return fixture;
   }
 
-  const NEW_APPROVER = { name: 'Ayşe Şahin', username: 'ayse.sahin', email: 'ayse.sahin@sirket.com', phone: '+905551234567', role: 'APPROVER', level: '3' };
+  const NEW_APPROVER = { name: 'Ayşe Şahin', username: 'ayse.sahin', email: 'ayse.sahin@sirket.com', phone: '+905551234567', role: 'APPROVER', level: '3', code: CODE };
 
-  /** Opens the form to add a user, unless it is open, and fills it as an admin would. */
+  /** Opens the form to add a user, unless it is open, and fills it as an admin would, with the admin's code where the role asks for it. */
   function fillAdd(fixture: ComponentFixture<unknown>, values: Partial<typeof NEW_APPROVER> = {}): void {
     if (!panel(fixture)) click(fixture, el(fixture).querySelector('button[data-focus="add"]') as HTMLButtonElement);
     const v = { ...NEW_APPROVER, ...values };
@@ -106,6 +112,7 @@ describe('UsersPage', () => {
     type(fixture, 'uf-phone', v.phone);
     pick(fixture, 'uf-role', v.role);
     if (v.role === 'APPROVER') pick(fixture, 'uf-level', v.level);
+    if (v.role === 'APPROVER' || v.role === 'ADMIN') type(fixture, 'uf-admin-code', v.code);
   }
 
   /** The list the screen loads again after a change, which the server answers with {@code users}. */
@@ -373,10 +380,10 @@ describe('UsersPage', () => {
     });
 
     it.each([
-      ['Kapat', 'Kapatmayı tamamla', 'close', null],
-      ['Şifreyi sıfırla', 'Şifre sıfırlamayı tamamla', 'reset-password', { oneTimePassword: ONE_TIME }],
-      ['Kodu sıfırla', 'Kod sıfırlamayı tamamla', 'reset-code', null]
-    ])('asks before %s posts anything, and posts when %s is pressed', async (action, finishing, path, answered) => {
+      ['Kapat', 'Kapatmayı tamamla', 'close', null, null],
+      ['Şifreyi sıfırla', 'Şifre sıfırlamayı tamamla', 'reset-password', { oneTimePassword: ONE_TIME }, CODE],
+      ['Kodu sıfırla', 'Kod sıfırlamayı tamamla', 'reset-code', null, CODE]
+    ])('asks before %s posts anything, and posts when %s is pressed, with the admin\'s code where it asks for one', async (action, finishing, path, answered, code) => {
       const fixture = await render(IN_REAL_USE, { demo: false });
       const row = () => rowOf(fixture, 'Cem Özer');
 
@@ -385,9 +392,12 @@ describe('UsersPage', () => {
       backend.expectNone(`${USERS}/a-cem/${path}`);
       expect(buttonsIn(row())).not.toContain(`${action} Cem Özer`);
       expect(buttonsIn(row())).toContain(`${finishing} Cem Özer`);
+      expect(field(fixture, ROW_CODE) !== null).toBe(code !== null);
+      if (code) type(fixture, ROW_CODE, code);
       click(fixture, buttonIn(row(), finishing));
       const sent = call('POST', `${USERS}/a-cem/${path}`);
       expect(sent.request.body).toBeNull();
+      expect(sent.request.headers.get('X-One-Time-Code')).toBe(code);
       await answer(sent, answered);
       await reload(fixture, IN_REAL_USE);
     });
@@ -462,19 +472,61 @@ describe('UsersPage', () => {
       });
     });
 
-    it('posts Yeniden aç at once, and the row is Etkin again', async () => {
-      const fixture = await render([{ ...ayse, active: false }, deniz]);
+    it('posts Yeniden aç of a trader at once, without a code, and the row is Etkin again', async () => {
+      const fixture = await render([{ ...burak, active: false }, deniz]);
 
-      click(fixture, buttonIn(rowOf(fixture, 'Ayşe Şahin'), 'Yeniden aç'));
-      const sent = call('POST', `${USERS}/u-ayse/reopen`);
+      click(fixture, buttonIn(rowOf(fixture, 'Burak Kaya'), 'Yeniden aç'));
+      const sent = call('POST', `${USERS}/a-burak/reopen`);
       expect(sent.request.body).toBeNull();
+      expect(sent.request.headers.get('X-One-Time-Code')).toBeNull();
       await answer(sent, null);
-      await reload(fixture, [ayse, deniz]);
+      await reload(fixture, [burak, deniz]);
 
-      expect(cellsOf(rowOf(fixture, 'Ayşe Şahin'))[6]).toBe('Etkin');
-      expect(buttonsIn(rowOf(fixture, 'Ayşe Şahin'))).toEqual(['Düzenle Ayşe Şahin', 'Kapat Ayşe Şahin']);
+      expect(cellsOf(rowOf(fixture, 'Burak Kaya'))[6]).toBe('Etkin');
+      expect(buttonsIn(rowOf(fixture, 'Burak Kaya'))).toEqual(['Düzenle Burak Kaya', 'Kapat Burak Kaya']);
+      expect(announced(fixture)).toBe('Burak Kaya: Etkin');
+      expect(document.activeElement).toBe(buttonIn(rowOf(fixture, 'Burak Kaya'), 'Kapat'));
+    });
+
+    it('asks before it opens the account of an approver or an admin again, for the admin\'s code, and posts it with the code', async () => {
+      const fixture = await render([{ ...ayse, active: false }, { ...ada, active: false }, deniz]);
+      const row = () => rowOf(fixture, 'Ayşe Şahin');
+
+      click(fixture, buttonIn(row(), 'Yeniden aç'));
+
+      backend.expectNone(`${USERS}/u-ayse/reopen`);
+      expect(buttonsIn(row())).toEqual(['Düzenle Ayşe Şahin', 'Yeniden açmayı tamamla Ayşe Şahin', 'Vazgeç Ayşe Şahin']);
+      expect(labelsIn(row())).toEqual(['Doğrulama kodu']);
+      expect(document.activeElement).toBe(field(fixture, ROW_CODE));
+      expect(buttonIn(row(), 'Yeniden açmayı tamamla')!.disabled).toBe(true);
+
+      type(fixture, ROW_CODE, '482 913');
+      expect(buttonIn(row(), 'Yeniden açmayı tamamla')!.disabled).toBe(false);
+      click(fixture, buttonIn(row(), 'Yeniden açmayı tamamla'));
+      const sent = call('POST', `${USERS}/u-ayse/reopen`);
+      expect(sent.request.headers.get('X-One-Time-Code')).toBe(CODE);
+      await answer(sent, null);
+      await reload(fixture, [ayse, { ...ada, active: false }, deniz]);
+
+      expect(cellsOf(row())[6]).toBe('Etkin');
+      expect(field(fixture, ROW_CODE)).toBeNull();
       expect(announced(fixture)).toBe('Ayşe Şahin: Etkin');
-      expect(document.activeElement).toBe(buttonIn(rowOf(fixture, 'Ayşe Şahin'), 'Kapat'));
+      expect(document.activeElement).toBe(buttonIn(row(), 'Kapat'));
+      // an admin is asked the same
+      click(fixture, buttonIn(rowOf(fixture, 'Ada Admin'), 'Yeniden aç'));
+      expect(buttonsIn(rowOf(fixture, 'Ada Admin'))).toContain('Yeniden açmayı tamamla Ada Admin');
+    });
+
+    it('posts nothing when Vazgeç is pressed after Yeniden aç, and gives the cursor back to Yeniden aç', async () => {
+      const fixture = await render([{ ...ayse, active: false }, deniz]);
+      const row = () => rowOf(fixture, 'Ayşe Şahin');
+      click(fixture, buttonIn(row(), 'Yeniden aç'));
+
+      click(fixture, buttonIn(row(), 'Vazgeç'));
+
+      backend.expectNone(r => r.method === 'POST');
+      expect(buttonsIn(row())).toEqual(['Düzenle Ayşe Şahin', 'Yeniden aç Ayşe Şahin']);
+      expect(document.activeElement).toBe(buttonIn(row(), 'Yeniden aç'));
     });
 
     it('puts the cursor on the button the row has now, which the one pressed gave way to', async () => {
@@ -495,6 +547,27 @@ describe('UsersPage', () => {
       await reload(fixture, [{ ...ayse, active: false }, deniz, elif, umut]);
 
       expect(announced(fixture)).toBe('Ayşe Şahin: Kapalı');
+    });
+
+    it('does not finish what it asked within 400 ms of the question, and does from 400 ms on', async () => {
+      guardDelay.ms = 400;
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+        const fixture = await render();
+        click(fixture, buttonIn(rowOf(fixture, 'Ayşe Şahin'), 'Kapat'));
+        const finish = () => buttonIn(rowOf(fixture, 'Ayşe Şahin'), 'Kapatmayı tamamla')!;
+
+        vi.advanceTimersByTime(399);
+        click(fixture, finish());
+        backend.expectNone(`${USERS}/u-ayse/close`);
+
+        vi.advanceTimersByTime(1);
+        click(fixture, finish());
+        call('POST', `${USERS}/u-ayse/close`);
+      } finally {
+        guardDelay.ms = 0;
+        vi.useRealTimers();
+      }
     });
 
     it('sends nothing twice while the first is on its way', async () => {
@@ -600,7 +673,7 @@ describe('UsersPage', () => {
       const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
       const fixture = await render(admins, { demo: false });
 
-      askAndFinish(fixture, () => rowOf(fixture, 'Ada Admin'), 'Kodu sıfırla', 'Kod sıfırlamayı tamamla');
+      askAndFinish(fixture, () => rowOf(fixture, 'Ada Admin'), 'Kodu sıfırla', 'Kod sıfırlamayı tamamla', CODE);
       const sent = call('POST', `${USERS}/a-ada/reset-code`);
       expect(sent.request.body).toBeNull();
       await answer(sent, null);
@@ -618,7 +691,7 @@ describe('UsersPage', () => {
       const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
       const fixture = await render(admins, { demo: false });
 
-      askAndFinish(fixture, () => rowOf(fixture, 'Ada Admin'), 'Kodu sıfırla', 'Kod sıfırlamayı tamamla');
+      askAndFinish(fixture, () => rowOf(fixture, 'Ada Admin'), 'Kodu sıfırla', 'Kod sıfırlamayı tamamla', CODE);
       await answer(call('POST', `${USERS}/a-ada/reset-code`), { reason: 'DEMO_DATA', detail: 'Not available with the demo data.', status: 409 }, CONFLICT);
       fixture.detectChanges();
 
@@ -633,7 +706,7 @@ describe('UsersPage', () => {
       const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
       const fixture = await render(admins, { demo: false });
 
-      askAndFinish(fixture, () => rowOf(fixture, 'Bora Admin'), 'Kodu sıfırla', 'Kod sıfırlamayı tamamla');
+      askAndFinish(fixture, () => rowOf(fixture, 'Bora Admin'), 'Kodu sıfırla', 'Kod sıfırlamayı tamamla', CODE);
       await answer(call('POST', `${USERS}/a-bora/reset-code`), null);
       await reload(fixture, [ada, { ...bora, ready: false }, burak]);
 
@@ -766,6 +839,7 @@ describe('UsersPage', () => {
       const fixture = await render([ada, burak], { demo: false });
       fillAdd(fixture);
       click(fixture, buttonIn(rowOf(fixture, 'Burak Kaya'), 'Şifreyi sıfırla'));
+      type(fixture, ROW_CODE, CODE);
       // the buttons are taken before the finishing press: the screen has not drawn that the reset is on its way, so they are still on, and only the guards of the code stand in the way
       const finish = buttonIn(rowOf(fixture, 'Burak Kaya'), 'Şifre sıfırlamayı tamamla')!;
       const send = submit(fixture);
@@ -858,7 +932,7 @@ describe('UsersPage', () => {
         fixture.detectChanges();
         expect(buttonsIn(panel(fixture)!)).toEqual(['Kopyalandı Tek seferlik şifre', 'Kapat']);
 
-        askAndFinish(fixture, () => rowOf(fixture, 'Ayşe Şahin'), 'Şifreyi sıfırla', 'Şifre sıfırlamayı tamamla');
+        askAndFinish(fixture, () => rowOf(fixture, 'Ayşe Şahin'), 'Şifreyi sıfırla', 'Şifre sıfırlamayı tamamla', CODE);
         await answer(call('POST', `${USERS}/u-ayse/reset-password`), { oneTimePassword: 'w3bz-8nfa-q5dk-ym2r' });
         await reload(fixture, [ada, added.user]);
 
@@ -1057,7 +1131,7 @@ describe('UsersPage', () => {
     it('shows the new one-time password after Şifreyi sıfırla, and no longer once the panel is closed', async () => {
       const fixture = await render(IN_REAL_USE, { demo: false });
 
-      askAndFinish(fixture, () => rowOf(fixture, 'Burak Kaya'), 'Şifreyi sıfırla', 'Şifre sıfırlamayı tamamla');
+      askAndFinish(fixture, () => rowOf(fixture, 'Burak Kaya'), 'Şifreyi sıfırla', 'Şifre sıfırlamayı tamamla', CODE);
       const sent = call('POST', `${USERS}/a-burak/reset-password`);
       expect(sent.request.body).toBeNull();
       await answer(sent, { oneTimePassword: ONE_TIME });
@@ -1079,7 +1153,7 @@ describe('UsersPage', () => {
 
     it('shows the new one-time password as soon as the reset is answered, before the list is loaded again', async () => {
       const fixture = await render(IN_REAL_USE, { demo: false });
-      askAndFinish(fixture, () => rowOf(fixture, 'Burak Kaya'), 'Şifreyi sıfırla', 'Şifre sıfırlamayı tamamla');
+      askAndFinish(fixture, () => rowOf(fixture, 'Burak Kaya'), 'Şifreyi sıfırla', 'Şifre sıfırlamayı tamamla', CODE);
 
       await answer(call('POST', `${USERS}/a-burak/reset-password`), { oneTimePassword: ONE_TIME });
       fixture.detectChanges();
@@ -1096,7 +1170,7 @@ describe('UsersPage', () => {
       const writeText = vi.fn().mockResolvedValue(undefined);
       Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
       const fixture = await render(IN_REAL_USE, { demo: false });
-      askAndFinish(fixture, () => rowOf(fixture, 'Burak Kaya'), 'Şifreyi sıfırla', 'Şifre sıfırlamayı tamamla');
+      askAndFinish(fixture, () => rowOf(fixture, 'Burak Kaya'), 'Şifreyi sıfırla', 'Şifre sıfırlamayı tamamla', CODE);
       await answer(call('POST', `${USERS}/a-burak/reset-password`), { oneTimePassword: ONE_TIME });
       await reload(fixture, IN_REAL_USE);
 
@@ -1108,7 +1182,7 @@ describe('UsersPage', () => {
     it('takes Kodu sıfırla to the server, and the row waits for the phone again', async () => {
       const fixture = await render(IN_REAL_USE, { demo: false });
 
-      askAndFinish(fixture, () => rowOf(fixture, 'Ayşe Şahin'), 'Kodu sıfırla', 'Kod sıfırlamayı tamamla');
+      askAndFinish(fixture, () => rowOf(fixture, 'Ayşe Şahin'), 'Kodu sıfırla', 'Kod sıfırlamayı tamamla', CODE);
       const sent = call('POST', `${USERS}/u-ayse/reset-code`);
       expect(sent.request.body).toBeNull();
       await answer(sent, null);
@@ -1123,7 +1197,7 @@ describe('UsersPage', () => {
     it('says in its own words what the server turned a reset down for', async () => {
       const fixture = await render(IN_REAL_USE, { demo: false });
 
-      askAndFinish(fixture, () => rowOf(fixture, 'Cem Özer'), 'Kodu sıfırla', 'Kod sıfırlamayı tamamla');
+      askAndFinish(fixture, () => rowOf(fixture, 'Cem Özer'), 'Kodu sıfırla', 'Kod sıfırlamayı tamamla', CODE);
       await answer(call('POST', `${USERS}/a-cem/reset-code`), { reason: 'NO_PHONE_FOR_ROLE', detail: 'Only approvers and admins have a phone linked.', status: 409 }, CONFLICT);
       fixture.detectChanges();
 
@@ -1134,13 +1208,146 @@ describe('UsersPage', () => {
     it('shows no panel when the reset of a password fails', async () => {
       const fixture = await render(IN_REAL_USE, { demo: false });
 
-      askAndFinish(fixture, () => rowOf(fixture, 'Burak Kaya'), 'Şifreyi sıfırla', 'Şifre sıfırlamayı tamamla');
+      askAndFinish(fixture, () => rowOf(fixture, 'Burak Kaya'), 'Şifreyi sıfırla', 'Şifre sıfırlamayı tamamla', CODE);
       await answer(call('POST', `${USERS}/a-burak/reset-password`), null, FAILED);
       fixture.detectChanges();
 
       expect(panel(fixture)).toBeNull();
       expect(alerts(el(fixture))).toEqual(['Burak Kaya: İşlem yapılamadı.']);
       expect(document.activeElement).toBe(buttonIn(rowOf(fixture, 'Burak Kaya'), 'Şifreyi sıfırla'));
+    });
+  });
+
+  describe('the admin\'s code in a question', () => {
+    const endsIn = (seconds: number) => new Date(Date.now() + seconds * 1000).toISOString();
+    const codeBox = (fixture: ComponentFixture<unknown>) => field(fixture, ROW_CODE);
+
+    it('stands in the question of every action that asks for it, and in no other', async () => {
+      const fixture = await render([ada, { ...ayse, active: false }, burak], { demo: false });
+
+      for (const [person, action, asked] of [
+        ['Ada Admin', 'Kapat', false], ['Ada Admin', 'Şifreyi sıfırla', true], ['Ada Admin', 'Kodu sıfırla', true], ['Ayşe Şahin', 'Yeniden aç', true]
+      ] as const) {
+        click(fixture, buttonIn(rowOf(fixture, person), action));
+        expect(codeBox(fixture) !== null, action).toBe(asked);
+        expect(document.activeElement, action).toBe(asked ? codeBox(fixture) : buttonIn(rowOf(fixture, person), 'Kapatmayı tamamla'));
+      }
+      // Yeniden aç of a trader asks nothing: there is no question
+      click(fixture, buttonIn(rowOf(fixture, 'Burak Kaya'), 'Kapat'));
+      expect(codeBox(fixture)).toBeNull();
+    });
+
+    it('keeps the button that finishes off until the code is six digits, and lets no press through meanwhile', async () => {
+      const fixture = await render(IN_REAL_USE, { demo: false });
+      const row = () => rowOf(fixture, 'Burak Kaya');
+      click(fixture, buttonIn(row(), 'Şifreyi sıfırla'));
+      const finish = () => buttonIn(row(), 'Şifre sıfırlamayı tamamla')!;
+      expect(finish().disabled).toBe(true);
+
+      type(fixture, ROW_CODE, '48291');
+      expect(finish().disabled).toBe(true);
+      finish().click();
+      backend.expectNone(r => r.method === 'POST');
+
+      type(fixture, ROW_CODE, CODE);
+      expect(finish().disabled).toBe(false);
+    });
+
+    it.each([
+      ['not accepted', 'CODE_REFUSED', 'Kod kabul edilmedi.'],
+      ['used before', 'CODE_USED', 'Bu kod kullanıldı. Sıradaki kodu girin.']
+    ])('keeps the question open for the next code when the code was %s: why is told under the field, the box is empty and has the cursor', async (_, violation, said) => {
+      const fixture = await render(IN_REAL_USE, { demo: false });
+      const row = () => rowOf(fixture, 'Burak Kaya');
+
+      askAndFinish(fixture, row, 'Şifreyi sıfırla', 'Şifre sıfırlamayı tamamla', CODE);
+      await answer(call('POST', `${USERS}/a-burak/reset-password`), { violation, status: 403 }, FORBIDDEN);
+      fixture.detectChanges();
+
+      expect(alerts(el(fixture))).toEqual([said]);
+      expect(text(row().querySelector('#row-admin-code-error'))).toBe(said);
+      expect(codeBox(fixture).value).toBe('');
+      expect(codeBox(fixture).getAttribute('aria-invalid')).toBe('true');
+      expect(codeBox(fixture).getAttribute('aria-describedby')).toBe('row-admin-code-error');
+      expect(document.activeElement).toBe(codeBox(fixture));
+      expect(buttonsIn(row())).toContain('Şifre sıfırlamayı tamamla Burak Kaya');
+      expect(panel(fixture)).toBeNull();
+
+      // the next code goes through, and the text with it
+      type(fixture, ROW_CODE, '135790');
+      click(fixture, buttonIn(row(), 'Şifre sıfırlamayı tamamla'));
+      expect(alerts(el(fixture))).toEqual([]);
+      const sent = call('POST', `${USERS}/a-burak/reset-password`);
+      expect(sent.request.headers.get('X-One-Time-Code')).toBe('135790');
+      await answer(sent, { oneTimePassword: ONE_TIME });
+      await reload(fixture, IN_REAL_USE);
+      expect(text(panel(fixture)!.querySelector('h2'))).toBe('Şifre sıfırlandı');
+    });
+
+    it('keeps the question open, and the code, when code entry is closed for a while', async () => {
+      const fixture = await render(IN_REAL_USE, { demo: false });
+      const row = () => rowOf(fixture, 'Cem Özer');
+
+      askAndFinish(fixture, row, 'Kodu sıfırla', 'Kod sıfırlamayı tamamla', CODE);
+      await answer(call('POST', `${USERS}/a-cem/reset-code`), { violation: 'CODE_LOCKED', status: 429 }, { status: 429, statusText: 'Too Many Requests' });
+      fixture.detectChanges();
+
+      expect(alerts(el(fixture))).toEqual(['Çok sayıda hatalı kod girildi. Bir süre sonra yeniden deneyin.']);
+      expect(codeBox(fixture).value).toBe(CODE);
+      expect(buttonsIn(row())).toContain('Kod sıfırlamayı tamamla Cem Özer');
+    });
+
+    it('asks with an empty box again, whatever the question before it left there', async () => {
+      const fixture = await render(IN_REAL_USE, { demo: false });
+      const row = () => rowOf(fixture, 'Burak Kaya');
+      askAndFinish(fixture, row, 'Şifreyi sıfırla', 'Şifre sıfırlamayı tamamla', CODE);
+      await answer(call('POST', `${USERS}/a-burak/reset-password`), { violation: 'CODE_REFUSED', status: 403 }, FORBIDDEN);
+      fixture.detectChanges();
+
+      click(fixture, buttonIn(row(), 'Vazgeç'));
+      click(fixture, buttonIn(row(), 'Şifreyi sıfırla'));
+
+      expect(alerts(el(fixture))).toEqual([]);
+      expect(codeBox(fixture).value).toBe('');
+      expect(codeBox(fixture).getAttribute('aria-invalid')).toBe('false');
+    });
+
+    it('shows the admin\'s code beside the field in the demo, and asks for it no longer once the question is gone', async () => {
+      const fixture = await render([{ ...ayse, active: false }, deniz]);
+      backend.expectNone(DEMO_CODE);
+
+      click(fixture, buttonIn(rowOf(fixture, 'Ayşe Şahin'), 'Yeniden aç'));
+      backend.expectOne(DEMO_CODE).flush({ code: CODE, validUntil: endsIn(20) });
+      fixture.detectChanges();
+      expect(text(rowOf(fixture, 'Ayşe Şahin').querySelector('g-code-field .demo'))).toBe('Demo kodu: 482 913');
+
+      click(fixture, buttonIn(rowOf(fixture, 'Ayşe Şahin'), 'Vazgeç'));
+      click(fixture, buttonIn(rowOf(fixture, 'Ayşe Şahin'), 'Yeniden aç'));
+      backend.expectOne(DEMO_CODE);
+    });
+
+    it('shows the next code in the demo after one that was used', async () => {
+      const fixture = await render([{ ...ayse, active: false }, deniz]);
+      click(fixture, buttonIn(rowOf(fixture, 'Ayşe Şahin'), 'Yeniden aç'));
+      backend.expectOne(DEMO_CODE).flush({ code: CODE, validUntil: endsIn(20) });
+      type(fixture, ROW_CODE, CODE);
+
+      click(fixture, buttonIn(rowOf(fixture, 'Ayşe Şahin'), 'Yeniden açmayı tamamla'));
+      await answer(call('POST', `${USERS}/u-ayse/reopen`), { violation: 'CODE_USED', status: 403 }, FORBIDDEN);
+      backend.expectOne(DEMO_CODE).flush({ code: '135790', validUntil: endsIn(30) });
+      fixture.detectChanges();
+
+      expect(text(rowOf(fixture, 'Ayşe Şahin').querySelector('g-code-field .demo'))).toBe('Demo kodu: 135 790');
+    });
+
+    it('is the admin\'s own code in English too', async () => {
+      localStorage.setItem('mlas.lang', 'en');
+      const fixture = await render([{ ...ayse, active: false }], { demo: false });
+
+      click(fixture, buttonIn(rowOf(fixture, 'Ayşe Şahin'), 'Reopen'));
+
+      expect(labelsIn(rowOf(fixture, 'Ayşe Şahin'))).toEqual(['One-time code']);
+      expect(buttonsIn(rowOf(fixture, 'Ayşe Şahin')).slice(0, 3)).toEqual(['Edit Ayşe Şahin', 'Finish reopening Ayşe Şahin', 'Back Ayşe Şahin']);
     });
   });
 
@@ -1295,7 +1502,7 @@ describe('UsersPage', () => {
 
     it('speaks it in the notice of a password reset', async () => {
       const fixture = await render(IN_REAL_USE, { demo: false });
-      askAndFinish(fixture, () => rowOf(fixture, 'Burak Kaya'), 'Reset password', 'Finish the password reset');
+      askAndFinish(fixture, () => rowOf(fixture, 'Burak Kaya'), 'Reset password', 'Finish the password reset', CODE);
       await answer(call('POST', `${USERS}/a-burak/reset-password`), { oneTimePassword: ONE_TIME });
       await reload(fixture, IN_REAL_USE);
 

@@ -20,7 +20,7 @@ import { TraderStore } from './trader.store';
         <ul class="rows">
           @for (o of store.settled(); track o.id) {
             <li><span class="g-mut">{{ i18n.day(o.createdAt) }}</span><span><b>{{ o.symbol }}</b> {{ i18n.t(o.side === 'BUY' ? 'side.BUY' : 'side.SELL') }}</span><span class="amt">{{ i18n.money(o.amount) }}</span>
-              <span class="st"><g-status-chip [status]="o.status" />@if (resendable(o)) { <button type="button" class="g-btn-sm" [disabled]="resending() === o.id" (click)="resend(o)">{{ i18n.t('trader.resend') }}<span class="sr-only"> {{ o.symbol }}</span></button> }</span></li>
+              <span class="st"><g-status-chip [status]="o.status" />@if (resendable(o)) { <button type="button" class="g-btn-sm" [disabled]="resending() === o.id" (click)="resend(o)">{{ i18n.t('trader.resend') }}<span class="sr-only"> {{ o.symbol }}</span></button>@if (resendFailed() === o.id) { <span class="fail" role="alert">{{ i18n.t('trader.sendFailed') }}</span> } }</span></li>
           }
         </ul>
       } @else if (store.settled().length) {
@@ -42,11 +42,12 @@ import { TraderStore } from './trader.store';
               <td><g-status-chip [status]="o.status" /></td>
               <td>@if (resendable(o)) {
                 <button type="button" class="g-btn-sm" [disabled]="resending() === o.id" (click)="resend(o)">{{ i18n.t('trader.resend') }}<span class="sr-only"> {{ o.symbol }}</span></button>
+                @if (resendFailed() === o.id) { <span class="fail" role="alert">{{ i18n.t('trader.sendFailed') }}</span> }
               }</td>
             </tr>
           </ng-template>
         </p-table>
-      } @else if (store.loaded()) {
+      } @else if (store.ready()) {
         <p class="empty">{{ i18n.t('trader.noHistory') }}</p>
       }
     </section>`,
@@ -55,6 +56,7 @@ import { TraderStore } from './trader.store';
     .rows { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--g-rule); }
     .rows li { display: grid; grid-template-columns: 54px 1fr auto; gap: 4px 8px; align-items: center; padding: 8px 16px; border-bottom: 1px solid var(--g-rule-soft); font-size: 13px; }
     .rows .amt { text-align: right; font-weight: 600; }
+    .fail { color: var(--g-no); font-weight: 600; font-size: 12.5px; }
     .rows .st { grid-column: 2 / 4; display: flex; align-items: center; gap: 8px; }
   `
 })
@@ -64,6 +66,8 @@ export class OrderHistory {
   protected readonly store = inject(TraderStore);
   readonly placed = output<OrderView>();
   protected readonly resending = signal<string | null>(null);
+  /** The order whose sending again was refused or lost. */
+  protected readonly resendFailed = signal<string | null>(null);
   protected readonly phone = media('(max-width: 720px)');
 
   /** An order that never ran can be sent again as a new one. */
@@ -73,8 +77,11 @@ export class OrderHistory {
 
   protected async resend(order: OrderView): Promise<void> {
     this.resending.set(order.id);
+    this.resendFailed.set(null);
     try {
       this.placed.emit(await this.store.place({ symbol: order.symbol, side: order.side, quantity: order.quantity, price: order.price }));
+    } catch {
+      this.resendFailed.set(order.id);
     } finally {
       this.resending.set(null);
     }

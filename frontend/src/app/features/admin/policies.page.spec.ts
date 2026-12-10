@@ -68,7 +68,11 @@ describe('PoliciesPage', () => {
     return fixture;
   }
 
-  const edit = (fixture: ComponentFixture<unknown>, row: string) => click(fixture, buttonIn(rowOf(fixture, row), 'Düzenle'));
+  /** Presses Düzenle on the row of a level, and types the admin's code in the form it opens, which every save asks for. */
+  function edit(fixture: ComponentFixture<unknown>, row: string): void {
+    click(fixture, buttonIn(rowOf(fixture, row), 'Düzenle'));
+    if (field(fixture, 'pf-admin-code')) type(fixture, 'pf-admin-code', '482913');
+  }
   const save = (fixture: ComponentFixture<unknown>) => el(fixture).querySelector('button[type="submit"]') as HTMLButtonElement;
   /** What is on its way to the server, apart from the lists: "PUT /api/admin/policies/3". */
   const sentNow = () => backend.match(r => r.method !== 'GET');
@@ -200,7 +204,7 @@ describe('PoliciesPage', () => {
       edit(fixture, L3);
 
       const row = rowOf(fixture, L3);
-      expect(labelsIn(row)).toEqual(['Kural', 'Süre (dakika)', 'Kod', 'SMS']);
+      expect(labelsIn(row)).toEqual(['Kural', 'Süre (dakika)', 'Kod', 'SMS', 'Doğrulama kodu']);
       expect(field(fixture, 'pf-kind').value).toBe('COUNT');
       expect(field(fixture, 'pf-approvals').value).toBe('2');
       expect(field(fixture, 'pf-minutes').value).toBe('30');
@@ -243,6 +247,7 @@ describe('PoliciesPage', () => {
 
       const sent = call('PUT', rule(3));
       expect(sent.request.body).toEqual({ quorum: { type: 'COUNT', approvals: 3 }, timeoutSeconds: 1200, otpRequired: false, smsEnabled: false });
+      expect(sent.request.headers.get('X-One-Time-Code')).toBe('482913');
       await answer(sent, THREE_IN_TWENTY);
     });
 
@@ -446,7 +451,7 @@ describe('PoliciesPage', () => {
       // another save of the screen is on its way; the button is taken before the screen has drawn that, so only the guard of the code stands in the way
       const store = fixture.debugElement.injector.get(PoliciesStore);
       const stale = buttonIn(rowOf(fixture, L4), 'Düzenle')!;
-      void store.change(5, { quorum: { type: 'ALL' }, timeoutSeconds: 600, otpRequired: true, smsEnabled: true });
+      void store.change(5, { quorum: { type: 'ALL' }, timeoutSeconds: 600, otpRequired: true, smsEnabled: true }, '482913');
 
       stale.click();
       fixture.detectChanges();
@@ -583,10 +588,12 @@ describe('PoliciesPage', () => {
       click(fixture, buttonIn(items(fixture)[3], 'Düzenle'));
       type(fixture, 'pf-approvals', '3');
       type(fixture, 'pf-minutes', '20');
+      type(fixture, 'pf-admin-code', '482913');
 
       click(fixture, save(fixture));
       const sent = call('PUT', rule(3));
       expect(sent.request.body).toEqual({ quorum: { type: 'COUNT', approvals: 3 }, timeoutSeconds: 1200, otpRequired: false, smsEnabled: false });
+      expect(sent.request.headers.get('X-One-Time-Code')).toBe('482913');
       await answer(sent, THREE_IN_TWENTY);
       await show(fixture);
 
@@ -605,6 +612,7 @@ describe('PoliciesPage', () => {
       backend.expectNone(r => r.method !== 'GET');
 
       click(fixture, buttonIn(items(fixture)[3], 'Düzenle'));
+      type(fixture, 'pf-admin-code', '482913');
       click(fixture, save(fixture));
       await answer(call('PUT', rule(3)), { detail: 'English.' }, BAD_REQUEST);
       fixture.detectChanges();
@@ -664,6 +672,7 @@ describe('PoliciesPage', () => {
     it('says how a save ended', async () => {
       const fixture = await render();
       click(fixture, buttonIn(rowOf(fixture, '3Medium'), 'Edit'));
+      type(fixture, 'pf-admin-code', '482913');
 
       click(fixture, save(fixture));
       await finishSave(fixture, 3, THREE_IN_TWENTY);

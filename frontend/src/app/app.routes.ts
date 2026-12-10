@@ -1,8 +1,17 @@
-import { Routes } from '@angular/router';
+import { Routes, UrlMatcher, UrlSegment } from '@angular/router';
 
 import { homeRedirect, roleGuard, setupGuard } from './core/auth/role.guard';
 import { LoginPage } from './features/login/login.page';
 import { AppShell } from './shell/app-shell';
+
+/**
+ * /approvals and /approvals/:id are one route, so going from the queue to a request keeps the desk (and its store)
+ * instead of building the page again; the page reads the id as an input.
+ */
+export const approvalsMatcher: UrlMatcher = (segments: UrlSegment[]) =>
+  segments[0]?.path === 'approvals' && segments.length <= 2
+    ? { consumed: segments, posParams: segments[1] ? { id: segments[1] } : {} }
+    : null;
 
 export const routes: Routes = [
   { path: '', pathMatch: 'full', canActivate: [homeRedirect], children: [] },
@@ -15,13 +24,12 @@ export const routes: Routes = [
       { path: 'orders', canActivate: [roleGuard('TRADER')], loadComponent: () => import('./features/trader/trader.page').then(m => m.TraderPage) },
       { path: 'my-requests', canActivate: [roleGuard('REQUESTER')], loadComponent: () => import('./features/requester/my-requests.page').then(m => m.MyRequestsPage) },
       { path: 'decisions', canActivate: [roleGuard('APPROVER')], loadComponent: () => import('./features/approver/decided.page').then(m => m.DecidedPage) },
-      { path: 'approvals', canActivate: [roleGuard('APPROVER')], loadComponent: () => import('./features/approver/approvals.page').then(m => m.ApprovalsPage) },
+      { matcher: approvalsMatcher, canActivate: [roleGuard('APPROVER')], loadComponent: () => import('./features/approver/approvals.page').then(m => m.ApprovalsPage) },
       { path: 'admin', canActivate: [roleGuard('ADMIN')], loadComponent: () => import('./features/admin/admin-pending.page').then(m => m.AdminPendingPage) },
       { path: 'admin/users', canActivate: [roleGuard('ADMIN')], loadComponent: () => import('./features/admin/users.page').then(m => m.UsersPage) },
       { path: 'admin/systems', canActivate: [roleGuard('ADMIN')], loadComponent: () => import('./features/admin/systems.page').then(m => m.SystemsPage) },
       { path: 'admin/policies', canActivate: [roleGuard('ADMIN')], loadComponent: () => import('./features/admin/policies.page').then(m => m.PoliciesPage) },
-      { path: 'admin/audit', canActivate: [roleGuard('ADMIN')], loadComponent: () => import('./features/admin/audit.page').then(m => m.AuditPage) },
-      { path: 'approvals/:id', canActivate: [roleGuard('APPROVER')], loadComponent: () => import('./features/approver/approvals.page').then(m => m.ApprovalsPage) }
+      { path: 'admin/audit', canActivate: [roleGuard('ADMIN')], loadComponent: () => import('./features/admin/audit.page').then(m => m.AuditPage) }
     ]
   },
   { path: '**', redirectTo: '' }

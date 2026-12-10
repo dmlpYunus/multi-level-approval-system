@@ -46,9 +46,10 @@ describe('LoginPage', () => {
   }
 
   /** The page, as the router opens it: {@code next} is the page the person was sent from, in the address (an array when the address repeats it). */
-  function render(next?: unknown): ComponentFixture<LoginPage> {
+  function render(next?: unknown, reason?: string): ComponentFixture<LoginPage> {
     const fixture = TestBed.createComponent(LoginPage);
     if (next !== undefined) fixture.componentRef.setInput('next', next);
+    if (reason !== undefined) fixture.componentRef.setInput('reason', reason);
     fixture.detectChanges();
     return fixture;
   }
@@ -201,6 +202,26 @@ describe('LoginPage', () => {
       await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith('/admin'));
       // the app knows how the installation runs, so the login does not ask again
       backend.expectNone('/api/config');
+    });
+
+    it('says what is missing when the form is sent with empty fields, and sends nothing', async () => {
+      await configure(false);
+      const fixture = render();
+      await fixture.whenStable();
+      expect(el(fixture).textContent).not.toContain('girin');
+
+      el(fixture).querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+      fixture.detectChanges();
+
+      expect(el(fixture).textContent).toContain('Kullanıcı adınızı girin.');
+      expect(el(fixture).textContent).toContain('Şifrenizi girin.');
+      expect(el(fixture).querySelector('input[name="username"]')!.getAttribute('aria-invalid')).toBe('true');
+      backend.expectNone('/api/auth/login');
+
+      type(fixture, 'username', 'ada.admin');
+      fixture.detectChanges();
+      expect(el(fixture).textContent).not.toContain('Kullanıcı adınızı girin.');
+      expect(el(fixture).textContent).toContain('Şifrenizi girin.');
     });
 
     it('marks both fields as refused, by the message, until either is typed in again or the next login starts', async () => {
@@ -373,6 +394,42 @@ describe('LoginPage', () => {
       expect(el(fixture).querySelector('[role="alert"]')!.textContent!.trim()).toBe(text);
       // the row sent none of what the form holds
       expect(Array.from(el(fixture).querySelectorAll('input[aria-invalid], input[aria-describedby]'))).toEqual([]);
+    });
+
+    it('says that a one-time password has expired, in both languages, when the server names that reason', async () => {
+      await configure(false);
+      const fixture = render();
+      await fixture.whenStable();
+
+      type(fixture, 'username', 'ada.admin');
+      type(fixture, 'password', 'one-time');
+      el(fixture).querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+      backend.expectOne('/api/auth/login').flush({ reason: 'ONE_TIME_PASSWORD_EXPIRED' }, { status: 401, statusText: 'Unauthorized' });
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      const alert = () => el(fixture).querySelector('[role="alert"]')!.textContent!.trim();
+      expect(alert()).toBe('Tek kullanımlık şifrenizin süresi doldu. Yöneticinizden yeni bir şifre isteyin.');
+      TestBed.inject(I18n).setLang('en');
+      fixture.detectChanges();
+      expect(alert()).toBe('Your one-time password has expired. Ask your admin for a new one.');
+    });
+
+    it.each([
+      ['expired', 'Oturumunuz sona erdi. Yeniden giriş yapın.', 'Your session has ended. Log in again.'],
+      ['oneTimePasswordExpired', 'Tek kullanımlık şifrenizin süresi doldu. Yöneticinizden yeni bir şifre isteyin.',
+        'Your one-time password has expired. Ask your admin for a new one.']
+    ])('says why the session ended (?reason=%s), in both languages', async (reason, turkish, english) => {
+      await configure(false);
+      const fixture = render(undefined, reason);
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      const notice = () => el(fixture).querySelector('.g-notice')?.textContent?.trim();
+      expect(notice()).toBe(turkish);
+      TestBed.inject(I18n).setLang('en');
+      fixture.detectChanges();
+      expect(notice()).toBe(english);
     });
 
     it('shows the form alone when the server lists nobody', async () => {

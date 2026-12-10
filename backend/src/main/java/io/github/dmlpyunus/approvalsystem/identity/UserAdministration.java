@@ -1,6 +1,8 @@
 package io.github.dmlpyunus.approvalsystem.identity;
 
 import io.github.dmlpyunus.approvalsystem.approval.ApprovalPolicyProvider;
+import io.github.dmlpyunus.approvalsystem.approval.ApprovalRuleViolation;
+import io.github.dmlpyunus.approvalsystem.approval.CodeVerifier;
 import io.github.dmlpyunus.approvalsystem.approval.UserId;
 import io.github.dmlpyunus.approvalsystem.audit.AdminChange;
 import io.github.dmlpyunus.approvalsystem.audit.AdminChange.Change;
@@ -13,10 +15,13 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.text.Collator;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -36,6 +41,16 @@ import java.util.UUID;
  * without one, not even when two admins close each other at the same moment.
  * <p>
  * Closing a user, and both resets, end every token the person holds, see {@link AppUser#acceptsStamp}.
+ * <p>
+ * Adding an approver or an admin, opening the closed account of one again, and both resets ask for the one-time code
+ * of the admin who makes them: a stolen password alone does not add an approver or an admin, bring a closed one back,
+ * or give a person a new password or take their phone away. Changing a user's details, an approver's level among them,
+ * asks for none. These run in three steps that share no transaction, as a decision of the engine that asks for a code
+ * does. First what the change can be refused for without the code is checked, so that the code is neither used up nor
+ * counted for a change that is bound to fail. Then the code is checked, in the transaction of its own that the verifier
+ * opens, so that a wrong attempt stays counted. Last the change is made, in a new transaction that checks again: what
+ * was true at the first step may not be by then, and a code that was accepted stays used, as it does for a username
+ * that another admin took in between.
  * <p>
  * While the demo data is on, the accounts of the demo itself stay as shipped: they are shared by everyone who tries the
  * demo, and one visitor could otherwise close approver5 or the admin for all the others. The people an admin adds are
@@ -69,20 +84,25 @@ class UserAdministration {
 	private final OneTimeCodes codes;
 	private final PasswordEncoder passwords;
 	private final ApprovalPolicyProvider levels;
+	private final TransactionTemplate transactions;
 	private final ApplicationEventPublisher events;
 	private final Clock clock;
 	private final boolean demo;
+	private final Duration oneTimePasswordLifetime;
 
 	UserAdministration(AppUserRepository users, OneTimeCodes codes, PasswordEncoder passwords,
-			ApprovalPolicyProvider levels, ApplicationEventPublisher events, Clock clock,
-			@Value("${app.demo.enabled}") boolean demo) {
+			ApprovalPolicyProvider levels, TransactionTemplate transactions, ApplicationEventPublisher events,
+			Clock clock, @Value("${app.demo.enabled}") boolean demo,
+			@Value("${app.one-time-password.lifetime}") Duration oneTimePasswordLifetime) {
 		this.users = users;
 		this.codes = codes;
 		this.passwords = passwords;
 		this.levels = levels;
+		this.transactions = transactions;
 		this.events = events;
 		this.clock = clock;
 		this.demo = demo;
+		this.oneTimePasswordLifetime = oneTimePasswordLifetime;
 	}
 
 	/**
@@ -100,19 +120,36 @@ class UserAdministration {
 	}
 
 	/**
-	 * Adds a user on behalf of the admin {@code adminId}. With the demo data the user has the password of the demo and
-	 * logs in at once, with a code that is ready if they give codes. Without it they have a one-time password, which is
-	 * in the answer and nowhere else, and a password to choose and, if they give codes, a phone to link at their first
-	 * login.
+	 * Adds a user on behalf of the admin {@code adminId}, as {@link #add(UUID, NewUser)} does, and for an approver or an
+	 * admin only once the admin's one-time {@code code} is accepted. A trader or a requester needs none, and a code that
+	 * comes with one is not checked, so it is neither used up nor counted. The steps are the ones of the class comment.
+	 * Opens transactions of its own, so call it outside one: a transaction of the caller is suspended, not joined.
+	 *
+	 * @throws IllegalArgumentException for an approver without a level that has a rule, and for anyone else with a level
+	 * @throws UserRefused when the username is taken, also by another admin's user who is added at the same moment
+	 * @throws ApprovalRuleViolation when the code is asked for and not accepted, see {@link CodeVerifier#requireAccepted}
+	 */
+	@Transactional(propagation = Propagation.NOT_SUPPORTED)
+	AddedUser add(UUID adminId, NewUser body, String code) {
+		transactions.executeWithoutResult(status -> requireAddable(body));
+		if (body.role().givesCodes()) {
+			requireTheAdminsCode(adminId, code);
+		}
+		return transactions.execute(status -> add(adminId, body));
+	}
+
+	/**
+	 * Adds a user on behalf of the admin {@code adminId}, in the caller's transaction where there is one, and asks for no
+	 * code: the last step of {@link #add(UUID, NewUser, String)}, which an admin's call comes through. With the demo data
+	 * the user has the password of the demo and logs in at once, with a code that is ready if they give codes. Without it
+	 * they have a one-time password, which is in the answer and nowhere else, and a password to choose and, if they give
+	 * codes, a phone to link at their first login.
 	 *
 	 * @throws IllegalArgumentException for an approver without a level that has a rule, and for anyone else with a level
 	 * @throws UserRefused when the username is taken, also by another admin's user who is added at the same moment
 	 */
 	AddedUser add(UUID adminId, NewUser body) {
-		requireALevelThatFits(body.role(), body.approvalLevel());
-		if (users.existsByUsername(body.username())) {
-			throw usernameTaken();
-		}
+		requireAddable(body);
 		AppUser user = AppUser.of(body.role(), body.username(), body.displayName(), body.email(), body.phoneNumber(),
 				body.approvalLevel());
 		Instant now = clock.instant();
@@ -120,7 +157,7 @@ class UserAdministration {
 		String oneTimePassword = demo ? null : OneTimePassword.generate();
 		user.changePassword(passwords.encode(demo ? DemoUsers.PASSWORD : oneTimePassword));
 		if (!demo) {
-			user.requirePasswordChange();
+			user.requirePasswordChange(now.plus(oneTimePasswordLifetime));
 		}
 		save(user);
 		if (demo && user.givesCodes()) {
@@ -189,8 +226,36 @@ class UserAdministration {
 	}
 
 	/**
-	 * Opens the user's account again on behalf of the admin {@code adminId}. The tokens that ended when it was closed
-	 * stay ended, and the person logs in again. An account that is open already stays as it is, and records nothing.
+	 * Opens the user's account again on behalf of the admin {@code adminId}, as {@link #reopen(UUID, UUID)} does, and for
+	 * an approver or an admin only once the admin's one-time {@code code} is accepted. A trader or a requester needs
+	 * none. An account of the demo and a user who is not there are refused first, and an account that is open already is
+	 * left as it is, without the code: opening it changes nothing, so a code that comes with it is neither used up nor
+	 * counted. The steps are the ones of the class comment; an account that another admin opened in between is left as
+	 * it is by the last one, and a code that was accepted for it stays used. Opens transactions of its own, so call it
+	 * outside one: a transaction of the caller is suspended, not joined.
+	 *
+	 * @throws SetupRefused with the demo data on, for an account of the demo itself
+	 * @throws UnknownUser when there is no such user
+	 * @throws ApprovalRuleViolation when the code is asked for and not accepted, see {@link CodeVerifier#requireAccepted}
+	 */
+	@Transactional(propagation = Propagation.NOT_SUPPORTED)
+	void reopen(UUID adminId, UUID id, String code) {
+		requireNotADemoAccount(id);
+		AppUser user = transactions.execute(status -> existing(id));
+		if (user.active()) {
+			return;
+		}
+		if (user.givesCodes()) {
+			requireTheAdminsCode(adminId, code);
+		}
+		transactions.executeWithoutResult(status -> reopen(adminId, id));
+	}
+
+	/**
+	 * Opens the user's account again on behalf of the admin {@code adminId}, in the caller's transaction where there is
+	 * one. It asks for no code: it is the last step of {@link #reopen(UUID, UUID, String)}, which an admin's call comes
+	 * through. The tokens that ended when it was closed stay ended, and the person logs in again. An account that is
+	 * open already stays as it is, and records nothing.
 	 *
 	 * @throws SetupRefused with the demo data on, for an account of the demo itself
 	 * @throws UnknownUser when there is no such user
@@ -208,9 +273,30 @@ class UserAdministration {
 	}
 
 	/**
-	 * Gives the user a new one-time password on behalf of the admin {@code adminId}, and returns it: this is the only
-	 * time it is known. The password the person had no longer logs in, their sessions end at their next call, and they
-	 * choose a password of their own at their next login. Only without the demo data.
+	 * Gives the user a new one-time password on behalf of the admin {@code adminId}, as
+	 * {@link #resetPassword(UUID, UUID)} does, once the admin's one-time {@code code} is accepted. The demo data and a
+	 * user who is not there are refused first, so the code is neither used up nor counted for them; the steps are the
+	 * ones of the class comment. Opens transactions of its own, so call it outside one: a transaction of the caller is
+	 * suspended, not joined.
+	 *
+	 * @throws SetupRefused with the demo data on
+	 * @throws UnknownUser when there is no such user
+	 * @throws ApprovalRuleViolation when the code is not accepted, see {@link CodeVerifier#requireAccepted}
+	 */
+	@Transactional(propagation = Propagation.NOT_SUPPORTED)
+	String resetPassword(UUID adminId, UUID id, String code) {
+		requireRealUse();
+		transactions.executeWithoutResult(status -> existing(id));
+		requireTheAdminsCode(adminId, code);
+		return transactions.execute(status -> resetPassword(adminId, id));
+	}
+
+	/**
+	 * Gives the user a new one-time password on behalf of the admin {@code adminId}, in the caller's transaction where
+	 * there is one, and returns it: this is the only time it is known. It asks for no code: it is the last step of
+	 * {@link #resetPassword(UUID, UUID, String)}, which an admin's call comes through. The password the person had no
+	 * longer logs in, their sessions end at their next call, and they choose a password of their own at their next
+	 * login. Only without the demo data.
 	 *
 	 * @throws SetupRefused with the demo data on, where the demo people share their passwords and one admin could
 	 * lock the others out
@@ -228,9 +314,30 @@ class UserAdministration {
 	}
 
 	/**
-	 * Takes the linked phone of the user away on behalf of the admin {@code adminId}: their sessions end at their next
-	 * call, the next login asks them to link a phone again, and an approver is not among the approvers of a new request
-	 * until they have. Only without the demo data.
+	 * Takes the linked phone of the user away on behalf of the admin {@code adminId}, as {@link #resetCode(UUID, UUID)}
+	 * does, once the admin's one-time {@code code} is accepted. The demo data, a user who is not there and a user with
+	 * no phone are refused first, so the code is neither used up nor counted for them; the steps are the ones of the
+	 * class comment. Opens transactions of its own, so call it outside one: a transaction of the caller is suspended,
+	 * not joined.
+	 *
+	 * @throws SetupRefused with the demo data on
+	 * @throws UserRefused when the user's role gives no codes, so that there is no phone to take away
+	 * @throws UnknownUser when there is no such user
+	 * @throws ApprovalRuleViolation when the code is not accepted, see {@link CodeVerifier#requireAccepted}
+	 */
+	@Transactional(propagation = Propagation.NOT_SUPPORTED)
+	void resetCode(UUID adminId, UUID id, String code) {
+		requireRealUse();
+		transactions.executeWithoutResult(status -> requireAPhone(existing(id)));
+		requireTheAdminsCode(adminId, code);
+		transactions.executeWithoutResult(status -> resetCode(adminId, id));
+	}
+
+	/**
+	 * Takes the linked phone of the user away on behalf of the admin {@code adminId}, in the caller's transaction where
+	 * there is one. It asks for no code: it is the last step of {@link #resetCode(UUID, UUID, String)}, which an admin's
+	 * call comes through. Their sessions end at their next call, the next login asks them to link a phone again, and an
+	 * approver is not among the approvers of a new request until they have. Only without the demo data.
 	 *
 	 * @throws SetupRefused with the demo data on, where the demo people share their codes
 	 * @throws UserRefused when the user's role gives no codes, so that there is no phone to take away
@@ -239,10 +346,7 @@ class UserAdministration {
 	void resetCode(UUID adminId, UUID id) {
 		requireRealUse();
 		AppUser user = locked(id);
-		if (!user.givesCodes()) {
-			throw new UserRefused(UserRefused.Reason.NO_PHONE_FOR_ROLE,
-					"Only approvers and admins have a phone linked.");
-		}
+		requireAPhone(user);
 		Instant now = clock.instant();
 		unlinkPhone(user, now);
 		endTokens(user);
@@ -256,11 +360,12 @@ class UserAdministration {
 	/**
 	 * Gives the user a new one-time password, and returns it: this is the only time it is known. The password they had
 	 * no longer logs in, they choose one of their own at their next login, and their credentials change at {@code at},
-	 * which ends the tokens they hold, see {@link AppUser#acceptsStamp}.
+	 * which ends the tokens they hold, see {@link AppUser#acceptsStamp}. The password stops working after the lifetime
+	 * that {@code app.one-time-password.lifetime} sets.
 	 */
 	String newOneTimePassword(AppUser user, Instant at) {
 		String oneTimePassword = OneTimePassword.generate();
-		user.resetPassword(passwords.encode(oneTimePassword), at);
+		user.resetPassword(passwords.encode(oneTimePassword), at, at.plus(oneTimePasswordLifetime));
 		return oneTimePassword;
 	}
 
@@ -281,6 +386,32 @@ class UserAdministration {
 	/** The user, locked until the end of the transaction. Nothing may have read them before. */
 	private AppUser locked(UUID id) {
 		return users.findForUpdateById(id).orElseThrow(() -> new UnknownUser(id));
+	}
+
+	/** The user, read without a lock, for a check made before the admin's code. */
+	private AppUser existing(UUID id) {
+		return users.findById(id).orElseThrow(() -> new UnknownUser(id));
+	}
+
+	/** Fails unless the admin's code is accepted, see {@link CodeVerifier#requireAccepted}. */
+	private void requireTheAdminsCode(UUID adminId, String code) {
+		CodeVerifier.requireAccepted(codes, new UserId(adminId), code);
+	}
+
+	/** A user can be added with a level that fits their role and a username that is free. */
+	private void requireAddable(NewUser body) {
+		requireALevelThatFits(body.role(), body.approvalLevel());
+		if (users.existsByUsername(body.username())) {
+			throw usernameTaken();
+		}
+	}
+
+	/** Only approvers and admins have a phone to take away. */
+	private static void requireAPhone(AppUser user) {
+		if (!user.givesCodes()) {
+			throw new UserRefused(UserRefused.Reason.NO_PHONE_FOR_ROLE,
+					"Only approvers and admins have a phone linked.");
+		}
 	}
 
 	private void save(AppUser user) {

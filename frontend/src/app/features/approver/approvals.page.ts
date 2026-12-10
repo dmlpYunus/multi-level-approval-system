@@ -27,7 +27,7 @@ import { RequestSpread } from './request-spread';
         <p class="missing">{{ i18n.t('request.notFound') }} <a routerLink="/approvals">{{ i18n.t('request.back') }}</a></p>
       }
     } @else {
-      <g-queue-table [rows]="store.rows()" [users]="store.users()" [selectedId]="selected()?.approval?.id ?? null" [loaded]="store.loaded()" (selected)="open($event)" />
+      <g-queue-table [rows]="store.rows()" [users]="store.users()" [selectedId]="selected()?.approval?.id ?? null" [loaded]="store.ready()" (selected)="open($event)" />
       <!-- one spread per request, so nothing typed or chosen on one request carries over to the next -->
       @for (s of selectedList(); track s.approval.id) {
         <g-request-spread [approval]="s.approval" [order]="s.order" [context]="s.context" [users]="store.users()" [phone]="phone()" [openable]="openable()" (opened)="open($event)" />
@@ -35,7 +35,7 @@ import { RequestSpread } from './request-spread';
       @if (!selected() && id() && store.notFound()) {
         <p class="missing">{{ i18n.t('request.notFound') }}</p>
       }
-      <g-decisions-table [decided]="store.decided()" [orders]="store.orders()" [users]="store.users()" />
+      <g-decisions-table [loaded]="store.ready()" [decided]="store.decided()" [orders]="store.orders()" [users]="store.users()" />
     }`,
   styles: `
     :host { display: grid; gap: 20px; }
@@ -51,16 +51,18 @@ export class ApprovalsPage {
   /** From the route /approvals/:id */
   readonly id = input<string>();
   protected readonly phone = media('(max-width: 720px)');
-  protected readonly openable = computed(() => new Set(this.store.queue().map(a => a.id)));
+  protected readonly openable = computed(() => new Map(this.store.queue().map(a => [a.subject.id, a.id])));
   protected readonly selected = computed(() => this.store.find(this.store.focus()));
   protected readonly selectedList = computed(() => { const s = this.selected(); return s ? [s] : []; });
 
   constructor() {
-    // the request in the route; on a desk without one, the first in the queue, kept while others arrive or it closes
+    // the request in the route; on a desk without one, the first in the queue, kept while others arrive or it closes.
+    // On a phone the queue is a screen of its own: back on it, no request stays open under it
     effect(() => {
       const id = this.id(), first = this.store.rows()[0];
       if (id) this.store.focus.set(id);
-      else if (!this.phone() && !this.store.focus() && first) this.store.focus.set(first.approval.id);
+      else if (this.phone()) this.store.focus.set(null);
+      else if (!this.store.focus() && first) this.store.focus.set(first.approval.id);
     });
     effect(() => {
       const id = this.store.focus();

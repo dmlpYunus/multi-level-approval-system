@@ -8,7 +8,7 @@ import { RequestTypes } from '../../core/request-types';
 import { requestText } from '../../core/subject';
 import { Countdown } from '../../ui/countdown';
 import { LevelBadge } from '../../ui/level-badge';
-import { Row } from './approver.store';
+import { Row } from '../../core/request-subjects';
 
 /** Requests waiting for my decision, the most urgent first; columns resize like a spreadsheet. */
 @Component({

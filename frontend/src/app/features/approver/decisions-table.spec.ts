@@ -93,4 +93,22 @@ describe('DecisionsTable', () => {
 
     expect(texts(body(fixture)[0].querySelectorAll('td')).slice(0, 2)).toEqual(['Emir', 'THYAO SELL 1000 @ 60.00']);
   });
+
+  describe('with nothing decided', () => {
+    async function renderEmpty(loaded: boolean): Promise<ComponentFixture<DecisionsTable>> {
+      const fixture = TestBed.createComponent(DecisionsTable);
+      fixture.componentRef.setInput('decided', []);
+      fixture.componentRef.setInput('loaded', loaded);
+      fixture.detectChanges();
+      return fixture;
+    }
+
+    it('says nothing while the list has not loaded, or after it failed to', async () => {
+      expect((await renderEmpty(false)).nativeElement.querySelector('.empty')).toBeNull();
+    });
+
+    it('says nothing was decided once the list has loaded', async () => {
+      expect((await renderEmpty(true)).nativeElement.querySelector('.empty')?.textContent).toContain('Bugün henüz karar vermediniz');
+    });
+  });
 });

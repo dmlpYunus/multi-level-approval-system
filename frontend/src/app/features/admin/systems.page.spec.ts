@@ -9,7 +9,7 @@ import { AdminSystem } from '../../api/models';
 import { I18n } from '../../core/i18n/i18n.service';
 import { Live } from '../../core/live.service';
 import { RequestTypes } from '../../core/request-types';
-import { alerts, announced, answer, askAndFinish, buttonIn, buttonsIn, cellsOf, click, el, factsIn, field, finishers, headers, labelsIn, messagesIn, liveStub, onBackend, panel, quiet, rowOf, rows, screen, settle, show, submit, text, type } from '../../ui/page.testing';
+import { NO_GUARD, guardDelay, ROW_CODE, alerts, announced, answer, askAndFinish, buttonIn, buttonsIn, cellsOf, click, el, factsIn, field, finishers, headers, labelsIn, messagesIn, liveStub, onBackend, panel, quiet, rowOf, rows, screen, settle, show, submit, text, type } from '../../ui/page.testing';
 import { SystemsPage } from './systems.page';
 import { SystemsStore } from './systems.store';
 
@@ -17,6 +17,9 @@ const SYSTEMS = '/api/admin/systems';
 const CREATED = { status: 201, statusText: 'Created' };
 const CONFLICT = { status: 409, statusText: 'Conflict' };
 const FAILED = { status: 500, statusText: 'Internal Server Error' };
+const FORBIDDEN = { status: 403, statusText: 'Forbidden' };
+/** The admin's code, as it is typed. */
+const CODE = '482913';
 const KEY = 'mlas_7Hk2VnQx9TzLp4RwB1cEa8YdUo3JfGm6SiXe0NtAqPw';
 const SECRET = 'whsec_Zk3mV8qT1xRwN5pLc7YbHd2JfUe4SaGo9iXt6AuQnBE=';
 const NEW_KEY = 'mlas_Qd4Wn8Lx2KzTp7VrB5cYa1HdUo9JfGm3SiXe6NtAeRb';
@@ -52,7 +55,7 @@ describe('SystemsPage', () => {
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: vi.fn().mockResolvedValue(undefined) } });
     TestBed.configureTestingModule({
       // the store's reload of the request types has its own spec: here it must not add a call to the ones a test expects
-      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), providePrimeNG({ theme: 'none' }),
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), providePrimeNG({ theme: 'none' }), NO_GUARD,
         { provide: RequestTypes, useValue: { refresh: () => Promise.resolve() } }, { provide: Live, useValue: live = liveStub() }]
     });
     backend = TestBed.inject(HttpTestingController);
@@ -86,9 +89,11 @@ describe('SystemsPage', () => {
   const secretsIn = (scope: Element | null) => Array.from(scope?.querySelectorAll('g-secret-once .pair') ?? []).map(pair => text(pair));
   const addButton = (fixture: ComponentFixture<unknown>) => el(fixture).querySelector('button[data-focus="add"]') as HTMLButtonElement;
 
-  const NEW_SYSTEM = { name: 'Müşteri sistemi', requestTypeTr: 'Kredi limiti', requestTypeEn: 'Credit limit', code: 'credit-limit', webhook: 'https://crm.sirket.com/hooks/approval' };
+  const NEW_SYSTEM = {
+    name: 'Müşteri sistemi', requestTypeTr: 'Kredi limiti', requestTypeEn: 'Credit limit', code: 'credit-limit', webhook: 'https://crm.sirket.com/hooks/approval', adminCode: CODE
+  };
 
-  /** Opens the form to connect a system, unless it is open, and fills it as an admin would. */
+  /** Opens the form to connect a system, unless it is open, and fills it as an admin would, the admin's code last. */
   function fillAdd(fixture: ComponentFixture<unknown>, values: Partial<typeof NEW_SYSTEM> = {}): void {
     if (!panel(fixture)) click(fixture, addButton(fixture));
     const v = { ...NEW_SYSTEM, ...values };
@@ -97,6 +102,7 @@ describe('SystemsPage', () => {
     type(fixture, 'sf-type-en', v.requestTypeEn);
     type(fixture, 'sf-code', v.code);
     type(fixture, 'sf-webhook', v.webhook);
+    type(fixture, 'sf-admin-code', v.adminCode);
   }
 
   /** The list the screen loads again after a change, which the server answers with {@code systems}. */
@@ -110,7 +116,7 @@ describe('SystemsPage', () => {
 
   /** Renews the key of the row of {@code name}, with the buttons it has in the language of the screen, and answers as the server does, with the list after it. */
   async function renew(fixture: ComponentFixture<unknown>, name: string, id: string, list: AdminSystem[], words = ['Anahtarı yenile', 'Yenilemeyi tamamla']): Promise<void> {
-    askAndFinish(fixture, () => rowOf(fixture, name), words[0], words[1]);
+    askAndFinish(fixture, () => rowOf(fixture, name), words[0], words[1], CODE);
     await answer(call('POST', `${SYSTEMS}/${id}/renew-key`), { key: NEW_KEY, webhookSecret: NEW_SECRET });
     await reload(fixture, list);
   }
@@ -340,7 +346,7 @@ describe('SystemsPage', () => {
       expect(document.activeElement).toBe(buttonIn(row(), 'Kapat'));
     });
 
-    it('asks one question at a time: another action, a panel, or Yeniden aç takes the open one back', async () => {
+    it('asks one question at a time: another action, or a panel, takes the open one back', async () => {
       const fixture = await render(IN_REAL_USE);
       const asked = () => finishers(fixture, 'tamamla');
 
@@ -359,16 +365,29 @@ describe('SystemsPage', () => {
       click(fixture, buttonIn(rowOf(fixture, 'Müşteri sistemi'), 'Kapat'));
       expect(asked()).toEqual(['Kapatmayı tamamla Müşteri sistemi']);
       click(fixture, buttonIn(rowOf(fixture, 'Eski sistem'), 'Yeniden aç'));
-      expect(asked()).toEqual([]);
-      await answer(call('POST', `${SYSTEMS}/s-eski/reopen`), null);
-      await reload(fixture, [{ ...eski, active: true }, musteri, portal]);
+      expect(asked()).toEqual(['Yeniden açmayı tamamla Eski sistem']);
+      click(fixture, buttonIn(rowOf(fixture, 'Müşteri sistemi'), 'Kapat'));
+      expect(asked()).toEqual(['Kapatmayı tamamla Müşteri sistemi']);
     });
 
-    it('posts Yeniden aç at once, and the row is Etkin again', async () => {
+    it('asks for the admin\'s code before it opens a system again: Yeniden aç posts nothing, and its question takes the code', async () => {
+      const fixture = await render([{ ...musteri, active: false }, magaza]);
+      const row = () => rowOf(fixture, 'Müşteri sistemi');
+
+      click(fixture, buttonIn(row(), 'Yeniden aç'));
+
+      backend.expectNone(`${SYSTEMS}/s-musteri/reopen`);
+      expect(buttonsIn(row())).toEqual(['Düzenle Müşteri sistemi', 'Anahtarı yenile Müşteri sistemi', 'Yeniden açmayı tamamla Müşteri sistemi', 'Vazgeç Müşteri sistemi']);
+      expect(document.activeElement).toBe(field(fixture, ROW_CODE));
+      expect(buttonIn(row(), 'Yeniden açmayı tamamla')!.disabled).toBe(true);
+    });
+
+    it('posts the opening with the admin\'s code in the header, and the row is Etkin again', async () => {
       const fixture = await render([{ ...musteri, active: false }, magaza]);
 
-      click(fixture, buttonIn(rowOf(fixture, 'Müşteri sistemi'), 'Yeniden aç'));
+      askAndFinish(fixture, () => rowOf(fixture, 'Müşteri sistemi'), 'Yeniden aç', 'Yeniden açmayı tamamla', CODE);
       const sent = call('POST', `${SYSTEMS}/s-musteri/reopen`);
+      expect(sent.request.headers.get('X-One-Time-Code')).toBe(CODE);
       expect(sent.request.body).toBeNull();
       await answer(sent, null);
       await reload(fixture, [musteri, magaza]);
@@ -377,6 +396,46 @@ describe('SystemsPage', () => {
       expect(buttonsIn(rowOf(fixture, 'Müşteri sistemi'))).toEqual(['Düzenle Müşteri sistemi', 'Anahtarı yenile Müşteri sistemi', 'Kapat Müşteri sistemi']);
       expect(announced(fixture)).toBe('Müşteri sistemi: Etkin');
       expect(document.activeElement).toBe(buttonIn(rowOf(fixture, 'Müşteri sistemi'), 'Kapat'));
+    });
+
+    it('keeps the question of an opening open when the code is turned down, and says why under the field', async () => {
+      const fixture = await render([{ ...musteri, active: false }, magaza]);
+      const row = () => rowOf(fixture, 'Müşteri sistemi');
+
+      askAndFinish(fixture, row, 'Yeniden aç', 'Yeniden açmayı tamamla', CODE);
+      await answer(call('POST', `${SYSTEMS}/s-musteri/reopen`), { violation: 'CODE_REFUSED' }, FORBIDDEN);
+      fixture.detectChanges();
+
+      expect(text(row().querySelector('#row-admin-code-error'))).toBe('Kod kabul edilmedi.');
+      expect(cellsOf(row())[4]).toBe('Kapalı');
+      expect(field(fixture, ROW_CODE).value).toBe('');
+      expect(document.activeElement).toBe(field(fixture, ROW_CODE));
+
+      type(fixture, ROW_CODE, '135790');
+      click(fixture, buttonIn(row(), 'Yeniden açmayı tamamla'));
+      const again = call('POST', `${SYSTEMS}/s-musteri/reopen`);
+      expect(again.request.headers.get('X-One-Time-Code')).toBe('135790');
+      await answer(again, null);
+      await reload(fixture, [musteri, magaza]);
+    });
+
+    it('says until when code entry is closed, under the field of the question', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date(2026, 11, 9, 14, 10));
+      try {
+        const fixture = await render([{ ...musteri, active: false }, magaza]);
+        const row = () => rowOf(fixture, 'Müşteri sistemi');
+
+        askAndFinish(fixture, row, 'Yeniden aç', 'Yeniden açmayı tamamla', CODE);
+        await answer(call('POST', `${SYSTEMS}/s-musteri/reopen`), { violation: 'CODE_LOCKED', lockedUntil: new Date(2026, 11, 9, 14, 35).toISOString() },
+          { status: 429, statusText: 'Too Many Requests' });
+        fixture.detectChanges();
+
+        expect(text(row().querySelector('#row-admin-code-error'))).toBe('Kod girişi kapalı. Açılış saati: 14:35.');
+        expect(field(fixture, ROW_CODE).value).toBe(CODE);
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it('puts the cursor on the button the row has now, which the one pressed gave way to', async () => {
@@ -397,6 +456,27 @@ describe('SystemsPage', () => {
       await reload(fixture, [duyuru, { ...musteri, active: false }, magaza]);
 
       expect(announced(fixture)).toBe('Müşteri sistemi: Kapalı');
+    });
+
+    it('does not finish what it asked within 400 ms of the question, and does from 400 ms on', async () => {
+      guardDelay.ms = 400;
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+        const fixture = await render();
+        click(fixture, buttonIn(rowOf(fixture, 'Müşteri sistemi'), 'Kapat'));
+        const finish = () => buttonIn(rowOf(fixture, 'Müşteri sistemi'), 'Kapatmayı tamamla')!;
+
+        vi.advanceTimersByTime(399);
+        click(fixture, finish());
+        backend.expectNone(`${SYSTEMS}/s-musteri/close`);
+
+        vi.advanceTimersByTime(1);
+        click(fixture, finish());
+        call('POST', `${SYSTEMS}/s-musteri/close`);
+      } finally {
+        guardDelay.ms = 0;
+        vi.useRealTimers();
+      }
     });
 
     it('sends nothing twice while the first is on its way', async () => {
@@ -478,7 +558,43 @@ describe('SystemsPage', () => {
 
       backend.expectNone(`${SYSTEMS}/s-musteri/renew-key`);
       expect(buttonsIn(row())).toEqual(['Düzenle Müşteri sistemi', 'Yenilemeyi tamamla Müşteri sistemi', 'Vazgeç Müşteri sistemi', 'Kapat Müşteri sistemi']);
-      expect(document.activeElement).toBe(buttonIn(row(), 'Yenilemeyi tamamla'));
+      // the renewal asks for the admin's code, which is typed first
+      expect(labelsIn(row())).toEqual(['Doğrulama kodu']);
+      expect(document.activeElement).toBe(field(fixture, ROW_CODE));
+      expect(buttonIn(row(), 'Yenilemeyi tamamla')!.disabled).toBe(true);
+    });
+
+    it('posts the renewal with the admin\'s code in the header, and nothing in the body', async () => {
+      const fixture = await render();
+
+      askAndFinish(fixture, () => rowOf(fixture, 'Müşteri sistemi'), 'Anahtarı yenile', 'Yenilemeyi tamamla', '482 913');
+
+      const sent = call('POST', `${SYSTEMS}/s-musteri/renew-key`);
+      expect(sent.request.headers.get('X-One-Time-Code')).toBe(CODE);
+      expect(sent.request.body).toBeNull();
+      await answer(sent, { key: NEW_KEY, webhookSecret: NEW_SECRET });
+      await reload(fixture, IN_DEMO);
+      expect(field(fixture, ROW_CODE)).toBeNull();
+    });
+
+    it.each([
+      ['not accepted', { violation: 'CODE_REFUSED' }, FORBIDDEN, 'Kod kabul edilmedi.', ''],
+      ['used before', { violation: 'CODE_USED' }, FORBIDDEN, 'Bu kod kullanıldı. Sıradaki kodu girin.', ''],
+      ['turned down while code entry is closed', { violation: 'CODE_LOCKED' }, { status: 429, statusText: 'Too Many Requests' }, 'Çok sayıda hatalı kod girildi. Bir süre sonra yeniden deneyin.', CODE]
+    ])('keeps the question open when the code was %s, says so under the field, shows no panel, and puts the cursor in the box', async (_, body, status, said, left) => {
+      const fixture = await render();
+      const row = () => rowOf(fixture, 'Müşteri sistemi');
+
+      askAndFinish(fixture, row, 'Anahtarı yenile', 'Yenilemeyi tamamla', CODE);
+      await answer(call('POST', `${SYSTEMS}/s-musteri/renew-key`), body, status);
+      fixture.detectChanges();
+
+      expect(alerts(el(fixture))).toEqual([said]);
+      expect(text(row().querySelector('#row-admin-code-error'))).toBe(said);
+      expect(field(fixture, ROW_CODE).value).toBe(left);
+      expect(document.activeElement).toBe(field(fixture, ROW_CODE));
+      expect(buttonsIn(row())).toContain('Yenilemeyi tamamla Müşteri sistemi');
+      expect(panel(fixture)).toBeNull();
     });
 
     it('posts nothing when Vazgeç is pressed, and gives the cursor back to Anahtarı yenile', async () => {
@@ -497,7 +613,7 @@ describe('SystemsPage', () => {
       const fixture = await render();
       const store = fixture.debugElement.injector.get(SystemsStore);
 
-      askAndFinish(fixture, () => rowOf(fixture, 'Müşteri sistemi'), 'Anahtarı yenile', 'Yenilemeyi tamamla');
+      askAndFinish(fixture, () => rowOf(fixture, 'Müşteri sistemi'), 'Anahtarı yenile', 'Yenilemeyi tamamla', CODE);
       const sent = call('POST', `${SYSTEMS}/s-musteri/renew-key`);
       expect(sent.request.body).toBeNull();
       await answer(sent, { key: NEW_KEY, webhookSecret: NEW_SECRET });
@@ -525,7 +641,7 @@ describe('SystemsPage', () => {
 
     it('shows the new pair as soon as the renewal is answered, before the list is loaded again', async () => {
       const fixture = await render();
-      askAndFinish(fixture, () => rowOf(fixture, 'Müşteri sistemi'), 'Anahtarı yenile', 'Yenilemeyi tamamla');
+      askAndFinish(fixture, () => rowOf(fixture, 'Müşteri sistemi'), 'Anahtarı yenile', 'Yenilemeyi tamamla', CODE);
 
       await answer(call('POST', `${SYSTEMS}/s-musteri/renew-key`), { key: NEW_KEY, webhookSecret: NEW_SECRET });
       fixture.detectChanges();
@@ -542,7 +658,7 @@ describe('SystemsPage', () => {
     it('offers nothing that would replace the screen while the renewal is on its way: Sistem bağla and every button of the rows are off', async () => {
       const fixture = await render(IN_REAL_USE);
 
-      askAndFinish(fixture, () => rowOf(fixture, 'Müşteri sistemi'), 'Anahtarı yenile', 'Yenilemeyi tamamla');
+      askAndFinish(fixture, () => rowOf(fixture, 'Müşteri sistemi'), 'Anahtarı yenile', 'Yenilemeyi tamamla', CODE);
 
       const off = (button: HTMLButtonElement | undefined) => button?.disabled;
       expect(off(addButton(fixture))).toBe(true);
@@ -559,6 +675,7 @@ describe('SystemsPage', () => {
     it('lets nothing replace the screen while the renewal is on its way, however fast it is pressed: Sistem bağla, Düzenle, and the actions of the rows', async () => {
       const fixture = await render(IN_REAL_USE);
       click(fixture, buttonIn(rowOf(fixture, 'Müşteri sistemi'), 'Anahtarı yenile'));
+      type(fixture, ROW_CODE, CODE);
       // the buttons are taken before the finishing press: the screen has not drawn that the renewal is on its way, so they are still on, and only the guards of the code stand in the way
       const finish = buttonIn(rowOf(fixture, 'Müşteri sistemi'), 'Yenilemeyi tamamla')!;
       const others = [addButton(fixture), buttonIn(rowOf(fixture, 'Portal'), 'Düzenle'), buttonIn(rowOf(fixture, 'Portal'), 'Anahtarı yenile'),
@@ -569,7 +686,9 @@ describe('SystemsPage', () => {
       fixture.detectChanges();
 
       expect(panel(fixture)).toBeNull();
-      expect(finishers(fixture, 'tamamla')).toEqual([]);
+      // the question of the renewal stays, off, for the next code if the server turns this one down; no other is asked
+      expect(finishers(fixture, 'tamamla')).toEqual(['Yenilemeyi tamamla Müşteri sistemi']);
+      expect(buttonIn(rowOf(fixture, 'Müşteri sistemi'), 'Yenilemeyi tamamla')!.disabled).toBe(true);
       // the renewal is the one call on its way
       const sent = backend.match(r => r.method !== 'GET');
       expect(sent.map(r => `${r.request.method} ${r.request.url}`)).toEqual([`POST ${SYSTEMS}/s-musteri/renew-key`]);
@@ -622,7 +741,7 @@ describe('SystemsPage', () => {
     it('says in its own words what the server turned the renewal down for, and shows no panel', async () => {
       const fixture = await render(IN_REAL_USE);
 
-      askAndFinish(fixture, () => rowOf(fixture, 'Portal'), 'Anahtarı yenile', 'Yenilemeyi tamamla');
+      askAndFinish(fixture, () => rowOf(fixture, 'Portal'), 'Anahtarı yenile', 'Yenilemeyi tamamla', CODE);
       await answer(call('POST', `${SYSTEMS}/s-portal/renew-key`), { reason: 'DEMO_DATA', detail: 'Not available with the demo data.', status: 409 }, CONFLICT);
       fixture.detectChanges();
 
@@ -635,7 +754,7 @@ describe('SystemsPage', () => {
     it('shows no panel when the renewal fails, and says only that the action failed', async () => {
       const fixture = await render(IN_REAL_USE);
 
-      askAndFinish(fixture, () => rowOf(fixture, 'Portal'), 'Anahtarı yenile', 'Yenilemeyi tamamla');
+      askAndFinish(fixture, () => rowOf(fixture, 'Portal'), 'Anahtarı yenile', 'Yenilemeyi tamamla', CODE);
       await answer(call('POST', `${SYSTEMS}/s-portal/renew-key`), null, FAILED);
       fixture.detectChanges();
 
@@ -655,7 +774,7 @@ describe('SystemsPage', () => {
       expect(panel(fixture)!.getAttribute('role')).toBe('region');
       expect(text(panel(fixture)!.querySelector('h2'))).toBe('Sistem bağla');
       expect(panel(fixture)!.getAttribute('aria-labelledby')).toBe(panel(fixture)!.querySelector('h2')!.id);
-      expect(labelsIn(panel(fixture))).toEqual(['Ad', 'Talep türü (Türkçe)', 'Talep türü (İngilizce)', 'Kod', 'Webhook adresi (isteğe bağlı)']);
+      expect(labelsIn(panel(fixture))).toEqual(['Ad', 'Talep türü (Türkçe)', 'Talep türü (İngilizce)', 'Kod', 'Webhook adresi (isteğe bağlı)', 'Doğrulama kodu']);
       expect(document.activeElement).toBe(field(fixture, 'sf-name'));
       expect(text(submit(fixture))).toBe('Bağla');
     });
@@ -793,6 +912,7 @@ describe('SystemsPage', () => {
       const fixture = await render(IN_REAL_USE);
       fillAdd(fixture);
       click(fixture, buttonIn(rowOf(fixture, 'Portal'), 'Anahtarı yenile'));
+      type(fixture, ROW_CODE, CODE);
       // the buttons are taken before the finishing press: the screen has not drawn that the renewal is on its way, so they are still on, and only the guards of the code stand in the way
       const finish = buttonIn(rowOf(fixture, 'Portal'), 'Yenilemeyi tamamla')!;
       const send = submit(fixture);
@@ -1122,8 +1242,9 @@ describe('SystemsPage', () => {
       const fixture = await render();
       click(fixture, buttonIn(items(fixture)[1], 'Anahtarı yenile'));
       backend.expectNone(`${SYSTEMS}/s-musteri/renew-key`);
-      expect(document.activeElement).toBe(buttonIn(items(fixture)[1], 'Yenilemeyi tamamla'));
+      expect(document.activeElement).toBe(field(fixture, ROW_CODE));
 
+      type(fixture, ROW_CODE, CODE);
       click(fixture, buttonIn(items(fixture)[1], 'Yenilemeyi tamamla'));
       await answer(call('POST', `${SYSTEMS}/s-musteri/renew-key`), { key: NEW_KEY, webhookSecret: NEW_SECRET });
       await reload(fixture, IN_DEMO);

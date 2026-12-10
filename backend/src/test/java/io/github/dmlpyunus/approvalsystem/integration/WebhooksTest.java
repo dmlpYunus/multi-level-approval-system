@@ -60,7 +60,7 @@ class WebhooksTest {
 		}
 	};
 
-	final WebhookSender sender = new WebhookSender(Duration.ofSeconds(1), Clock.systemUTC()) {
+	final WebhookSender sender = new WebhookSender(Duration.ofSeconds(1), Clock.systemUTC(), true) {
 
 		@Override
 		void send(URI url, String secret, String messageId, String body) {

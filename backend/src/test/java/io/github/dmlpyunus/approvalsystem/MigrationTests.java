@@ -126,6 +126,177 @@ class MigrationTests {
 			.hasMessageContaining("connected_system_request_type_named");
 	}
 
+	@Test
+	void theRequestListsAndTheReminderJobReadByIndexes() {
+		jdbc.execute("DROP SCHEMA IF EXISTS " + SCHEMA + " CASCADE");
+
+		flyway("latest").migrate();
+
+		String index = "SELECT indexdef FROM pg_indexes WHERE schemaname = 'upgrade_check' AND indexname = ?";
+		// a requester's requests, the latest submitted first
+		assertThat(jdbc.queryForObject(index, String.class, "approval_request_requester_idx")).isEqualTo(
+				"CREATE INDEX approval_request_requester_idx ON upgrade_check.approval_request USING btree "
+						+ "(requester_id, submitted_at DESC)");
+		// the requests with a status, the latest submitted first
+		assertThat(jdbc.queryForObject(index, String.class, "approval_request_status_idx")).isEqualTo(
+				"CREATE INDEX approval_request_status_idx ON upgrade_check.approval_request USING btree "
+						+ "(status, submitted_at DESC)");
+		// an approver's decisions since a moment
+		assertThat(jdbc.queryForObject(index, String.class, "approval_decision_approver_idx")).isEqualTo(
+				"CREATE INDEX approval_decision_approver_idx ON upgrade_check.approval_decision USING btree "
+						+ "(approver_id, decided_at)");
+		// the pending requests that may still be reminded, by their deadline
+		assertThat(jdbc.queryForObject(index, String.class, "approval_request_reminder_idx")).isEqualTo(
+				"CREATE INDEX approval_request_reminder_idx ON upgrade_check.approval_request USING btree (deadline) "
+						+ "WHERE ((status = 'PENDING_APPROVAL'::text) AND (second_reminded_at IS NULL))");
+	}
+
+	@Test
+	void completedEventPublicationsAreDeletedAndTheOthersKept() {
+		jdbc.execute("DROP SCHEMA IF EXISTS " + SCHEMA + " CASCADE");
+		flyway("19").migrate();
+		String publication = """
+				INSERT INTO upgrade_check.event_publication (id, listener_id, event_type, serialized_event,
+						publication_date, completion_date, status)
+				VALUES (?::uuid, 'listener', 'event', '{}', '2026-11-01T10:00:00Z', ?::timestamptz, ?)
+				""";
+		jdbc.update(publication, "5d1c3f7e-0000-4000-8000-0000000000e1", "2026-11-01T10:00:01Z", "COMPLETED");
+		jdbc.update(publication, "5d1c3f7e-0000-4000-8000-0000000000e2", null, "FAILED");
+		jdbc.update(publication, "5d1c3f7e-0000-4000-8000-0000000000e3", null, "PUBLISHED");
+		jdbc.update(publication, "5d1c3f7e-0000-4000-8000-0000000000e4", "2026-11-01T10:00:01Z", "ABANDONED");
+
+		flyway("latest").migrate();
+
+		// what is still on its way, or failed, is handed over again, and what was given up on stays on record
+		assertThat(jdbc.queryForList("SELECT status FROM upgrade_check.event_publication ORDER BY id", String.class))
+			.containsExactly("FAILED", "PUBLISHED", "ABANDONED");
+	}
+
+	@Test
+	void codesFromBeforeTheLockCountHaveNeverBeenLocked() {
+		jdbc.execute("DROP SCHEMA IF EXISTS " + SCHEMA + " CASCADE");
+		flyway("20").migrate();
+		String person = "5d1c3f7e-0000-4000-8000-0000000000f1";
+		jdbc.update("""
+				INSERT INTO upgrade_check.app_user (id, username, display_name, email, phone_number, role, active)
+				VALUES (?::uuid, 'locked-once', 'Locked Once', 'l@example.com', '+900000000000', 'ADMIN', true)
+				""", person);
+		jdbc.update("""
+				INSERT INTO upgrade_check.user_code (user_id, secret, linked_at, locked_until)
+				VALUES (?::uuid, 'sealed', '2026-11-01T10:00:00Z', '2026-11-01T11:00:00Z')
+				""", person);
+
+		flyway("latest").migrate();
+
+		assertThat(jdbc.queryForObject("SELECT locks FROM upgrade_check.user_code WHERE user_id = ?::uuid",
+				Integer.class, person)).isZero();
+		assertThatThrownBy(() -> jdbc.update("UPDATE upgrade_check.user_code SET locks = -1"))
+			.isInstanceOf(DataIntegrityViolationException.class);
+	}
+
+	@Test
+	void passwordsFromBeforeTheExpiryNeverExpire() {
+		jdbc.execute("DROP SCHEMA IF EXISTS " + SCHEMA + " CASCADE");
+		flyway("21").migrate();
+		jdbc.update("""
+				INSERT INTO upgrade_check.app_user (id, username, display_name, email, phone_number, role, active,
+					password_change_required)
+				VALUES ('5d1c3f7e-0000-4000-8000-0000000000f2'::uuid, 'waiting', 'Waiting', 'w@example.com',
+					'+900000000000', 'TRADER', true, true)
+				""");
+
+		flyway("latest").migrate();
+
+		assertThat(jdbc.queryForObject("SELECT one_time_password_expires_at FROM upgrade_check.app_user", Object.class))
+			.isNull();
+	}
+
+	@Test
+	void messagesFromBeforeTheAlertsOfAdminsChangesKeepTheirRequestAndSuchAnAlertHasNone() {
+		jdbc.execute("DROP SCHEMA IF EXISTS " + SCHEMA + " CASCADE");
+		flyway("22").migrate();
+		String request = "5d1c3f7e-0000-4000-8000-0000000000d1";
+		jdbc.update("""
+				INSERT INTO upgrade_check.notification_message (id, event_key, kind, channel, recipient_id,
+					recipient_name, address, request_id, request_type, request_title, deadline, created_at, delivery,
+					give_up_at)
+				VALUES ('5d1c3f7e-0000-4000-8000-0000000000d2'::uuid, ?, 'NEW_REQUEST', 'EMAIL',
+					'00000000-0000-0000-0000-000000000014'::uuid, 'Mert Kaya', 'approver4@example.com', ?::uuid,
+					'announcement', 'Bakım duyurusu', '2026-11-01T10:30:00Z', '2026-11-01T10:00:00Z', 'SENT',
+					'2026-11-01T10:30:00Z')
+				""", request + "/NEW_REQUEST", request);
+
+		flyway("latest").migrate();
+
+		// a message about a request keeps it, and holds nothing of an admin's change
+		assertThat(jdbc.queryForMap("""
+				SELECT request_type, request_title, actor_name, action, target_type, target_name
+				FROM upgrade_check.notification_message"""))
+			.containsEntry("request_type", "announcement")
+			.containsEntry("request_title", "Bakım duyurusu")
+			.containsEntry("actor_name", null)
+			.containsEntry("action", null)
+			.containsEntry("target_type", null)
+			.containsEntry("target_name", null);
+		// an alert of an admin's change is about no request: it keeps who made which change, and to what
+		String alert = """
+				INSERT INTO upgrade_check.notification_message (id, event_key, kind, channel, recipient_id,
+					recipient_name, address, actor_name, action, target_type, target_name, created_at, delivery,
+					give_up_at)
+				VALUES (gen_random_uuid(), ?, ?, 'SMS', '00000000-0000-0000-0000-000000000016'::uuid, 'Umut Aydın',
+					'+905550000016', ?, 'USER_ADDED', 'user', 'Zeynep Çelik', now(), 'NO_SENDER',
+					now() + interval '1 day')
+				""";
+		assertThat(jdbc.update(alert, "change-1", "ADMIN_ACTION", "Ikinci Yönetici")).isOne();
+		// it says who made the change; and a message of any other kind is about a request
+		assertThatThrownBy(() -> jdbc.update(alert, "change-2", "ADMIN_ACTION", null))
+			.isInstanceOf(DataIntegrityViolationException.class)
+			.hasMessageContaining("notification_message_about");
+		assertThatThrownBy(() -> jdbc.update(alert, "change-3", "BYPASS", "Ikinci Yönetici"))
+			.isInstanceOf(DataIntegrityViolationException.class)
+			.hasMessageContaining("notification_message_about");
+		// and never both: an alert of a change with a request is refused, and so is a message of a request that says
+		// who made a change
+		String both = """
+				INSERT INTO upgrade_check.notification_message (id, event_key, kind, channel, recipient_id,
+					recipient_name, address, request_id, request_type, request_title, deadline, actor_name, action,
+					target_type, target_name, created_at, delivery, give_up_at)
+				VALUES (gen_random_uuid(), ?, ?, 'EMAIL', '00000000-0000-0000-0000-000000000016'::uuid, 'Umut Aydın',
+					'admin@example.com', ?::uuid, 'announcement', 'Bakım duyurusu', now() + interval '30 minutes',
+					'Ikinci Yönetici', 'USER_ADDED', 'user', 'Zeynep Çelik', now(), 'WAITING',
+					now() + interval '1 day')
+				""";
+		assertThatThrownBy(() -> jdbc.update(both, "both-1", "ADMIN_ACTION", request))
+			.isInstanceOf(DataIntegrityViolationException.class)
+			.hasMessageContaining("notification_message_about");
+		assertThatThrownBy(() -> jdbc.update(both, "both-2", "BYPASS", request))
+			.isInstanceOf(DataIntegrityViolationException.class)
+			.hasMessageContaining("notification_message_about");
+		// one fact too many is enough: a request's id on an alert, an admin's name on a message of a request
+		String alertWithARequest = """
+				INSERT INTO upgrade_check.notification_message (id, event_key, kind, channel, recipient_id,
+					recipient_name, address, request_id, actor_name, action, target_type, target_name, created_at,
+					delivery, give_up_at)
+				VALUES (gen_random_uuid(), 'both-3', 'ADMIN_ACTION', 'SMS', '00000000-0000-0000-0000-000000000016'::uuid,
+					'Umut Aydın', '+905550000016', ?::uuid, 'Ikinci Yönetici', 'USER_ADDED', 'user', 'Zeynep Çelik',
+					now(), 'NO_SENDER', now() + interval '1 day')
+				""";
+		assertThatThrownBy(() -> jdbc.update(alertWithARequest, request))
+			.isInstanceOf(DataIntegrityViolationException.class)
+			.hasMessageContaining("notification_message_about");
+		String requestWithAnActor = """
+				INSERT INTO upgrade_check.notification_message (id, event_key, kind, channel, recipient_id,
+					recipient_name, address, request_id, request_type, request_title, deadline, actor_name, created_at,
+					delivery, give_up_at)
+				VALUES (gen_random_uuid(), 'both-4', 'NEW_REQUEST', 'EMAIL', '00000000-0000-0000-0000-000000000014'::uuid,
+					'Mert Kaya', 'approver4@example.com', ?::uuid, 'announcement', 'Bakım duyurusu',
+					now() + interval '30 minutes', 'Ikinci Yönetici', now(), 'WAITING', now() + interval '30 minutes')
+				""";
+		assertThatThrownBy(() -> jdbc.update(requestWithAnActor, request))
+			.isInstanceOf(DataIntegrityViolationException.class)
+			.hasMessageContaining("notification_message_about");
+	}
+
 	/** The application's migrations, up to {@code target}, applied to the schema of this test. */
 	private Flyway flyway(String target) {
 		return Flyway.configure().dataSource(database).schemas(SCHEMA).locations("classpath:db/migration")

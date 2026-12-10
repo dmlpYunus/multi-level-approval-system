@@ -1,9 +1,14 @@
 import { randomUUID } from 'node:crypto';
 
-import { closeSystem, closeUser, expect, logInAs, ruleOf, test } from './support';
+import { closeSystem, closeUser, expect, logInAs, ruleOf, test, typeShownCode } from './support';
 
 // A user or a system that an admin adds stays in the database for good, and a rule applies to every request that comes
 // after it, so each test closes what it added and puts back what it changed, whatever its assertions say.
+
+// Adding an approver, connecting a system and changing a rule each ask for the admin's one-time code, which the demo shows
+// beside the field. A person who has used the codes of this step and of the next one is given none until the step turns, so
+// each code may wait a step; a test with one code allows for that, and the change of a rule, which takes two, says so itself.
+test.describe.configure({ timeout: 90_000 });
 
 test('an admin adds a level-3 approver, who logs in with the demo password and lands on the queue, and the audit trail shows it', async ({ admin, page, request }) => {
   const id = randomUUID().slice(0, 8);
@@ -19,6 +24,7 @@ test('an admin adds a level-3 approver, who logs in with the demo password and l
     await admin.getByRole('textbox', { name: 'Phone' }).fill('+905551234567');
     await admin.getByLabel('Role').selectOption({ label: 'Approver' });
     await admin.getByLabel('Level').selectOption({ label: '3 Medium' });
+    await typeShownCode(admin.locator('g-user-form'));
     await admin.getByRole('button', { name: 'Add', exact: true }).click();
 
     // in the demo the new person has the password of the demo, and the admin is told so
@@ -55,6 +61,7 @@ test('an admin connects a system and is shown its key once, and closes it', asyn
     await admin.getByLabel('Name', { exact: true }).fill(name);
     await admin.getByLabel('Request type (English)').fill('Test request');
     await admin.getByLabel('Code', { exact: true }).fill(code);
+    await typeShownCode(admin.locator('g-system-form'));
     await admin.getByRole('button', { name: 'Connect', exact: true }).click();
 
     // the key and the secret of its webhooks are on the screen this once
@@ -78,7 +85,9 @@ test('an admin connects a system and is shown its key once, and closes it', asyn
 
     // closing asks once, in the row
     await row.getByRole('button', { name: `Close ${name}` }).click();
-    await row.getByRole('button', { name: `Finish closing ${name}` }).click();
+    const finish = row.getByRole('button', { name: `Finish closing ${name}` });
+    await expect(finish).toHaveAttribute('data-ready', 'true');
+    await finish.click();
     await expect(row).toContainText('Closed');
     await expect(row.getByRole('button', { name: `Reopen ${name}` })).toBeVisible();
   } finally {
@@ -87,6 +96,8 @@ test('an admin connects a system and is shown its key once, and closes it', asyn
 });
 
 test('an admin changes the time limit of level 3, and the audit trail shows the change', async ({ admin, request }) => {
+  // the change and putting it back take a code each: two steps and some slack
+  test.setTimeout(120_000);
   const rule = await ruleOf(request, 3);
   const minutes = rule.minutes + 5;
   try {
@@ -94,6 +105,7 @@ test('an admin changes the time limit of level 3, and the audit trail shows the 
     const edit = admin.getByRole('button', { name: 'Edit Level 3 (Medium)' });
     await edit.click();
     await admin.getByLabel('Time limit').fill(String(minutes));
+    await typeShownCode(admin.locator('g-policy-form'));
     await admin.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(admin.locator('tbody tr').filter({ has: edit })).toContainText(`${minutes} min`);
 

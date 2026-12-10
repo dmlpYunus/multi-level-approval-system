@@ -9,6 +9,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
+import java.util.function.Predicate;
 
 /**
  * Compares an order with its trader's own history: the last ten settled orders, their average, and the signals
@@ -24,8 +25,13 @@ record RequesterSignals(List<TradeOrder> recent, BigDecimal averageAmount, BigDe
 	/** Orders placed this close together are looked at as one, in case a large order was split. */
 	static final Duration SPLIT_WINDOW = Duration.ofMinutes(60);
 
-	/** @param ordersOfTrader every order of the same trader, the order itself included, in any order */
-	static RequesterSignals of(TradeOrder order, List<TradeOrder> ordersOfTrader, Function<BigDecimal, Integer> levelFor) {
+	/**
+	 * @param ordersOfTrader every order of the same trader, the order itself included, in any order
+	 * @param hasSettledBefore whether the trader has an earlier settled order on the order's symbol and side, whenever
+	 * it was placed: the last ten are too few to tell
+	 */
+	static RequesterSignals of(TradeOrder order, List<TradeOrder> ordersOfTrader, Function<BigDecimal, Integer> levelFor,
+			Predicate<TradeOrder> hasSettledBefore) {
 		List<TradeOrder> newestFirst = ordersOfTrader.stream()
 			.filter(o -> !o.id().equals(order.id()))
 			.sorted(Comparator.comparing(TradeOrder::createdAt).reversed())
@@ -48,7 +54,7 @@ record RequesterSignals(List<TradeOrder> recent, BigDecimal averageAmount, BigDe
 			signals.add(ratio.compareTo(HIGH_RATIO) >= 0
 					? warn("RATIO_HIGH", "ratio", ratio, "average", average)
 					: new ContextSignal("RATIO_USUAL", "ok", Map.of("ratio", ratio)));
-			if (recent.stream().noneMatch(o -> o.symbol().equals(order.symbol()) && o.side() == order.side())) {
+			if (!hasSettledBefore.test(order)) {
 				signals.add(warn("FIRST_ON_SYMBOL_SIDE", "symbol", order.symbol(), "side", order.side()));
 			}
 			BigDecimal largest = recent.stream().map(TradeOrder::amount).max(Comparator.naturalOrder()).orElseThrow();

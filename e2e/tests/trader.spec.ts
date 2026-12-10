@@ -21,7 +21,10 @@ test('an order awaiting approval can be cancelled', async ({ trader }) => {
   const amount = await placeOrder(trader, { symbol: 'GARAN', quantity: quantity(10, 98), price: 101.25 });
 
   await pendingRow(trader, 'GARAN', amount).getByRole('button', { name: 'Cancel GARAN' }).click();
-  await trader.getByRole('button', { name: 'Confirm cancellation' }).click();
+  // like a person, it waits for the button to answer: a click within 400 ms of the question is a double click
+  const confirm = trader.getByRole('button', { name: 'Confirm cancellation' });
+  await expect(confirm).toHaveAttribute('data-ready', 'true');
+  await confirm.click();
 
   await expect(pendingRow(trader, 'GARAN', amount)).toHaveCount(0);
   await expect(historyRow(trader, 'GARAN', amount)).toContainText('Cancelled');
@@ -37,7 +40,7 @@ test('the form says what to fix and sends nothing', async ({ trader }) => {
   await form.getByRole('button', { name: 'Send order' }).click();
 
   await expect(form.getByText('Use 3 to 6 capital letters, such as THYAO.')).toBeVisible();
-  await expect(form.getByText('Quantity must be at least 1.')).toBeVisible();
+  await expect(form.getByText('Quantity must be a whole number from 1 to 1,000,000,000.')).toBeVisible();
   await expect(form.getByLabel('Symbol')).toHaveAttribute('aria-invalid', 'true');
   expect(sent).toEqual([]);
 });

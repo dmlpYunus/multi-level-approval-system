@@ -75,6 +75,25 @@ describe('RequestSpread', () => {
     Array.from(list?.querySelectorAll('dt') ?? []).map(dt => [text(dt), text(dt.nextElementSibling)]);
   const follows = (first: Element, second: Element) => !!(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
 
+  describe('the requester\'s other pending orders', () => {
+    it('opens the request in the queue that holds the order, found by the order and not by a request id the order carries', () => {
+      const fixture = render({ approval: orderRequest, order: order('o1', 'ASELS', 284600), context, users, openable: new Map([['o2', 'r9']]) });
+      const opened: string[] = [];
+      fixture.componentInstance.opened.subscribe(id => opened.push(id));
+
+      const open = fixture.nativeElement.querySelector('.other-row button') as HTMLButtonElement;
+      open.click();
+
+      expect(opened).toEqual(['r9']);
+    });
+
+    it('has no button for an order whose request is not in the queue', () => {
+      const fixture = render({ approval: orderRequest, order: order('o1', 'ASELS', 284600), context, users });
+
+      expect(fixture.nativeElement.querySelector('.other-row button')).toBeNull();
+    });
+  });
+
   describe('a request that is not an order', () => {
     it('heads its card with the title and the kind its system gives it', async () => {
       await nameKinds();

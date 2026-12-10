@@ -2,6 +2,8 @@ package io.github.dmlpyunus.approvalsystem;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.dmlpyunus.approvalsystem.approval.ApprovalRuleViolation.Violation;
+import io.github.dmlpyunus.approvalsystem.identity.LoginRefused;
 import io.github.dmlpyunus.approvalsystem.identity.SetupRefused;
 import io.github.dmlpyunus.approvalsystem.identity.UserRefused;
 import io.github.dmlpyunus.approvalsystem.integration.SystemRefused;
@@ -32,7 +34,22 @@ class RefusalReasonsTest {
 	}
 
 	@Test
+	void theReasonOfALoginRefusedIsTheOneTheLoginPageWords() {
+		assertThat(LoginRefused.Reason.values()).extracting(Enum::name).containsExactly("ONE_TIME_PASSWORD_EXPIRED");
+	}
+
+	@Test
 	void theReasonsOfASystemRefusedAreTheOnesTheWebAppWords() {
-		assertThat(SystemRefused.Reason.values()).extracting(Enum::name).containsExactly("CODE_TAKEN", "DEMO_DATA");
+		assertThat(SystemRefused.Reason.values()).extracting(Enum::name)
+			.containsExactly("CODE_TAKEN", "DEMO_DATA", "WEBHOOK_PRIVATE");
+	}
+
+	/**
+	 * A one-time code that is not accepted is refused with the engine's violation, for a decision and for an admin's
+	 * change alike: {@code code-problem.ts} words these three beside the field that holds the code.
+	 */
+	@Test
+	void theViolationsOfACodeAreTheOnesTheCodeFieldWords() {
+		assertThat(Violation.values()).extracting(Enum::name).contains("CODE_REFUSED", "CODE_USED", "CODE_LOCKED");
 	}
 }

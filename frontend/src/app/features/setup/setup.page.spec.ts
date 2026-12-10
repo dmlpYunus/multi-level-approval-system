@@ -177,6 +177,20 @@ describe('SetupPage', () => {
       expect(messagesIn(el(fixture))).toEqual([]);
     });
 
+    it('sends the person to the login page with the reason when their one-time password expired before the password step', async () => {
+      signIn(deniz, 'PASSWORD');
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      const fixture = render();
+      setPassword(fixture, ONE_TIME, CHOSEN);
+
+      await answer(call('POST', PASSWORD), { reason: 'ONE_TIME_PASSWORD_EXPIRED', detail: 'The one-time password has expired.' }, UNAUTHORIZED);
+      await show(fixture);
+
+      expect(auth().token()).toBeNull();
+      expect(navigate).toHaveBeenCalledWith(['/login'], { queryParams: { reason: 'oneTimePasswordExpired' } });
+      expect(alerts(el(fixture))).toEqual([]);
+    });
+
     it('leaves the words to the login page when the confirmation is told that nobody can log in: the session ends', async () => {
       const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
       const fixture = await startCodeStep();

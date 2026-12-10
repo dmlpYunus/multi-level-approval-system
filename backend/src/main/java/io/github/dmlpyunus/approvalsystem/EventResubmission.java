@@ -11,6 +11,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.function.Predicate;
 
 /**
  * Hands an event that did not reach one of its listeners to that listener again: the listener failed, Kafka was
@@ -52,10 +53,15 @@ class EventResubmission {
 
 	@Scheduled(fixedDelayString = "${app.events.resubmission.interval:30s}")
 	void resubmit() {
+		resubmit(publication -> true);
+	}
+
+	/** The same run, handing over only the due publications that {@code only} accepts. */
+	void resubmit(Predicate<EventPublication> only) {
 		Instant now = clock.instant();
 		publications.resubmit(ResubmissionOptions.defaults()
 			.withBatchSize(EVERY_FAILED_PUBLICATION)
-			.withFilter(publication -> due(publication, now)));
+			.withFilter(publication -> only.test(publication) && due(publication, now)));
 	}
 
 	/** Whether a failed publication has waited long enough since it was published or last handed over. */

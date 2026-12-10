@@ -27,8 +27,11 @@ class UserCode {
 	/** Wrong codes in a row that close code entry. */
 	private static final int MAX_FAILURES = 5;
 
-	/** How long code entry stays closed. */
-	private static final Duration LOCKOUT = Duration.ofMinutes(5);
+	/** How long code entry stays closed the first time; each lock after it lasts twice the one before. */
+	private static final Duration FIRST_LOCKOUT = Duration.ofMinutes(5);
+
+	/** The longest code entry stays closed. */
+	private static final Duration LONGEST_LOCKOUT = Duration.ofDays(1);
 
 	@Id
 	private UUID userId;
@@ -42,6 +45,9 @@ class UserCode {
 	private int failures;
 
 	private Instant lockedUntil;
+
+	/** How many times code entry was closed since a code was last accepted. */
+	private int locks;
 
 	protected UserCode() {
 		// for JPA
@@ -78,6 +84,11 @@ class UserCode {
 		return lastStep == null ? step : Math.max(step, lastStep + 1);
 	}
 
+	/** The moment code entry opens again, or null when it was never closed. */
+	Instant lockedUntil() {
+		return lockedUntil;
+	}
+
 	/** The secret as sealed by the SecretCipher. */
 	String sealedSecret() {
 		return secret;
@@ -97,6 +108,7 @@ class UserCode {
 		this.lastStep = null;
 		this.failures = 0;
 		this.lockedUntil = null;
+		this.locks = 0;
 	}
 
 	/** Links the code: the person's phone showed a right code for it, which {@link #accepted} noted. */
@@ -104,15 +116,17 @@ class UserCode {
 		this.linkedAt = Objects.requireNonNull(now, "now");
 	}
 
-	/** Notes that the code of {@code step} was accepted. Wrong codes before it no longer count. */
+	/** Notes that the code of {@code step} was accepted. Wrong codes and locks before it no longer count. */
 	void accepted(long step) {
 		this.lastStep = step;
 		this.failures = 0;
+		this.locks = 0;
 	}
 
 	/**
-	 * Counts a wrong code. The fifth in a row closes code entry for five minutes from {@code now} and starts the
-	 * count again.
+	 * Counts a wrong code. The fifth in a row closes code entry from {@code now} and starts the count again. The
+	 * first lock lasts five minutes and each one after it twice the one before, up to a day, so that guessing codes
+	 * all day gets only a few more tries; an accepted code, or a reset of the code, starts them at five minutes again.
 	 *
 	 * @return whether this wrong code closed code entry
 	 */
@@ -122,7 +136,15 @@ class UserCode {
 			return false;
 		}
 		failures = 0;
-		lockedUntil = now.plus(LOCKOUT);
+		lockedUntil = now.plus(lockout());
+		locks++;
 		return true;
+	}
+
+	/** How long the next lock lasts: five minutes doubled once for each lock so far, but not past a day. */
+	private Duration lockout() {
+		// 2^9 times five minutes is already more than a day; the cap also keeps the shift in range
+		Duration lockout = FIRST_LOCKOUT.multipliedBy(1L << Math.min(locks, 9));
+		return lockout.compareTo(LONGEST_LOCKOUT) > 0 ? LONGEST_LOCKOUT : lockout;
 	}
 }

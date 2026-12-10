@@ -17,13 +17,15 @@ type Panel = { kind: 'add' } | { kind: 'edit'; id: string } | { kind: 'handover'
 })
 class Screen {
   readonly busy = signal(false);
-  readonly rows = new RowActions<'close'>({ busy: this.busy, failure: 'users.actionFailed', toggle: 'close' });
+  readonly rows = new RowActions<'close'>({ busy: this.busy, failure: 'users.actionFailed', toggle: ['close'] });
   readonly panel = new OpenPanel<Panel>({ busy: this.busy, rows: this.rows });
 }
 
 /** The panel that an admin screen opens in place, one at a time; the pages' specs say that each page works with it. */
 describe('OpenPanel', () => {
-  beforeEach(() => localStorage.setItem('mlas.lang', 'tr'));
+  beforeEach(() => {
+    localStorage.setItem('mlas.lang', 'tr');
+  });
   afterEach(() => TestBed.resetTestingModule());
 
   const render = () => {

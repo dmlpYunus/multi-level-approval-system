@@ -1,6 +1,6 @@
 import { HttpTestingController } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AppConfig } from '../../core/app-config';
 import { alerts, answer, buttonIn, buttonsIn, click, el, field, labelsIn, show, text, type, unreachable } from '../../ui/page.testing';
@@ -233,10 +233,25 @@ describe('CodeStep', () => {
     await answer(linkWith(fixture, '482913'), { reason: 'CODE_LOCKED', detail: 'Too many wrong one-time codes in a row' }, TOO_MANY);
     await show(fixture);
 
-    expect(alerts(el(fixture))).toEqual(['Çok sayıda hatalı kod girildi. 5 dakika sonra yeniden deneyin.']);
+    expect(alerts(el(fixture))).toEqual(['Çok sayıda hatalı kod girildi. Bir süre sonra yeniden deneyin.']);
     expect(field(fixture, 'setup-code').value).toBe('482913');
     expect(document.activeElement).toBe(field(fixture, 'setup-code'));
     expect(el(fixture).textContent).not.toContain('Too many');
+  });
+
+  it('says until when code entry is closed, when the server says it', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 9, 14, 10));
+    try {
+      const fixture = await startCodeStep();
+
+      await answer(linkWith(fixture, '482913'), { reason: 'CODE_LOCKED', lockedUntil: new Date(2026, 11, 9, 14, 35).toISOString() }, TOO_MANY);
+      await show(fixture);
+
+      expect(alerts(el(fixture))).toEqual(['Kod girişi kapalı. Açılış saati: 14:35.']);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('takes the next code after a refusal, and the first right one is the end', async () => {

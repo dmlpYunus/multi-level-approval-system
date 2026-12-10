@@ -31,10 +31,12 @@ class RequesterContextService {
 
 	RequesterContext of(UUID orderId) {
 		TradeOrder order = orders.findById(orderId).orElseThrow(() -> new UnknownOrder(orderId));
-		RequesterSignals signals = RequesterSignals.of(order, ordersAround(order), trading::levelFor);
+		RequesterSignals signals = RequesterSignals.of(order, ordersAround(order), trading::levelFor,
+				o -> orders.existsByTraderIdAndSymbolAndSideAndStatusNotAndCreatedAtBefore(o.trader().value(),
+						o.symbol(), o.side(), OrderStatus.PENDING_APPROVAL, o.createdAt()));
 		return new RequesterContext(users.find(order.trader().value()).orElse(null),
 				signals.recent().stream().map(trading::view).toList(), signals.averageAmount(), signals.ratio(),
-				signals.otherPending().stream().map(trading::view).toList(), signals.signals());
+				signals.otherPending().stream().map(o -> trading.view(o).asOther()).toList(), signals.signals());
 	}
 
 	/**

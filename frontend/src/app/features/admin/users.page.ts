@@ -9,7 +9,10 @@ import { I18n } from '../../core/i18n/i18n.service';
 import { MessageKey } from '../../core/i18n/tr';
 import { media } from '../../core/media';
 import { trackById } from '../../core/track';
+import { CodeField } from '../../ui/code-field';
+import { JustAsked } from '../../ui/just-asked';
 import { LevelBadge } from '../../ui/level-badge';
+import { roleAsksForCode } from './admin-code';
 import { OpenPanel } from './open-panel';
 import { RowActions } from './row-actions';
 import { UserForm } from './user-form';
@@ -22,14 +25,15 @@ type Panel =
   | { kind: 'edit'; user: AdminUser }
   | { kind: 'handover'; user: AdminUser; password: string | null; title: MessageKey };
 
-/** The actions that have a consequence, and so ask once before they are done. */
-type Action = 'close' | 'password' | 'code';
+/** The actions that have a consequence, and so ask once before they are done. Opening an account again asks only for an approver or an admin. */
+type Action = 'close' | 'password' | 'code' | 'reopen';
 
 /** What each asks with: the text of its own button, and of the one that finishes it. */
 const ASKING: Record<Action, { label: MessageKey; finish: MessageKey }> = {
   close: { label: 'common.close', finish: 'users.finishClose' },
   password: { label: 'users.resetPassword', finish: 'users.finishPassword' },
-  code: { label: 'users.resetCode', finish: 'users.finishCode' }
+  code: { label: 'users.resetCode', finish: 'users.finishCode' },
+  reopen: { label: 'users.reopen', finish: 'users.finishReopen' }
 };
 
 /**
@@ -39,14 +43,16 @@ const ASKING: Record<Action, { label: MessageKey; finish: MessageKey }> = {
  * the panel that shows it, and by nothing else: it is gone when the panel closes.
  *
  * Closing a user and resetting a password or a phone ask once, in place, as the trader's İptal et does: the button gives
- * way to one that finishes it and one that gives it up. That, and the panel that the forms and the hand-overs open in, are
- * shared with the page of the systems ({@link RowActions}, {@link OpenPanel}). The row of the admin who is signed in has no
- * Kapat and no Şifreyi sıfırla, which the server refuses or which would sign the admin out before the new password is read;
- * their own Kodu sıfırla signs them out as soon as it is done.
+ * way to one that finishes it and one that gives it up. A reset, and opening the account of an approver or an admin
+ * again, ask for the admin's one-time code in that question; the account of anyone else opens at once. That, and the panel
+ * that the forms and the hand-overs open in, are shared with the page of the systems ({@link RowActions},
+ * {@link OpenPanel}). The row of the admin who is signed in has no Kapat and no Şifreyi sıfırla, which the server refuses
+ * or which would sign the admin out before the new password is read; their own Kodu sıfırla signs them out as soon as it
+ * is done.
  */
 @Component({
   selector: 'g-users-page',
-  imports: [NgTemplateOutlet, TableModule, LevelBadge, UserForm, UserHandover],
+  imports: [NgTemplateOutlet, TableModule, CodeField, JustAsked, LevelBadge, UserForm, UserHandover],
   providers: [UsersStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -56,7 +62,11 @@ const ASKING: Record<Action, { label: MessageKey; finish: MessageKey }> = {
       } @else {
         <button type="button" class="g-btn-sm" [attr.data-focus]="'edit-' + u.id" [disabled]="store.busy()" (click)="edit(u)">{{ i18n.t('users.edit') }}<span class="sr-only"> {{ u.displayName }}</span></button>
         @if (!u.active) {
-          <button type="button" class="g-btn-sm" [attr.data-focus]="rows.buttonOf('close', u.id)" [disabled]="store.busy()" (click)="reopen(u)">{{ i18n.t('users.reopen') }}<span class="sr-only"> {{ u.displayName }}</span></button>
+          @if (reopenAsksForCode(u)) {
+            <ng-container *ngTemplateOutlet="asks; context: { $implicit: u, action: 'reopen' }" />
+          } @else {
+            <button type="button" class="g-btn-sm" [attr.data-focus]="rows.buttonOf('close', u.id)" [disabled]="store.busy()" (click)="reopen(u)">{{ i18n.t('users.reopen') }}<span class="sr-only"> {{ u.displayName }}</span></button>
+          }
         } @else if (u.id !== me()) {
           <ng-container *ngTemplateOutlet="asks; context: { $implicit: u, action: 'close' }" />
         }
@@ -69,7 +79,11 @@ const ASKING: Record<Action, { label: MessageKey; finish: MessageKey }> = {
     <ng-template #asks let-u let-action="action">
       @if (rows.isAsked(u.id, action)) {
         <span class="confirm">
-          <button type="button" class="g-btn-sm fill-no" [attr.data-focus]="rows.finishKey(action, u.id)" [disabled]="store.busy()" (click)="finish(u, action)">{{ i18n.t(asking[action].finish) }}<span class="sr-only"> {{ u.displayName }}</span></button>
+          @if (rows.asksForCode(action)) {
+            <g-code-field [id]="rows.code.id" [(value)]="rows.code.value" [invalid]="rows.code.invalid()" errorId="row-admin-code-error" />
+            @if (rows.code.problemText(); as message) { <span class="err" id="row-admin-code-error" role="alert">{{ message }}</span> }
+          }
+          <button type="button" class="g-btn-sm fill-no" [gJustAsked]="!rows.asksForCode(action)" [attr.data-focus]="rows.finishKey(action, u.id)" [disabled]="store.busy() || (rows.asksForCode(action) && !rows.code.complete())" (click)="finish(u, action)">{{ i18n.t(asking[action].finish) }}<span class="sr-only"> {{ u.displayName }}</span></button>
           <button type="button" class="g-btn-sm" [disabled]="store.busy()" (click)="rows.back(u.id, action)">{{ i18n.t('common.back') }}<span class="sr-only"> {{ u.displayName }}</span></button>
         </span>
       } @else {
@@ -165,13 +179,23 @@ export class UsersPage {
   protected readonly asking = ASKING;
   /** The admin who is signed in, whose own row offers no Kapat and no Şifreyi sıfırla. */
   protected readonly me = computed(() => this.auth.user()?.id);
-  /** The question that is open, what the server turned the last action down for, and how it ended, for a reader of the screen. */
-  protected readonly rows = new RowActions<Action>({ busy: this.store.busy, failure: 'users.actionFailed', toggle: 'close' });
+  /**
+   * The question that is open, with the admin's code where it asks for one, what the server turned the last action down
+   * for, and how it ended, for a reader of the screen. Kapat and Yeniden aç, at once or asking first, are one place on a row.
+   */
+  protected readonly rows = new RowActions<Action>({
+    busy: this.store.busy, failure: 'users.actionFailed', toggle: ['close', 'reopen'], codes: ['password', 'code', 'reopen']
+  });
   /** The form to add a user or to change one, or what is handed over: one at a time, above the list. */
   protected readonly panel = new OpenPanel<Panel>({ busy: this.store.busy, rows: this.rows });
 
   protected roleName(user: AdminUser): string {
     return this.i18n.t(`roleName.${user.role}`);
+  }
+
+  /** Whether opening the person's account again asks for the admin's code, and so asks first: an approver's or an admin's does. */
+  protected reopenAsksForCode(user: AdminUser): boolean {
+    return roleAsksForCode(user.role);
   }
 
   protected title(panel: Panel): MessageKey {
@@ -192,7 +216,12 @@ export class UsersPage {
   }
 
   protected finish(user: AdminUser, action: Action): Promise<void> {
-    return action === 'close' ? this.close(user) : action === 'password' ? this.resetPassword(user) : this.resetCode(user);
+    switch (action) {
+      case 'close': return this.close(user);
+      case 'password': return this.resetPassword(user);
+      case 'code': return this.resetCode(user);
+      case 'reopen': return this.reopen(user);
+    }
   }
 
   /** A user was added: the form gives way to what is handed over, with the one-time password in it. */
@@ -205,10 +234,19 @@ export class UsersPage {
     this.panel.close();
   }
 
+  /** Opens the account again: an approver's or an admin's with the admin's code, from its question; anyone else's at once. */
   protected reopen(user: AdminUser): Promise<void> {
-    return this.rows.act(user.displayName, this.rows.buttonOf('close', user.id), async () => {
-      await this.store.reopen(user.id);
-      this.rows.announcement.set(`${user.displayName}: ${this.i18n.t('users.active')}`);
+    const button = this.rows.buttonOf('close', user.id);
+    const opened = () => this.rows.announcement.set(`${user.displayName}: ${this.i18n.t('users.active')}`);
+    if (!this.reopenAsksForCode(user)) {
+      return this.rows.act(user.displayName, button, async () => {
+        await this.store.reopen(user.id);
+        opened();
+      });
+    }
+    return this.rows.actWithCode(user.displayName, button, async code => {
+      await this.store.reopen(user.id, code);
+      opened();
     });
   }
 
@@ -226,21 +264,21 @@ export class UsersPage {
    */
   private resetCode(user: AdminUser): Promise<void> {
     const own = user.id === this.me();
-    return this.rows.act(user.displayName, this.rows.buttonOf('code', user.id), async () => {
+    return this.rows.actWithCode(user.displayName, this.rows.buttonOf('code', user.id), async code => {
       if (own) {
-        await this.store.resetCode(user.id, false);
+        await this.store.resetCode(user.id, code, false);
         this.auth.logout();
         return;
       }
-      await this.store.resetCode(user.id);
+      await this.store.resetCode(user.id, code);
       this.rows.announcement.set(`${user.displayName}: ${this.i18n.t('users.setupPending')}`);
     }, !own);
   }
 
   /** The new one-time password goes to the panel, where the cursor goes; the button gets it back when the panel closes. */
   private resetPassword(user: AdminUser): Promise<void> {
-    return this.rows.act(user.displayName, this.rows.buttonOf('password', user.id), async () => {
-      const reset = await this.store.resetPassword(user.id);
+    return this.rows.actWithCode(user.displayName, this.rows.buttonOf('password', user.id), async code => {
+      const reset = await this.store.resetPassword(user.id, code);
       this.panel.handOver({ kind: 'handover', user, password: reset.oneTimePassword, title: 'users.passwordReset' }, this.rows.buttonOf('password', user.id));
     }, false);
   }

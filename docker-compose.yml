@@ -76,6 +76,7 @@ services:
       TOKEN_LIFETIME: ${TOKEN_LIFETIME:-1h}
       ENCRYPTION_KEY: ${ENCRYPTION_KEY:-bG9jYWwtZGV2ZWxvcG1lbnQta2V5LWNoYW5nZS1tZSE=}
       DEMO_DATA: ${DEMO_DATA:-true}
+      ONE_TIME_PASSWORD_LIFETIME: ${ONE_TIME_PASSWORD_LIFETIME:-72h}
       # The first admin when DEMO_DATA is false and the system has no active admin; empty otherwise
       ADMIN_USERNAME: ${ADMIN_USERNAME:-}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
@@ -96,6 +97,8 @@ services:
       MAIL_FROM: ${MAIL_FROM:-}
       SMS_WEBHOOK_URL: ${SMS_WEBHOOK_URL:-}
       SMS_WEBHOOK_TOKEN: ${SMS_WEBHOOK_TOKEN:-}
+      # Whether webhooks may go to private addresses, such as a receiver on this network or machine
+      WEBHOOK_ALLOW_PRIVATE: ${WEBHOOK_ALLOW_PRIVATE:-false}
     ports:
       - "127.0.0.1:${BACKEND_PORT:-8080}:8080"
     depends_on:

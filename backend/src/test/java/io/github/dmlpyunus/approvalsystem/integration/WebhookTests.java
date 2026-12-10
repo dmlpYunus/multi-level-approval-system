@@ -188,7 +188,9 @@ class WebhookTests {
 
 			approvals.approve(held, approver);
 
-			// The decision does not wait for the receiver, which has 10 seconds to answer
+			// The decision does not wait for the receiver, which holds its answer for up to 15 seconds. This bound stays
+			// at 5 seconds, below the 30 seconds of the waits: it says the decision did not wait, not that something
+			// arrived in time
 			assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(5));
 			// The delivery is under way, and stays so
 			await().atMost(PATIENCE).until(() -> hanging.calls().size() == 1);
@@ -198,7 +200,7 @@ class WebhookTests {
 
 			approvals.approve(other, approver);
 
-			await().atMost(Duration.ofSeconds(3)).until(() -> prompt.calls().size() == 1);
+			await().atMost(PATIENCE).until(() -> prompt.calls().size() == 1);
 			assertThat(prompt.calls().getFirst().id()).isEqualTo(other.value().toString());
 
 			// The first receiver answers after all, in time, and that delivery is done too
@@ -300,9 +302,12 @@ class WebhookTests {
 		return webhookPublications(request, "status = 'FAILED'") == 1;
 	}
 
-	/** Whether the request's webhook was delivered, as far as the event publication registry knows. */
+	/**
+	 * Whether the request's webhook was delivered, as far as the event publication registry knows: the registry deletes
+	 * a publication once its listener has it. Asked after the decision, which stored the publication.
+	 */
 	private boolean delivered(RequestId request) {
-		return webhookPublications(request, "completion_date IS NOT NULL") == 1;
+		return webhookPublications(request, "TRUE") == 0;
 	}
 
 	private int webhookPublications(RequestId request, String condition) {

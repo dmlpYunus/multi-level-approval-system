@@ -121,4 +121,84 @@ describe('AuditStore', () => {
     expect(store.orders()).toEqual({ o1: null });
     expect(store.failed()).toBe(false);
   });
+
+  const sentTo = (url: string) => backend.match(r => r.url === url);
+  const unknownKind = (seq: number) => entry(seq, { type: 'unknown-kind', id: 'x' }, 'Başka');
+
+  async function firstPage(store: AuditStore): Promise<void> {
+    await answer('/api/audit/check', check);
+    const loaded = store.load();
+    await answer('/api/audit', [entry(12, { type: 'price-change', id: 'a' }, 'A'), entry(11, { type: 'price-change', id: 'b' }, 'B')]);
+    await answer('/api/users', []);
+    await answer('/api/request-types', TYPES);
+    await loaded;
+  }
+
+  it('drops an older page that answers after the admin chose one request', async () => {
+    const store = TestBed.inject(AuditStore);
+    await firstPage(store);
+
+    const older = store.older();
+    await settle();
+    const olderRequest = sentTo('/api/audit')[0];
+    const shown = store.show('r5');
+    await settle();
+    olderRequest.flush([entry(10, { type: 'price-change', id: 'c' }, 'C')]);
+    await older;
+    sentTo('/api/audit')[0].flush([entry(5, { type: 'price-change', id: 'd' }, 'D')]);
+    await shown;
+
+    expect(store.entries().map(e => e.seq)).toEqual([5]);
+    expect(store.more()).toBe(false);
+  });
+
+  it('keeps an older page that lands while the latest page is loading', async () => {
+    const store = TestBed.inject(AuditStore);
+    await firstPage(store);
+
+    const second = store.load();
+    await settle();
+    sentTo('/api/audit')[0].flush([unknownKind(13), entry(12, { type: 'price-change', id: 'a' }, 'A'), entry(11, { type: 'price-change', id: 'b' }, 'B')]);
+    await settle();
+    const older = store.older();
+    await settle();
+    sentTo('/api/audit')[0].flush([entry(10, { type: 'price-change', id: 'c' }, 'C')]);
+    await older;
+    backend.expectOne('/api/request-types').flush(TYPES);
+    await second;
+
+    expect(store.entries().map(e => e.seq)).toEqual([13, 12, 11, 10]);
+  });
+
+  it('shows nothing while the page of a chosen request loads, whatever the old load answers', async () => {
+    for (const oldAnswers of ['succeeds', 'fails']) {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), AuditStore] });
+      backend = TestBed.inject(HttpTestingController);
+      const store = TestBed.inject(AuditStore);
+      await answer('/api/audit/check', check);
+
+      const general = store.load();
+      await settle();
+      const old = sentTo('/api/audit')[0];
+      const shown = store.show('r5');
+      await settle();
+      if (oldAnswers === 'succeeds') old.flush([entry(12, { type: 'price-change', id: 'a' }, 'A')]);
+      else old.flush(null, { status: 500, statusText: 'x' });
+      await settle();
+
+      expect(store.loaded(), oldAnswers).toBe(false);
+      expect(store.failed(), oldAnswers).toBe(false);
+      expect(store.entries(), oldAnswers).toEqual([]);
+
+      sentTo('/api/audit')[0].flush([entry(5, { type: 'price-change', id: 'd' }, 'D')]);
+      for (let round = 0; round < 3; round++) {
+        await settle();
+        backend.match(() => true).forEach(r => r.flush(r.request.url === '/api/users' ? [] : TYPES));
+      }
+      await Promise.all([general, shown]);
+      expect(store.entries().map(e => e.seq), oldAnswers).toEqual([5]);
+      expect(store.loaded(), oldAnswers).toBe(true);
+    }
+  });
 });

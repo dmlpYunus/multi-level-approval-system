@@ -8,6 +8,8 @@
     <div class="login-body">
       @if (reason() === 'expired') {
         <p class="g-notice warn" role="alert"><i class="pi pi-info-circle" aria-hidden="true"></i>{{ i18n.t('login.expired') }}</p>
+      } @else if (reason() === 'oneTimePasswordExpired') {
+        <p class="g-notice warn" role="alert"><i class="pi pi-info-circle" aria-hidden="true"></i>{{ i18n.t('login.oneTimePasswordExpired') }}</p>
       }
       @if (demoShown()) {
         <p class="login-sub">{{ i18n.t('login.demo') }}</p>
@@ -32,10 +34,14 @@
       <form class="login-form" (ngSubmit)="submit()">
         <label><span>{{ i18n.t('login.username') }}</span>
           <input name="username" autocomplete="username" spellcheck="false" [(ngModel)]="username" (ngModelChange)="refused.set(false)" required
-            [attr.aria-invalid]="refused() || null" [attr.aria-describedby]="refused() ? 'login-error' : null" /></label>
+            [attr.aria-invalid]="refused() || (submitted() && !username.trim()) || null"
+            [attr.aria-describedby]="refused() ? 'login-error' : submitted() && !username.trim() ? 'login-username-required' : null" />
+          @if (submitted() && !username.trim()) { <small class="error" id="login-username-required">{{ i18n.t('login.usernameRequired') }}</small> }</label>
         <label><span>{{ i18n.t('login.password') }}</span>
           <input type="password" name="password" autocomplete="current-password" [(ngModel)]="password" (ngModelChange)="refused.set(false)" required
-            [attr.aria-invalid]="refused() || null" [attr.aria-describedby]="refused() ? 'login-error' : null" /></label>
+            [attr.aria-invalid]="refused() || (submitted() && !password) || null"
+            [attr.aria-describedby]="refused() ? 'login-error' : submitted() && !password ? 'login-password-required' : null" />
+          @if (submitted() && !password) { <small class="error" id="login-password-required">{{ i18n.t('login.passwordRequired') }}</small> }</label>
         <button type="submit" class="g-btn primary" [disabled]="busy()" [attr.aria-busy]="busy() && busyRow() === null">{{ i18n.t('login.submit') }}</button>
       </form>
       @if (failure(); as failure) {

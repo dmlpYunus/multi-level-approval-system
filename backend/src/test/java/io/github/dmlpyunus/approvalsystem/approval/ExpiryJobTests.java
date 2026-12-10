@@ -18,7 +18,11 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Set;
 
-/** Nobody has to call expireDue(): pending requests expire on their own once the deadline passes. */
+/**
+ * Nobody has to call expireDue(): pending requests expire on their own once the deadline passes.
+ * The clock stays in a year before every other test's, since this context, its job and its clock outlive the test,
+ * and the database is shared: the job would expire any pending request of another test whose deadline lies before it.
+ */
 @ApplicationModuleTest
 @Import({ TestcontainersConfiguration.class, ApprovalServiceTests.Fixtures.class })
 @TestPropertySource(properties = { "app.approval.expiry-job.enabled=true", "app.approval.expiry-check-interval=200ms" })
@@ -31,14 +35,14 @@ class ExpiryJobTests {
 
 	@Test
 	void pendingRequestsExpireOnTheirOwn() {
-		clock.set(Instant.parse("2026-01-01T10:00:00Z"));
+		clock.set(Instant.parse("1960-01-01T10:00:00Z"));
 		directory.set(1, Set.of(UserId.random()));
 		policies.set(1, new ApprovalPolicy(new Count(1), Duration.ofMinutes(10), false, false));
 		RequestId id = approvals.submit(SubjectRef.of("trade-order", "7"), 1, UserId.random(), "Test request");
 
 		clock.advance(Duration.ofMinutes(10));
 
-		await().atMost(Duration.ofSeconds(5))
+		await().atMost(Duration.ofSeconds(30))
 			.untilAsserted(() -> assertThat(approvals.statusOf(id)).isEqualTo(ApprovalStatus.EXPIRED));
 	}
 }

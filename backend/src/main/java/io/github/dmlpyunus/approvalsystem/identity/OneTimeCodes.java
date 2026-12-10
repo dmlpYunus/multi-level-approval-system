@@ -27,9 +27,10 @@ import java.util.stream.Collectors;
 
 /**
  * The one-time codes of people: RFC 6238 codes from a secret that the person's phone shares with the server, checked
- * with a tolerance for a clock that is a step off, never accepted twice, and closed for five minutes after five wrong
- * ones in a row. Secrets are made here and kept sealed; a person links their phone by taking the secret of a setup
- * into an app and giving the first code from it. Nothing in this class logs a secret or a code.
+ * with a tolerance for a clock that is a step off, never accepted twice, and closed after five wrong ones in a row, for
+ * five minutes, and for twice as long each time again, up to a day. Secrets are made here and kept sealed; a person
+ * links their phone by taking the secret of a setup into an app and giving the first code from it. Nothing in this
+ * class logs a secret or a code.
  */
 @Service
 @Transactional(readOnly = true)
@@ -66,7 +67,8 @@ class OneTimeCodes implements CodeVerifier {
 	 * step, or of one step before or after, and later than the last one the person used; a right code is used up. A
 	 * right code that was used already, or is older than the last one used, is told as used: nobody was guessing, so
 	 * trying it again does not count. Anything else, also something that is not six ASCII digits once the whitespace is
-	 * left out, is a wrong one, and the fifth in a row closes code entry for five minutes.
+	 * left out, is a wrong one, and the fifth in a row closes code entry for five
+	 * minutes, or for twice as long as the lock before it, up to a day.
 	 * <p>
 	 * The check runs in a transaction of its own, so what it records stays when the caller's transaction rolls back: a
 	 * wrong code is not forgiven because the decision it came with failed, and a right one cannot be tried again. The
@@ -82,6 +84,13 @@ class OneTimeCodes implements CodeVerifier {
 			.filter(UserCode::linked)
 			.map(code -> check(user, code, given, now))
 			.orElse(CodeVerdict.REFUSED);
+	}
+
+	/** Until when the person's code entry is closed: empty while it is open, and for a person without a code. */
+	@Override
+	public Optional<Instant> lockedUntil(UserId user) {
+		Instant now = clock.instant();
+		return codes.findById(user.value()).filter(code -> code.lockedAt(now)).map(UserCode::lockedUntil);
 	}
 
 	/**

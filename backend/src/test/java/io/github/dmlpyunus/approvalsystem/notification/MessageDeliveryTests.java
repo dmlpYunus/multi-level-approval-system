@@ -8,6 +8,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 import com.jayway.jsonpath.JsonPath;
+import io.github.dmlpyunus.approvalsystem.DemoCodes;
 import io.github.dmlpyunus.approvalsystem.DemoLogin;
 import io.github.dmlpyunus.approvalsystem.approval.ApprovalService;
 import io.github.dmlpyunus.approvalsystem.approval.ApprovalStatus;
@@ -212,10 +213,11 @@ class MessageDeliveryTests {
 		RequestId id = announce(3, "requester", title);
 		List<Row> refused = awaitRows(id, row -> row.lastError() != null);
 
-		// the time it was of use for has passed, and the next try is due: it is the last one
+		// the next try is due, and the one after it, a minute later, would come after the time it is of use for: it is
+		// the last one
 		Instant now = Instant.now();
 		jdbc.update("UPDATE notification_message SET give_up_at = ?, next_attempt_at = ? WHERE request_id = ?",
-				OffsetDateTime.ofInstant(now.minusSeconds(1), ZoneOffset.UTC),
+				OffsetDateTime.ofInstant(now.plusSeconds(30), ZoneOffset.UTC),
 				OffsetDateTime.ofInstant(now.minusSeconds(1), ZoneOffset.UTC), id.value());
 
 		List<Row> failed = awaitRows(id, row -> row.delivery().equals("FAILED"));
@@ -322,6 +324,64 @@ class MessageDeliveryTests {
 	}
 
 	@Test
+	void aNewRequestMessageIsDroppedAfterTheDeadline() {
+		String holding = title("Bekleten");
+		String title = title("Süresi geçen");
+		CountDownLatch release = new CountDownLatch(1);
+		phone.hold(holding, release);
+		RequestId id;
+		try {
+			// a text in the hands of an SMS sender that does not answer holds up the texts behind it
+			announce(4, "requester", holding);
+			await().atMost(PATIENCE).until(() -> phone.holding(holding));
+
+			// level 4: an e-mail and a text for approver4 and the three approvers at level 5; the texts wait behind the held
+			// one
+			id = announce(4, "requester", title);
+			awaitRows(id, "SMS", row -> row.delivery().equals("WAITING"));
+			// meanwhile the deadline passes, before the expiry runs: the request is still pending
+			deadlinePassed(id);
+		}
+		finally {
+			release.countDown();
+		}
+
+		// what asked for a decision that can no longer be made is not sent, at its first try
+		List<Row> dropped = awaitRows(id, "SMS", row -> row.delivery().equals("DROPPED"));
+		assertThat(dropped).allSatisfy(row -> {
+			assertThat(row.kind()).isEqualTo("NEW_REQUEST");
+			assertThat(row.attempts()).isOne();
+			assertThat(row.nextAttemptAt()).isNull();
+		});
+		assertThat(approvals.statusOf(id)).isEqualTo(ApprovalStatus.PENDING_APPROVAL);
+		await().during(Duration.ofSeconds(1)).atMost(PATIENCE)
+			.untilAsserted(() -> assertThat(phone.tried(title)).isEmpty());
+	}
+
+	@Test
+	void aReminderMessageIsDroppedAfterTheDeadline() {
+		String title = title("Geç hatırlatma");
+
+		// level 3: an e-mail for approver3 and each approver above
+		RequestId id = announce(3, "requester", title);
+		List<Row> asked = awaitRows(id, row -> row.delivery().equals("SENT"));
+		// the deadline passes, before the expiry runs: the request is still pending
+		Instant deadline = deadlinePassed(id);
+		// and a reminder that was planned before it comes to its first try only now
+		transactions.executeWithoutResult(status -> messages.addIfNew(reminder(id, DemoUsers.APPROVER_LEVEL_4,
+				"Mert Kaya", "approver4@example.com", title, deadline, deadline.minus(Duration.ofMinutes(3)))));
+
+		List<Row> rows = awaitRows(id, row -> row.delivery().equals(row.kind().equals("NEW_REQUEST") ? "SENT" : "DROPPED"));
+		assertThat(rows).filteredOn(row -> row.kind().equals("FIRST_REMINDER")).singleElement().satisfies(row -> {
+			assertThat(row.attempts()).isOne();
+			assertThat(row.nextAttemptAt()).isNull();
+		});
+		assertThat(approvals.statusOf(id)).isEqualTo(ApprovalStatus.PENDING_APPROVAL);
+		await().during(Duration.ofSeconds(1)).atMost(PATIENCE)
+			.untilAsserted(() -> assertThat(mailbox.tried(title)).hasSameSizeAs(asked));
+	}
+
+	@Test
 	void aMessageAboutARequestThatIsNotThereIsDropped() {
 		// no flow makes one: a message is planned from an event of a request that is stored
 		RequestId nowhere = RequestId.random();
@@ -364,6 +424,35 @@ class MessageDeliveryTests {
 		}
 		finally {
 			backAtLevelFive();
+		}
+	}
+
+	@Test
+	void theAlertOfAnAdminsChangeIsSentThoughItIsAboutNoRequest() throws Exception {
+		Added second = addUser("ADMIN", null, "Uyarılan Yönetici");
+		// the admin adds an approver, which takes their code: the other admin is told, by e-mail and by SMS
+		String name = title("Uyarı Onaycı");
+		Added approver = addUser("APPROVER", 3, name);
+		try {
+			List<Row> sent = awaitAlerts(name, row -> row.delivery().equals("SENT"));
+
+			assertThat(sent).extracting(Row::recipientId).containsOnly(second.uuid());
+			assertThat(sent).extracting(Row::channel).containsExactlyInAnyOrder("EMAIL", "SMS");
+			MimeMessage mail = mailbox.delivered(name, second.email());
+			assertThat(mail.getSubject()).isEqualTo("Kullanıcı eklendi: " + name);
+			assertThat((String) mail.getContent())
+				.startsWith("Sayın Uyarılan Yönetici,\n\nBir yönetici, tek kullanımlık kod isteyen bir işlem yaptı.\n\n")
+				.contains("\nİşlem: Kullanıcı eklendi\nKullanıcı: " + name + "\nYönetici: Umut Aydın\n")
+				.contains("\nDenetim kaydını açın: http://localhost:4200/admin/audit\n");
+			assertThat(phone.delivered(name)).singleElement().satisfies(text -> {
+				assertThat(text.to()).isEqualTo("+905550000123");
+				assertThat(text.text())
+					.isEqualTo("Kullanıcı eklendi: " + name + ". Yönetici: Umut Aydın. http://localhost:4200/admin/audit");
+			});
+		}
+		finally {
+			closeUser(approver);
+			closeUser(second);
 		}
 	}
 
@@ -418,7 +507,7 @@ class MessageDeliveryTests {
 	}
 
 	@Test
-	void aNewRequestToAnApproverWhoseAccountWasClosedIsDropped() {
+	void aNewRequestToAnApproverWhoseAccountWasClosedIsDropped() throws Exception {
 		String title = title("Kapanan onaycı");
 		mailbox.refuse(title);
 		Added approver = addUser("APPROVER", 3, "Kapanan Onaycı");
@@ -445,7 +534,7 @@ class MessageDeliveryTests {
 	}
 
 	@Test
-	void anAlertToAnAdminWhoseAccountWasClosedIsDropped() {
+	void anAlertToAnAdminWhoseAccountWasClosedIsDropped() throws Exception {
 		String title = title("Kapanan yönetici");
 		mailbox.refuse(title);
 		Added second = addUser("ADMIN", null, "Kapanan Yönetici");
@@ -569,11 +658,13 @@ class MessageDeliveryTests {
 	}
 
 	/**
-	 * Adds a user who logs in at once, as the demo data has it. The test closes them, so that no other test meets them.
+	 * Adds a user who logs in at once, as the demo data has it, with the code of the admin, which an approver or an
+	 * admin asks for. The test closes them, so that no other test meets them.
 	 */
-	private Added addUser(String role, Integer level, String displayName) {
+	private Added addUser(String role, Integer level, String displayName) throws UnsupportedEncodingException {
 		String username = "delivery-" + UUID.randomUUID().toString().substring(0, 8);
 		MvcTestResult added = demo.as("admin", mvc.post().uri("/api/admin/users")
+			.header(DemoCodes.HEADER, code("admin"))
 			.contentType(MediaType.APPLICATION_JSON)
 			.content("{\"displayName\":\"" + displayName + "\",\"username\":\"" + username + "\",\"email\":\"" + username
 					+ "@example.com\",\"phoneNumber\":\"+905550000123\",\"role\":\"" + role + "\",\"approvalLevel\":"
@@ -591,6 +682,19 @@ class MessageDeliveryTests {
 	private void dueNow(RequestId id) {
 		jdbc.update("UPDATE notification_message SET next_attempt_at = ? WHERE request_id = ?",
 				OffsetDateTime.ofInstant(Instant.now().minusSeconds(1), ZoneOffset.UTC), id.value());
+	}
+
+	/**
+	 * Moves the deadline of the request, and of its messages, which carry it, to a second ago, and returns it: the time
+	 * that the request waits for a decision has run out. The expiry does not run in tests, so the request stays pending.
+	 */
+	private Instant deadlinePassed(RequestId id) {
+		Instant deadline = Instant.now().minusSeconds(1);
+		OffsetDateTime at = OffsetDateTime.ofInstant(deadline, ZoneOffset.UTC);
+		jdbc.update("UPDATE approval_request SET deadline = ? WHERE id = ?", at, id.value());
+		jdbc.update("UPDATE notification_message SET deadline = ?, give_up_at = ? WHERE request_id = ?", at, at,
+				id.value());
+		return deadline;
 	}
 
 	/**
@@ -632,6 +736,17 @@ class MessageDeliveryTests {
 			return !rows.isEmpty() && rows.stream().allMatch(expected);
 		});
 		return rows(id);
+	}
+
+	/** The alerts of the admins' changes made to what is called {@code targetName}, once each is as expected. */
+	private List<Row> awaitAlerts(String targetName, Predicate<Row> expected) {
+		String query = "SELECT * FROM notification_message WHERE kind = 'ADMIN_ACTION' AND target_name = ? "
+				+ "ORDER BY recipient_name, channel";
+		await().atMost(PATIENCE).until(() -> {
+			List<Row> rows = jdbc.query(query, MessageDeliveryTests::row, targetName);
+			return !rows.isEmpty() && rows.stream().allMatch(expected);
+		});
+		return jdbc.query(query, MessageDeliveryTests::row, targetName);
 	}
 
 	private List<Row> awaitRows(RequestId id, String channel, Predicate<Row> expected) {

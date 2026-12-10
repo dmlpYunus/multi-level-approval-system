@@ -1,7 +1,10 @@
 package io.github.dmlpyunus.approvalsystem.approval;
 
 import io.github.dmlpyunus.approvalsystem.approval.ApprovalRuleViolation.Violation;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -26,6 +29,11 @@ import java.util.stream.Stream;
 @Service
 @Transactional
 public class ApprovalService {
+
+	/** The most requests {@link #withStatus} answers. */
+	static final int STATUS_LIST_SIZE = 200;
+
+	private static final Logger log = LoggerFactory.getLogger(ApprovalService.class);
 
 	private final ApprovalRequestRepository requests;
 	private final ApprovalPolicyProvider policies;
@@ -131,35 +139,33 @@ public class ApprovalService {
 		update(id, request -> request.cancel(requester, clock.instant()));
 	}
 
-	/** Expires every pending request whose deadline has passed. Returns the expired ids. */
+	/**
+	 * Expires every pending request whose deadline has passed, each in a transaction of its own, see
+	 * {@link #eachOnItsOwn}. Returns the expired ids. Opens transactions of its own, so call it outside one: a
+	 * transaction of the caller is suspended, not joined.
+	 */
+	@Transactional(propagation = Propagation.NOT_SUPPORTED)
 	public List<RequestId> expireDue() {
 		Instant now = clock.instant();
-		List<RequestId> expired = new ArrayList<>();
-		for (ApprovalRequest request : requests.findByStatusAndDeadlineLessThanEqual(ApprovalStatus.PENDING_APPROVAL, now)) {
-			if (request.expireIfDue(now)) {
-				save(request);
-				expired.add(request.id());
-			}
-		}
-		return expired;
+		List<RequestId> due = transactions.execute(status -> ids(
+				requests.findByStatusAndDeadlineLessThanEqual(ApprovalStatus.PENDING_APPROVAL, now)));
+		return eachOnItsOwn(due, id -> expire(id, now));
 	}
 
 	/**
 	 * Reminds the approvers who have not decided of every pending request whose first or second reminder is due, once
-	 * each. Returns the requests that published a reminder: one with nobody awaiting is marked, and not named.
+	 * each, and each request in a transaction of its own, see {@link #eachOnItsOwn}. Only those requests are read, see
+	 * {@link ApprovalRequestRepository#findIdsWithAReminderDue}. Returns the requests that published a reminder: one
+	 * with nobody awaiting is marked, and not named. Opens transactions of its own, so call it outside one: a
+	 * transaction of the caller is suspended, not joined.
 	 */
+	@Transactional(propagation = Propagation.NOT_SUPPORTED)
 	public List<RequestId> remindDue() {
 		Instant now = clock.instant();
-		List<RequestId> reminded = new ArrayList<>();
-		for (ApprovalRequest request : requests.findByStatusAndSecondRemindedAtIsNull(ApprovalStatus.PENDING_APPROVAL)) {
-			if (request.remindIfDue(now)) {
-				boolean published = save(request);
-				if (published) {
-					reminded.add(request.id());
-				}
-			}
-		}
-		return reminded;
+		List<RequestId> due = transactions.execute(status -> requests.findIdsWithAReminderDue(now).stream()
+			.map(RequestId::new)
+			.toList());
+		return eachOnItsOwn(due, id -> remind(id, now));
 	}
 
 	/** Pending requests that {@code approver} may still decide on, the most urgent first. */
@@ -180,10 +186,18 @@ public class ApprovalService {
 			.toList();
 	}
 
-	/** Every request with {@code status}, the most urgent first. */
+	/**
+	 * At most {@value #STATUS_LIST_SIZE} requests with {@code status}. Pending ones are the most urgent, the closest
+	 * deadline first, so that none that is about to expire is left out; the others are the newest, the latest
+	 * submitted first.
+	 */
 	@Transactional(readOnly = true)
 	public List<ApprovalView> withStatus(ApprovalStatus status) {
-		return requests.findByStatusOrderByDeadline(status).stream().map(request -> view(request, null, true)).toList();
+		Limit limit = Limit.of(STATUS_LIST_SIZE);
+		List<ApprovalRequest> listed = status == ApprovalStatus.PENDING_APPROVAL
+				? requests.findByStatusOrderByDeadline(status, limit)
+				: requests.findByStatusOrderBySubmittedAtDesc(status, limit);
+		return listed.stream().map(request -> view(request, null, true)).toList();
 	}
 
 	/**
@@ -221,14 +235,17 @@ public class ApprovalService {
 
 	/**
 	 * The request as {@code viewer} may see it: votes once they have decided, everything for an admin.
-	 * A viewer who is not an admin does not find a request they made themselves.
+	 * A viewer who is not an admin finds only a request they may decide on, or decided on, and not one they made
+	 * themselves. Any other request answers as one that does not exist, so that an id tells nothing.
 	 *
-	 * @throws UnknownApprovalRequest when there is no such request, or {@code viewer} made it and is not an admin
+	 * @throws UnknownApprovalRequest when there is no such request, or {@code viewer} is not an admin and made it, was
+	 *         never among its eligible approvers and has not decided on it
 	 */
 	@Transactional(readOnly = true)
 	public ApprovalView view(RequestId id, UserId viewer, boolean admin) {
 		ApprovalRequest request = load(id);
-		if (!admin && viewer != null && request.requesterId().equals(viewer.value())) {
+		if (!admin && (viewer == null || request.requesterId().equals(viewer.value())
+				|| !(request.eligibleApproverIds().contains(viewer.value()) || request.hasDecided(viewer)))) {
 			throw new UnknownApprovalRequest(id);
 		}
 		return view(request, viewer, admin);
@@ -283,29 +300,55 @@ public class ApprovalService {
 			return read;
 		});
 		if (asksForCode.test(request)) {
-			requireAccepted(person, code);
+			CodeVerifier.requireAccepted(codes, person, code);
 		}
 		transactions.executeWithoutResult(status -> update(id, decision));
 	}
 
-	/** Fails unless the verifier accepts the code. Anything but a plain acceptance is a refusal. */
-	private void requireAccepted(UserId person, String code) {
-		// no code is no attempt: the verifier counts the codes it is given, and this one was not given
-		if (code == null || code.isBlank()) {
-			throw new ApprovalRuleViolation(Violation.CODE_REFUSED, "A one-time code is required");
+	/**
+	 * Runs {@code action} for each of the requests, in a transaction of its own, and returns those it returned true for.
+	 * A request that another transaction changed meanwhile, as another instance's run may, fails its own transaction
+	 * alone: it is logged and left to the next run, and the others are kept. A listener that holds a lock until the
+	 * transaction commits, as the audit trail does, holds it for one request at a time, and not for the whole run.
+	 */
+	private List<RequestId> eachOnItsOwn(List<RequestId> ids, Predicate<RequestId> action) {
+		List<RequestId> done = new ArrayList<>();
+		for (RequestId id : ids) {
+			try {
+				if (Boolean.TRUE.equals(transactions.execute(status -> action.test(id)))) {
+					done.add(id);
+				}
+			}
+			catch (OptimisticLockingFailureException e) {
+				log.info("The approval request {} was changed by another transaction meanwhile, and is left to the next "
+						+ "run", id);
+			}
 		}
-		CodeVerdict verdict = codes.verify(person, code);
-		if (verdict == CodeVerdict.LOCKED) {
-			throw new ApprovalRuleViolation(Violation.CODE_LOCKED,
-					"Too many wrong one-time codes in a row: code entry is closed for a while");
+		return done;
+	}
+
+	/** Expires the request when its deadline has passed, and publishes it. Returns whether it expired. */
+	private boolean expire(RequestId id, Instant now) {
+		ApprovalRequest request = load(id);
+		if (!request.expireIfDue(now)) {
+			return false;
 		}
-		if (verdict == CodeVerdict.USED) {
-			throw new ApprovalRuleViolation(Violation.CODE_USED,
-					"The one-time code was used already: the next one is needed");
+		save(request);
+		return true;
+	}
+
+	/**
+	 * Marks the reminder of the request that is due, and publishes it. Returns whether it published one. The mark is
+	 * written on its own, see {@link ApprovalRequestRepository#markReminder}: when another run made the reminder
+	 * meanwhile, or the request changed since it was read here, as a decision changes it, nothing is published. A
+	 * request that is still pending is then reminded by the next run, which reads who is awaited then.
+	 */
+	private boolean remind(RequestId id, Instant now) {
+		ApprovalRequest request = load(id);
+		if (!request.remindIfDue(now) || !requests.markReminder(request)) {
+			return false;
 		}
-		if (verdict != CodeVerdict.ACCEPTED) {
-			throw new ApprovalRuleViolation(Violation.CODE_REFUSED, "The one-time code was not accepted");
-		}
+		return publish(request);
 	}
 
 	private void update(RequestId id, Consumer<ApprovalRequest> action) {
@@ -318,9 +361,18 @@ public class ApprovalService {
 		return requests.findById(id.value()).orElseThrow(() -> new UnknownApprovalRequest(id));
 	}
 
+	private static List<RequestId> ids(List<ApprovalRequest> found) {
+		return found.stream().map(ApprovalRequest::id).toList();
+	}
+
 	/** Saves the request and publishes what it recorded. Returns whether it published anything. */
 	private boolean save(ApprovalRequest request) {
 		requests.save(request);
+		return publish(request);
+	}
+
+	/** Publishes what the request recorded, in the caller's transaction. Returns whether it published anything. */
+	private boolean publish(ApprovalRequest request) {
 		List<Object> events = request.pullEvents();
 		events.forEach(publisher::publishEvent);
 		return !events.isEmpty();

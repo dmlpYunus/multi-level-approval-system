@@ -21,7 +21,7 @@
   </div>
 } @else if (approval().status !== 'PENDING_APPROVAL') {
   <div class="receipt">
-    @if (failed() === 'conflict') { <p class="r-head warn"><i class="pi pi-info-circle" aria-hidden="true"></i>{{ i18n.t('decide.conflict') }}</p> }
+    @if (failed() === 'conflict' || failed() === 'late') { <p class="r-head warn"><i class="pi pi-info-circle" aria-hidden="true"></i>{{ i18n.t(failed() === 'late' ? 'decide.late' : 'decide.conflict') }}</p> }
     <p class="r-status">{{ i18n.t('receipt.status') }}: <g-status-chip [status]="approval().status" /></p>
   </div>
 } @else {
@@ -32,6 +32,7 @@
       </label>
     }
     <p class="final"><i class="pi pi-lock" aria-hidden="true"></i>{{ i18n.t('decide.final') }}</p>
+    @if (failed() === 'late') { <p class="error" role="alert">{{ i18n.t('decide.late') }}</p> }
     @if (failed() === 'error') { <p class="error" role="alert">{{ i18n.t('decide.failed') }}</p> }
     @if (choice() === null) {
       <div class="actions">
@@ -44,7 +45,7 @@
         <p class="conseq" id="conseq">{{ consequence() }}</p>
         @if (asksForCode()) {
           <g-code-field id="decide-code" [(value)]="code" [invalid]="codeProblem() !== null" errorId="decide-code-error" />
-          @if (codeProblem(); as problem) { <p class="error" id="decide-code-error" role="alert">{{ i18n.t(problemText[problem]) }}</p> }
+          @if (problemText(); as message) { <p class="error" id="decide-code-error" role="alert">{{ message }}</p> }
         }
         <div class="actions" [class.reverse]="choice() === 'reject'">
           <button #backBtn type="button" class="btn ghost" (click)="cancel()">{{ i18n.t('common.back') }}</button>

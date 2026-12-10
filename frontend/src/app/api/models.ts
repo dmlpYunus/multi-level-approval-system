@@ -1,4 +1,4 @@
-import { components } from './schema';
+import { components, operations } from './schema';
 
 type S = components['schemas'];
 /** The generated schemas mark every field optional; the backend always sends them, null where noted. */
@@ -147,6 +147,13 @@ export type SystemChange = Omit<S['SystemChange'], 'webhookUrl' | 'requestTypeTr
 export type AddedSystem = Omit<Sent<S['AddedSystem']>, 'system'> & { system: AdminSystem };
 /** The new key and the new webhook secret of a system: the only time either is shown. */
 export type RenewedKey = Sent<S['RenewedKey']>;
+
+/**
+ * The header the admin's one-time code goes in, with the changes that ask for it: adding an approver or an admin and
+ * opening the account of one again, a reset, a level's rule, connecting a system, renewing its key and opening a closed
+ * one again. Read from the API document, so that a header the backend renames is an error where it is used.
+ */
+export type CodeHeader = keyof NonNullable<operations['changeRule']['parameters']['header']>;
 
 /**
  * A message in the test mailbox or phone of the demo, written as it would have been sent. from and subject are null for

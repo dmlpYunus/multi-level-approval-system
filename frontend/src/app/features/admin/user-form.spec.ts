@@ -4,6 +4,8 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { AddedUser, AdminUser, PolicyView } from '../../api/models';
+import { AppConfig } from '../../core/app-config';
+import { I18n } from '../../core/i18n/i18n.service';
 import { alerts, answer, buttonIn, click as press, el, factsIn, field, labelsIn, messagesIn, onBackend, pick, settle, text, type } from '../../ui/page.testing';
 import { UserForm } from './user-form';
 import { UsersStore } from './users.store';
@@ -14,6 +16,9 @@ const CREATED = { status: 201, statusText: 'Created' };
 const CONFLICT = { status: 409, statusText: 'Conflict' };
 const BAD_REQUEST = { status: 400, statusText: 'Bad Request' };
 const FAILED = { status: 500, statusText: 'Internal Server Error' };
+const FORBIDDEN = { status: 403, statusText: 'Forbidden' };
+const LOCKED = { status: 429, statusText: 'Too Many Requests' };
+const DEMO_CODE = '/api/auth/code/demo';
 const ONE_TIME = 'k7mq-2xte-p9rw-hn4c';
 
 const user = (fields: Partial<AdminUser> = {}): AdminUser => ({
@@ -74,9 +79,9 @@ describe('UserForm', () => {
 
   const submit = (fixture: ComponentFixture<unknown>) => el(fixture).querySelector('button[type="submit"]') as HTMLButtonElement;
 
-  const NEW_APPROVER = { name: 'Ayşe Şahin', username: 'ayse.sahin', email: 'ayse.sahin@sirket.com', phone: '+905551234567', role: 'APPROVER', level: '3' };
+  const NEW_APPROVER = { name: 'Ayşe Şahin', username: 'ayse.sahin', email: 'ayse.sahin@sirket.com', phone: '+905551234567', role: 'APPROVER', level: '3', code: '482913' };
 
-  /** Fills the fields of a new user as an admin would. */
+  /** Fills the fields of a new user as an admin would, with the admin's code where the role asks for it. */
   function fillAdd(fixture: ComponentFixture<unknown>, values: Partial<typeof NEW_APPROVER> = {}): void {
     const v = { ...NEW_APPROVER, ...values };
     type(fixture, 'uf-name', v.name);
@@ -85,6 +90,7 @@ describe('UserForm', () => {
     type(fixture, 'uf-phone', v.phone);
     pick(fixture, 'uf-role', v.role);
     if (v.role === 'APPROVER') pick(fixture, 'uf-level', v.level);
+    if (v.role === 'APPROVER' || v.role === 'ADMIN') type(fixture, 'uf-admin-code', v.code);
   }
 
   /** The list that the store loads again after a change, which the server answers with nothing of interest here. */
@@ -131,7 +137,7 @@ describe('UserForm', () => {
 
       pick(fixture, 'uf-role', 'APPROVER');
 
-      expect(labelsIn(el(fixture))).toEqual(['Ad', 'Kullanıcı adı', 'E-posta', 'Telefon', 'Rol', 'Seviye']);
+      expect(labelsIn(el(fixture))).toEqual(['Ad', 'Kullanıcı adı', 'E-posta', 'Telefon', 'Rol', 'Seviye', 'Doğrulama kodu']);
       expect(Array.from(field(fixture, 'uf-level').options).map(option => text(option)))
         .toEqual(['Seçin', '1 Çok düşük', '2 Düşük', '3 Orta', '4 Yüksek', '5 Kritik']);
 
@@ -473,6 +479,183 @@ describe('UserForm', () => {
 
         backend.expectNone(r => r.method === 'GET');
         expect(told).toEqual({ added: [], saved: 0, closed: 0 });
+      });
+    });
+  });
+
+  describe('the admin\'s code', () => {
+    /** The header the admin's code goes in. */
+    const codeOf = (request: { request: { headers: { get(name: string): string | null } } }) => request.request.headers.get('X-One-Time-Code');
+    const codeBox = (fixture: ComponentFixture<unknown>) => field(fixture, 'uf-admin-code');
+
+    it('is asked for to add an approver or an admin, under the other fields, and not to add a trader or a requester', async () => {
+      const { fixture } = await render();
+      expect(codeBox(fixture)).toBeNull();
+
+      for (const [role, asked] of [['APPROVER', true], ['ADMIN', true], ['TRADER', false], ['REQUESTER', false]] as const) {
+        pick(fixture, 'uf-role', role);
+        expect(codeBox(fixture) !== null, role).toBe(asked);
+      }
+      pick(fixture, 'uf-role', 'ADMIN');
+      expect(labelsIn(el(fixture))).toEqual(['Ad', 'Kullanıcı adı', 'E-posta', 'Telefon', 'Rol', 'Doğrulama kodu']);
+      expect(codeBox(fixture).getAttribute('autocomplete')).toBe('one-time-code');
+    });
+
+    it('is not asked for to change a person, an approver or an admin included', async () => {
+      const { fixture } = await render({ person: ayse });
+
+      expect(codeBox(fixture)).toBeNull();
+      press(fixture, submit(fixture));
+      const sent = call('PUT', `${USERS}/u-ayse`);
+      expect(codeOf(sent)).toBeNull();
+      await answer(sent, ayse);
+      await reload();
+    });
+
+    it('goes in the header of the add of an approver or an admin, and not in the body', async () => {
+      const { fixture } = await render();
+      fillAdd(fixture, { role: 'ADMIN', code: '135 790' });
+
+      press(fixture, submit(fixture));
+
+      const sent = call('POST', USERS);
+      expect(codeOf(sent)).toBe('135790');
+      expect(Object.keys(sent.request.body as object)).not.toContain('code');
+      await answer(sent, { user: ayse, oneTimePassword: null }, CREATED);
+      await reload();
+    });
+
+    it('does not go with the add of a trader, though one was typed before the role changed', async () => {
+      const { fixture } = await render();
+      fillAdd(fixture);
+      pick(fixture, 'uf-role', 'TRADER');
+
+      press(fixture, submit(fixture));
+
+      const sent = call('POST', USERS);
+      expect(codeOf(sent)).toBeNull();
+      await answer(sent, { user: burak, oneTimePassword: null }, CREATED);
+      await reload();
+    });
+
+    it('turns a code that is not six digits back, under the field, and sends nothing', async () => {
+      const { fixture } = await render();
+      fillAdd(fixture, { code: '48291' });
+
+      press(fixture, submit(fixture));
+
+      backend.expectNone(r => r.method === 'POST');
+      expect(messagesIn(el(fixture))).toEqual(['Altı haneli kodu girin.']);
+      expect(codeBox(fixture).getAttribute('aria-invalid')).toBe('true');
+      expect(codeBox(fixture).getAttribute('aria-describedby')).toBe('uf-admin-code-err');
+      expect(document.activeElement).toBe(codeBox(fixture));
+    });
+
+    describe('when the server turns it down', () => {
+      async function turnedDown(body: unknown, status: { status: number; statusText: string }) {
+        const rendered = await render();
+        fillAdd(rendered.fixture);
+        press(rendered.fixture, submit(rendered.fixture));
+        await answer(call('POST', USERS), body, status);
+        rendered.fixture.detectChanges();
+        return rendered;
+      }
+
+      it('says the code was not accepted, under the field, and keeps the form, filled, with the box empty and the cursor in it', async () => {
+        const { fixture, told } = await turnedDown({ violation: 'CODE_REFUSED', status: 403 }, FORBIDDEN);
+
+        expect(alerts(el(fixture))).toEqual(['Kod kabul edilmedi.']);
+        expect(text(el(fixture).querySelector('#uf-admin-code-err'))).toBe('Kod kabul edilmedi.');
+        expect(codeBox(fixture).value).toBe('');
+        expect(codeBox(fixture).getAttribute('aria-invalid')).toBe('true');
+        expect(codeBox(fixture).getAttribute('aria-describedby')).toBe('uf-admin-code-err');
+        expect(document.activeElement).toBe(codeBox(fixture));
+        expect(field(fixture, 'uf-username').value).toBe('ayse.sahin');
+        expect(submit(fixture).disabled).toBe(false);
+        expect(told).toEqual({ added: [], saved: 0, closed: 0 });
+      });
+
+      it('asks for the next code after one that was used', async () => {
+        const { fixture } = await turnedDown({ violation: 'CODE_USED', status: 403 }, FORBIDDEN);
+
+        expect(alerts(el(fixture))).toEqual(['Bu kod kullanıldı. Sıradaki kodu girin.']);
+        expect(codeBox(fixture).value).toBe('');
+      });
+
+      it('says code entry is closed for a while on a 429, and keeps the code that was typed', async () => {
+        const { fixture } = await turnedDown({ violation: 'CODE_LOCKED', status: 429 }, LOCKED);
+
+        expect(alerts(el(fixture))).toEqual(['Çok sayıda hatalı kod girildi. Bir süre sonra yeniden deneyin.']);
+        expect(codeBox(fixture).value).toBe('482913');
+      });
+
+      it('says it in English', async () => {
+        const { fixture } = await turnedDown({ violation: 'CODE_REFUSED', status: 403 }, FORBIDDEN);
+
+        TestBed.inject(I18n).setLang('en');
+        fixture.detectChanges();
+
+        expect(alerts(el(fixture))).toEqual(['The code was not accepted.']);
+      });
+
+      it('sends the next code, and the text is gone as soon as it is sent', async () => {
+        const { fixture } = await turnedDown({ violation: 'CODE_REFUSED', status: 403 }, FORBIDDEN);
+
+        type(fixture, 'uf-admin-code', '135790');
+        press(fixture, submit(fixture));
+
+        const sent = call('POST', USERS);
+        expect(codeOf(sent)).toBe('135790');
+        expect(alerts(el(fixture))).toEqual([]);
+        await answer(sent, { user: ayse, oneTimePassword: null }, CREATED);
+        await reload();
+      });
+
+      it('does not blame the code for a 403 that is about something else', async () => {
+        const { fixture } = await turnedDown({ violation: 'NOT_ELIGIBLE', status: 403 }, FORBIDDEN);
+
+        expect(alerts(el(fixture))).toEqual(['Kullanıcı kaydedilemedi.']);
+        expect(codeBox(fixture).getAttribute('aria-invalid')).toBe('false');
+        expect(codeBox(fixture).value).toBe('482913');
+      });
+    });
+
+    describe('in the demo', () => {
+      const endsIn = (seconds: number) => new Date(Date.now() + seconds * 1000).toISOString();
+
+      async function inDemo(): Promise<void> {
+        const loaded = TestBed.inject(AppConfig).load();
+        backend.expectOne('/api/config').flush({ demo: true });
+        await loaded;
+      }
+
+      it('shows the admin\'s code beside the field, while the field is there', async () => {
+        await inDemo();
+        const { fixture } = await render();
+        backend.expectNone(DEMO_CODE);
+
+        pick(fixture, 'uf-role', 'ADMIN');
+        backend.expectOne(DEMO_CODE).flush({ code: '482913', validUntil: endsIn(20) });
+        fixture.detectChanges();
+
+        expect(text(el(fixture).querySelector('g-code-field .demo'))).toBe('Demo kodu: 482 913');
+        pick(fixture, 'uf-role', 'TRADER');
+        expect(el(fixture).querySelector('g-code-field')).toBeNull();
+      });
+
+      it('asks for the code again after one the server turned down, and shows the next', async () => {
+        await inDemo();
+        const { fixture } = await render();
+        pick(fixture, 'uf-role', 'ADMIN');
+        backend.expectOne(DEMO_CODE).flush({ code: '482913', validUntil: endsIn(20) });
+        fillAdd(fixture, { role: 'ADMIN' });
+
+        press(fixture, submit(fixture));
+        await answer(call('POST', USERS), { violation: 'CODE_USED', status: 403 }, FORBIDDEN);
+        backend.expectOne(DEMO_CODE).flush({ code: '135790', validUntil: endsIn(30) });
+        fixture.detectChanges();
+
+        expect(text(el(fixture).querySelector('g-code-field .demo'))).toBe('Demo kodu: 135 790');
       });
     });
   });

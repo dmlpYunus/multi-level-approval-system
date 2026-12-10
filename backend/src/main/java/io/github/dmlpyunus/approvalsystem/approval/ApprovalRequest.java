@@ -113,9 +113,13 @@ public class ApprovalRequest {
 
 	private Instant deadline;
 
-	// When each reminder went out, or null: see remindIfDue
+	// When each reminder went out, or null: see remindIfDue. Saving the request never writes them, nor are they part of
+	// its version: ApprovalRequestRepository.markReminder writes them on their own. So a reminder does not make a
+	// decision that loaded the request before it fail, and that decision does not write the mark away.
+	@Column(updatable = false)
 	private Instant firstRemindedAt;
 
+	@Column(updatable = false)
 	private Instant secondRemindedAt;
 
 	@Enumerated(EnumType.STRING)
@@ -321,6 +325,21 @@ public class ApprovalRequest {
 	/** Remind them again, by SMS too: at 90% of the timeout. */
 	public Instant secondReminderAt() {
 		return submittedAt.plus(timeout().multipliedBy(9).dividedBy(10));
+	}
+
+	/** When the first reminder went out, or null. */
+	Instant firstRemindedAt() {
+		return firstRemindedAt;
+	}
+
+	/** When the second reminder went out, or null. */
+	Instant secondRemindedAt() {
+		return secondRemindedAt;
+	}
+
+	/** The version the request was read at: every change that is saved raises it, and a reminder's mark does not. */
+	long version() {
+		return version;
 	}
 
 	public RequestId id() {

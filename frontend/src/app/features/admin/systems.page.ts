@@ -8,6 +8,8 @@ import { MessageKey } from '../../core/i18n/tr';
 import { media } from '../../core/media';
 import { nameIn } from '../../core/request-types';
 import { trackById } from '../../core/track';
+import { CodeField } from '../../ui/code-field';
+import { JustAsked } from '../../ui/just-asked';
 import { OpenPanel } from './open-panel';
 import { RowActions } from './row-actions';
 import { SystemForm } from './system-form';
@@ -21,12 +23,13 @@ type Panel =
   | { kind: 'handover'; system: AdminSystem; key: string; webhookSecret: string; title: MessageKey };
 
 /** The actions that have a consequence, and so ask once before they are done. */
-type Action = 'close' | 'renew';
+type Action = 'close' | 'renew' | 'reopen';
 
 /** What each asks with: the text of its own button, and of the one that finishes it. */
 const ASKING: Record<Action, { label: MessageKey; finish: MessageKey }> = {
   close: { label: 'common.close', finish: 'systems.finishClose' },
-  renew: { label: 'systems.renew', finish: 'systems.finishRenew' }
+  renew: { label: 'systems.renew', finish: 'systems.finishRenew' },
+  reopen: { label: 'systems.reopen', finish: 'systems.finishReopen' }
 };
 
 /**
@@ -35,13 +38,14 @@ const ASKING: Record<Action, { label: MessageKey; finish: MessageKey }> = {
  * The key and the webhook secret of a system that was connected, or whose key was renewed, are held by the panel that
  * shows them, and by nothing else: they are gone when the panel closes.
  *
- * Giving a new key and closing a system ask once, in place, as the trader's İptal et does: a new key refuses the old one
- * at once, and a closed system's key is refused until it is opened again. That, and the panel that the forms and the
- * hand-overs open in, are shared with the page of the users ({@link RowActions}, {@link OpenPanel}).
+ * Giving a new key, closing a system and opening it again ask once, in place, as the trader's İptal et does: a new key
+ * refuses the old one at once, a closed system's key is refused until it is opened again, and opening it brings that key
+ * back. A new key and opening a system again ask for the admin's one-time code in that question. That, and the panel that the forms and the hand-overs open in, are shared with the page of the users
+ * ({@link RowActions}, {@link OpenPanel}).
  */
 @Component({
   selector: 'g-systems-page',
-  imports: [NgTemplateOutlet, TableModule, SystemForm, SystemHandover],
+  imports: [NgTemplateOutlet, TableModule, CodeField, JustAsked, SystemForm, SystemHandover],
   providers: [SystemsStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -52,7 +56,7 @@ const ASKING: Record<Action, { label: MessageKey; finish: MessageKey }> = {
         <button type="button" class="g-btn-sm" [attr.data-focus]="'edit-' + s.id" [disabled]="store.busy()" (click)="edit(s)">{{ i18n.t('systems.edit') }}<span class="sr-only"> {{ s.name }}</span></button>
         <ng-container *ngTemplateOutlet="asks; context: { $implicit: s, action: 'renew' }" />
         @if (!s.active) {
-          <button type="button" class="g-btn-sm" [attr.data-focus]="rows.buttonOf('close', s.id)" [disabled]="store.busy()" (click)="reopen(s)">{{ i18n.t('systems.reopen') }}<span class="sr-only"> {{ s.name }}</span></button>
+          <ng-container *ngTemplateOutlet="asks; context: { $implicit: s, action: 'reopen' }" />
         } @else {
           <ng-container *ngTemplateOutlet="asks; context: { $implicit: s, action: 'close' }" />
         }
@@ -61,7 +65,11 @@ const ASKING: Record<Action, { label: MessageKey; finish: MessageKey }> = {
     <ng-template #asks let-s let-action="action">
       @if (rows.isAsked(s.id, action)) {
         <span class="confirm">
-          <button type="button" class="g-btn-sm fill-no" [attr.data-focus]="rows.finishKey(action, s.id)" [disabled]="store.busy()" (click)="finish(s, action)">{{ i18n.t(asking[action].finish) }}<span class="sr-only"> {{ s.name }}</span></button>
+          @if (rows.asksForCode(action)) {
+            <g-code-field [id]="rows.code.id" [(value)]="rows.code.value" [invalid]="rows.code.invalid()" errorId="row-admin-code-error" />
+            @if (rows.code.problemText(); as message) { <span class="err" id="row-admin-code-error" role="alert">{{ message }}</span> }
+          }
+          <button type="button" class="g-btn-sm fill-no" [gJustAsked]="!rows.asksForCode(action)" [attr.data-focus]="rows.finishKey(action, s.id)" [disabled]="store.busy() || (rows.asksForCode(action) && !rows.code.complete())" (click)="finish(s, action)">{{ i18n.t(asking[action].finish) }}<span class="sr-only"> {{ s.name }}</span></button>
           <button type="button" class="g-btn-sm" [disabled]="store.busy()" (click)="rows.back(s.id, action)">{{ i18n.t('common.back') }}<span class="sr-only"> {{ s.name }}</span></button>
         </span>
       } @else {
@@ -138,8 +146,13 @@ export class SystemsPage {
   protected readonly tableStyle = { 'table-layout': 'fixed', 'min-width': '1180px' };
 
   protected readonly asking = ASKING;
-  /** The question that is open, what the server turned the last action down for, and how it ended, for a reader of the screen. */
-  protected readonly rows = new RowActions<Action>({ busy: this.store.busy, failure: 'systems.actionFailed', toggle: 'close' });
+  /**
+   * The question that is open, with the admin's code for a new key and for opening a system again, what the server turned
+   * the last action down for, and how it ended, for a reader of the screen. Kapat and Yeniden aç are one place on a row.
+   */
+  protected readonly rows = new RowActions<Action>({
+    busy: this.store.busy, failure: 'systems.actionFailed', toggle: ['close', 'reopen'], codes: ['renew', 'reopen']
+  });
   /** The form to connect a system or to change one, or what is handed over: one at a time, above the list. */
   protected readonly panel = new OpenPanel<Panel>({ busy: this.store.busy, rows: this.rows });
 
@@ -171,7 +184,11 @@ export class SystemsPage {
   }
 
   protected finish(system: AdminSystem, action: Action): Promise<void> {
-    return action === 'close' ? this.close(system) : this.renew(system);
+    switch (action) {
+      case 'close': return this.close(system);
+      case 'renew': return this.renew(system);
+      case 'reopen': return this.reopen(system);
+    }
   }
 
   /** A system was connected: the form gives way to what is handed over, with its key and its webhook secret in it. */
@@ -184,9 +201,10 @@ export class SystemsPage {
     this.panel.close();
   }
 
-  protected reopen(system: AdminSystem): Promise<void> {
-    return this.rows.act(system.name, this.rows.buttonOf('close', system.id), async () => {
-      await this.store.reopen(system.id);
+  /** Opens the system again with the admin's code, from its question: the key it has is accepted again. */
+  private reopen(system: AdminSystem): Promise<void> {
+    return this.rows.actWithCode(system.name, this.rows.buttonOf('reopen', system.id), async code => {
+      await this.store.reopen(system.id, code);
       this.rows.announcement.set(`${system.name}: ${this.i18n.t('systems.active')}`);
     });
   }
@@ -200,8 +218,8 @@ export class SystemsPage {
 
   /** The new key and secret go to the panel, where the cursor goes; the button gets it back when the panel closes. */
   private renew(system: AdminSystem): Promise<void> {
-    return this.rows.act(system.name, this.rows.buttonOf('renew', system.id), async () => {
-      const renewed = await this.store.renewKey(system.id);
+    return this.rows.actWithCode(system.name, this.rows.buttonOf('renew', system.id), async code => {
+      const renewed = await this.store.renewKey(system.id, code);
       this.panel.handOver(
         { kind: 'handover', system, key: renewed.key, webhookSecret: renewed.webhookSecret, title: 'systems.renewed' }, this.rows.buttonOf('renew', system.id));
     }, false);

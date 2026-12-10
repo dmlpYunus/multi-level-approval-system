@@ -1,5 +1,8 @@
 package io.github.dmlpyunus.approvalsystem.identity;
 
+import java.time.Instant;
+import java.util.Optional;
+
 /**
  * Thrown when a step of a person's first login, or a change of their own password, is refused, and when an admin's
  * reset of a person's password or code is, or an admin's change, closing or reopening of one of the demo's own
@@ -33,12 +36,25 @@ public class SetupRefused extends RuntimeException {
 
 	private final Reason reason;
 
+	/** When code entry opens again, for {@link Reason#CODE_LOCKED}; null for any other, and where it is not known. */
+	private final Instant lockedUntil;
+
 	SetupRefused(Reason reason, String message) {
+		this(reason, message, null);
+	}
+
+	SetupRefused(Reason reason, String message, Instant lockedUntil) {
 		super(message);
 		this.reason = reason;
+		this.lockedUntil = lockedUntil;
 	}
 
 	public Reason reason() {
 		return reason;
+	}
+
+	/** When code entry opens again, for {@link Reason#CODE_LOCKED} where it is known; empty for any other. */
+	public Optional<Instant> lockedUntil() {
+		return Optional.ofNullable(lockedUntil);
 	}
 }

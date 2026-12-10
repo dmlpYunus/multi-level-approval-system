@@ -42,7 +42,7 @@ import { StatusChip } from '../../ui/status-chip';
             </tr>
           </ng-template>
         </p-table>
-      } @else {
+      } @else if (loaded()) {
         <p class="empty">{{ i18n.t(heading() === 'nav.decisions' ? 'decisions.empty' : 'today.empty') }}</p>
       }
     </section>`,
@@ -53,6 +53,8 @@ export class DecisionsTable {
   protected readonly i18n = inject(I18n);
   protected readonly types = inject(RequestTypes);
   private readonly auth = inject(Auth);
+  /** Whether the list has been loaded, and well: before that, or after a failure, it says nothing of being empty. */
+  readonly loaded = input(false);
   readonly decided = input.required<ApprovalView[]>();
   readonly orders = input<Record<string, OrderView>>({});
   readonly users = input<Record<string, UserSummary>>({});

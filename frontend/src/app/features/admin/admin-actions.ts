@@ -1,10 +1,11 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, Injector, afterNextRender, computed, inject, input, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 
 import { ApprovalView } from '../../api/models';
 import { Auth } from '../../core/auth/auth.service';
-import { CODE_PROBLEM_TEXT, CodeProblem, codeProblemOf } from '../../core/code-problem';
+import { CodeRefusal, codeRefusalOf, codeRefusalText } from '../../core/code-problem';
 import { DemoCode } from '../../core/demo-code';
 import { I18n } from '../../core/i18n/i18n.service';
 import { CODE_LENGTH, CodeField } from '../../ui/code-field';
@@ -36,10 +37,10 @@ const MIN_REASON = 3;
       @if (bypassOpen()) {
         <div class="bypass" id="bypass">
           <g-code-field id="bypass-code" [(value)]="code" [invalid]="codeProblem() !== null" errorId="bypass-code-error" />
-          @if (codeProblem(); as problem) { <p class="err" id="bypass-code-error" role="alert">{{ i18n.t(problemText[problem]) }}</p> }
+          @if (problemText(); as message) { <p class="err" id="bypass-code-error" role="alert">{{ message }}</p> }
           <label class="field"><span>{{ i18n.t('admin.bypassReason') }} <small>{{ i18n.t('admin.required') }}</small></span>
             <input class="in" [placeholder]="i18n.t('admin.bypassReason')" [ngModel]="bypassReason()" (ngModelChange)="bypassReason.set($event)" [ngModelOptions]="{ standalone: true }" maxlength="500" /></label>
-          @if (bypassFailed()) { <p class="err" role="alert">{{ i18n.t('decide.failed') }}</p> }
+          @if (bypassFailed(); as why) { <p class="err" role="alert">{{ i18n.t(why === 'late' ? 'decide.late' : 'decide.failed') }}</p> }
           <button type="button" class="btn primary" [disabled]="!canBypass() || busy()" (click)="bypass()">{{ i18n.t('admin.bypass') }}</button>
         </div>
       }
@@ -85,10 +86,13 @@ export class AdminActions {
   protected readonly busy = signal(false);
   protected readonly done = signal<'rejected' | 'approved' | null>(null);
   protected readonly failed = signal(false);
-  protected readonly bypassFailed = signal(false);
-  /** Why the server turned the code down; the form stays open with the text. */
-  protected readonly codeProblem = signal<CodeProblem | null>(null);
-  protected readonly problemText = CODE_PROBLEM_TEXT;
+  protected readonly bypassFailed = signal<'late' | 'failed' | null>(null);
+  /** Why the server turned the code down, and until when code entry is closed; the form stays open with the text. */
+  protected readonly codeProblem = signal<CodeRefusal | null>(null);
+  protected readonly problemText = computed(() => {
+    const refusal = this.codeProblem();
+    return refusal ? codeRefusalText(this.i18n, refusal) : null;
+  });
   protected readonly bypassOpen = signal(false);
   protected readonly canReject = computed(() => this.reason().trim().length >= MIN_REASON);
   protected readonly canBypass = computed(() => this.bypassReason().trim().length >= MIN_REASON && this.code().length === CODE_LENGTH);
@@ -100,7 +104,7 @@ export class AdminActions {
     if (open) {
       this.code.set('');
       this.codeProblem.set(null);
-      this.bypassFailed.set(false);
+      this.bypassFailed.set(null);
     }
   }
 
@@ -123,21 +127,21 @@ export class AdminActions {
     if (!this.canBypass() || this.busy()) return;
     this.busy.set(true);
     this.codeProblem.set(null);
-    this.bypassFailed.set(false);
+    this.bypassFailed.set(null);
     try {
       await this.store.bypass(this.approval().id, this.bypassReason().trim(), this.code());
       this.done.set('approved');
       this.bypassReason.set('');
       this.code.set('');
     } catch (e) {
-      const problem = codeProblemOf(e);
-      if (problem) {
+      const refusal = codeRefusalOf(e);
+      if (refusal) {
         // the form stays open for the next code; a refused or used one is not kept, and the button that was pressed is off again
-        this.codeProblem.set(problem);
-        if (problem !== 'locked') this.code.set('');
+        this.codeProblem.set(refusal);
+        if (refusal.problem !== 'locked') this.code.set('');
         afterNextRender(() => this.codeField()?.focus(), { injector: this.injector });
       } else {
-        this.bypassFailed.set(true);
+        this.bypassFailed.set(e instanceof HttpErrorResponse && e.status === 409 && e.error?.violation === 'DEADLINE_PASSED' ? 'late' : 'failed');
       }
     } finally {
       this.busy.set(false);

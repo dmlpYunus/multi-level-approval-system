@@ -1,25 +1,30 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 
-import { ApprovalView, OrderView, RequesterContext, SentSample, UserSummary } from '../../api/models';
+import { ApprovalView, SentSample } from '../../api/models';
 import { Api } from '../../core/api.service';
+import { Latest } from '../../core/latest';
 import { refreshOnChange } from '../../core/live.service';
+import { RequestSubjects, Row, peopleOf } from '../../core/request-subjects';
 import { RequestTypes } from '../../core/request-types';
-import { isOrder } from '../../core/subject';
-import { Row } from '../approver/approver.store';
+import { UserDirectory } from '../../core/user-directory';
 
 /** Every pending request with every vote, for the admin, reloaded when a request arrives, gets a vote or closes. */
 @Injectable()
 export class AdminStore {
   private readonly api = inject(Api);
-  private readonly types = inject(RequestTypes);
+  private readonly latest = new Latest();
+  private readonly subjects = new RequestSubjects(this.api, inject(RequestTypes));
+  private readonly directory = new UserDirectory(this.api);
 
   readonly pending = signal<ApprovalView[]>([]);
-  readonly orders = signal<Record<string, OrderView>>({});
-  readonly contexts = signal<Record<string, RequesterContext>>({});
-  readonly users = signal<Record<string, UserSummary>>({});
+  readonly orders = this.subjects.orders;
+  readonly contexts = this.subjects.contexts;
+  readonly users = this.directory.users;
   readonly loaded = signal(false);
   readonly failed = signal(false);
+  /** Whether a load has ended well: the one rule for saying a list is empty, which a failed load does not show. */
+  readonly ready = computed(() => this.loaded() && !this.failed());
   /** The request on screen. It stays after it leaves the pending list, so its outcome shows in place. */
   readonly focus = signal<string | null>(null);
   /** The request on screen once it closed. */
@@ -32,68 +37,37 @@ export class AdminStore {
       && (message.change === 'SUBMITTED' || this.pending().some(a => a.id === message.requestId)));
   }
 
+  /** Loads the pending list. Only the newest load applies its answer. */
   async load(): Promise<void> {
+    const load = this.latest.begin();
     try {
       const pending = await firstValueFrom(this.api.allPending());
-      if (!Object.keys(this.users()).length) {
-        const users = await firstValueFrom(this.api.users());
-        this.users.set(Object.fromEntries(users.map(u => [u.id, u])));
-      }
-      await this.loadSubjects(pending);
-      const extra = await this.kept(pending);
+      if (!load.live()) return;
+      await this.directory.know(peopleOf(pending));
+      if (!load.live()) return;
+      await this.subjects.load(pending);
+      if (!load.live()) return;
+      const extra = await this.subjects.kept(this.focus(), pending, this.find(this.focus())?.approval ?? null);
+      if (extra) await this.directory.know(peopleOf([extra]));
+      if (!load.apply()) return;
       // set together, so the request on screen never drops out
       this.pending.set(pending);
       this.extra.set(extra);
       this.failed.set(false);
     } catch {
-      this.failed.set(true);
+      if (load.live()) this.failed.set(true);
     } finally {
-      this.loaded.set(true);
+      if (load.live()) this.loaded.set(true);
     }
   }
 
-  /** Only an order has an order and a context: the id of any other kind of request is a system's, and means nothing here. */
   row(approval: ApprovalView): Row {
-    if (!isOrder(approval.subject)) return { approval, order: null, context: null };
-    const orderId = approval.subject.id;
-    return { approval, order: this.orders()[orderId] ?? null, context: this.contexts()[orderId] ?? null };
+    return this.subjects.row(approval);
   }
 
   /** The pending request with {@code id}, or the closed one kept on screen. */
   find(id: string | null): Row | null {
-    if (!id) return null;
-    const approval = this.pending().find(a => a.id === id) ?? (this.extra()?.id === id ? this.extra() : null);
-    return approval ? this.row(approval) : null;
-  }
-
-  /**
-   * Loads what stands behind the pending requests: for an order, the order and its requester context; for any other
-   * kind, the name of its type. A call that fails leaves just its request without it.
-   */
-  private async loadSubjects(pending: ApprovalView[]): Promise<void> {
-    const ids = pending.filter(a => isOrder(a.subject)).map(a => a.subject.id);
-    const [orders, contexts] = await Promise.all([
-      Promise.allSettled(ids.filter(id => !this.orders()[id]).map(id => firstValueFrom(this.api.order(id)))),
-      Promise.allSettled(ids.filter(id => !this.contexts()[id]).map(async id => [id, await firstValueFrom(this.api.requesterContext(id))] as const)),
-      this.types.ensure(pending.map(a => a.subject.type))
-    ]);
-    const loadedOrders = orders.filter(r => r.status === 'fulfilled').map(r => r.value);
-    const loadedContexts = contexts.filter(r => r.status === 'fulfilled').map(r => r.value);
-    if (loadedOrders.length) this.orders.update(m => ({ ...m, ...Object.fromEntries(loadedOrders.map(o => [o.id, o])) }));
-    if (loadedContexts.length) this.contexts.update(m => ({ ...m, ...Object.fromEntries(loadedContexts) }));
-  }
-
-  /** The request on screen once it left the pending list, loaded once to show how it ended. */
-  private async kept(pending: ApprovalView[]): Promise<ApprovalView | null> {
-    const id = this.focus();
-    if (!id || pending.some(a => a.id === id)) return null;
-    const known = this.find(id)?.approval ?? null;
-    if (known && known.status !== 'PENDING_APPROVAL') return known;
-    try {
-      return await firstValueFrom(this.api.approval(id));
-    } catch {
-      return known;
-    }
+    return this.subjects.find(id, [this.pending()], this.extra());
   }
 
   /** Has a demo system send a sample request, and says which one it sent. It reaches the list through the live stream, like any request. */

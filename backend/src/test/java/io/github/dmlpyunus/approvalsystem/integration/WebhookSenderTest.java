@@ -25,7 +25,7 @@ class WebhookSenderTest {
 	static final Instant NOW = Instant.parse("2026-11-04T10:00:00Z");
 
 	final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
-	final WebhookSender sender = new WebhookSender(Duration.ofSeconds(5), clock);
+	final WebhookSender sender = new WebhookSender(Duration.ofSeconds(5), clock, true);
 
 	@ParameterizedTest
 	@ValueSource(ints = { 200, 202, 204 })
@@ -62,7 +62,7 @@ class WebhookSenderTest {
 
 	@Test
 	void aReceiverThatHangsTimesOut() throws IOException {
-		WebhookSender impatient = new WebhookSender(Duration.ofMillis(300), clock);
+		WebhookSender impatient = new WebhookSender(Duration.ofMillis(300), clock, true);
 		try (WebhookReceiver receiver = WebhookReceiver.hangingFor(Duration.ofSeconds(2))) {
 			long start = System.nanoTime();
 
@@ -90,7 +90,7 @@ class WebhookSenderTest {
 
 	@Test
 	void anAnswerIsEnoughWithoutTheEndOfItsBody() throws IOException {
-		WebhookSender impatient = new WebhookSender(Duration.ofMillis(300), clock);
+		WebhookSender impatient = new WebhookSender(Duration.ofMillis(300), clock, true);
 		try (WebhookReceiver receiver = WebhookReceiver.stallingInTheBodyFor(Duration.ofSeconds(2))) {
 			long start = System.nanoTime();
 

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { ApprovalView, OrderView, RequesterContext, UserSummary } from '../../api/models';
 import { RequestTypes } from '../../core/request-types';
-import { Row } from './approver.store';
+import { Row } from '../../core/request-subjects';
 import { QueueTable } from './queue-table';
 
 function approval(id: string, subject: ApprovalView['subject'], title: string): ApprovalView {
@@ -135,5 +135,14 @@ describe('QueueTable', () => {
     (body(fixture)[0].querySelector('button') as HTMLButtonElement).click();
 
     expect(opened).toEqual(['r2']);
+  });
+
+  it('says the queue is empty only once it has loaded', async () => {
+    const fixture = await render([]);
+    expect(fixture.nativeElement.querySelector('.empty')?.textContent).toContain('Onayınızı bekleyen talep yok');
+
+    fixture.componentRef.setInput('loaded', false);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.empty')).toBeNull();
   });
 });

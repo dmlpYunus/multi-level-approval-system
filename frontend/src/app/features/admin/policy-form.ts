@@ -4,13 +4,15 @@ import { ChangeDetectionStrategy, Component, ElementRef, afterNextRender, comput
 import { PolicyChange, PolicyView, QuorumRule } from '../../api/models';
 import { I18n } from '../../core/i18n/i18n.service';
 import { MessageKey } from '../../core/i18n/tr';
+import { CodeField } from '../../ui/code-field';
 import { FormChecks } from '../../ui/form-checks';
+import { AdminCode } from './admin-code';
 import { PoliciesStore, minutesOf } from './policies.store';
 
 /** What a rule can ask for above level 0: a number of approvals, a majority or all. The rule that asks for none is level 0's, and is never offered. */
 type Kind = 'COUNT' | 'MAJORITY' | 'ALL';
 
-type Field = 'approvals' | 'minutes';
+type Field = 'approvals' | 'minutes' | 'admin-code';
 
 const KINDS: Kind[] = ['COUNT', 'MAJORITY', 'ALL'];
 const KIND_TEXT: Record<Kind, MessageKey> = { COUNT: 'policies.count', MAJORITY: 'policies.majority', ALL: 'policies.all' };
@@ -49,12 +51,14 @@ function failureOf(error: unknown): MessageKey {
 
 /**
  * The fields of the rule of a level, which are all of `PolicyChange`: how many approvals it needs (a number, a majority or
- * all), the time limit in minutes, and whether approving asks for a code and an SMS is sent. It is the row of the level while
- * it is open: the page puts it there. What is wrong shows from the first try on, under its field; what the server turns
- * down shows in the words of this app, above the buttons.
+ * all), the time limit in minutes, and whether approving asks for a code and an SMS is sent. Every save takes the admin's
+ * one-time code, in a field under the others ({@link AdminCode}). It is the row of the level while it is open: the page
+ * puts it there. What is wrong shows from the first try on, under its field; what the server turns down shows in the
+ * words of this app, under the code when the code is turned down and above the buttons otherwise.
  */
 @Component({
   selector: 'g-policy-form',
+  imports: [CodeField],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <form #form class="g-form" novalidate (submit)="$event.preventDefault(); submit()">
@@ -85,6 +89,11 @@ function failureOf(error: unknown): MessageKey {
             <label class="check"><input id="pf-sms" type="checkbox" [checked]="sms()" (change)="sms.set(ticked($event))" />{{ i18n.t('col.sms') }}</label>
           </div>
         </div>
+      </div>
+      <div class="field">
+        <g-code-field [id]="code.id" [(value)]="code.value" [invalid]="code.invalid(checks.invalid('admin-code'))" errorId="pf-admin-code-err" />
+        @if (code.problemText(); as message) { <small class="err" id="pf-admin-code-err" role="alert">{{ message }}</small> }
+        @else if (checks.shown()['admin-code']; as message) { <small class="err" id="pf-admin-code-err">{{ i18n.t(message) }}</small> }
       </div>
       @if (checks.failure(); as message) { <p class="error" role="alert">{{ i18n.t(message) }}</p> }
       <div class="actions">
@@ -131,6 +140,8 @@ export class PolicyForm {
   protected readonly minutes = linkedSignal(() => String(minutesOf(this.policy().policy.timeout)));
   protected readonly otp = linkedSignal(() => this.policy().policy.otpRequired);
   protected readonly sms = linkedSignal(() => this.policy().policy.smsEnabled);
+  /** The admin's code, which every save takes. */
+  protected readonly code = new AdminCode('pf-admin-code');
 
   protected readonly errors = computed(() => {
     const found: Partial<Record<Field, MessageKey>> = {};
@@ -140,6 +151,7 @@ export class PolicyForm {
     }
     const minutes = wholeNumber(this.minutes());
     if (minutes === null || minutes < 1 || minutes > MINUTES_MAX) found.minutes = 'policies.errMinutes';
+    if (!this.code.complete()) found['admin-code'] = 'code.errLength';
     return found;
   });
 
@@ -161,12 +173,14 @@ export class PolicyForm {
   }
 
   protected async submit(): Promise<void> {
+    this.code.begin();
     if (!this.checks.begin()) return;
     try {
-      await this.store.change(this.policy().level, this.change());
+      await this.store.change(this.policy().level, this.change(), this.code.value());
+      this.code.used();
       this.saved.emit();
     } catch (e) {
-      this.checks.failure.set(failureOf(e));
+      if (!this.code.failed(e)) this.checks.failure.set(failureOf(e));
     }
   }
 

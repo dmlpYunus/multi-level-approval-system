@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { expect, test } from '@playwright/test';
 
-import { LOGIN_TABS, closeUser, logIn, loginTab, personRow } from './support';
+import { LOGIN_TABS, closeUser, logIn, loginTab, personRow, typeShownCode } from './support';
 
 test('the login lists the people in two tabs and logs in with one click', async ({ page }) => {
   // the traders and the requesters first
@@ -30,6 +30,8 @@ test('the login lists the people in two tabs and logs in with one click', async 
 });
 
 test('a person the admin adds can log in from the list at once', async ({ page, request }) => {
+  // adding an approver asks for the admin's code, which may wait for the next step: see codes.spec.ts
+  test.setTimeout(90_000);
   // a level-2 approver: none of the requests the demo systems send waits for them while they are there
   const id = randomUUID().slice(0, 8);
   const name = `Test Approver ${id}`;
@@ -45,6 +47,7 @@ test('a person the admin adds can log in from the list at once', async ({ page, 
     await page.getByRole('textbox', { name: 'Phone' }).fill('+905551234567');
     await page.getByLabel('Role').selectOption({ label: 'Approver' });
     await page.getByLabel('Level').selectOption({ label: '2 Moderate' });
+    await typeShownCode(page.locator('g-user-form'));
     await page.getByRole('button', { name: 'Add', exact: true }).click();
     await expect(page.getByRole('region', { name: 'User added' })).toContainText(username);
 
@@ -102,12 +105,13 @@ test("a trader who opens the requester's desk is sent back to their own", async 
   await expect(page).toHaveURL(/\/orders$/);
 });
 
-test('a session the server no longer accepts ends with a notice', async ({ page }) => {
+test('a session the server no longer accepts ends with a notice, and keeps the page it ended on', async ({ page }) => {
   await logIn(page, 'trader');
   await page.evaluate(() => sessionStorage.setItem('mlas.token', JSON.stringify('no.longer.valid')));
   await page.reload();
 
-  await expect(page).toHaveURL(/\/login\?reason=expired$/);
+  // the login goes back to the page the session ended on
+  await expect(page).toHaveURL(/\/login\?reason=expired&next=%2Forders$/);
   await expect(page.getByRole('alert')).toHaveText('Your session has ended. Log in again.');
 });
 

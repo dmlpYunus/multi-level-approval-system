@@ -3,6 +3,7 @@ package io.github.dmlpyunus.approvalsystem.integration;
 import io.github.dmlpyunus.approvalsystem.secrets.SecretCipher;
 import org.hibernate.exception.ConstraintViolationException;
 import org.hibernate.exception.ConstraintViolationException.ConstraintKind;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -60,6 +61,10 @@ public class ConnectedSystems {
 	private final SecretCipher cipher;
 	private final Clock clock;
 
+	/** {@code app.webhooks.allow-private}: whether a webhook address may be a private one. */
+	@Value("${app.webhooks.allow-private:false}")
+	private boolean allowPrivateWebhooks;
+
 	ConnectedSystems(ConnectedSystemRepository systems, SecretCipher cipher, Clock clock) {
 		this.systems = systems;
 		this.cipher = cipher;
@@ -71,7 +76,7 @@ public class ConnectedSystems {
 	 * made for it, and records nothing in the audit trail: {@link SystemAdministration#add} is the way in for an
 	 * admin, and calls this.
 	 *
-	 * @throws SystemRefused when the code is taken, also by a closed system
+	 * @throws SystemRefused when the code is taken, also by a closed system, or the webhook address is a private one
 	 * @throws IllegalArgumentException when something is not valid
 	 */
 	@Transactional
@@ -84,7 +89,7 @@ public class ConnectedSystems {
 	 * caller's to get right, so both are checked: an id that is there is not taken over, and a key has the prefix of
 	 * keys.
 	 *
-	 * @throws SystemRefused when the code is taken, also by a closed system
+	 * @throws SystemRefused when the code is taken, also by a closed system, or the webhook address is a private one
 	 * @throws IllegalArgumentException when the id is taken, the key has no prefix, or something else is not valid
 	 */
 	@Transactional
@@ -106,12 +111,38 @@ public class ConnectedSystems {
 		if (systems.existsById(id)) {
 			throw new IllegalArgumentException("There is a connected system " + id + " already");
 		}
-		ConnectedSystem system = ConnectedSystem.register(id, name, requestTypeTr, requestTypeEn, code, webhookUrl,
-				SystemKey.hash(key), cipher.encrypt(webhookSecret), clock.instant());
+		requireRegistrable(name, requestTypeTr, requestTypeEn, code, webhookUrl);
+		save(ConnectedSystem.register(id, name, requestTypeTr, requestTypeEn, code, webhookUrl, SystemKey.hash(key),
+				cipher.encrypt(webhookSecret), clock.instant()));
+	}
+
+	/**
+	 * Fails unless a system can be registered with these details, as {@link #register} checks them, without registering
+	 * one: the details are valid, the webhook address is allowed and the code is free. A code that another system takes
+	 * after this, at the same moment, is refused when the system is registered.
+	 *
+	 * @throws SystemRefused when the code is taken, also by a closed system, or the webhook address is a private one
+	 * @throws IllegalArgumentException when something is not valid
+	 */
+	void requireRegistrable(String name, String requestTypeTr, String requestTypeEn, String code, URI webhookUrl) {
+		requireAllowedWebhook(webhookUrl);
+		ConnectedSystem.requireRegistrable(name, requestTypeTr, requestTypeEn, code, webhookUrl);
 		if (systems.existsByCode(code)) {
 			throw codeTaken();
 		}
-		save(system);
+	}
+
+	/**
+	 * Refuses a webhook address that is a private one, written as a literal IP address or as {@code localhost}, unless
+	 * {@code app.webhooks.allow-private} allows it. A name that resolves to one is refused when the webhook is sent.
+	 *
+	 * @throws SystemRefused with {@link SystemRefused.Reason#WEBHOOK_PRIVATE} when the address is refused
+	 */
+	void requireAllowedWebhook(URI webhookUrl) {
+		if (!allowPrivateWebhooks && webhookUrl != null && WebhookAddress.isPrivateLiteral(webhookUrl)) {
+			throw new SystemRefused(SystemRefused.Reason.WEBHOOK_PRIVATE, "The webhook address must not be a private "
+					+ "address: the host is localhost or a loopback, private, link-local or multicast address");
+		}
 	}
 
 	private void save(ConnectedSystem system) {

@@ -73,6 +73,9 @@ class AuthService {
 	 * does not tell it from a wrong password.
 	 * <p>
 	 * A login that gets a token is published as {@link LoggedIn}, and one that is refused is not.
+	 *
+	 * @throws LoginRefused when the password is right but is a one-time password whose time is over; a wrong password is
+	 * told to nobody, so it is never this
 	 */
 	Optional<IssuedToken> logIn(String username, String password) {
 		if (!UserRules.fitsTheHash(password)) {
@@ -83,8 +86,12 @@ class AuthService {
 			passwords.matches(password, unknownUserHash);
 			return Optional.empty();
 		}
-		Optional<IssuedToken> token = user.filter(found -> passwords.matches(password, found.passwordHash()))
-			.map(this::issue);
+		Optional<AppUser> right = user.filter(found -> passwords.matches(password, found.passwordHash()));
+		if (right.filter(found -> found.oneTimePasswordExpiredAt(clock.instant())).isPresent()) {
+			throw new LoginRefused(LoginRefused.Reason.ONE_TIME_PASSWORD_EXPIRED,
+					"The one-time password has expired. Ask an admin for a new one.");
+		}
+		Optional<IssuedToken> token = right.map(this::issue);
 		token.ifPresent(issued -> events.publishEvent(new LoggedIn(issued.user().id(), issued.user().role())));
 		return token;
 	}

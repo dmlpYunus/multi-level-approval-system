@@ -1,6 +1,7 @@
 package io.github.dmlpyunus.approvalsystem.identity;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -65,6 +66,23 @@ class AuthServiceTest {
 		when(users.findByUsername("closed.person")).thenReturn(Optional.of(closed));
 
 		assertThat(service.logIn("closed.person", "the-right-password")).isEmpty();
+		assertThat(matches).hasValue(1);
+	}
+
+	@Test
+	void anExpiredOneTimePasswordIsRefusedOnlyWhenItIsRight() {
+		AppUser person = AppUser.requester("waiting", "Waiting Person", "waiting@example.com", "+905550000002");
+		person.resetPassword(bcrypt.encode("the-one-time-one"), Instant.parse("2025-12-28T10:00:00Z"),
+				Instant.parse("2025-12-31T10:00:00Z"));
+		when(users.findByUsername("waiting")).thenReturn(Optional.of(person));
+
+		assertThatThrownBy(() -> service.logIn("waiting", "the-one-time-one")).isInstanceOfSatisfying(LoginRefused.class,
+				refused -> assertThat(refused.reason()).isEqualTo(LoginRefused.Reason.ONE_TIME_PASSWORD_EXPIRED));
+		// the refusal costs one hash check, as a wrong password does
+		assertThat(matches).hasValue(1);
+		// a wrong password gets the plain answer, and costs a hash check as the others do
+		matches.set(0);
+		assertThat(service.logIn("waiting", "another-password")).isEmpty();
 		assertThat(matches).hasValue(1);
 	}
 

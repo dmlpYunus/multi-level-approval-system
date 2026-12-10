@@ -4,6 +4,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { PolicyView, QuorumRule } from '../../api/models';
+import { AppConfig } from '../../core/app-config';
 import { alerts, answer, buttonIn, click as press, el, field, labelsIn, messagesIn, onBackend, pick, settle, text, tick, type } from '../../ui/page.testing';
 import { PoliciesStore } from './policies.store';
 import { PolicyForm } from './policy-form';
@@ -14,6 +15,9 @@ const BAD_REQUEST = { status: 400, statusText: 'Bad Request' };
 const NOT_FOUND = { status: 404, statusText: 'Not Found' };
 const CONFLICT = { status: 409, statusText: 'Conflict' };
 const FAILED = { status: 500, statusText: 'Internal Server Error' };
+const FORBIDDEN = { status: 403, statusText: 'Forbidden' };
+const LOCKED = { status: 429, statusText: 'Too Many Requests' };
+const DEMO_CODE = '/api/auth/code/demo';
 
 const level = (n: number, quorum: QuorumRule, timeout: string, otpRequired = false, smsEnabled = false): PolicyView => ({
   level: n, name: `Level ${n}`, policy: { quorum, timeout, otpRequired, smsEnabled }
@@ -49,8 +53,11 @@ describe('PolicyForm', () => {
   /** What the form told its owner. */
   type Told = { saved: number; closed: number };
 
-  /** The form of a level, with the store behind it done with its first load of the rules. */
-  async function render(policy: PolicyView = LEVEL_3): Promise<{ fixture: ComponentFixture<PolicyForm>; told: Told }> {
+  /**
+   * The form of a level, with the store behind it done with its first load of the rules, and the admin's code typed in
+   * it, which every save asks for ({@code code} of null leaves the box empty).
+   */
+  async function render(policy: PolicyView = LEVEL_3, code: string | null = '482913'): Promise<{ fixture: ComponentFixture<PolicyForm>; told: Told }> {
     TestBed.inject(PoliciesStore);
     backend.expectOne(POLICIES).flush([LEVEL_3, LEVEL_4, LEVEL_5]);
     await settle();
@@ -60,6 +67,7 @@ describe('PolicyForm', () => {
     fixture.componentInstance.saved.subscribe(() => told.saved++);
     fixture.componentInstance.closed.subscribe(() => told.closed++);
     fixture.detectChanges();
+    if (code !== null) type(fixture, 'pf-admin-code', code);
     return { fixture, told };
   }
 
@@ -77,7 +85,7 @@ describe('PolicyForm', () => {
     it('are those of a rule, each labelled, with the cursor in the first', async () => {
       const { fixture } = await render();
 
-      expect(labelsIn(el(fixture))).toEqual(['Kural', 'Süre (dakika)', 'Kod', 'SMS']);
+      expect(labelsIn(el(fixture))).toEqual(['Kural', 'Süre (dakika)', 'Kod', 'SMS', 'Doğrulama kodu']);
       expect(document.activeElement).toBe(field(fixture, 'pf-kind'));
       expect(text(save(fixture))).toBe('Kaydet');
       expect(text(buttonIn(el(fixture), 'Vazgeç'))).toBe('Vazgeç');
@@ -399,6 +407,80 @@ describe('PolicyForm', () => {
     });
   });
 
+  describe('the admin\'s code', () => {
+    const codeBox = (fixture: ComponentFixture<unknown>) => field(fixture, 'pf-admin-code');
+
+    it('goes in the header of every save, and not in the body', async () => {
+      const { fixture } = await render(LEVEL_3, '135 790');
+
+      press(fixture, save(fixture));
+
+      const sent = call('PUT', rule(3));
+      expect(sent.request.headers.get('X-One-Time-Code')).toBe('135790');
+      expect(Object.keys(sent.request.body as object)).not.toContain('code');
+      await answer(sent, LEVEL_3);
+    });
+
+    it('is asked for with the other fields: none, or one that is not six digits, is turned back under its field', async () => {
+      const { fixture } = await render(LEVEL_3, null);
+
+      press(fixture, save(fixture));
+      expect(messagesIn(el(fixture))).toEqual(['Altı haneli kodu girin.']);
+      expect(codeBox(fixture).getAttribute('aria-invalid')).toBe('true');
+      expect(codeBox(fixture).getAttribute('aria-describedby')).toBe('pf-admin-code-err');
+      expect(document.activeElement).toBe(codeBox(fixture));
+
+      type(fixture, 'pf-admin-code', '48291');
+      press(fixture, save(fixture));
+      backend.expectNone(r => r.method === 'PUT');
+      expect(messagesIn(el(fixture))).toEqual(['Altı haneli kodu girin.']);
+    });
+
+    it('says to enter the code, not that it was not accepted, when it is saved again with the box empty after a refusal', async () => {
+      const { fixture } = await render();
+      fill(fixture, { minutes: '20' });
+      await answer(call('PUT', rule(3)), { violation: 'CODE_REFUSED' }, FORBIDDEN);
+      fixture.detectChanges();
+      expect(alerts(el(fixture))).toEqual(['Kod kabul edilmedi.']);
+
+      press(fixture, save(fixture));
+
+      expect(messagesIn(el(fixture))).toEqual(['Altı haneli kodu girin.']);
+    });
+
+    it.each([
+      ['not accepted', { violation: 'CODE_REFUSED' }, FORBIDDEN, 'Kod kabul edilmedi.', ''],
+      ['used before', { violation: 'CODE_USED' }, FORBIDDEN, 'Bu kod kullanıldı. Sıradaki kodu girin.', ''],
+      ['turned down while code entry is closed', { violation: 'CODE_LOCKED' }, LOCKED, 'Çok sayıda hatalı kod girildi. Bir süre sonra yeniden deneyin.', '482913']
+    ])('keeps the form open for a code that was %s, says so under the field, and puts the cursor there', async (_, body, status, said, left) => {
+      const { fixture, told } = await render();
+      fill(fixture, { minutes: '20' });
+
+      await answer(call('PUT', rule(3)), body, status);
+      fixture.detectChanges();
+
+      expect(alerts(el(fixture))).toEqual([said]);
+      expect(text(el(fixture).querySelector('#pf-admin-code-err'))).toBe(said);
+      expect(codeBox(fixture).value).toBe(left);
+      expect(codeBox(fixture).getAttribute('aria-invalid')).toBe('true');
+      expect(document.activeElement).toBe(codeBox(fixture));
+      expect(field(fixture, 'pf-minutes').value).toBe('20');
+      expect(told).toEqual({ saved: 0, closed: 0 });
+    });
+
+    it('shows the admin\'s code beside the field in the demo', async () => {
+      const loaded = TestBed.inject(AppConfig).load();
+      backend.expectOne('/api/config').flush({ demo: true });
+      await loaded;
+      const { fixture } = await render();
+
+      backend.expectOne(DEMO_CODE).flush({ code: '482913', validUntil: new Date(Date.now() + 20_000).toISOString() });
+      fixture.detectChanges();
+
+      expect(text(el(fixture).querySelector('g-code-field .demo'))).toBe('Demo kodu: 482 913');
+    });
+  });
+
   describe('giving it up and sending it twice', () => {
     it('tells its owner that it was given up when Vazgeç is pressed, and sends nothing', async () => {
       const { fixture, told } = await render();
@@ -447,7 +529,7 @@ describe('PolicyForm', () => {
       const giveUp = buttonIn(el(fixture), 'Vazgeç')!;
       const send = save(fixture);
 
-      void store.change(5, { quorum: { type: 'ALL' }, timeoutSeconds: 600, otpRequired: true, smsEnabled: true });
+      void store.change(5, { quorum: { type: 'ALL' }, timeoutSeconds: 600, otpRequired: true, smsEnabled: true }, '482913');
       giveUp.click();
       send.click();
       fixture.detectChanges();
@@ -544,7 +626,7 @@ describe('PolicyForm', () => {
     it('speaks the language of the interface: the labels, the kinds, the buttons, and what is wrong', async () => {
       const { fixture } = await render();
 
-      expect(labelsIn(el(fixture))).toEqual(['Rule', 'Time limit (minutes)', 'Code', 'SMS']);
+      expect(labelsIn(el(fixture))).toEqual(['Rule', 'Time limit (minutes)', 'Code', 'SMS', 'One-time code']);
       expect(field(fixture, 'pf-approvals').getAttribute('aria-label')).toBe('Number of approvals');
       expect(Array.from(field(fixture, 'pf-kind').options).map(option => text(option))).toEqual(['n approvals', 'Majority', 'All']);
       expect(text(save(fixture))).toBe('Save');

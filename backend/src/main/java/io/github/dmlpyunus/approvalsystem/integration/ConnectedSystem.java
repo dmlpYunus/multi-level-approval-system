@@ -96,10 +96,21 @@ class ConnectedSystem {
 		Objects.requireNonNull(keyHash, "keyHash");
 		Objects.requireNonNull(sealedSecret, "sealedSecret");
 		Objects.requireNonNull(now, "now");
+		requireRegistrable(name, requestTypeTr, requestTypeEn, code, webhookUrl);
+		return new ConnectedSystem(id, name, requestTypeOrNull(requestTypeTr), requestTypeOrNull(requestTypeEn), code,
+				webhookUrl, keyHash, sealedSecret, now);
+	}
+
+	/**
+	 * Fails unless a system can be registered with these details, as {@link #register} checks them, without making one:
+	 * for a check that comes before anything else is asked of the admin.
+	 *
+	 * @throws IllegalArgumentException when something is not valid, such as neither request type given
+	 */
+	static void requireRegistrable(String name, String requestTypeTr, String requestTypeEn, String code,
+			URI webhookUrl) {
 		requireName(name);
-		requestTypeTr = requestTypeOrNull(requestTypeTr);
-		requestTypeEn = requestTypeOrNull(requestTypeEn);
-		requireARequestType(requestTypeTr, requestTypeEn);
+		requireARequestType(requestTypeOrNull(requestTypeTr), requestTypeOrNull(requestTypeEn));
 		if (code == null || !CODE.matcher(code).matches()) {
 			throw new IllegalArgumentException("The code must have 2 to 40 characters: lower-case letters, digits and "
 					+ "hyphens, starting with a letter, such as price-change");
@@ -108,8 +119,6 @@ class ConnectedSystem {
 			throw new IllegalArgumentException("The code " + RESERVED_CODE + " is reserved for the trading demo");
 		}
 		requireWebhookAddress(webhookUrl);
-		return new ConnectedSystem(id, name, requestTypeTr, requestTypeEn, code, webhookUrl, keyHash, sealedSecret,
-				now);
 	}
 
 	/** The one rule for what a system is called, in a registration and in a change. */

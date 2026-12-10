@@ -104,6 +104,19 @@ describe('DecisionPanel', () => {
     expect(fixture.nativeElement.textContent).toContain('Onaylandı');
   });
 
+  it('says the time ran out when the deadline passed while the request is still listed as pending', async () => {
+    const fixture = render();
+    button(fixture.nativeElement, 'Reddet').click();
+    fixture.detectChanges();
+    button(fixture.nativeElement, 'Reddi tamamla').click();
+
+    backend.expectOne('/api/approvals/r1/reject').flush({ violation: 'DEADLINE_PASSED' }, { status: 409, statusText: 'Conflict' });
+    await settle();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('[role="alert"]')?.textContent).toContain('Bu talep için karar verme süresi doldu.');
+  });
+
   describe('a request that is not an order', () => {
     it('says only that it will be approved, and its receipt has no word about an order', async () => {
       const fixture = render(priceChange, null);
@@ -486,11 +499,30 @@ describe('DecisionPanel', () => {
         await settle();
         fixture.detectChanges();
 
-        expect(alert(fixture)?.textContent?.trim()).toBe('Çok sayıda hatalı kod girildi. 5 dakika sonra yeniden deneyin.');
+        expect(alert(fixture)?.textContent?.trim()).toBe('Çok sayıda hatalı kod girildi. Bir süre sonra yeniden deneyin.');
         expect(fixture.nativeElement.querySelector('.conseq')).not.toBeNull();
         expect(box(fixture).getAttribute('aria-invalid')).toBe('true');
         expect((box(fixture).getAttribute('aria-describedby') ?? '').split(' ')).toContain(alert(fixture)!.id);
         expect(fixture.nativeElement.textContent).not.toContain('Kod kabul edilmedi.');
+      });
+
+      it('says until when code entry is closed, on a 429 that says it, in the local time', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(new Date(2026, 11, 9, 14, 10));
+        try {
+          const fixture = render();
+          choose(fixture);
+
+          approveWith(fixture, '482913');
+          backend.expectOne(APPROVE).flush({ violation: 'CODE_LOCKED', lockedUntil: new Date(2026, 11, 9, 14, 35).toISOString() }, LOCKED);
+          await settle();
+          fixture.detectChanges();
+
+          expect(alert(fixture)?.textContent?.trim()).toBe('Kod girişi kapalı. Açılış saati: 14:35.');
+          expect(box(fixture).value).toBe('482913');
+        } finally {
+          vi.useRealTimers();
+        }
       });
 
       it('says both in English', async () => {
@@ -512,7 +544,7 @@ describe('DecisionPanel', () => {
         backend.expectOne(APPROVE).flush({ violation: 'CODE_LOCKED' }, LOCKED);
         await settle();
         fixture.detectChanges();
-        expect(alert(fixture)?.textContent?.trim()).toBe('Too many wrong codes. Try again in 5 minutes.');
+        expect(alert(fixture)?.textContent?.trim()).toBe('Too many wrong codes. Try again later.');
       });
 
       it('clears the text when the person backs out and chooses again', async () => {

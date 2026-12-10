@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
 import { TableModule } from 'primeng/table';
 
+import { LIST_LIMIT } from '../../core/api.service';
 import { trackByApproval } from '../../core/track';
 import { AppConfig } from '../../core/app-config';
 import { I18n } from '../../core/i18n/i18n.service';
@@ -8,7 +9,7 @@ import { RequestTypes } from '../../core/request-types';
 import { requestText } from '../../core/subject';
 import { Countdown } from '../../ui/countdown';
 import { LevelBadge } from '../../ui/level-badge';
-import { Row } from '../approver/approver.store';
+import { Row } from '../../core/request-subjects';
 import { RequestSpread } from '../approver/request-spread';
 import { AdminActions } from './admin-actions';
 import { AdminStore } from './admin.store';
@@ -25,6 +26,7 @@ import { AdminStore } from './admin.store';
     @if (store.failed()) { <p class="g-error" role="alert">{{ i18n.t('common.error') }} <button type="button" class="g-btn-sm" (click)="store.load()">{{ i18n.t('common.retry') }}</button></p> }
     <section class="g-panel" aria-labelledby="ap-h">
       <header><h1 id="ap-h">{{ i18n.t('nav.adminPending') }}</h1><span class="aside">{{ i18n.t('admin.sorted') }}</span>
+        @if (capped()) { <span class="aside">{{ i18n.t('admin.capped', { count: limit }) }}</span> }
         @if (config.demo()) { <button type="button" class="g-btn-sm" [disabled]="sending()" [attr.aria-busy]="sending()" (click)="sendSample()">{{ i18n.t('admin.sendSample') }}</button> }
       </header>
       @if (store.rows().length) {
@@ -65,7 +67,7 @@ import { AdminStore } from './admin.store';
             </tr>
           </ng-template>
         </p-table>
-      } @else if (store.loaded()) {
+      } @else if (store.ready()) {
         <p class="empty">{{ i18n.t('admin.empty') }}</p>
       }
     </section>
@@ -100,7 +102,10 @@ export class AdminPendingPage {
   protected readonly sent = signal<string | null>(null);
   protected readonly selected = computed(() => this.store.find(this.store.focus()));
   protected readonly selectedList = computed(() => { const s = this.selected(); return s ? [s] : []; });
-  protected readonly openable = computed(() => new Set(this.store.pending().map(a => a.id)));
+  protected readonly openable = computed(() => new Map(this.store.pending().map(a => [a.subject.id, a.id])));
+  protected readonly limit = LIST_LIMIT;
+  /** Whether the list is as long as the server gives: there may be more pending, the least urgent, which it leaves out. */
+  protected readonly capped = computed(() => this.store.pending().length >= LIST_LIMIT);
 
   constructor() {
     // the first request opens, and stays open while others arrive or it closes

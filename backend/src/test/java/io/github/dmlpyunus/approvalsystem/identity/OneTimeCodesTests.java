@@ -460,6 +460,46 @@ class OneTimeCodesTests {
 	}
 
 	@Test
+	void eachLockIsTwiceTheOneBeforeAndAResetStartsThemAgain() {
+		UserId person = linkedPerson();
+		for (int attempt = 1; attempt <= 5; attempt++) {
+			codes.verify(person, wrongCodeFor(person));
+		}
+		clock.advance(Duration.ofMinutes(5));
+		for (int attempt = 1; attempt <= 5; attempt++) {
+			codes.verify(person, wrongCodeFor(person));
+		}
+		clock.advance(Duration.ofMinutes(9).plusSeconds(59));
+		assertThat(codes.verify(person, codeOf(person, step()))).isEqualTo(LOCKED);
+		clock.advance(Duration.ofSeconds(1));
+		assertThat(codes.verify(person, codeOf(person, step()))).isEqualTo(ACCEPTED);
+
+		// accepted: the next lock is five minutes again
+		clock.advance(Totp.STEP);
+		for (int attempt = 1; attempt <= 5; attempt++) {
+			codes.verify(person, wrongCodeFor(person));
+		}
+		clock.advance(Duration.ofMinutes(5));
+		assertThat(codes.verify(person, codeOf(person, step()))).isEqualTo(ACCEPTED);
+
+		// a code that is reset and linked again starts at five minutes too
+		for (int attempt = 1; attempt <= 5; attempt++) {
+			codes.verify(person, wrongCodeFor(person));
+		}
+		clock.advance(Duration.ofMinutes(5));
+		for (int attempt = 1; attempt <= 5; attempt++) {
+			codes.verify(person, wrongCodeFor(person));
+		}
+		codes.reset(person);
+		codes.linkNow(person);
+		for (int attempt = 1; attempt <= 5; attempt++) {
+			codes.verify(person, wrongCodeFor(person));
+		}
+		clock.advance(Duration.ofMinutes(5));
+		assertThat(codes.verify(person, codeOf(person, step()))).isEqualTo(ACCEPTED);
+	}
+
+	@Test
 	void theDemoCodeIsTheCurrentCodeOfThePerson() {
 		UserId person = linkedPerson();
 

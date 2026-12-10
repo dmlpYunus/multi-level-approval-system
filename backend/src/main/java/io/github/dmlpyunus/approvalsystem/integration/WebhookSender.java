@@ -1,10 +1,12 @@
 package io.github.dmlpyunus.approvalsystem.integration;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.InetAddress;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -22,6 +24,9 @@ import java.time.Duration;
  * <p>
  * The receiver has {@code timeout} to answer, connecting included. The answer is its status: the body is never read,
  * so a receiver that stalls in it, or sends one without end, does not hold the call up past the status.
+ * <p>
+ * Every address the receiver's host resolves to is looked at first, and the webhook is not sent when any of them is
+ * one that {@link WebhookAddress} refuses, unless {@code app.webhooks.allow-private} is set.
  */
 @Component
 class WebhookSender {
@@ -29,11 +34,25 @@ class WebhookSender {
 	private final HttpClient client;
 	private final Duration timeout;
 	private final Clock clock;
+	private final boolean allowPrivate;
+	private final WebhookAddress.Resolver resolver;
 
-	/** @param timeout how long a receiver has to answer, connecting included: {@code app.webhooks.timeout} */
-	WebhookSender(@Value("${app.webhooks.timeout:10s}") Duration timeout, Clock clock) {
+	/**
+	 * @param timeout how long a receiver has to answer, connecting included: {@code app.webhooks.timeout}
+	 * @param allowPrivate whether a webhook may go to a private address: {@code app.webhooks.allow-private}
+	 */
+	@Autowired
+	WebhookSender(@Value("${app.webhooks.timeout:10s}") Duration timeout, Clock clock,
+			@Value("${app.webhooks.allow-private:false}") boolean allowPrivate) {
+		this(timeout, clock, allowPrivate, InetAddress::getAllByName);
+	}
+
+	/** @param resolver how the receiver's host is resolved, for a test that must not ask the network */
+	WebhookSender(Duration timeout, Clock clock, boolean allowPrivate, WebhookAddress.Resolver resolver) {
 		this.timeout = timeout;
 		this.clock = clock;
+		this.allowPrivate = allowPrivate;
+		this.resolver = resolver;
 		this.client = HttpClient.newBuilder()
 			// A webhook is one POST. HTTP/2 would offer a cleartext receiver an upgrade that some cannot take
 			.version(HttpClient.Version.HTTP_1_1)
@@ -52,10 +71,14 @@ class WebhookSender {
 	 * @param messageId what the message is called, the same on every attempt to deliver it, so that a receiver can
 	 * tell it has seen it
 	 * @param body the JSON text to send
-	 * @throws WebhookFailed when the receiver answers with a status other than 2xx, does not answer in time, or cannot
-	 * be reached. Its message never repeats the address, the body or the signature.
+	 * @throws WebhookFailed when the receiver's address is a private one and that is not allowed, the receiver answers
+	 * with a status other than 2xx, does not answer in time, or cannot be reached. Its message never repeats the
+	 * address, the body or the signature.
 	 */
 	void send(URI url, String secret, String messageId, String body) {
+		if (!allowPrivate && WebhookAddress.reachesPrivate(url.getHost().replaceAll("^\\[|]$", ""), resolver)) {
+			throw new WebhookFailed("Webhook " + messageId + " was not sent: its address is a private one");
+		}
 		long timestamp = clock.instant().getEpochSecond();
 		HttpRequest request = HttpRequest.newBuilder(url)
 			.timeout(timeout)

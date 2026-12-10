@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, inject, viewChild } from '@angular/core';
+import { filter } from 'rxjs';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 
 import { Alerts } from '../core/alerts';
@@ -67,7 +68,13 @@ export class AppShell {
     const live = inject(Live), alerts = inject(Alerts), toasts = inject(Toasts);
     live.start();
     alerts.start();
+    // the name and level in the bar follow the account: asked for at every (re)connection, which includes the first
+    const resync = live.changes.pipe(filter(message => message.kind === 'resync')).subscribe(() => void this.auth.refresh());
+    const visible = () => { if (!document.hidden) void this.auth.refresh(); };
+    document.addEventListener('visibilitychange', visible);
     inject(DestroyRef).onDestroy(() => {
+      resync.unsubscribe();
+      document.removeEventListener('visibilitychange', visible);
       alerts.stop();
       live.stop();
       // what one person was shown is not for the next

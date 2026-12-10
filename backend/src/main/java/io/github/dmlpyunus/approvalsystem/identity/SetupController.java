@@ -20,7 +20,9 @@ import java.util.UUID;
 
 @Tag(name = "Account setup", description = "A person's first login: a password of their own, and a phone for one-time "
 		+ "codes. A refusal names its reason in its problem detail: NO_ACCOUNT (401), WRONG_PASSWORD, CODE_REFUSED and "
-		+ "CODE_USED (403), CODE_LOCKED (429), and DEMO_DATA, CODE_LINKED, CODE_NOT_FOR_ROLE and CODE_SETUP_RACE (409).")
+		+ "CODE_USED (403), CODE_LOCKED (429, with lockedUntil, the instant code entry opens again), and DEMO_DATA, "
+		+ "CODE_LINKED, CODE_NOT_FOR_ROLE and CODE_SETUP_RACE (409). Choosing a password with a one-time password whose "
+		+ "time is over is refused as at a login: ONE_TIME_PASSWORD_EXPIRED (401).")
 @RestController
 @RequestMapping("/api/auth")
 class SetupController {
@@ -64,7 +66,8 @@ class SetupController {
 					+ "code is checked as a decision's is, and may have spaces in it, up to 32 characters (400 "
 					+ "otherwise): a code that is wrong, or a call without a setup to confirm, is a 403 with "
 					+ "CODE_REFUSED, and a code that was used before a 403 with CODE_USED; after too many wrong codes "
-					+ "in a row, code entry is closed for a while and the answer is 429, to the right code too. A "
+					+ "in a row, code entry is closed for a while and the answer is 429 with CODE_LOCKED, to the right "
+					+ "code too, and lockedUntil, an instant, says when it opens again. A "
 					+ "caller whose role gives no codes gets 409. A caller whose credentials changed while the "
 					+ "request was on its way, by a reset or a closing, gets 401. A linked phone gives the code that "
 					+ "approving at some levels and every bypass ask for. The "

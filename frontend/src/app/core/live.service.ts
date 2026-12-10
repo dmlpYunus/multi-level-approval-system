@@ -129,11 +129,13 @@ export class Live {
   }
 }
 
-function pause(ms: number, signal: AbortSignal): Promise<void> {
+/** Waits {@code ms}, or until {@code signal} aborts; the abort listener is gone once the wait is over either way. */
+export function pause(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise(resolve => {
     if (signal.aborted) return resolve();
-    const timer = setTimeout(resolve, ms);
-    signal.addEventListener('abort', () => { clearTimeout(timer); resolve(); }, { once: true });
+    const onAbort = () => { clearTimeout(timer); resolve(); };
+    const timer = setTimeout(() => { signal.removeEventListener('abort', onAbort); resolve(); }, ms);
+    signal.addEventListener('abort', onAbort, { once: true });
   });
 }
 

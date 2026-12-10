@@ -15,7 +15,10 @@ import java.util.Map;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-/** The API document says what the server answers: the 201 and 204 it gives, and the texts that must not be empty. */
+/**
+ * The API document says what the server answers: the 201 and 204 it gives, the texts that must not be empty, and the
+ * header that the changes asking for the admin's one-time code read it from.
+ */
 @SpringBootTest
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
@@ -40,6 +43,13 @@ class OpenApiDocumentTests {
 			Map.entry("POST /api/inbox/email/{id}/read", "204"),
 			Map.entry("POST /api/inbox/sms/read", "204"),
 			Map.entry("POST /api/requests/{id}/cancel", "204"));
+
+	/** The changes that ask for the admin's one-time code, in the X-One-Time-Code header. */
+	private static final List<String> WITH_THE_ADMINS_CODE = List.of("POST /api/admin/users",
+			"POST /api/admin/users/{id}/reopen", "POST /api/admin/users/{id}/reset-password",
+			"POST /api/admin/users/{id}/reset-code",
+			"PUT /api/admin/policies/{level}", "POST /api/admin/systems", "POST /api/admin/systems/{id}/renew-key",
+			"POST /api/admin/systems/{id}/reopen");
 
 	@Autowired MockMvcTester mvc;
 	final JsonMapper json = new JsonMapper();
@@ -74,5 +84,54 @@ class OpenApiDocumentTests {
 			}
 		}
 		assertThat(unbounded).as("texts that must not be empty").isEmpty();
+	}
+
+	/**
+	 * Each change that asks for the admin's code names its header, which is not required, so that the server can say
+	 * why a call without it is refused, and has at most 32 characters, as a code in a body does. Its description says
+	 * the header and the refusals of the code.
+	 */
+	@Test
+	void theChangesThatAskForTheAdminsCodeNameTheirHeader() throws Exception {
+		JsonNode doc = json.readTree(mvc.get().uri("/v3/api-docs").exchange().getResponse().getContentAsString());
+
+		List<String> wrong = new ArrayList<>();
+		for (String operation : WITH_THE_ADMINS_CODE) {
+			String[] parts = operation.split(" ", 2);
+			JsonNode documented = doc.path("paths").path(parts[1]).path(parts[0].toLowerCase());
+			boolean named = documented.path("parameters").values().stream()
+				.anyMatch(parameter -> parameter.path("name").asString("").equals("X-One-Time-Code")
+						&& parameter.path("in").asString("").equals("header")
+						&& !parameter.path("required").asBoolean(false)
+						&& parameter.path("schema").path("maxLength").asInt(-1) == 32);
+			String description = documented.path("description").asString("");
+			if (!named || !description.contains("X-One-Time-Code") || !description.contains("CODE_REFUSED")
+					|| !description.contains("CODE_USED") || !description.contains("CODE_LOCKED")) {
+				wrong.add(operation + " " + documented.path("parameters"));
+			}
+		}
+		assertThat(wrong).as("changes that do not say they ask for the admin's code").isEmpty();
+	}
+
+	/**
+	 * Each operation, and each group of them, whose answer can be that code entry is closed says that the answer tells
+	 * until when: a person who is locked out for up to a day is told when to try again.
+	 */
+	@Test
+	void aClosedCodeEntrySaysUntilWhen() throws Exception {
+		JsonNode doc = json.readTree(mvc.get().uri("/v3/api-docs").exchange().getResponse().getContentAsString());
+
+		List<String> texts = new ArrayList<>();
+		doc.path("paths").properties().forEach(path -> path.getValue().properties().forEach(operation -> texts.add(
+				operation.getKey().toUpperCase() + " " + path.getKey() + ": "
+						+ operation.getValue().path("description").asString(""))));
+		doc.path("tags").values().forEach(tag -> texts.add(tag.path("name").asString("") + ": "
+				+ tag.path("description").asString("")));
+
+		List<String> closing = texts.stream()
+			.filter(text -> text.contains("CODE_LOCKED") || text.contains("code entry is closed"))
+			.toList();
+		assertThat(closing).as("what says that code entry closes").hasSizeGreaterThanOrEqualTo(10);
+		assertThat(closing).as("what does not say until when").allMatch(text -> text.contains("lockedUntil"));
 	}
 }

@@ -59,7 +59,8 @@ class DemoPeopleTests {
 	void aUserTheAdminAddsShowsAtOnceAndAClosedOneDoesNot() {
 		DemoLogin demo = new DemoLogin(mvc);
 		String username = "listed-" + UUID.randomUUID().toString().substring(0, 8);
-		MvcTestResult added = demo.as("admin", mvc.post().uri("/api/admin/users").contentType(MediaType.APPLICATION_JSON)
+		MvcTestResult added = demo.withCode("admin", mvc.post().uri("/api/admin/users")
+			.contentType(MediaType.APPLICATION_JSON)
 			.content("{\"displayName\":\"Listed " + username + "\",\"username\":\"" + username + "\",\"email\":\""
 					+ username + "@example.com\",\"phoneNumber\":\"+905550000123\",\"role\":\"APPROVER\","
 					+ "\"approvalLevel\":3}"));

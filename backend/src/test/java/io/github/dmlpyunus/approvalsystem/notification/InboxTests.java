@@ -318,26 +318,56 @@ class InboxTests {
 			String id = announce(3);
 			bypass(id);
 
-			// the other admin is told of the bypass by e-mail and by text, and the admin who made it is not: the one just
-			// added has no other message, so the first in the box is it
-			Map<String, Object> email = awaitFirst(second.username(), "email", "?lang=tr");
-			Map<String, Object> sms = awaitFirst(second.username(), "sms", "?lang=tr");
+			// the other admin is told of the bypass by e-mail and by text, and the admin who made it is not; the one
+			// just added has one other message in each box, the alert of their own addition
+			Map<String, Object> email = awaitStarting(second.username(), "email", "?lang=tr", "Bypass ile onaylandı: ");
+			Map<String, Object> sms = awaitStarting(second.username(), "sms", "?lang=tr", "Bypass ile onaylandı: ");
+			awaitStarting(second.username(), "email", "?lang=tr", "Kullanıcı eklendi: Ikinci Yönetici");
+			awaitStarting(second.username(), "sms", "?lang=tr", "Kullanıcı eklendi: Ikinci Yönetici");
 
 			assertThat(email.get("subject")).isEqualTo("Bypass ile onaylandı: Bakım duyurusu");
 			assertThat(email.get("to")).isEqualTo("Ikinci Yönetici <" + second.email() + ">");
 			assertThat(email.get("link")).isEqualTo("/admin/audit");
 			assertThat(sms.get("to")).isEqualTo(PHONE);
 			assertThat(text(sms)).startsWith("Bypass ile onaylandı: Bakım duyurusu. ");
-			assertThat(withLink("admin", "email", "", "/admin/audit")).isEmpty();
-			assertThat(withLink("admin", "sms", "", "/admin/audit")).isEmpty();
+			assertThat(starting("admin", "email", "", "Approved by bypass: ")).isEmpty();
+			assertThat(starting("admin", "sms", "", "Approved by bypass: ")).isEmpty();
 			// the admin's own counts, and reading, work as an approver's do
 			int[] counts = unread(second.username());
-			assertThat(counts).containsExactly(1, 1);
+			assertThat(counts).containsExactly(2, 2);
 			assertThat(demo.as(second.username(), mvc.post().uri("/api/inbox/email/{id}/read", email.get("id"))))
 				.hasStatus(204);
-			assertThat(unread(second.username())).containsExactly(0, 1);
+			assertThat(unread(second.username())).containsExactly(1, 2);
 		}
 		finally {
+			closeUser(second);
+		}
+	}
+
+	@Test
+	void anAdminsChangeThatTakesTheirCodeIsInTheOtherAdminsBoxes() {
+		Added second = addUser("ADMIN", null, "Üçüncü Yönetici");
+		String name = "Uyarı Onaycı " + UUID.randomUUID().toString().substring(0, 8);
+		Added approver = addUser("APPROVER", 3, name);
+		try {
+			// adding an approver takes the admin's code: the other admin reads of it, as of a bypass
+			Map<String, Object> email = awaitStarting(second.username(), "email", "?lang=tr", "Kullanıcı eklendi: " + name);
+			Map<String, Object> sms = awaitStarting(second.username(), "sms", "", "User added: " + name);
+
+			assertThat(email.get("subject")).isEqualTo("Kullanıcı eklendi: " + name);
+			assertThat(email.get("to")).isEqualTo("Üçüncü Yönetici <" + second.email() + ">");
+			assertThat(email.get("link")).isEqualTo("/admin/audit");
+			assertThat(text(email))
+				.contains("\nİşlem: Kullanıcı eklendi\nKullanıcı: " + name + "\nYönetici: Umut Aydın\n");
+			assertThat(sms.get("to")).isEqualTo(PHONE);
+			assertThat(sms.get("link")).isEqualTo("/admin/audit");
+			assertThat(text(sms)).isEqualTo("User added: " + name + ". Admin: Umut Aydın. http://localhost:4200/admin/audit");
+			// the admin who made it is not told
+			assertThat(starting("admin", "email", "", "User added: " + name)).isEmpty();
+			assertThat(starting("admin", "sms", "", "User added: " + name)).isEmpty();
+		}
+		finally {
+			closeUser(approver);
 			closeUser(second);
 		}
 	}
@@ -417,7 +447,7 @@ class InboxTests {
 	/** Adds a user who logs in at once, as the demo data has it. The caller closes them: the database is shared. */
 	private Added addUser(String role, Integer level, String displayName) {
 		String username = "inbox-" + UUID.randomUUID().toString().substring(0, 8);
-		MvcTestResult added = demo.as("admin", mvc.post().uri("/api/admin/users")
+		MvcTestResult added = demo.withCode("admin", mvc.post().uri("/api/admin/users")
 			.contentType(MediaType.APPLICATION_JSON)
 			.content("{\"displayName\":\"" + displayName + "\",\"username\":\"" + username + "\",\"email\":\"" + username
 					+ "@example.com\",\"phoneNumber\":\"" + PHONE + "\",\"role\":\"" + role + "\",\"approvalLevel\":"
@@ -442,10 +472,17 @@ class InboxTests {
 		return withLink(user, box, query, "/approvals/" + requestId).stream().findFirst();
 	}
 
-	/** The newest message in the box, once there is one. */
-	private Map<String, Object> awaitFirst(String user, String box, String query) {
-		await().atMost(Duration.ofSeconds(10)).until(() -> !list(user, box, query).isEmpty());
-		return list(user, box, query).get(0);
+	/** The newest message in the box whose subject, or whose text for an SMS, starts so, once there is one. */
+	private Map<String, Object> awaitStarting(String user, String box, String query, String start) {
+		await().atMost(Duration.ofSeconds(10)).until(() -> !starting(user, box, query, start).isEmpty());
+		return starting(user, box, query, start).get(0);
+	}
+
+	private List<Map<String, Object>> starting(String user, String box, String query, String start) {
+		return list(user, box, query).stream()
+			.filter(message -> ((String) (box.equals("sms") ? message.get("text") : message.get("subject")))
+				.startsWith(start))
+			.toList();
 	}
 
 	private List<Map<String, Object>> withLink(String user, String box, String query, String link) {
