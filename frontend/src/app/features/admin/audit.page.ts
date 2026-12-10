@@ -1,8 +1,10 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, untracked } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { Router } from '@angular/router';
 import { TableModule } from 'primeng/table';
 
 import { AuditEntryView, OrderView } from '../../api/models';
+import { media } from '../../core/media';
 import { trackBySeq } from '../../core/track';
 import { I18n } from '../../core/i18n/i18n.service';
 import { MessageKey } from '../../core/i18n/tr';
@@ -26,7 +28,7 @@ const ICONS: Record<string, string> = { user: 'pi-user', system: 'pi-link', leve
  */
 @Component({
   selector: 'g-audit-page',
-  imports: [TableModule, StatusChip],
+  imports: [TableModule, StatusChip, NgTemplateOutlet],
   providers: [AuditStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -56,61 +58,81 @@ const ICONS: Record<string, string> = { user: 'pi-user', system: 'pi-link', leve
         <div class="only"><span>{{ i18n.t('audit.only', { ref: ref(r) }) }}</span><button type="button" class="g-btn-sm" (click)="only(null)">{{ i18n.t('audit.all') }}</button></div>
       }
       @if (store.failed()) { <p class="g-error" role="alert">{{ i18n.t('common.error') }} <button type="button" class="g-btn-sm" (click)="store.load()">{{ i18n.t('common.retry') }}</button></p> }
+      <!-- what a step is, what it concerns and what it says: as a cell of the table on a desk, as lines of an item on a phone -->
+      <ng-template #eventCell let-e>
+        @if (isAdmin(e)) {
+          <span class="ev"><i class="pi" [class]="icon(e)" aria-hidden="true"></i>{{ action(e) }}</span>
+        } @else {
+          @switch (e.action) {
+            @case ('SUBMITTED') { <span class="ev"><i class="pi pi-inbox" aria-hidden="true"></i>{{ i18n.t('audit.SUBMITTED') }}</span> }
+            @case ('DECIDED') {
+              <span class="vote" [class.reject]="e.verdict === 'REJECT'"><i class="pi" [class]="e.verdict === 'REJECT' ? 'pi-times' : 'pi-check'" aria-hidden="true"></i>{{ i18n.t(e.verdict === 'REJECT' ? 'audit.REJECT' : 'audit.APPROVE') }}</span>
+            }
+            @default {
+              <g-status-chip [status]="chip(e)" [label]="isAutomatic(e) && e.action === 'APPROVED' ? i18n.t('audit.auto') : undefined" />
+              @if (e.bypass) { <span class="g-flag"><i class="pi pi-flag" aria-hidden="true"></i>{{ i18n.t('audit.bypass') }}</span> }
+            }
+          }
+        }
+      </ng-template>
+      <ng-template #targetCell let-e>
+        @if (isAdmin(e)) { <span class="req" [attr.title]="target(e)">{{ target(e) }}</span> }
+        @else if (store.request()) { <span class="req"><span class="ref">{{ ref(e.requestId) }}</span>{{ text(e) }}</span> }
+        @else { <button type="button" class="g-pick req" (click)="only(e.requestId)"><span class="ref">{{ ref(e.requestId) }}</span><span class="txt">{{ text(e) }}</span></button> }
+      </ng-template>
+      <ng-template #detailCell let-e>
+        @if (isAdmin(e)) { @if (changes(e); as list) { <span class="changes">{{ list }}</span> } }
+        @else if (e.action === 'SUBMITTED') { {{ submitted(e) }} @if (facts(e); as list) { <span class="facts">{{ list }}</span> } }
+        @else if (e.reason) { <q>{{ e.reason }}</q> }
+      </ng-template>
       @if (store.entries().length) {
-        <div class="g-scroll" role="region" tabindex="0" [attr.aria-label]="i18n.t('nav.audit')">
-          <p-table [rowTrackBy]="trackBySeq" [value]="store.entries()" dataKey="seq" styleClass="g-table" [tableStyle]="{ 'table-layout': 'fixed', 'min-width': '1360px' }">
-            <ng-template #header>
-              <tr>
-                <th class="num" style="width: 64px">{{ i18n.t('col.seq') }}</th>
-                <th style="width: 132px">{{ i18n.t('col.when') }}</th>
-                <th style="width: 200px">{{ i18n.t('col.event') }}</th>
-                <th style="width: 150px">{{ i18n.t('col.actor') }}</th>
-                <th style="width: 250px">{{ i18n.t('col.request') }}</th>
-                <th>{{ i18n.t('col.detail') }}</th>
-                <th style="width: 120px">{{ i18n.t('col.hash') }}</th>
-              </tr>
-            </ng-template>
-            <ng-template #body let-e>
-              <tr [class.is-broken]="e.seq === store.check()?.brokenAt">
-                <td class="num">{{ e.seq }}</td>
-                <td class="when">{{ i18n.day(e.occurredAt) }} {{ i18n.timeSeconds(e.occurredAt) }}</td>
-                <td>
-                  @if (isAdmin(e)) {
-                    <span class="ev"><i class="pi" [class]="icon(e)" aria-hidden="true"></i>{{ action(e) }}</span>
-                  } @else {
-                    @switch (e.action) {
-                      @case ('SUBMITTED') { <span class="ev"><i class="pi pi-inbox" aria-hidden="true"></i>{{ i18n.t('audit.SUBMITTED') }}</span> }
-                      @case ('DECIDED') {
-                        <span class="vote" [class.reject]="e.verdict === 'REJECT'"><i class="pi" [class]="e.verdict === 'REJECT' ? 'pi-times' : 'pi-check'" aria-hidden="true"></i>{{ i18n.t(e.verdict === 'REJECT' ? 'audit.REJECT' : 'audit.APPROVE') }}</span>
-                      }
-                      @default {
-                        <g-status-chip [status]="chip(e)" [label]="isAutomatic(e) && e.action === 'APPROVED' ? i18n.t('audit.auto') : undefined" />
-                        @if (e.bypass) { <span class="g-flag"><i class="pi pi-flag" aria-hidden="true"></i>{{ i18n.t('audit.bypass') }}</span> }
-                      }
-                    }
-                  }
-                </td>
-                <td>@if (e.actorId) { {{ name(e.actorId) }} } @else { <span class="g-mut">{{ i18n.t('audit.system') }}</span> }</td>
-                <td>
-                  @if (isAdmin(e)) { <span class="req" [attr.title]="target(e)">{{ target(e) }}</span> }
-                  @else if (store.request()) { <span class="req"><span class="ref">{{ ref(e.requestId) }}</span>{{ text(e) }}</span> }
-                  @else { <button type="button" class="g-pick req" (click)="only(e.requestId)"><span class="ref">{{ ref(e.requestId) }}</span><span class="txt">{{ text(e) }}</span></button> }
-                </td>
-                <td class="wrap">
-                  @if (isAdmin(e)) { @if (changes(e); as list) { <span class="changes">{{ list }}</span> } }
-                  @else if (e.action === 'SUBMITTED') { {{ submitted(e) }} @if (facts(e); as list) { <span class="facts">{{ list }}</span> } }
-                  @else if (e.reason) { <q>{{ e.reason }}</q> }
-                </td>
-                <td class="hash" [attr.title]="e.hash">{{ short(e.hash) }}</td>
-              </tr>
-            </ng-template>
-          </p-table>
-        </div>
+        @if (!phone()) {
+          <div class="g-scroll" role="region" tabindex="0" [attr.aria-label]="i18n.t('nav.audit')">
+            <p-table [rowTrackBy]="trackBySeq" [value]="store.entries()" dataKey="seq" styleClass="g-table" [tableStyle]="{ 'table-layout': 'fixed', 'min-width': '1360px' }">
+              <ng-template #header>
+                <tr>
+                  <th class="num" style="width: 64px">{{ i18n.t('col.seq') }}</th>
+                  <th style="width: 132px">{{ i18n.t('col.when') }}</th>
+                  <th style="width: 200px">{{ i18n.t('col.event') }}</th>
+                  <th style="width: 150px">{{ i18n.t('col.actor') }}</th>
+                  <th style="width: 250px">{{ i18n.t('col.request') }}</th>
+                  <th>{{ i18n.t('col.detail') }}</th>
+                  <th style="width: 120px">{{ i18n.t('col.hash') }}</th>
+                </tr>
+              </ng-template>
+              <ng-template #body let-e>
+                <tr [class.is-broken]="e.seq === store.check()?.brokenAt">
+                  <td class="num">{{ e.seq }}</td>
+                  <td class="when">{{ i18n.day(e.occurredAt) }} {{ i18n.timeSeconds(e.occurredAt) }}</td>
+                  <td><ng-container *ngTemplateOutlet="eventCell; context: { $implicit: e }" /></td>
+                  <td>@if (e.actorId) { {{ name(e.actorId) }} } @else { <span class="g-mut">{{ i18n.t('audit.system') }}</span> }</td>
+                  <td><ng-container *ngTemplateOutlet="targetCell; context: { $implicit: e }" /></td>
+                  <td class="wrap"><ng-container *ngTemplateOutlet="detailCell; context: { $implicit: e }" /></td>
+                  <td class="hash" [attr.title]="e.hash">{{ short(e.hash) }}</td>
+                </tr>
+              </ng-template>
+            </p-table>
+          </div>
+        } @else {
+          <ul class="rows">
+            @for (e of store.entries(); track e.seq) {
+              <li [class.is-broken]="e.seq === store.check()?.brokenAt">
+                <span class="txt"><ng-container *ngTemplateOutlet="eventCell; context: { $implicit: e }" /></span>
+                <span class="meta when">{{ i18n.day(e.occurredAt) }} {{ i18n.timeSeconds(e.occurredAt) }}</span>
+                <span class="meta">@if (e.actorId) { {{ i18n.t('col.actor') }} <b>{{ name(e.actorId) }}</b> } @else { <b>{{ i18n.t('audit.system') }}</b> }</span>
+                <span class="meta when">{{ i18n.t('audit.no', { seq: e.seq }) }}</span>
+                <span class="wide"><ng-container *ngTemplateOutlet="targetCell; context: { $implicit: e }" /></span>
+                <span class="meta wide"><ng-container *ngTemplateOutlet="detailCell; context: { $implicit: e }" /></span>
+              </li>
+            }
+          </ul>
+        }
         @if (store.more()) { <div class="foot"><button type="button" class="g-btn-sm" (click)="store.older()">{{ i18n.t('audit.more') }}</button></div> }
       } @else if (store.loaded() && !store.failed()) {
         <p class="empty">{{ i18n.t('audit.empty') }}</p>
       }
     </section>`,
+  styleUrl: '../../ui/phone-rows.css',
   styles: `
     :host { display: block; min-width: 0; }
     .integrity { display: flex; align-items: center; gap: 12px 24px; flex-wrap: wrap; margin: 0 16px 12px; padding: 10px 14px; background: var(--g-paper); border-radius: 4px; }
@@ -142,7 +164,8 @@ const ICONS: Record<string, string> = { user: 'pi-user', system: 'pi-link', leve
     q { quotes: '“' '”'; }
     tr.is-broken td { background: var(--g-no-tint); font-weight: 600; }
     .foot { padding: 10px 16px 14px; border-top: 1px solid var(--g-rule-soft); }
-    @media (max-width: 720px) { .integrity .g-btn-sm { margin-left: 0; } }
+    .rows li.is-broken { background: var(--g-no-tint); }
+    @media (max-width: 720px) { :host { padding: 16px; } .integrity .g-btn-sm { margin-left: 0; } }
   `
 })
 export class AuditPage {
@@ -150,6 +173,7 @@ export class AuditPage {
   protected readonly i18n = inject(I18n);
   protected readonly store = inject(AuditStore);
   private readonly router = inject(Router);
+  protected readonly phone = media('(max-width: 720px)');
 
   /** From the query string: ?request=<id> */
   readonly request = input<string>();
@@ -234,7 +258,7 @@ export class AuditPage {
     parts.push(e.requiredApprovals
       ? this.i18n.t('leaf.ruleValue', { required: e.requiredApprovals, eligible: e.eligibleApprovers ?? 0 })
       : this.i18n.t('audit.noApproval'));
-    if (e.deadline) parts.push(this.i18n.t('audit.deadline', { time: this.i18n.time(e.deadline) }));
+    if (e.deadline) parts.push(this.i18n.t('audit.deadline', { time: this.i18n.dayTime(e.deadline) }));
     return parts.join(', ');
   }
 

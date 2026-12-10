@@ -7,6 +7,7 @@ import { providePrimeNG } from 'primeng/config';
 import { Subject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { I18n } from '../../core/i18n/i18n.service';
 import { Live } from '../../core/live.service';
 import { NewOrder } from './new-order';
 import { TraderStore } from './trader.store';
@@ -32,6 +33,11 @@ describe('NewOrder', () => {
     // the component's protected signals are what the fields write to
     return { fixture, c: fixture.componentInstance as any, el: fixture.nativeElement as HTMLElement };
   }
+
+  it('dates the new order in the strip as it dates the past ones, by the day, without the word Today', async () => {
+    const { c } = await render();
+    expect(c.leaf().date).toBe(TestBed.inject(I18n).day(Date.now()));
+  });
 
   it.each([19.99, 1.1, 4.35, 0.01, 9999999.99, 48.2])('accepts the price %s', async price => {
     const { c } = await render();
@@ -129,5 +135,89 @@ describe('NewOrder', () => {
     c.price.set(1.1);
     fixture.detectChanges();
     expect(el.querySelector('button[type="submit"]')!.hasAttribute('disabled')).toBe(false);
+  });
+
+  describe('the note of a send that awaits approval', () => {
+    const placed = { id: 'n1', symbol: 'THYAO', side: 'BUY', quantity: 10, price: 19.99, amount: 199.9, createdAt: '2026-12-09T09:00:00Z' };
+
+    /** The server holds the order of sendOne as pending: it is listed, and the note is for it. */
+    async function sendListed(fixture: { detectChanges(): void; whenStable(): Promise<unknown> }, c: any): Promise<void> {
+      c.symbol.set('THYAO');
+      c.quantity.set(10);
+      c.price.set(19.99);
+      const sending = c.send();
+      backend.expectOne(r => r.method === 'POST' && r.url === '/api/orders').flush({ ...placed, status: 'PENDING_APPROVAL' });
+      await new Promise(resolve => setTimeout(resolve));
+      backend.expectOne('/api/orders').flush([{ ...placed, status: 'PENDING_APPROVAL' }]);
+      await sending;
+      fixture.detectChanges();
+    }
+
+    it.each(['CANCELLED', 'APPROVED', 'REJECTED'])('goes when the order is %s, from the list or live', async status => {
+      const { fixture, c, el } = await render();
+      await sendListed(fixture, c);
+      expect(el.textContent).toContain('awaiting approval');
+
+      TestBed.inject(TraderStore).orders.set([{ ...placed, status } as any]);
+      fixture.detectChanges();
+
+      expect(el.textContent).not.toContain('awaiting approval');
+    });
+
+    it('stays while the order is still pending, and the next typing still clears it', async () => {
+      const { fixture, c, el } = await render();
+      await sendListed(fixture, c);
+
+      TestBed.inject(TraderStore).orders.set([{ ...placed, status: 'PENDING_APPROVAL' } as any, { ...placed, id: 'n2', status: 'PENDING_APPROVAL' } as any]);
+      fixture.detectChanges();
+      expect(el.textContent).toContain('awaiting approval');
+
+      const box = el.querySelector('input[name="symbol"]') as HTMLInputElement;
+      box.value = 'a';
+      box.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      expect(el.textContent).not.toContain('awaiting approval');
+    });
+  });
+
+  describe('the symbol box', () => {
+    const symbolBox = (el: HTMLElement) => el.querySelector('input[name="symbol"]') as HTMLInputElement;
+
+    it('keeps the caret among the letters that stay when characters are removed', async () => {
+      const { c, el } = await render();
+      const box = symbolBox(el);
+      box.value = 'ab1cd';
+      box.setSelectionRange(3, 3);
+      box.dispatchEvent(new Event('input'));
+
+      expect(box.value).toBe('ABCD');
+      expect([box.selectionStart, box.selectionEnd]).toEqual([2, 2]);
+      expect(c.symbol()).toBe('ABCD');
+    });
+
+    it('keeps the caret in the middle when only the case changes', async () => {
+      const { el } = await render();
+      const box = symbolBox(el);
+      box.value = 'ERxEGL';
+      box.setSelectionRange(3, 3);
+      box.dispatchEvent(new Event('input'));
+
+      expect(box.value).toBe('ERXEGL');
+      expect(box.selectionStart).toBe(3);
+    });
+
+    it('does not rewrite the box while a composition is going on, and cleans it when it ends', async () => {
+      const { c, el } = await render();
+      const box = symbolBox(el);
+      box.value = 'ab1';
+      box.dispatchEvent(new InputEvent('input', { isComposing: true }));
+
+      expect(box.value).toBe('ab1');
+      expect(c.symbol()).toBe('EREGL');
+
+      box.dispatchEvent(new Event('compositionend'));
+      expect(box.value).toBe('AB');
+      expect(c.symbol()).toBe('AB');
+    });
   });
 });

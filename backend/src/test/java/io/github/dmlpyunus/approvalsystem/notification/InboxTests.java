@@ -332,12 +332,20 @@ class InboxTests {
 			assertThat(text(sms)).startsWith("Bypass ile onaylandı: Bakım duyurusu. ");
 			assertThat(starting("admin", "email", "", "Approved by bypass: ")).isEmpty();
 			assertThat(starting("admin", "sms", "", "Approved by bypass: ")).isEmpty();
-			// the admin's own counts, and reading, work as an approver's do
+			// the admin's own counts, and reading, work as an approver's do. Other tests close users, which sends every
+			// admin an alert of its own at any moment, so the counts are only held to include this test's two messages
+			// and reading is checked on the message itself
 			int[] counts = unread(second.username());
-			assertThat(counts).containsExactly(2, 2);
+			assertThat(counts[0]).isGreaterThanOrEqualTo(2);
+			assertThat(counts[1]).isGreaterThanOrEqualTo(2);
+			assertThat(email.get("read")).isEqualTo(false);
 			assertThat(demo.as(second.username(), mvc.post().uri("/api/inbox/email/{id}/read", email.get("id"))))
 				.hasStatus(204);
-			assertThat(unread(second.username())).containsExactly(1, 2);
+			assertThat(awaitStarting(second.username(), "email", "?lang=tr", "Bypass ile onaylandı: ").get("read"))
+				.isEqualTo(true);
+			assertThat(awaitStarting(second.username(), "email", "?lang=tr", "Kullanıcı eklendi: Ikinci Yönetici")
+				.get("read")).isEqualTo(false);
+			assertThat(unread(second.username())[0]).isGreaterThanOrEqualTo(1);
 		}
 		finally {
 			closeUser(second);

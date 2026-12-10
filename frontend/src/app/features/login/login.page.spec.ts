@@ -224,6 +224,26 @@ describe('LoginPage', () => {
       expect(el(fixture).textContent).toContain('Şifrenizi girin.');
     });
 
+    it('keeps each message outside its label, so the name of a field is its label and the message is read once, and the button stays on the first row', async () => {
+      await configure(false);
+      const fixture = render();
+      await fixture.whenStable();
+
+      el(fixture).querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
+      fixture.detectChanges();
+
+      for (const [name, message] of [['username', 'login-username-required'], ['password', 'login-password-required']]) {
+        const input = el(fixture).querySelector(`input[name="${name}"]`)!;
+        const small = el(fixture).querySelector(`#${message}`)!;
+        expect(small.closest('label')).toBeNull();
+        expect(input.closest('label')!.textContent!.trim()).not.toContain('girin');
+        expect(input.getAttribute('aria-describedby')).toBe(message);
+        expect(input.getAttribute('aria-invalid')).toBe('true');
+      }
+      const form = el(fixture).querySelector('form')!;
+      expect(form.lastElementChild!.matches('button[type="submit"]')).toBe(true);
+    });
+
     it('marks both fields as refused, by the message, until either is typed in again or the next login starts', async () => {
       await configure(false);
       const fixture = render();

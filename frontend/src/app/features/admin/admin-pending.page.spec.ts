@@ -4,11 +4,13 @@ import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { providePrimeNG } from 'primeng/config';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApprovalView, OrderView, RequesterContext, UserSummary } from '../../api/models';
 import { AppConfig } from '../../core/app-config';
 import { AdminPendingPage } from './admin-pending.page';
+import { Live } from '../../core/live.service';
+import { Body, liveStub, quiet } from '../../ui/page.testing';
 
 function request(id: string, subject: ApprovalView['subject'], title: string): ApprovalView {
   return {
@@ -29,27 +31,36 @@ const context: RequesterContext = { requester: null, recent: [], averageAmount: 
 const users = [{ id: 'u1', username: 'requester', displayName: 'Ayşe Şahin', role: 'REQUESTER', approvalLevel: null, memberSince: '2024-03-04T09:00:00Z' }];
 const TYPES = [{ type: 'price-change', nameTr: 'Fiyat değişikliği', nameEn: 'Price change', system: 'Online mağaza' }];
 
+
+/** The answer {@code window.matchMedia} gives: a phone's screen. jsdom has none, and a list that finds none is a desk's. */
+function phoneScreen(): void {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: true, media: query, addEventListener: () => undefined, removeEventListener: () => undefined
+  }));
+}
+
 describe('AdminPendingPage', () => {
   let backend: HttpTestingController;
 
   const demo = signal<boolean | null>(null);
+  let live: ReturnType<typeof liveStub>;
 
   beforeEach(() => {
     localStorage.setItem('mlas.lang', 'tr');
     demo.set(null);
     TestBed.configureTestingModule({
       providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), providePrimeNG({ theme: 'none' }),
-        { provide: AppConfig, useValue: { demo } }]
+        { provide: AppConfig, useValue: { demo } }, { provide: Live, useValue: live = liveStub() }]
     });
     backend = TestBed.inject(HttpTestingController);
   });
 
-  afterEach(() => TestBed.resetTestingModule());
+  afterEach(() => { vi.unstubAllGlobals(); TestBed.resetTestingModule(); });
 
   const settle = () => new Promise(resolve => setTimeout(resolve));
 
   /** Answers the request the page's store has made to {@code url}. */
-  async function answer(url: string, body: unknown): Promise<void> {
+  async function answer(url: string, body: Body): Promise<void> {
     await settle();
     backend.expectOne(r => r.url === url).flush(body);
   }
@@ -248,6 +259,25 @@ describe('AdminPendingPage', () => {
       expect(header(fixture)).toContain('Showing the 200 most urgent requests.');
     });
 
+    it('follows what the server answered to the last load: a live reload that gives 199 drops it, one that gives 200 keeps it', async () => {
+      const fixture = await renderMany(200);
+      const requests = (count: number) => Array.from({ length: count }, (_, i) => request(`r${i}`, { type: 'price-change', id: `shop-${i}` }, `İndirim ${i}`));
+
+      live.send({ kind: 'resync' });
+      await quiet();
+      backend.expectOne(r => r.url === '/api/approvals').flush(requests(200).slice(1).concat(request('r200', { type: 'price-change', id: 'shop-200' }, 'İndirim 200')));
+      await settle();
+      fixture.detectChanges();
+      expect(header(fixture)).toContain('En acil 200 talep gösteriliyor.');
+
+      live.send({ kind: 'resync' });
+      await quiet();
+      backend.expectOne(r => r.url === '/api/approvals').flush(requests(199));
+      await settle();
+      fixture.detectChanges();
+      expect(header(fixture)).not.toContain('200');
+    });
+
     it('says nothing of it for a shorter list, which is every pending request', async () => {
       const fixture = await renderMany(199);
 
@@ -263,5 +293,52 @@ describe('AdminPendingPage', () => {
     fixture.detectChanges();
 
     expect(fixture.nativeElement.querySelector('.empty')?.textContent).toContain('Bekleyen talep yok.');
+  });
+  describe('on a phone', () => {
+    const items = (fixture: ComponentFixture<AdminPendingPage>) => Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('ul.rows > li'));
+    const flat = (el: Element) => el.textContent?.replace(/\s+/g, ' ').trim();
+
+    it('lists the pending requests as items, with the level, the kind, the requester, the votes and the time left, and no table', async () => {
+      phoneScreen();
+      const voted: ApprovalView = {
+        ...priceChange, eligibleApproverIds: ['u1'], quorumReduced: true,
+        votes: [{ approverId: 'u1', verdict: 'APPROVE', reason: null, decidedAt: '2026-11-04T10:15:00Z' }]
+      };
+      const fixture = await render([orderRequest, voted]);
+
+      expect(fixture.nativeElement.querySelector('p-table')).toBeNull();
+      expect(fixture.nativeElement.querySelector('table')).toBeNull();
+      const [first, second] = items(fixture);
+      expect(flat(first)).toContain('THYAO Al ₺60.000,00');
+      expect(flat(first)).toContain('Emir');
+      expect(flat(first)).toContain('Talep sahibi Ayşe Şahin');
+      expect(flat(first)).toContain('1 / 2 onay, 0 ret')
+      expect(flat(first)).not.toContain('Onay 1 / 2');
+      expect(first.querySelector('g-level-badge')).not.toBeNull();
+      expect(first.querySelector('g-countdown')).not.toBeNull();
+      expect(first.querySelector('.g-mark')?.textContent).toContain('2,4');
+      expect(flat(second)).toContain('Kulaklık indirimi %20');
+      expect(second.querySelector('.vote.approve')?.textContent).toContain('Ayşe Şahin');
+      expect(second.querySelector('.count .g-mark')).not.toBeNull();
+    });
+
+    it('marks the item of the request that is open as the table marks its row', async () => {
+      phoneScreen();
+      const fixture = await render([orderRequest, priceChange]);
+
+      expect(items(fixture).map(li => li.classList.contains('is-current'))).toEqual([true, false]);
+    });
+
+    it('opens a request in the spread from the button of its item', async () => {
+      phoneScreen();
+      const fixture = await render([orderRequest, priceChange]);
+
+      (items(fixture)[1].querySelector('button') as HTMLButtonElement).click();
+      await settle();
+      fixture.detectChanges();
+
+      expect(items(fixture)[1].querySelector('button')?.getAttribute('aria-current')).toBe('true');
+      expect(items(fixture)[0].querySelector('button')?.getAttribute('aria-current')).toBe('false');
+    });
   });
 });

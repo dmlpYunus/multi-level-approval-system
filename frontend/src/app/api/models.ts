@@ -140,7 +140,11 @@ export type AdminSystem = Omit<Sent<S['SystemAdminView']>, 'webhookUrl' | 'reque
   webhookUrl: string | null;
 };
 /** What an admin gives to connect a system. The code never changes after; a webhook is optional and null (or missing) for none. */
-export type NewSystem = Omit<S['NewSystem'], 'webhookUrl'> & { webhookUrl?: string | null };
+export type NewSystem = Omit<S['NewSystem'], 'webhookUrl' | 'requestTypeTr' | 'requestTypeEn'> & {
+  requestTypeTr: string | null;
+  requestTypeEn: string | null;
+  webhookUrl?: string | null;
+};
 /** What an admin changes of a system. A missing or null webhookUrl takes the webhook away. */
 export type SystemChange = Omit<S['SystemChange'], 'webhookUrl' | 'requestTypeTr' | 'requestTypeEn'> & { requestTypeTr: string | null; requestTypeEn: string | null; webhookUrl?: string | null };
 /** The system that was connected, with its key and its webhook secret: the only time either is shown. */

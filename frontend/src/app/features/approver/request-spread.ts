@@ -28,6 +28,7 @@ export function shortRef(id: string): string {
  * The spread: the requester's counterfoil, a perforation, and the request's leaf with the decision.
  * A request that is not an order has no order history to set beside it: its counterfoil is the requester alone, and
  * its leaf carries a card with what the sending system says about it.
+ * Its spread is one column (the card above, the details below), where an order's is two.
  * On a phone the leaf comes first and the decision sits in a bar fixed to the bottom.
  */
 @Component({
@@ -63,10 +64,14 @@ export class RequestSpread {
   protected readonly aboutOrder = computed(() => isOrder(this.approval().subject));
   protected readonly pending = computed(() => this.approval().status === 'PENDING_APPROVAL');
   protected readonly ref = computed(() => shortRef(this.approval().id));
-  protected readonly requester = computed(() => this.context()?.requester ?? this.users()[this.approval().requesterId] ?? null);
+  protected readonly requester = computed(() => {
+    // the lookup can miss (the requester is not among the users the screen knows), whatever the record type says
+    const listed = this.users()[this.approval().requesterId] as UserSummary | undefined;
+    return this.context()?.requester ?? listed ?? null;
+  });
   protected readonly signals = computed(() => this.context()?.signals ?? []);
   protected readonly cautious = computed(() => this.signals().some(s => s.tone === 'warn'));
-  protected readonly strongest = computed(() => this.signals().find(s => s.tone === 'warn') ?? this.signals()[0] ?? null);
+  protected readonly strongest = computed(() => this.signals().find(s => s.tone === 'warn') ?? this.signals().at(0) ?? null);
   protected readonly rest = computed(() => this.signals().filter(s => s !== this.strongest()));
   protected readonly recent = computed(() => this.context()?.recent ?? []);
   protected readonly shownRecent = computed(() => (this.phone() ? this.recent().slice(0, 5) : this.recent()));
@@ -79,7 +84,7 @@ export class RequestSpread {
   });
   protected readonly leaf = computed(() => ({
     amount: this.order()?.amount ?? 0,
-    date: `${this.i18n.t('common.today')} ${this.i18n.time(this.approval().submittedAt)}`,
+    date: this.i18n.day(this.approval().submittedAt),
     symbol: this.order()?.symbol ?? '',
     side: this.order()?.side ?? 'BUY',
     label: this.approval().status === 'PENDING_APPROVAL' ? this.i18n.t('strip.awaiting') : this.i18n.t(`status.${this.approval().status}` as MessageKey)

@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AdminUser, PolicyView } from '../../api/models';
 import { AppConfig } from '../../core/app-config';
 import { Live } from '../../core/live.service';
-import { NO_GUARD, guardDelay, ROW_CODE, alerts, announced, answer, askAndFinish, buttonIn, buttonsIn, cellsOf, click, el, factsIn, field, finishers, headers, labelsIn, messagesIn, liveStub, onBackend, panel, pick, quiet, rowOf, rows, screen, settle, show, submit, text, type } from '../../ui/page.testing';
+import { Body, NO_GUARD, guardDelay, ROW_CODE, alerts, announced, answer, askAndFinish, buttonIn, buttonsIn, cellsOf, click, el, factsIn, field, finishers, headers, labelsIn, messagesIn, liveStub, onBackend, panel, pick, quiet, rowOf, rows, screen, settle, show, submit, text, type } from '../../ui/page.testing';
 import { UsersPage } from './users.page';
 import { UsersStore } from './users.store';
 
@@ -119,7 +119,7 @@ describe('UsersPage', () => {
   const reload = (fixture: ComponentFixture<unknown>, users: AdminUser[]) => reloadFrom(fixture, USERS, users);
 
   /** Answers the add that is on its way as the server does, and the list that is loaded after it. */
-  async function finishAdd(fixture: ComponentFixture<unknown>, added: unknown = { user: ayse, oneTimePassword: null }, list: AdminUser[] = IN_DEMO): Promise<void> {
+  async function finishAdd(fixture: ComponentFixture<unknown>, added: Body = { user: ayse, oneTimePassword: null }, list: AdminUser[] = IN_DEMO): Promise<void> {
     await answer(call('POST', USERS), added, CREATED);
     await reload(fixture, list);
   }
@@ -486,6 +486,27 @@ describe('UsersPage', () => {
       expect(buttonsIn(rowOf(fixture, 'Burak Kaya'))).toEqual(['Düzenle Burak Kaya', 'Kapat Burak Kaya']);
       expect(announced(fixture)).toBe('Burak Kaya: Etkin');
       expect(document.activeElement).toBe(buttonIn(rowOf(fixture, 'Burak Kaya'), 'Kapat'));
+    });
+
+    it('finishes the question with Enter in the code field once the code is six digits, and does nothing before', async () => {
+      const fixture = await render([{ ...ayse, active: false }, deniz]);
+      const row = () => rowOf(fixture, 'Ayşe Şahin');
+      const enter = () => {
+        field(fixture, ROW_CODE).dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+        fixture.detectChanges();
+      };
+
+      click(fixture, buttonIn(row(), 'Yeniden aç'));
+      type(fixture, ROW_CODE, '48291');
+      enter();
+      backend.expectNone(`${USERS}/u-ayse/reopen`);
+
+      type(fixture, ROW_CODE, CODE);
+      enter();
+      const sent = call('POST', `${USERS}/u-ayse/reopen`);
+      expect(sent.request.headers.get('X-One-Time-Code')).toBe(CODE);
+      await answer(sent, null);
+      await reload(fixture, [ayse, deniz]);
     });
 
     it('asks before it opens the account of an approver or an admin again, for the admin\'s code, and posts it with the code', async () => {
@@ -1092,7 +1113,7 @@ describe('UsersPage', () => {
   });
 
   describe('outside the demo', () => {
-    /** The widths the columns are given, the last one, which holds the actions, has the rest of the table's. */
+    /** The widths the columns are given: every one but the e-mail's, which has what is left of the table's. */
     function columnsOf(fixture: ComponentFixture<UsersPage>): { fixed: number[]; table: number } {
       const table = el(fixture).querySelector('p-table table') as HTMLTableElement;
       const fixed = Array.from<HTMLElement>(table.querySelectorAll('thead th')).map(th => Number.parseInt(th.style.width, 10)).filter(Number.isFinite);
@@ -1103,21 +1124,24 @@ describe('UsersPage', () => {
       const fixture = await render(IN_REAL_USE, { demo: false });
 
       const { fixed, table } = columnsOf(fixture);
-      // every column but the actions has its width
+      // every column but the e-mail's has its width: the actions' too
       expect(fixed).toHaveLength(8);
       // The page has 1230 pixels there inside the panel's borders, 1213 beside a scrollbar of 17 pixels (Chrome on
       // Windows): a table of 1210 is seen whole beside either.
       expect(table).toBeLessThanOrEqual(1210);
       // the actions wrap, and the widest of them on its own, Şifre sıfırlamayı tamamla or Finish the password reset,
-      // takes about 175 pixels, with 12 of padding on each side of the cell
-      expect(table - fixed.reduce((sum, width) => sum + width, 0)).toBeGreaterThanOrEqual(200);
+      // takes about 175 pixels, with 12 of padding on each side of the cell: the actions' column is the last width
+      expect(fixed[fixed.length - 1]).toBeGreaterThanOrEqual(200);
+      // the e-mail has what is left, 162 pixels at the least
+      expect(table - fixed.reduce((sum, width) => sum + width, 0)).toBeGreaterThanOrEqual(162);
     });
 
     it('gives a Turkish number its column whole', async () => {
       const fixture = await render(IN_REAL_USE, { demo: false });
 
       // +90 and ten digits take up to about 114 pixels at 13px, with 12 of padding on each side of the cell
-      expect(columnsOf(fixture).fixed[5]).toBeGreaterThanOrEqual(138);
+      const phone = Array.from<HTMLElement>(el(fixture).querySelectorAll('p-table thead th')).find(th => th.textContent?.trim() === 'Telefon');
+      expect(Number.parseInt(phone!.style.width, 10)).toBeGreaterThanOrEqual(138);
     });
 
     it('offers Şifreyi sıfırla to everyone, and Kodu sıfırla to the people who have a phone linked', async () => {

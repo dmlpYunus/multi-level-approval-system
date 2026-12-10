@@ -49,5 +49,13 @@ g-request-facts + .facts { padding-top: 12px; border-top: 1px solid var(--g-rule
 .dock { max-height: 60dvh; overflow-y: auto; position: sticky; bottom: 0; background: var(--g-leaf); border-top: 1px solid var(--g-rule); padding: 10px 16px 18px; display: grid; gap: 8px; box-shadow: 0 -6px 16px var(--g-lift); z-index: 3; }
 .dock-stat { display: flex; align-items: center; gap: 12px; font-size: 15px; }
 .dock-stat b { margin-left: auto; font-size: 14px; }
+/* A request that is not an order has nothing to set beside the person card: one column, the card above, the details below in a measure
+   of one readable line, for everything on the leaf, the admin's projected controls too */
+.spread { --g-measure: 760px; }
+.leaf-in { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.single .leaf-in { max-width: var(--g-measure); }
+.spread.single { grid-template-columns: minmax(0, 1fr); }
+.single .leaf { border-left: 0; border-top: 1px dashed var(--g-perf); }
+.single .kocan { border-radius: 6px 6px 0 0; }
 @media (max-width: 1180px) { .spread { grid-template-columns: 1fr; } .leaf { border-left: 0; border-top: 1px dashed var(--g-perf); } .kocan { border-radius: 6px 6px 0 0; } }
 .votes { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }

@@ -75,7 +75,14 @@ test('README screenshots', async ({ browser, baseURL, request }) => {
     await expect(desk.locator('g-request-facts').getByRole('heading', { name: SAMPLES.announcement[0] })).toBeVisible();
     const card = desk.locator('g-request-spread .spread > .leaf');
     await settle(desk);
-    await card.screenshot({ path: file('request-card.png'), animations: 'disabled' });
+    // a non-order's card is one column that runs the width of the desk; its content ends well before, so the picture stops there
+    await card.scrollIntoViewIfNeeded();
+    const cardBox = (await card.boundingBox())!;
+    const scrolled = await desk.evaluate(() => ({ x: scrollX, y: scrollY }));
+    await desk.screenshot({
+      path: file('request-card.png'), fullPage: true, animations: 'disabled',
+      clip: { x: cardBox.x + scrolled.x, y: cardBox.y + scrolled.y, width: Math.min(cardBox.width, 800), height: cardBox.height }
+    });
     const panel = desk.locator('g-decision-panel');
     await panel.getByRole('button', { name: text.approve, exact: true }).click();
     await expect(panel.getByLabel(text.code)).toBeVisible();

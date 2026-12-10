@@ -80,14 +80,14 @@ const ASKING: Record<Action, { label: MessageKey; finish: MessageKey }> = {
       @if (rows.isAsked(u.id, action)) {
         <span class="confirm">
           @if (rows.asksForCode(action)) {
-            <g-code-field [id]="rows.code.id" [(value)]="rows.code.value" [invalid]="rows.code.invalid()" errorId="row-admin-code-error" />
+            <g-code-field [id]="rows.code.id" [(value)]="rows.code.value" [invalid]="rows.code.invalid()" errorId="row-admin-code-error" (entered)="rows.code.complete() && finish(u, action)" />
             @if (rows.code.problemText(); as message) { <span class="err" id="row-admin-code-error" role="alert">{{ message }}</span> }
           }
-          <button type="button" class="g-btn-sm fill-no" [gJustAsked]="!rows.asksForCode(action)" [attr.data-focus]="rows.finishKey(action, u.id)" [disabled]="store.busy() || (rows.asksForCode(action) && !rows.code.complete())" (click)="finish(u, action)">{{ i18n.t(asking[action].finish) }}<span class="sr-only"> {{ u.displayName }}</span></button>
+          <button type="button" class="g-btn-sm fill-no" [gJustAsked]="!rows.asksForCode(action)" [attr.data-focus]="rows.finishKey(action, u.id)" [disabled]="store.busy() || (rows.asksForCode(action) && !rows.code.complete())" (click)="finish(u, action)">{{ i18n.t(asking(action).finish) }}<span class="sr-only"> {{ u.displayName }}</span></button>
           <button type="button" class="g-btn-sm" [disabled]="store.busy()" (click)="rows.back(u.id, action)">{{ i18n.t('common.back') }}<span class="sr-only"> {{ u.displayName }}</span></button>
         </span>
       } @else {
-        <button type="button" class="g-btn-sm" [attr.data-focus]="rows.buttonOf(action, u.id)" [disabled]="store.busy()" (click)="rows.ask(u.id, action)">{{ i18n.t(asking[action].label) }}<span class="sr-only"> {{ u.displayName }}</span></button>
+        <button type="button" class="g-btn-sm" [attr.data-focus]="rows.buttonOf(action, u.id)" [disabled]="store.busy()" (click)="rows.ask(u.id, action)">{{ i18n.t(asking(action).label) }}<span class="sr-only"> {{ u.displayName }}</span></button>
       }
     </ng-template>
     <section class="g-panel" aria-labelledby="users-h">
@@ -113,7 +113,7 @@ const ASKING: Record<Action, { label: MessageKey; finish: MessageKey }> = {
           <div class="g-scroll" role="region" tabindex="0" [attr.aria-label]="i18n.t('nav.users')">
             <p-table [rowTrackBy]="trackById" [value]="store.users()" dataKey="id" styleClass="g-table" [tableStyle]="tableStyle()">
               <ng-template #header>
-                <!-- With the actions, which have what is left (216 pixels in real use), the table is 1210 pixels: a 1280-pixel window
+                <!-- With the actions, 216 pixels, and the e-mail, which has what is left (162 pixels at the least), the table is 1210 pixels: a 1280-pixel window
                      leaves it 1230, and 1213 beside a scrollbar, so the actions stay in view. They wrap, a question's buttons too.
                      A Turkish number, +90 and ten digits, fits its column whole. A name, a username, an e-mail or a number that is
                      cut short is whole on hover. -->
@@ -122,11 +122,11 @@ const ASKING: Record<Action, { label: MessageKey; finish: MessageKey }> = {
                   <th style="width: 120px">{{ i18n.t('col.username') }}</th>
                   <th style="width: 100px">{{ i18n.t('col.role') }}</th>
                   <th style="width: 116px">{{ i18n.t('col.level') }}</th>
-                  <th style="width: 162px">{{ i18n.t('col.email') }}</th>
+                  <th>{{ i18n.t('col.email') }}</th>
                   <th style="width: 144px">{{ i18n.t('col.phone') }}</th>
                   <th style="width: 72px">{{ i18n.t('col.status') }}</th>
                   @if (!inDemo()) { <th style="width: 130px">{{ i18n.t('col.verification') }}</th> }
-                  <th><span class="sr-only">{{ i18n.t('col.action') }}</span></th>
+                  <th style="width: 216px"><span class="sr-only">{{ i18n.t('col.action') }}</span></th>
                 </tr>
               </ng-template>
               <ng-template #body let-u>
@@ -162,7 +162,7 @@ const ASKING: Record<Action, { label: MessageKey; finish: MessageKey }> = {
         }
       }
     </section>`,
-  styleUrl: './admin-rows.css',
+  styleUrls: ['../../ui/phone-rows.css', './admin-rows.css'],
   styles: `.rows .role { justify-self: end; }`
 })
 export class UsersPage {
@@ -176,7 +176,10 @@ export class UsersPage {
   /** Outside the demo, people finish a first login, and passwords and phones are reset; a server that could not say is taken for outside it. */
   protected readonly inDemo = computed(() => this.config.demo() === true);
   protected readonly tableStyle = computed(() => ({ 'table-layout': 'fixed', 'min-width': this.inDemo() ? '1080px' : '1210px' }));
-  protected readonly asking = ASKING;
+  /** The words of an action; a template hands the action over untyped. */
+  protected asking(action: Action): { label: MessageKey; finish: MessageKey } {
+    return ASKING[action];
+  }
   /** The admin who is signed in, whose own row offers no Kapat and no Şifreyi sıfırla. */
   protected readonly me = computed(() => this.auth.user()?.id);
   /**

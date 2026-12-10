@@ -37,11 +37,11 @@ class KafkaExternalizationTests {
 
 	@Test
 	void requestAndDecisionArePublishedToTheApprovalEventsTopic() {
-		String orderId = UUID.randomUUID().toString();
+		String claimId = UUID.randomUUID().toString();
 		UserId trader = new UserId(DemoUsers.TRADER);
 
 		// Level 1: one approval from any approver at level 1 or above
-		RequestId id = approvals.submit(SubjectRef.of("trade-order", orderId), 1, trader, "Test order");
+		RequestId id = approvals.submit(SubjectRef.of("expense-claim", claimId), 1, trader, "Test order");
 		approvals.approve(id, new UserId(DemoUsers.APPROVER_LEVEL_2));
 
 		try (KafkaConsumer<String, String> consumer = consumer()) {
@@ -51,10 +51,10 @@ class KafkaExternalizationTests {
 			await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
 				consumer.poll(Duration.ofMillis(500)).forEach(received::add);
 				// requested, the decision, granted
-				assertThat(received).filteredOn(r -> orderId.equals(r.key())).hasSize(3);
+				assertThat(received).filteredOn(r -> claimId.equals(r.key())).hasSize(3);
 			});
 
-			assertThat(received).filteredOn(r -> orderId.equals(r.key()))
+			assertThat(received).filteredOn(r -> claimId.equals(r.key()))
 				.extracting(ConsumerRecord::value)
 				.allSatisfy(json -> assertThat(json).contains(id.value().toString()))
 				.anySatisfy(json -> assertThat(json).contains("eligibleApprovers"))
@@ -66,10 +66,10 @@ class KafkaExternalizationTests {
 
 	@Test
 	void aReminderReachesTheTopicKeyedByItsSubject() {
-		String orderId = UUID.randomUUID().toString();
+		String claimId = UUID.randomUUID().toString();
 		UserId approver = new UserId(DemoUsers.APPROVER_LEVEL_2);
 		// Opened six minutes ago with ten, so that its first reminder is due now, by the real clock
-		ApprovalRequest request = ApprovalRequest.submit(SubjectRef.of("trade-order", orderId), 1,
+		ApprovalRequest request = ApprovalRequest.submit(SubjectRef.of("expense-claim", claimId), 1,
 				new UserId(DemoUsers.TRADER), "Reminded order", List.of(),
 				new ApprovalPolicy(new Count(1), Duration.ofMinutes(10), false, true), List.of(approver),
 				Instant.now().minus(Duration.ofMinutes(6)));
@@ -83,10 +83,10 @@ class KafkaExternalizationTests {
 
 			await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
 				consumer.poll(Duration.ofMillis(500)).forEach(received::add);
-				assertThat(received).filteredOn(r -> orderId.equals(r.key())).hasSize(1);
+				assertThat(received).filteredOn(r -> claimId.equals(r.key())).hasSize(1);
 			});
 
-			assertThat(received).filteredOn(r -> orderId.equals(r.key())).singleElement()
+			assertThat(received).filteredOn(r -> claimId.equals(r.key())).singleElement()
 				.extracting(ConsumerRecord::value)
 				.satisfies(json -> assertThat(json)
 					.contains(request.id().value().toString())

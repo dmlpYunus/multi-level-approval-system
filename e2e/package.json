@@ -1,6 +1,9 @@
 {
   "name": "approval-system-e2e",
   "private": true,
+  "engines": {
+    "node": "^22.22.0 || >=24.0.0"
+  },
   "description": "End-to-end tests against the running stack (docker compose up)",
   "scripts": {
     "test": "playwright test",

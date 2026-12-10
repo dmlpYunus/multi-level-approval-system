@@ -1,10 +1,12 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { TableModule } from 'primeng/table';
 
 import { LIST_LIMIT } from '../../core/api.service';
 import { trackByApproval } from '../../core/track';
 import { AppConfig } from '../../core/app-config';
 import { I18n } from '../../core/i18n/i18n.service';
+import { media } from '../../core/media';
 import { RequestTypes } from '../../core/request-types';
 import { requestText } from '../../core/subject';
 import { Countdown } from '../../ui/countdown';
@@ -17,56 +19,84 @@ import { AdminStore } from './admin.store';
 /** Every pending request, with each eligible approver's vote; the selected one with the admin's actions. */
 @Component({
   selector: 'g-admin-pending-page',
-  imports: [TableModule, Countdown, LevelBadge, RequestSpread, AdminActions],
+  imports: [NgTemplateOutlet, TableModule, Countdown, LevelBadge, RequestSpread, AdminActions],
   providers: [AdminStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
+    <!-- the warning of a high amount, in the button that opens a request, and each eligible approver's vote: on a desk and on a phone -->
+    <ng-template #ratio let-r>
+      @if (r.context?.ratio >= 2) { <span class="g-mark"><i class="pi pi-exclamation-triangle" aria-hidden="true"></i><span class="sr-only">{{ i18n.t('queue.ratioWarn', { ratio: i18n.number(r.context.ratio, 1) }) }}</span><span aria-hidden="true">{{ i18n.number(r.context.ratio, 1) }}×</span></span> }
+    </ng-template>
+    <ng-template #voteChips let-r>
+      <span class="votes">
+        @if (r.approval.adminOnly) { <span class="g-flag"><i class="pi pi-user-minus" aria-hidden="true"></i>{{ i18n.t('admin.noApprover') }}</span> }
+        @for (id of r.approval.eligibleApproverIds ?? []; track id) {
+          @let v = voteOf(r.approval, id);
+          <span class="vote" [class]="'vote ' + (v ? (v.verdict === 'APPROVE' ? 'approve' : 'reject') : 'wait')">
+            <i class="pi" [class]="v ? (v.verdict === 'APPROVE' ? 'pi-check' : 'pi-times') : 'pi-clock'" aria-hidden="true"></i>
+            <b>{{ store.users()[id]?.displayName }}</b> {{ v ? i18n.t(v.verdict === 'APPROVE' ? 'vote.approved' : 'vote.rejected') + ' ' + i18n.time(v.decidedAt) : i18n.t('vote.waiting') }}</span>
+        }
+      </span>
+    </ng-template>
     @if (sampleFailed()) { <p class="g-error" role="alert">{{ i18n.t('admin.sampleFailed') }}</p> }
     <p class="sr-only" role="status">{{ sent() ? i18n.t('admin.sampleSent', { title: sent()! }) : '' }}</p>
     @if (store.failed()) { <p class="g-error" role="alert">{{ i18n.t('common.error') }} <button type="button" class="g-btn-sm" (click)="store.load()">{{ i18n.t('common.retry') }}</button></p> }
     <section class="g-panel" aria-labelledby="ap-h">
       <header><h1 id="ap-h">{{ i18n.t('nav.adminPending') }}</h1><span class="aside">{{ i18n.t('admin.sorted') }}</span>
-        @if (capped()) { <span class="aside">{{ i18n.t('admin.capped', { count: limit }) }}</span> }
+        @if (store.capped()) { <span class="aside">{{ i18n.t('admin.capped', { count: limit }) }}</span> }
         @if (config.demo()) { <button type="button" class="g-btn-sm" [disabled]="sending()" [attr.aria-busy]="sending()" (click)="sendSample()">{{ i18n.t('admin.sendSample') }}</button> }
       </header>
       @if (store.rows().length) {
-        <p-table [rowTrackBy]="trackByApproval" [value]="store.rows()" dataKey="approval.id" styleClass="g-table" [resizableColumns]="true" columnResizeMode="expand" [tableStyle]="{ 'table-layout': 'fixed' }">
-          <ng-template #header>
-            <!-- The widths add up to 1202 pixels: a 1280-pixel window leaves the table 1230, and 1213 beside a scrollbar, so the
-                 time left stays in view -->
-            <tr>
-              <th pResizableColumn style="width: 118px">{{ i18n.t('col.level') }}</th>
-              <th pResizableColumn style="width: 140px">{{ i18n.t('col.kind') }}</th>
-              <th pResizableColumn style="width: 222px">{{ i18n.t('col.request') }}</th>
-              <th pResizableColumn style="width: 114px">{{ i18n.t('col.requester') }}</th>
-              <th pResizableColumn style="width: 324px">{{ i18n.t('col.eligibleVotes') }}</th>
-              <th pResizableColumn style="width: 198px">{{ i18n.t('col.votes') }}</th>
-              <th pResizableColumn class="num" style="width: 86px">{{ i18n.t('col.left') }}</th>
-            </tr>
-          </ng-template>
-          <ng-template #body let-r>
-            <tr [class.is-current]="r.approval.id === selected()?.approval?.id">
-              <td><g-level-badge [level]="r.approval.level" /></td>
-              <td>{{ types.kind(r.approval.subject.type) }}</td>
-              <td><button type="button" class="g-pick" [attr.aria-current]="r.approval.id === selected()?.approval?.id" (click)="store.focus.set(r.approval.id)">
-                @if (r.context?.ratio >= 2) { <span class="g-mark"><i class="pi pi-exclamation-triangle" aria-hidden="true"></i><span class="sr-only">{{ i18n.t('queue.ratioWarn', { ratio: i18n.number(r.context.ratio, 1) }) }}</span><span aria-hidden="true">{{ i18n.number(r.context.ratio, 1) }}×</span></span> }
-                <span class="txt">{{ text(r) }}</span></button></td>
-              <td>{{ store.users()[r.approval.requesterId]?.displayName }}</td>
-              <td class="wrap"><span class="votes">
-                @if (r.approval.adminOnly) { <span class="g-flag"><i class="pi pi-user-minus" aria-hidden="true"></i>{{ i18n.t('admin.noApprover') }}</span> }
-                @for (id of r.approval.eligibleApproverIds ?? []; track id) {
-                  @let v = voteOf(r.approval, id);
-                  <span class="vote" [class]="'vote ' + (v ? (v.verdict === 'APPROVE' ? 'approve' : 'reject') : 'wait')">
-                    <i class="pi" [class]="v ? (v.verdict === 'APPROVE' ? 'pi-check' : 'pi-times') : 'pi-clock'" aria-hidden="true"></i>
-                    <b>{{ store.users()[id]?.displayName }}</b> {{ v ? i18n.t(v.verdict === 'APPROVE' ? 'vote.approved' : 'vote.rejected') + ' ' + i18n.time(v.decidedAt) : i18n.t('vote.waiting') }}</span>
+        @if (!phone()) {
+          <p-table [rowTrackBy]="trackByApproval" [value]="store.rows()" dataKey="approval.id" styleClass="g-table" [resizableColumns]="true" columnResizeMode="expand" [tableStyle]="{ 'table-layout': 'fixed' }">
+            <ng-template #header>
+              <!-- The widths add up to 1202 pixels: a 1280-pixel window leaves the table 1230, and 1213 beside a scrollbar, so the
+                   time left stays in view -->
+              <tr>
+                <th pResizableColumn style="width: 118px">{{ i18n.t('col.level') }}</th>
+                <th pResizableColumn style="width: 160px">{{ i18n.t('col.kind') }}</th>
+                <th pResizableColumn style="width: 222px">{{ i18n.t('col.request') }}</th>
+                <th pResizableColumn style="width: 114px">{{ i18n.t('col.requester') }}</th>
+                <th pResizableColumn style="width: 270px">{{ i18n.t('col.eligibleVotes') }}</th>
+                <th pResizableColumn style="width: 198px">{{ i18n.t('col.votes') }}</th>
+                <th pResizableColumn class="num" style="width: 120px">{{ i18n.t('col.left') }}</th>
+              </tr>
+            </ng-template>
+            <ng-template #body let-r>
+              <tr [class.is-current]="r.approval.id === selected()?.approval?.id">
+                <td><g-level-badge [level]="r.approval.level" /></td>
+                <td>{{ types.kind(r.approval.subject.type) }}</td>
+                <td><button type="button" class="g-pick" [attr.aria-current]="r.approval.id === selected()?.approval?.id" (click)="store.focus.set(r.approval.id)">
+                  <ng-container *ngTemplateOutlet="ratio; context: { $implicit: r }" />
+                  <span class="txt">{{ text(r) }}</span></button></td>
+                <td>{{ store.users()[r.approval.requesterId]?.displayName }}</td>
+                <td class="wrap"><ng-container *ngTemplateOutlet="voteChips; context: { $implicit: r }" /></td>
+                <td><span class="count">{{ i18n.counts(r.approval) }}
+                  @if (r.approval.quorumReduced) { <span class="g-mark" [attr.title]="i18n.t('leaf.reduced')"><i class="pi pi-arrow-down" aria-hidden="true"></i><span class="sr-only">{{ i18n.t('leaf.reduced') }}</span></span> }</span></td>
+                <td class="num"><g-countdown [deadline]="r.approval.deadline" /></td>
+              </tr>
+            </ng-template>
+          </p-table>
+        } @else {
+          <ul class="rows">
+            @for (r of store.rows(); track r.approval.id) {
+              <li [class.is-current]="r.approval.id === selected()?.approval?.id">
+                <button type="button" class="g-pick" [attr.aria-current]="r.approval.id === selected()?.approval?.id" (click)="store.focus.set(r.approval.id)">
+                  <ng-container *ngTemplateOutlet="ratio; context: { $implicit: r }" />
+                  <span class="txt">{{ text(r) }}</span></button>
+                <g-level-badge [level]="r.approval.level" />
+                <span class="meta">{{ types.kind(r.approval.subject.type) }}</span>
+                <span class="meta when"><g-countdown [deadline]="r.approval.deadline" [suffix]="true" /></span>
+                <span class="meta wide">{{ i18n.t('col.requester') }} <b>{{ store.users()[r.approval.requesterId]?.displayName }}</b></span>
+                <span class="meta wide"><b class="count">{{ i18n.counts(r.approval) }}
+                  @if (r.approval.quorumReduced) { <span class="g-mark" [attr.title]="i18n.t('leaf.reduced')"><i class="pi pi-arrow-down" aria-hidden="true"></i><span class="sr-only">{{ i18n.t('leaf.reduced') }}</span></span> }</b></span>
+                @if (r.approval.adminOnly || r.approval.eligibleApproverIds?.length) {
+                  <span class="meta wide"><ng-container *ngTemplateOutlet="voteChips; context: { $implicit: r }" /></span>
                 }
-              </span></td>
-              <td><span class="count">{{ i18n.t('counts', { approvals: r.approval.approvals, needed: r.approval.requiredApprovals, rejections: r.approval.rejections }) }}
-                @if (r.approval.quorumReduced) { <span class="g-mark" [attr.title]="i18n.t('leaf.reduced')"><i class="pi pi-arrow-down" aria-hidden="true"></i><span class="sr-only">{{ i18n.t('leaf.reduced') }}</span></span> }</span></td>
-              <td class="num"><g-countdown [deadline]="r.approval.deadline" /></td>
-            </tr>
-          </ng-template>
-        </p-table>
+              </li>
+            }
+          </ul>
+        }
       } @else if (store.ready()) {
         <p class="empty">{{ i18n.t('admin.empty') }}</p>
       }
@@ -76,8 +106,10 @@ import { AdminStore } from './admin.store';
         <g-admin-actions [approval]="s.approval" />
       </g-request-spread>
     }`,
+  styleUrl: '../../ui/phone-rows.css',
   styles: `
     :host { display: grid; gap: 20px; }
+    @media (max-width: 720px) { :host { padding: 16px; } }
     /* on a phone the sample button takes the line under the heading */
     header { flex-wrap: wrap; row-gap: 8px; }
     .count { display: inline-flex; align-items: center; gap: 6px; }
@@ -96,6 +128,7 @@ export class AdminPendingPage {
   protected readonly types = inject(RequestTypes);
   protected readonly store = inject(AdminStore);
   protected readonly config = inject(AppConfig);
+  protected readonly phone = media('(max-width: 720px)');
   protected readonly sending = signal(false);
   protected readonly sampleFailed = signal(false);
   /** The title of the sample just sent, for a screen reader. */
@@ -104,8 +137,6 @@ export class AdminPendingPage {
   protected readonly selectedList = computed(() => { const s = this.selected(); return s ? [s] : []; });
   protected readonly openable = computed(() => new Map(this.store.pending().map(a => [a.subject.id, a.id])));
   protected readonly limit = LIST_LIMIT;
-  /** Whether the list is as long as the server gives: there may be more pending, the least urgent, which it leaves out. */
-  protected readonly capped = computed(() => this.store.pending().length >= LIST_LIMIT);
 
   constructor() {
     // the first request opens, and stays open while others arrive or it closes

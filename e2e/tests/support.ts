@@ -149,16 +149,19 @@ export async function placeOrder(page: Page, order: { symbol: string; quantity: 
  * The test cancels it when done. A test that decides the order itself cancels it only if it still waits: one that has
  * been decided is in a final state already, and the cancellation leaves it so.
  */
-export async function pendingOrder(api: APIRequestContext) {
+export async function pendingOrder(
+  api: APIRequestContext,
+  order: { symbol: string; side: 'BUY' | 'SELL'; quantity: number; price: number } = { symbol: 'SISE', side: 'BUY', quantity: quantity(10, 98), price: 101.25 }
+) {
   const trader = await bearer(api, 'trader');
-  const response = await api.post('/api/orders', { headers: trader, data: { symbol: 'SISE', side: 'BUY', quantity: quantity(10, 98), price: 101.25 } });
+  const response = await api.post('/api/orders', { headers: trader, data: order });
   expect(response.status()).toBe(201);
-  const order: { id: string; amount: number } = await response.json();
+  const placed: { id: string; amount: number } = await response.json();
   const pending: { id: string; subject: { id: string } }[] = await (await api.get('/api/approvals/pending', { headers: await bearer(api, 'approver5') })).json();
-  const cancelling = () => api.post(`/api/orders/${order.id}/cancel`, { headers: trader });
+  const cancelling = () => api.post(`/api/orders/${placed.id}/cancel`, { headers: trader });
   return {
-    approvalRequestId: pending.find(request => request.subject.id === order.id)!.id,
-    amount: lira.format(order.amount),
+    approvalRequestId: pending.find(request => request.subject.id === placed.id)!.id,
+    amount: lira.format(placed.amount),
     cancel: async () => expect((await cancelling()).ok()).toBe(true),
     cancelIfWaiting: async () => expect([204, 409]).toContain((await cancelling()).status())
   };
@@ -268,10 +271,10 @@ export async function demoSystems(api: APIRequestContext) {
  */
 export async function liveStreamOpen(api: APIRequestContext, list: Locator): Promise<Announcement> {
   // a row that came with the page's own load would prove nothing, so the list is loaded first
-  await expect(list.locator('tbody tr, .empty').first()).toBeVisible();
+  await expect(list.locator('tbody tr, .rows li, .empty').first()).toBeVisible();
   const probe = await announcement(api, 4);
   try {
-    await expect(list.locator('tbody tr').filter({ hasText: probe.title })).toBeVisible();
+    await expect(list.locator('tbody tr, .rows li').filter({ hasText: probe.title })).toBeVisible();
   } catch (failure) {
     await probe.cancel().catch(() => undefined);
     throw failure;
@@ -380,7 +383,7 @@ export async function shownCode(field: Locator): Promise<string> {
 /**
  * Types the admin's code into the code field in {@code scope}, a form or the question of a row, as the demo shows it beside
  * the field: the changes of an admin that ask for it are adding an approver or an admin and opening the account of one
- * again, a reset, a level's rule, connecting a system and renewing its key. It waits for a code as {@link shownCode} does,
+ * again, a reset, a level's rule, connecting a system, opening a closed system again and renewing its key. It waits for a code as {@link shownCode} does,
  * so a test that calls it needs a test timeout above {@link NEXT_CODE_WAIT_MS}.
  */
 export async function typeShownCode(scope: Locator): Promise<void> {
@@ -475,6 +478,18 @@ export async function bearer(api: APIRequestContext, username: string): Promise<
   const login = await api.post('/api/auth/login', { data: { username, password: 'demo' } });
   expect(login.ok(), `${username} could not sign in: ${login.status()} ${await login.text()}`).toBe(true);
   return { Authorization: `Bearer ${(await login.json()).accessToken}` };
+}
+
+/**
+ * Adds a trader or a requester, through the API, with the name given (a name of forty characters, say): neither needs the
+ * admin's code. The test closes them in a `finally`, with {@link closeUser}.
+ */
+export async function addUser(api: APIRequestContext, username: string, displayName: string, role: 'TRADER' | 'REQUESTER'): Promise<void> {
+  const response = await api.post('/api/admin/users', {
+    headers: await bearer(api, 'admin'),
+    data: { displayName, username, email: `${username}@example.com`, phoneNumber: '+905551234567', role }
+  });
+  expect(response.status()).toBe(201);
 }
 
 /**

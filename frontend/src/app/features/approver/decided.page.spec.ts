@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Live } from '../../core/live.service';
 import { Subject } from 'rxjs';
 import { DecidedPage } from './decided.page';
+import { Body } from '../../ui/page.testing';
 
 describe('DecidedPage', () => {
   let backend: HttpTestingController;
@@ -27,7 +28,7 @@ describe('DecidedPage', () => {
   const settle = () => new Promise(resolve => setTimeout(resolve));
 
   /** Answers every load the page has asked for with {@code answer}. */
-  async function render(answer: (url: string) => { body: unknown; status?: number }) {
+  async function render(answer: (url: string) => { body: Body; status?: number }) {
     const fixture = TestBed.createComponent(DecidedPage);
     fixture.detectChanges();
     await settle();

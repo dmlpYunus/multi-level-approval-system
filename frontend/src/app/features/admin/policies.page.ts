@@ -92,7 +92,7 @@ import { RowActions } from './row-actions';
         }
       }
     </section>`,
-  styleUrl: './admin-rows.css',
+  styleUrls: ['../../ui/phone-rows.css', './admin-rows.css'],
   styles: `tr.editing td, tr.editing:hover td { background: var(--g-white); vertical-align: top; padding-top: 12px; padding-bottom: 14px; }
     .rows li.editing { background: var(--g-white); }`
 })

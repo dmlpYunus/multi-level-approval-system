@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { providePrimeNG } from 'primeng/config';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApprovalView, OrderView, RequesterContext, UserSummary } from '../../api/models';
 import { RequestTypes } from '../../core/request-types';
@@ -30,6 +30,14 @@ const priceChange = approval('r2', { type: 'price-change', id: 'shop-17' }, 'Kul
 const users = { u1: { id: 'u1', displayName: 'Ayşe Şahin' } as UserSummary };
 const TYPES = [{ type: 'price-change', nameTr: 'Fiyat değişikliği', nameEn: 'Price change', system: 'Online mağaza' }];
 
+
+/** The answer {@code window.matchMedia} gives: a phone's screen. jsdom has none, and a list that finds none is a desk's. */
+function phoneScreen(): void {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: true, media: query, addEventListener: () => undefined, removeEventListener: () => undefined
+  }));
+}
+
 describe('QueueTable', () => {
   let backend: HttpTestingController;
 
@@ -41,7 +49,7 @@ describe('QueueTable', () => {
     backend = TestBed.inject(HttpTestingController);
   });
 
-  afterEach(() => TestBed.resetTestingModule());
+  afterEach(() => { vi.unstubAllGlobals(); TestBed.resetTestingModule(); });
 
   /** The queue, with the kinds of request its stores would already have asked the server to name. */
   async function render(rows: Row[]): Promise<ComponentFixture<QueueTable>> {
@@ -144,5 +152,61 @@ describe('QueueTable', () => {
     fixture.componentRef.setInput('loaded', false);
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('.empty')).toBeNull();
+  });
+  describe('on a phone', () => {
+    const items = (fixture: ComponentFixture<QueueTable>) => Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('ul.rows > li'));
+    const flat = (el: Element) => el.textContent?.replace(/\s+/g, ' ').trim();
+
+    it('lists the requests as items, with the facts of the columns and no table', async () => {
+      phoneScreen();
+      const reduced: ApprovalView = { ...orderApproval, quorumReduced: true };
+      const fixture = await render([{ approval: reduced, order, context: context(2.3) }, { approval: priceChange, order: null, context: null }]);
+
+      expect(fixture.nativeElement.querySelector('table')).toBeNull();
+      const [first, second] = items(fixture);
+      expect(flat(first)).toContain('THYAO Al ₺60.000,00');
+      expect(flat(first)).toContain('Emir');
+      expect(flat(first)).toContain('Talep sahibi Ayşe Şahin');
+      expect(flat(first)).toContain('1 / 2 onay, 0 ret')
+      expect(flat(first)).not.toContain('Onay 1 / 2');
+      expect(first.querySelector('g-level-badge')).not.toBeNull();
+      expect(first.querySelector('g-countdown')).not.toBeNull();
+      expect(first.querySelectorAll('.g-mark')).toHaveLength(2);
+      expect(flat(second)).toContain('Kulaklık indirimi %20');
+      expect(flat(second)).toContain('Fiyat değişikliği');
+      expect(second.querySelector('.g-mark')).toBeNull();
+    });
+
+    it('marks the item of the request that is open as the table marks its row', async () => {
+      phoneScreen();
+      const fixture = await render([{ approval: orderApproval, order, context: null }, { approval: priceChange, order: null, context: null }]);
+      fixture.componentRef.setInput('selectedId', 'r2');
+      fixture.detectChanges();
+
+      expect(items(fixture).map(li => li.classList.contains('is-current'))).toEqual([false, true]);
+    });
+
+    it('opens a request from the button of its item, which the item is named by', async () => {
+      phoneScreen();
+      const fixture = await render([{ approval: priceChange, order: null, context: null }]);
+      const opened: string[] = [];
+      fixture.componentInstance.selected.subscribe(id => opened.push(id));
+
+      const button = items(fixture)[0].querySelector('button') as HTMLButtonElement;
+      expect(button.textContent?.trim()).toBe('Kulaklık indirimi %20');
+      button.click();
+
+      expect(opened).toEqual(['r2']);
+    });
+
+    it('says the queue is empty only once it has loaded', async () => {
+      phoneScreen();
+      const fixture = await render([]);
+      expect(fixture.nativeElement.querySelector('.empty')).not.toBeNull();
+
+      fixture.componentRef.setInput('loaded', false);
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('.empty')).toBeNull();
+    });
   });
 });

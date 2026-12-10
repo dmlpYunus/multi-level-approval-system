@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { Subscription, firstValueFrom } from 'rxjs';
 
-import { ApprovalView } from '../api/models';
+import { ApprovalView, OrderView } from '../api/models';
 import { Toasts } from '../ui/toasts';
 import { Api } from './api.service';
 import { Auth } from './auth/auth.service';
@@ -9,6 +9,7 @@ import { BrowserNotices } from './browser-notices';
 import { I18n } from './i18n/i18n.service';
 import { MessageKey } from './i18n/tr';
 import { Live, LiveMessage } from './live.service';
+import { isOrder, requestText } from './subject';
 
 type Alert = Extract<LiveMessage, { kind: 'alert' }>['alert'];
 
@@ -48,26 +49,42 @@ export class Alerts {
     if (!user) return;
     if (user.role === 'APPROVER' && message.kind === 'request' && message.change === 'SUBMITTED') {
       const request = await this.load(message.requestId, user.id);
-      if (request) this.newRequest(message.requestId, request);
+      const text = request ? await this.text(request) : '';
+      if (request && this.stillFor(user.id)) this.newRequest(message.requestId, request, text);
     } else if (user.role === 'ADMIN' && message.kind === 'alert' && Object.hasOwn(ALERTS, message.alert)) {
       const request = await this.load(message.requestId, user.id);
-      if (request) this.toasts.show({ title: this.i18n.t(ALERTS[message.alert].title, { title: request.title }), open: ALERTS[message.alert].open });
+      const text = request ? await this.text(request) : '';
+      if (request && this.stillFor(user.id)) {
+        this.toasts.show({ title: this.i18n.t(ALERTS[message.alert].title, { title: text }), open: ALERTS[message.alert].open });
+      }
     }
   }
 
-  private newRequest(id: string, request: ApprovalView): void {
-    const title = this.i18n.t('alerts.newRequest', { title: request.title });
-    const detail = this.i18n.t('alerts.deadline', { time: this.deadline(request.deadline) });
+  /** Whether the stream is still heard, and by the same person: what loads for one is not shown to the next. */
+  private stillFor(by: string): boolean {
+    return this.listening !== null && this.auth.user()?.id === by;
+  }
+
+  private newRequest(id: string, request: ApprovalView, text: string): void {
+    const title = this.i18n.t('alerts.newRequest', { title: text });
+    const detail = this.i18n.t('alerts.deadline', { time: this.i18n.when(request.deadline) });
     const open = `/approvals/${id}`;
     this.toasts.show({ title, detail, open });
     this.notices.show(title, detail, open);
   }
 
-  /** The time of a deadline later today, and the day with it otherwise, as a time limit can reach into tomorrow. */
-  private deadline(iso: string): string {
-    const at = new Date(iso), now = new Date();
-    const today = at.getFullYear() === now.getFullYear() && at.getMonth() === now.getMonth() && at.getDate() === now.getDate();
-    return today ? this.i18n.time(at) : `${this.i18n.day(at)} ${this.i18n.time(at)}`;
+  /**
+   * What the request is called, as the screens call it: an order by its symbol, side and amount in the interface
+   * language, any other request by its title. An order that cannot be loaded keeps the title it was sent with.
+   */
+  private async text(request: ApprovalView): Promise<string> {
+    let order: OrderView | null = null;
+    if (isOrder(request.subject)) {
+      try {
+        order = await firstValueFrom(this.api.order(request.subject.id));
+      } catch { /* the title stands in */ }
+    }
+    return requestText(this.i18n, request, order);
   }
 
   /**
@@ -77,7 +94,7 @@ export class Alerts {
   private async load(id: string, by: string): Promise<ApprovalView | null> {
     try {
       const request = await firstValueFrom(this.api.approval(id));
-      return this.listening && this.auth.user()?.id === by ? request : null;
+      return this.stillFor(by) ? request : null;
     } catch {
       return null;
     }

@@ -40,6 +40,14 @@ const order: OrderView = {
 const PRICE_CHANGE = 'a1b2c3d4-0000-4000-8000-000000000042';
 const TYPES = [{ type: 'price-change', nameTr: 'Fiyat değişikliği', nameEn: 'Price change', system: 'Online mağaza' }];
 
+
+/** The answer {@code window.matchMedia} gives: a phone's screen. jsdom has none, and a list that finds none is a desk's. */
+function phoneScreen(): void {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: true, media: query, addEventListener: () => undefined, removeEventListener: () => undefined
+  }));
+}
+
 describe('AuditPage', () => {
   let backend: HttpTestingController;
 
@@ -52,7 +60,7 @@ describe('AuditPage', () => {
     backend = TestBed.inject(HttpTestingController);
   });
 
-  afterEach(() => TestBed.resetTestingModule());
+  afterEach(() => { vi.unstubAllGlobals(); TestBed.resetTestingModule(); });
 
   const settle = () => new Promise(resolve => setTimeout(resolve));
 
@@ -76,6 +84,22 @@ describe('AuditPage', () => {
     backend.verify();
     return fixture;
   }
+
+  it('gives the day of a request deadline that is not today, as the other screens do', async () => {
+    const fixture = await render({ intact: true, entries: 3, lastHash: '3'.repeat(64), brokenAt: null, checkedAt: '2026-11-01T00:22:00Z' });
+
+    expect(fixture.nativeElement.textContent).toMatch(/son tarih \d{1,2} \S+ \d{2}:\d{2}/);
+  });
+
+  it('gives the date with the time of a request deadline, even when it is today', async () => {
+    const now = new Date();
+    const fixture = await render({ intact: true, entries: 1, lastHash: '1'.repeat(64), brokenAt: null, checkedAt: now.toISOString() },
+      [entry(1, { action: 'SUBMITTED', actorId: 't', level: 3, requiredApprovals: 2, eligibleApprovers: 3, deadline: now.toISOString() })]);
+    const day = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'short' }).format(now);
+    const time = new Intl.DateTimeFormat('tr-TR', { hour: '2-digit', minute: '2-digit' }).format(now);
+
+    expect(fixture.nativeElement.textContent).toContain(`son tarih ${day} ${time}`);
+  });
 
   it('shows who did what, with the reasons and the bypass flagged', async () => {
     const fixture = await render({ intact: true, entries: 3, lastHash: '3'.repeat(64), brokenAt: null, checkedAt: '2026-11-01T00:22:00Z' });
@@ -366,6 +390,70 @@ describe('AuditPage', () => {
       expect(said(row[2])).toBe('SOMETHING_NEW');
       expect(said(row[4])).toBe('galaxy: Andromeda');
       expect(said(row[5])).toBe('brightness: 3 → 4');
+    });
+  });
+  describe('on a phone', () => {
+    const items = (fixture: ComponentFixture<AuditPage>) => Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('ul.rows > li'));
+    const flat = (el: Element) => el.textContent?.replace(/\s+/g, ' ').trim();
+
+    it('lists the steps as items, with the time, who, what was done and to what, and no table to scroll', async () => {
+      phoneScreen();
+      const fixture = await render(intact);
+
+      expect(fixture.nativeElement.querySelector('table')).toBeNull();
+      expect(fixture.nativeElement.querySelector('.g-scroll')).toBeNull();
+      const [bypassed, rejected, opened] = items(fixture);
+      expect(flat(bypassed)).toContain('Bypass');
+      expect(flat(bypassed)).toContain('Kişi Admin');
+      expect(flat(rejected)).toContain('Ret verdi');
+      expect(flat(rejected)).toContain('Kişi Mert Kaya');
+      expect(flat(rejected)).toContain('GARAN Al');
+      expect(rejected.querySelector('q')?.textContent).toBe('Aynı gün benzer emirler var');
+      expect(flat(opened)).toContain('Talep açıldı');
+      expect(flat(opened)).toContain('Seviye 3 (Orta), 2 / 3 yetkili onaycı');
+    });
+
+    it('numbers each item as the table does, and names a step of the system without a person', async () => {
+      phoneScreen();
+      const fixture = await render(intact, [entry(2, { action: 'APPROVED' }), entry(1, { actorId: 't' })]);
+
+      const [system, person] = items(fixture);
+      expect(flat(system)).toContain('No 2');
+      expect(flat(system)).toContain('Sistem');
+      expect(flat(system)).not.toContain('Kişi');
+      expect(flat(person)).toContain('No 1');
+      expect(flat(person)).toContain('Kişi Deniz Yılmaz');
+    });
+
+    it('shows what an admin changed with its target and its values, and no link to a request', async () => {
+      phoneScreen();
+      const fixture = await render(intact, [entry(2, {
+        action: 'RULE_CHANGED', requestId: null, actorId: 'a', subject: { type: 'level', id: '3' }, title: 'Seviye 3',
+        changes: [{ field: 'quorum', before: 'COUNT 2', after: 'COUNT 3' }]
+      })]);
+
+      const [row] = items(fixture);
+      expect(flat(row)).toContain('Kural değiştirildi');
+      expect(flat(row)).toContain('Seviye 3');
+      expect(flat(row)).toContain('2 onay → 3 onay');
+      expect(row.querySelector('button')).toBeNull();
+    });
+
+    it('narrows the trail to a request from the button of its item', async () => {
+      phoneScreen();
+      const fixture = await render(intact);
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+
+      (items(fixture)[0].querySelector('button') as HTMLButtonElement).click();
+
+      expect(navigate).toHaveBeenCalledWith(['/admin/audit'], { queryParams: { request: REQUEST } });
+    });
+
+    it('marks the entry where the chain breaks', async () => {
+      phoneScreen();
+      const fixture = await render({ ...intact, intact: false, brokenAt: 2 });
+
+      expect(items(fixture).map(li => li.classList.contains('is-broken'))).toEqual([false, true, false]);
     });
   });
 });

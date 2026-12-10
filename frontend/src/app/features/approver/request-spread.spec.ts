@@ -1,8 +1,9 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { Component } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApprovalView, OrderView, RequesterContext, UserSummary } from '../../api/models';
 import { I18n } from '../../core/i18n/i18n.service';
@@ -46,6 +47,9 @@ describe('RequestSpread', () => {
   let backend: HttpTestingController;
 
   beforeEach(() => {
+    // the day the fixtures' times fall on, so they read as today's
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-04T09:00:00Z'));
     localStorage.setItem('mlas.lang', 'tr');
     TestBed.configureTestingModule({
       providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), ApproverStore]
@@ -53,7 +57,10 @@ describe('RequestSpread', () => {
     backend = TestBed.inject(HttpTestingController);
   });
 
-  afterEach(() => TestBed.resetTestingModule());
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    vi.useRealTimers();
+  });
 
   /** The server has named the kinds of request, as the stores ask it to before a spread opens. */
   async function nameKinds(): Promise<void> {
@@ -94,6 +101,23 @@ describe('RequestSpread', () => {
     });
   });
 
+  describe('an order', () => {
+    it('keeps its spread, with the counterfoil beside the leaf', () => {
+      const fixture = TestBed.createComponent(RequestSpread);
+      const host: HTMLElement = fixture.nativeElement;
+      fixture.componentRef.setInput('approval', orderRequest);
+      fixture.componentRef.setInput('order', order('o1', 'ASELS', 284600));
+      fixture.componentRef.setInput('context', context);
+      fixture.componentRef.setInput('users', users);
+      fixture.detectChanges();
+
+      const spread = host.querySelector('.spread') as HTMLElement;
+      expect(spread.classList.contains('single')).toBe(false);
+      // the two columns are the spread's own template; below 1180px it folds into one, as it always did
+      expect(host.querySelector('.kocan g-counterfoil-strip')).not.toBeNull();
+    });
+  });
+
   describe('a request that is not an order', () => {
     it('heads its card with the title and the kind its system gives it', async () => {
       await nameKinds();
@@ -108,14 +132,14 @@ describe('RequestSpread', () => {
       await nameKinds();
       const fixture = render({ approval: priceChange, users });
 
-      const time = (iso: string) => TestBed.inject(I18n).time(iso);
+      const time = (iso: string) => TestBed.inject(I18n).when(iso);
       const [facts] = fixture.nativeElement.querySelectorAll('g-request-facts dl');
       expect(pairs(facts)).toEqual([
         ['Talep sahibi', 'Ayşe Şahin'],
         ['Sistem', 'Online mağaza'],
         ['Gönderim', time(priceChange.submittedAt)],
         ['Onay kuralı', '2 / 2 yetkili onaycı'],
-        ['Süre sonu', time(priceChange.deadline)],
+        ['Son tarih', time(priceChange.deadline)],
         ['Doğrulama', 'Gerekmez']
       ]);
     });
@@ -172,11 +196,42 @@ describe('RequestSpread', () => {
       const fixture = render({ approval: { ...priceChange, subject: { type: 'expense-claim', id: 'e-1' } }, users });
 
       const [facts] = fixture.nativeElement.querySelectorAll('g-request-facts dl');
-      expect(pairs(facts).map(([label]) => label)).toEqual(['Talep sahibi', 'Gönderim', 'Onay kuralı', 'Süre sonu', 'Doğrulama']);
+      expect(pairs(facts).map(([label]) => label)).toEqual(['Talep sahibi', 'Gönderim', 'Onay kuralı', 'Son tarih', 'Doğrulama']);
       expect(text(fixture.nativeElement.querySelector('g-request-facts h2'))).toContain('expense-claim');
     });
 
-    it('stands its requester beside the card, without a counterfoil, signals or a profile to open', async () => {
+    it('is one column: the person card on top, the details below it at a readable width', async () => {
+      await nameKinds();
+      const fixture = TestBed.createComponent(RequestSpread);
+      const host: HTMLElement = fixture.nativeElement;
+      fixture.componentRef.setInput('approval', priceChange);
+      fixture.componentRef.setInput('users', users);
+      fixture.detectChanges();
+
+      const spread = host.querySelector('.spread') as HTMLElement;
+      const stub = host.querySelector('.kocan') as HTMLElement, leaf = host.querySelector('.leaf') as HTMLElement;
+      expect(spread.classList.contains('single')).toBe(true);
+      expect(follows(stub, leaf)).toBe(true);
+      // the leaf is no longer the fixed 340px column: it takes the width of the desk up to a readable line
+      expect(getComputedStyle(spread).gridTemplateColumns).not.toContain('340px');
+      expect(getComputedStyle(spread).getPropertyValue('--g-measure').trim()).toMatch(/^\d+px$/);
+      expect(getComputedStyle(leaf.querySelector('.leaf-in')!).maxWidth).toBe('var(--g-measure)');
+      expect(leaf.querySelector('.leaf-in .counts')).not.toBeNull();
+    });
+
+    it('keeps what an admin projects into the leaf inside the one column with the facts', async () => {
+      await nameKinds();
+      @Component({ imports: [RequestSpread], template: '<g-request-spread [approval]="a" [users]="u" [admin]="true"><button class="projected">Reject</button></g-request-spread>' })
+      class Host { a = priceChange; u = users; }
+      const fixture = TestBed.createComponent(Host);
+      fixture.detectChanges();
+
+      const inner = fixture.nativeElement.querySelector('.leaf .leaf-in') as HTMLElement;
+      expect(inner.querySelector('g-request-facts')).not.toBeNull();
+      expect(inner.querySelector('.projected')).not.toBeNull();
+    });
+
+    it('stands its requester above the card, without a counterfoil, signals or a profile to open', async () => {
       await nameKinds();
       const fixture = render({ approval: priceChange, users });
 
@@ -229,7 +284,20 @@ describe('RequestSpread', () => {
       expect(el.querySelector('g-request-facts')).not.toBeNull();
       expect(el.querySelector('g-decision-panel')).toBeNull();
       expect(Array.from(el.querySelectorAll('.votes li')).map(li => text(li).replace(/\s+/g, ' ')))
-        .toEqual([`Elif Demir: onayladı ${TestBed.inject(I18n).time('2026-11-04T09:10:00Z')}`, 'Can Aksoy: bekleniyor']);
+        .toEqual([`Elif Demir: onayladı ${TestBed.inject(I18n).when('2026-11-04T09:10:00Z')}`, 'Can Aksoy: bekleniyor']);
+    });
+
+    it('gives the day of a vote that is not from today, as a closed request keeps its votes for days', async () => {
+      await nameKinds();
+      vi.setSystemTime(new Date('2026-11-07T09:00:00Z'));
+      const voted: ApprovalView = {
+        ...priceChange, eligibleApproverIds: ['a1'],
+        votes: [{ approverId: 'a1', verdict: 'APPROVE', reason: null, decidedAt: '2026-11-04T09:10:00Z' }]
+      };
+
+      const el: HTMLElement = render({ approval: voted, users, admin: true }).nativeElement;
+
+      expect(text(el.querySelector('.votes li')).replace(/\s+/g, ' ')).toMatch(/^Elif Demir: onayladı \d{1,2} \S+ \d{2}:\d{2}$/);
     });
 
     it('makes the title the heading of the card on a desk and of the screen on a phone', async () => {
@@ -280,7 +348,7 @@ describe('RequestSpread', () => {
       expect(el.querySelector('g-signals')).not.toBeNull();
       expect(el.querySelector('g-request-facts')).toBeNull();
       expect(pairs(el.querySelector('.leaf dl.facts') ?? undefined).map(([label]) => label))
-        .toEqual(['Talep sahibi', 'Gönderim', 'Onay kuralı', 'Süre sonu', 'Doğrulama']);
+        .toEqual(['Talep sahibi', 'Gönderim', 'Onay kuralı', 'Son tarih', 'Doğrulama']);
       expect(el.querySelector('g-person-card button')).not.toBeNull();
     });
 
@@ -381,7 +449,7 @@ describe('RequestSpread', () => {
       await nameKinds();
       const el: HTMLElement = render({ approval: { ...priceChange, ...noApprover }, users, admin: true }).nativeElement;
 
-      const eligible = valueOf(el, 'Yetkili onaycı');
+      const eligible = valueOf(el, 'Yetkili onaycılar');
       // the label says what is missing, so the value does not say it again
       expect(spoken(eligible)).toBe('Yok');
       expect(text(eligible?.querySelector('.g-flag'))).toBe('Yok');

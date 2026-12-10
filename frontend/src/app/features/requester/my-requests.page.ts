@@ -28,10 +28,10 @@ import { MyRequestsStore } from './my-requests.store';
           <p-table [rowTrackBy]="trackByRequestId" [value]="store.pending()" dataKey="requestId" styleClass="g-table" [resizableColumns]="true" columnResizeMode="expand" [tableStyle]="{ 'table-layout': 'fixed' }">
             <ng-template #header>
               <tr>
-                <th pResizableColumn style="width: 210px">{{ i18n.t('col.request') }}</th>
-                <th pResizableColumn style="width: 160px">{{ i18n.t('col.kind') }}</th>
-                <th pResizableColumn style="width: 160px">{{ i18n.t('col.status') }}</th>
-                <th pResizableColumn class="num" style="width: 130px">{{ i18n.t('col.estimate') }}</th>
+                <th pResizableColumn>{{ i18n.t('col.request') }}</th>
+                <th pResizableColumn style="width: 176px">{{ i18n.t('col.kind') }}</th>
+                <th pResizableColumn style="width: 168px">{{ i18n.t('col.status') }}</th>
+                <th pResizableColumn class="num" style="width: 132px">{{ i18n.t('col.estimate') }}</th>
               </tr>
             </ng-template>
             <ng-template #body let-r>
@@ -39,7 +39,7 @@ import { MyRequestsStore } from './my-requests.store';
                 <td class="wrap">{{ r.title }}</td>
                 <td>{{ types.kind(r.type) }}</td>
                 <td><g-status-chip [status]="r.status" /></td>
-                <td class="num">{{ r.decideBy ? i18n.time(r.decideBy) : '' }}</td>
+                <td class="num">{{ r.decideBy ? i18n.when(r.decideBy) : '' }}</td>
               </tr>
             </ng-template>
           </p-table>
@@ -50,7 +50,7 @@ import { MyRequestsStore } from './my-requests.store';
                 <span class="txt">{{ r.title }}</span>
                 <g-status-chip [status]="r.status" />
                 <span class="meta">{{ types.kind(r.type) }}</span>
-                @if (r.decideBy) { <span class="meta when">{{ i18n.t('col.estimate') }} <b>{{ i18n.time(r.decideBy) }}</b></span> }
+                @if (r.decideBy) { <span class="meta when">{{ i18n.t('col.estimate') }} <b>{{ i18n.when(r.decideBy) }}</b></span> }
               </li>
             }
           </ul>
@@ -66,10 +66,10 @@ import { MyRequestsStore } from './my-requests.store';
           <p-table [rowTrackBy]="trackByRequestId" [value]="store.settled()" dataKey="requestId" styleClass="g-table" [resizableColumns]="true" columnResizeMode="expand" [tableStyle]="{ 'table-layout': 'fixed' }">
             <ng-template #header>
               <tr>
-                <th pResizableColumn style="width: 210px">{{ i18n.t('col.request') }}</th>
-                <th pResizableColumn style="width: 160px">{{ i18n.t('col.kind') }}</th>
-                <th pResizableColumn style="width: 160px">{{ i18n.t('col.status') }}</th>
-                <th pResizableColumn class="num" style="width: 130px">{{ i18n.t('col.date') }}</th>
+                <th pResizableColumn>{{ i18n.t('col.request') }}</th>
+                <th pResizableColumn style="width: 176px">{{ i18n.t('col.kind') }}</th>
+                <th pResizableColumn style="width: 168px">{{ i18n.t('col.status') }}</th>
+                <th pResizableColumn class="num" style="width: 132px">{{ i18n.t('col.date') }}</th>
               </tr>
             </ng-template>
             <ng-template #body let-r>
@@ -97,17 +97,10 @@ import { MyRequestsStore } from './my-requests.store';
         <p class="empty">{{ i18n.t('mine.empty') }}</p>
       }
     </section>`,
+  styleUrl: '../../ui/phone-rows.css',
   styles: `
     :host { display: grid; gap: 20px; }
     .title { margin-bottom: -6px; }
-    .rows { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--g-rule); }
-    .rows li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; align-items: start; padding: 10px 16px; border-bottom: 1px solid var(--g-rule-soft); }
-    .rows li:last-child { border-bottom: 0; }
-    .rows .txt { font-weight: 600; overflow-wrap: anywhere; }
-    .rows g-status-chip { justify-self: end; }
-    .rows .meta { color: var(--g-muted); font-size: 13px; overflow-wrap: anywhere; }
-    .rows .meta b { color: var(--g-ink); }
-    .rows .when { justify-self: end; white-space: nowrap; }
     @media (max-width: 720px) { :host { padding: 16px; } }
   `
 })

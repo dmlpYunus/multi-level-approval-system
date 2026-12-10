@@ -5,7 +5,7 @@ import { OrderView } from '../api/models';
 import { Clock } from '../core/clock.service';
 import { I18n } from '../core/i18n/i18n.service';
 import { CounterfoilStrip, barHeights } from './counterfoil-strip';
-import { Countdown, mmss } from './countdown';
+import { Countdown, mmss, remaining } from './countdown';
 import { signalText } from './signals';
 import { StatusChip, chipStatusOf } from './status-chip';
 
@@ -50,6 +50,22 @@ describe('shared components', () => {
     expect(fixture.nativeElement.textContent).toContain('01:59');
     expect(fixture.nativeElement.querySelector('.urgent')).not.toBeNull();
     expect(mmss(372)).toBe('06:12');
+  });
+
+  it('counts an hour or more as hours and minutes, in each language', () => {
+    const clock = TestBed.inject(Clock);
+    const i18n = TestBed.inject(I18n);
+    clock.now.set(Date.parse('2026-10-31T11:00:00Z'));
+    const fixture = TestBed.createComponent(Countdown);
+    fixture.componentRef.setInput('deadline', '2026-11-01T07:05:00Z');
+    i18n.setLang('en');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.t').textContent).toBe('20 h 05 min');
+    i18n.setLang('tr');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.t').textContent).toBe('20 sa 05 dk');
+    expect(remaining(i18n, 3599)).toBe('59:59');
+    expect(remaining(i18n, 3600)).toBe('1 sa 00 dk');
   });
 
   it('lets an approver open a past order from the strip', () => {

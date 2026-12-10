@@ -50,6 +50,5 @@ export function codeRefusalOf(error: unknown): CodeRefusal | null {
 export function codeRefusalText(i18n: I18n, refusal: CodeRefusal, now: Date = new Date()): string {
   if (refusal.problem !== 'locked' || !refusal.until) return i18n.t(CODE_PROBLEM_TEXT[refusal.problem]);
   const until = new Date(refusal.until);
-  const time = until.toDateString() === now.toDateString() ? i18n.time(until) : `${i18n.day(until)} ${i18n.time(until)}`;
-  return i18n.t('code.lockedUntil', { time });
+  return i18n.t('code.lockedUntil', { time: i18n.when(until, now, true) });
 }

@@ -7,6 +7,7 @@ import { Role } from '../../api/models';
 import { I18n } from '../../core/i18n/i18n.service';
 import { InboxStore } from './inbox.store';
 import { email, inboxApp, sms } from './inbox.testing';
+import { Body } from '../../ui/page.testing';
 
 const ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const FAILED = { status: 500, statusText: 'Internal Server Error' };
@@ -47,7 +48,7 @@ describe('InboxStore', () => {
   const call = (method: string, url: string): TestRequest => backend.expectOne(r => r.method === method && r.url === url);
   const none = (url: string) => expect(backend.match(r => r.url === url)).toHaveLength(0);
 
-  async function answer(request: TestRequest, body: unknown, status?: { status: number; statusText: string }): Promise<void> {
+  async function answer(request: TestRequest, body: Body, status?: { status: number; statusText: string }): Promise<void> {
     request.flush(body, status);
     await pass();
   }

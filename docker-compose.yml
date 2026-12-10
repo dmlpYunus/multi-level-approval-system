@@ -5,6 +5,7 @@ name: approval-system
 services:
   postgres:
     image: postgres:18-alpine
+    restart: unless-stopped
     environment:
       POSTGRES_DB: ${DB_NAME:-approval}
       POSTGRES_USER: ${DB_USER:-approval}
@@ -25,6 +26,7 @@ services:
   # in order-events across a restart.
   kafka:
     image: apache/kafka:4.3.2
+    restart: unless-stopped
     environment:
       CLUSTER_ID: RZJ8lsG4TWqgkEW9PzmKZA
       KAFKA_LOG_DIRS: /var/lib/kafka/data
@@ -55,14 +57,23 @@ services:
   # EXCHANGE_FAIL_RATE (0 to 1) loses that share of its answers, to show the backend trying again.
   exchange:
     build: ./exchange-simulator
+    restart: unless-stopped
     environment:
       FAIL_RATE: ${EXCHANGE_FAIL_RATE:-0}
     ports:
       - "127.0.0.1:${EXCHANGE_PORT:-9876}:9876"
+    # The image has no curl, but busybox's nc: healthy once the port accepts a connection
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 9876"]
+      interval: 5s
+      timeout: 3s
+      start_period: 10s
+      retries: 10
 
   # The API. Connection settings point at the services above, whatever .env says for a host run.
   backend:
     build: ./backend
+    restart: unless-stopped
     environment:
       DB_HOST: postgres
       DB_PORT: 5432
@@ -107,7 +118,7 @@ services:
       kafka:
         condition: service_healthy
       exchange:
-        condition: service_started
+        condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "wget -qO /dev/null http://localhost:8080/actuator/health || exit 1"]
       interval: 5s
@@ -118,6 +129,7 @@ services:
   # The web app: nginx serves the Angular bundle and forwards /api to the backend.
   frontend:
     build: ./frontend
+    restart: unless-stopped
     ports:
       - "${WEB_PORT:-4200}:8080"
     depends_on:

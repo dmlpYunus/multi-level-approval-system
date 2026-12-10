@@ -211,8 +211,8 @@ These rules belong to the demo domain, not to the engine.
 | Level | Name | Order amount (TL) | Quorum | Timeout | OTP | SMS |
 |---|---|---|---|---|---|---|
 | 0 | Auto | below 1,000 | `AUTO` | – | – | – |
-| 1 | Low | 1,000 and above | `COUNT(1)` | 60 min | – | – |
-| 2 | Moderate | 10,000 and above | `COUNT(1)` | 45 min | – | – |
+| 1 | Very low | 1,000 and above | `COUNT(1)` | 60 min | – | – |
+| 2 | Low | 10,000 and above | `COUNT(1)` | 45 min | – | – |
 | 3 | Medium | 50,000 and above | `COUNT(2)` | 30 min | – | – |
 | 4 | High | 250,000 and above | `MAJORITY` | 15 min | ✓ | ✓ |
 | 5 | Critical | 1,000,000 and above | `ALL` | 10 min | ✓ | ✓ |

@@ -47,11 +47,17 @@
 @media (max-width: 720px) {
   .brand { font-size: 14px; }
   .user { gap: 10px; }
-  .who { flex-direction: row; gap: 0; align-items: baseline; text-align: left; }
+  .who { text-align: left; }
+  /* with the bell beside them, the name and the role flow on one line; in the bar of a trader or a requester the role stays under the name, however long it is */
+  .boxed .who { flex-direction: row; gap: 0; align-items: baseline; }
   /* the comma is visual only; the screen reader already hears the hidden one */
-  .who small::before { content: ", " / ""; }
+  .boxed .who small::before { content: ", " / ""; }
+  /* a long name wraps in the bar of a trader or a requester, whose way out must stay on the screen */
+  .user, .who { min-width: 0; }
+  .who b { overflow-wrap: anywhere; }
+  .out { flex: none; }
   /* the name stays whole; with the bell beside it, it is the role that goes onto a second line */
-  .who b { white-space: nowrap; }
+  .boxed .who b { white-space: nowrap; }
   /* the bell keeps its name for a screen reader, and shows only the icon */
   .bell, .box { padding: 7px 10px; }
   .bell span { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

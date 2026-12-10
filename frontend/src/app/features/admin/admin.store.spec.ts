@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { ApprovalView, OrderView, RequesterContext } from '../../api/models';
 import { AdminStore } from './admin.store';
+import { Body } from '../../ui/page.testing';
 
 function request(id: string, subject: ApprovalView['subject'], title: string): ApprovalView {
   return {
@@ -43,7 +44,7 @@ describe('AdminStore', () => {
   const settle = () => new Promise(resolve => setTimeout(resolve));
 
   /** Answers the request the store has made to {@code url}. */
-  async function answer(url: string, body: unknown): Promise<void> {
+  async function answer(url: string, body: Body): Promise<void> {
     await settle();
     backend.expectOne(r => r.url === url).flush(body);
   }

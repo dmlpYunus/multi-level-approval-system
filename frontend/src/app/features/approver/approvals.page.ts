@@ -40,7 +40,7 @@ import { RequestSpread } from './request-spread';
   styles: `
     :host { display: grid; gap: 20px; }
     .missing { padding: 16px; background: var(--g-leaf); border: 1px solid var(--g-rule); border-radius: 6px; }
-    @media (max-width: 720px) { :host { gap: 12px; } g-queue-table, g-decisions-table { margin: 12px; } }
+    @media (max-width: 720px) { :host { gap: 12px; } g-queue-table, g-decisions-table { margin: 16px; } }
   `
 })
 export class ApprovalsPage {

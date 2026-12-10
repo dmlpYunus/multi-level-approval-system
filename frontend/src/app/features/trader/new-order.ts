@@ -41,6 +41,15 @@ export class NewOrder {
   protected readonly sending = signal(false);
   protected readonly result = signal<'sent' | 'sentDone' | 'failed' | null>(null);
 
+  /** The pending order the note of the last send is about, when the store listed it: the note goes when the order is no longer pending. */
+  private readonly followed = signal<string | null>(null);
+  /** What the note says: the result of the last send, which for an order awaiting approval lasts as long as the order does. */
+  protected readonly note = computed(() => {
+    const result = this.result();
+    const id = this.followed();
+    return result === 'sent' && id !== null && !this.store.pending().some(o => o.id === id) ? null : result;
+  });
+
   protected readonly sides = computed(() => [
     { label: this.i18n.t('side.BUY'), value: 'BUY' }, { label: this.i18n.t('side.SELL'), value: 'SELL' }
   ]);
@@ -66,14 +75,28 @@ export class NewOrder {
   protected readonly sentOnce = signal(false);
   protected readonly valid = computed(() => Object.keys(this.errors()).length === 0);
   protected readonly leaf = computed(() => ({
-    amount: this.amount(), date: this.i18n.t('common.today'), symbol: this.symbol() || '—', side: this.side(),
+    amount: this.amount(), date: this.i18n.day(Date.now()), symbol: this.symbol() || '—', side: this.side(),
     label: this.i18n.t('trader.legendNew')
   }));
 
-  /** The box shows exactly the cleaned symbol that will be sent, even when the signal's value did not change. */
-  protected onSymbol(box: HTMLInputElement): void {
-    const cleaned = box.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 6);
-    if (box.value !== cleaned) box.value = cleaned;
+  /**
+   * The box shows exactly the cleaned symbol that will be sent, even when the signal's value did not change. The caret
+   * stays where it was among the letters that stay; nothing is rewritten while an IME composition is going on, and the
+   * end of the composition cleans what it made.
+   */
+  protected onSymbol(event: Event): void {
+    if ((event as InputEvent).isComposing) return;
+    const box = event.target as HTMLInputElement;
+    const cleaned = clean(box.value);
+    if (box.value !== cleaned) {
+      const start = box.selectionStart;
+      const end = box.selectionEnd;
+      const before = box.value;
+      box.value = cleaned;
+      if (start !== null && end !== null) {
+        box.setSelectionRange(Math.min(clean(before.slice(0, start), false).length, cleaned.length), Math.min(clean(before.slice(0, end), false).length, cleaned.length));
+      }
+    }
     this.symbol.set(cleaned);
     this.touched();
   }
@@ -91,6 +114,7 @@ export class NewOrder {
     try {
       const order = await this.store.place({ symbol: this.symbol(), side: this.side(), quantity: this.quantity()!, price: this.price()! });
       this.result.set(order.status === 'PENDING_APPROVAL' ? 'sent' : 'sentDone');
+      this.followed.set(order.status === 'PENDING_APPROVAL' && this.store.pending().some(o => o.id === order.id) ? order.id : null);
       this.attempted.set(false);
       this.symbol.set('');
       this.quantity.set(null);
@@ -103,6 +127,12 @@ export class NewOrder {
       this.sending.set(false);
     }
   }
+}
+
+/** The letters a symbol keeps, in capitals: the first six unless {@code cut} is off (the part before the caret is not cut). */
+function clean(text: string, cut = true): string {
+  const letters = text.toUpperCase().replace(/[^A-Z]/g, '');
+  return cut ? letters.slice(0, 6) : letters;
 }
 
 /** Whether the price has at most two decimals; compared in whole cents with a tolerance, never by float equality. */

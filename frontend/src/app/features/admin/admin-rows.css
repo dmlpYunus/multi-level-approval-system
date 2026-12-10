@@ -1,4 +1,4 @@
-/* What the admin screens of users, of connected systems and of the level rules share: a panel with a header, the panel that opens in place, the actions of a row, and the list a phone gets instead of the table. */
+/* What the admin screens of users, of connected systems and of the level rules share: a panel with a header, the panel that opens in place, the actions of a row, and the list a phone gets instead of the table (its base styles are in ui/phone-rows.css). */
 :host { display: block; min-width: 0; }
 .g-panel > header .add { margin-left: auto; }
 .g-error { margin: 0 16px 12px; }
@@ -12,12 +12,7 @@
 /* the question of an action that asks for the admin's code: the field, and what the server said of the code, across the actions, then the buttons */
 .confirm g-code-field, .confirm .err { flex: 1 1 100%; }
 .confirm .err { color: var(--g-no); font-size: 12.5px; font-weight: 600; }
-.rows { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--g-rule); }
-.rows li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; align-items: start; padding: 10px 16px; border-bottom: 1px solid var(--g-rule-soft); }
-.rows li:last-child { border-bottom: 0; }
-.rows .txt { font-weight: 600; overflow-wrap: anywhere; }
 .rows .state { justify-self: end; }
-.rows .meta { color: var(--g-muted); font-size: 13px; overflow-wrap: anywhere; }
-.rows .wide, .rows .acts { grid-column: 1 / -1; }
+.rows .acts { grid-column: 1 / -1; }
 @keyframes g-in { from { opacity: .35; transform: translateY(3px); } to { opacity: 1; transform: none; } }
 @media (max-width: 720px) { :host { padding: 16px; } }

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { AddedUser, AdminUser, PolicyView } from '../../api/models';
 import { AppConfig } from '../../core/app-config';
 import { I18n } from '../../core/i18n/i18n.service';
-import { alerts, answer, buttonIn, click as press, el, factsIn, field, labelsIn, messagesIn, onBackend, pick, settle, text, type } from '../../ui/page.testing';
+import { Body, alerts, answer, buttonIn, click as press, el, factsIn, field, labelsIn, messagesIn, onBackend, pick, settle, text, type } from '../../ui/page.testing';
 import { UserForm } from './user-form';
 import { UsersStore } from './users.store';
 
@@ -552,7 +552,7 @@ describe('UserForm', () => {
     });
 
     describe('when the server turns it down', () => {
-      async function turnedDown(body: unknown, status: { status: number; statusText: string }) {
+      async function turnedDown(body: Body, status: { status: number; statusText: string }) {
         const rendered = await render();
         fillAdd(rendered.fixture);
         press(rendered.fixture, submit(rendered.fixture));

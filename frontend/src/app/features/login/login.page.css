@@ -34,7 +34,13 @@ main { padding: 0 16px; }
 .urow > i { color: var(--g-muted); font-size: 12px; }
 .or { display: flex; align-items: center; gap: 10px; color: var(--g-muted); font-size: 12.5px; font-weight: 600; }
 .or::before, .or::after { content: ""; flex: 1; border-top: 1px solid var(--g-rule); }
-.login-form { display: grid; grid-template-columns: 1fr 1fr auto; gap: 10px; align-items: end; }
+/* the fields and the button are on the first row, the messages on the second: a message never makes the button leave its input */
+.login-form { display: grid; grid-template-columns: 1fr 1fr auto; column-gap: 10px; }
+.login-form label { grid-row: 1; }
+.login-form .g-btn { grid-row: 1; grid-column: 3; align-self: end; }
+.login-form small { grid-row: 2; margin-top: 4px; min-width: 0; }
+.login-form .f1 { grid-column: 1; }
+.login-form .f2 { grid-column: 2; }
 .login-form label { display: grid; gap: 4px; font-size: 12.5px; font-weight: 600; min-width: 0; }
 .login-form input { height: 38px; border: 1px solid var(--g-field); border-radius: 6px; background: var(--g-white); padding: 0 10px; font: inherit; font-weight: 400; min-width: 0; }
 .login-form input:focus-visible { outline-offset: 0; border-color: var(--g-acc); }
@@ -43,5 +49,7 @@ main { padding: 0 16px; }
 .error { color: var(--g-no); font-weight: 600; font-size: 13px; }
 @media (max-width: 560px) {
   .login { margin-top: 24px; }
-  .login-form { grid-template-columns: 1fr; }
+  .login-form { grid-template-columns: 1fr; row-gap: 10px; }
+  .login-form label, .login-form small, .login-form .g-btn, .login-form .f1, .login-form .f2 { grid-row: auto; grid-column: 1; }
+  .login-form small { margin-top: -6px; }
 }
