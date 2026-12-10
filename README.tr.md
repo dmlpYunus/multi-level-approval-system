@@ -346,7 +346,7 @@ void on(ApprovalGranted event) {
 
 ## Ekran görüntüleri
 
-Bu görüntüleri Playwright demo verisinden çeker; bu yüzden güncel arayüzle eşleşirler. Yeniden çekmek için yığın çalışırken, başlamasının üzerinden on dakika geçmeden `cd e2e && npm run screenshots` komutunu çalıştırın, çünkü talep kartı seviye 5 örneğidir. ffmpeg kuruluysa aynı komut bu sayfanın başındaki GIF'i de kaydeder. [İngilizce README](README.md#screenshots) İngilizce arayüzü gösterir.
+Bu görüntüleri Playwright demo verisinden çeker; bu yüzden güncel arayüzle eşleşirler. Yeniden çekmek için yığın çalışırken, başlamasının üzerinden on dakika geçmeden `cd e2e && npm run screenshots` komutunu çalıştırın, çünkü talep kartı seviye 5 örneğidir. ffmpeg kuruluysa aynı komut bu sayfanın başındaki GIF'i de kaydeder. Ayrıca deponun sosyal önizleme görselini (`docs/images/social-preview.png`) çizer. [İngilizce README](README.md#screenshots) İngilizce arayüzü gösterir.
 
 | Giriş: demo kişileri, bir tık uzakta | Onaycı: emirler ve sistemlerin talepleri tek listede |
 |---|---|

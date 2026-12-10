@@ -17,6 +17,8 @@ const LANGUAGES = [['en', IMAGES], ['tr', path.join(IMAGES, 'tr')]] as const;
 type Lang = (typeof LANGUAGES)[number][0];
 const DESKTOP = { width: 1440, height: 900 };
 const PHONE = { width: 390, height: 844 };
+/** Every image is taken at twice the pixel density, so that it stays sharp on high-density screens and opened on its own. */
+const SCALE = 2;
 
 /** The demo people the images are taken as: the tab of the login page each one is on, and their name, which their row starts with. */
 const PERSON = {
@@ -68,9 +70,9 @@ test('README screenshots', async ({ browser, baseURL, request }) => {
     await pickRequest(queueRow(queue, lang, 'ASELS').getByRole('button'));
     await save(queue, file('approver-queue.png'));
 
-    // the announcement's card, and the step its approval asks for, with the code field and the demo's code beside it. Both
-    // are cropped from the desk, at twice the density, so that they stay sharp shown on their own
-    const desk = await open(browser, base, 'approver5', lang, '/approvals', { scale: 2 });
+    // the announcement's card, and the step its approval asks for, with the code field and the demo's code beside it, both
+    // cropped from the desk
+    const desk = await open(browser, base, 'approver5', lang, '/approvals');
     await pickRequest(queueRow(desk, lang, SAMPLES.announcement[0]).getByRole('button'));
     await expect(desk.locator('g-request-facts').getByRole('heading', { name: SAMPLES.announcement[0] })).toBeVisible();
     const card = desk.locator('g-request-spread .spread > .leaf');
@@ -114,7 +116,7 @@ test('README screenshots', async ({ browser, baseURL, request }) => {
     await pickRequest(pending.getByRole('region', { name: TEXT[lang].adminPending }).locator('tbody tr').filter({ hasText: 'ASELS' }).getByRole('button'));
     await save(pending, file('admin-pending.png'));
 
-    const phone = await open(browser, base, 'approver5', lang, `/approvals/${aselsRequest}`, { viewport: PHONE, scale: 2 });
+    const phone = await open(browser, base, 'approver5', lang, `/approvals/${aselsRequest}`, { viewport: PHONE });
     await expect(phone.locator('g-decision-panel')).toBeVisible();
     await expect(phone.getByText('ASELS').first()).toBeVisible();
     // the first screen only: below it the phone page is empty
@@ -154,18 +156,18 @@ test('README screenshots', async ({ browser, baseURL, request }) => {
 
 /** A page of the login, in the given language, with nobody logged in. */
 async function visit(browser: Browser, baseURL: string, lang: Lang): Promise<Page> {
-  const context = await browser.newContext({ baseURL, viewport: DESKTOP });
+  const context = await browser.newContext({ baseURL, viewport: DESKTOP, deviceScaleFactor: SCALE });
   await context.addInitScript(language => localStorage.setItem('mlas.lang', language), lang);
   return context.newPage();
 }
 
 /**
  * Logs in as the person, from their tab of the login page and their row, in the given language, and opens the page once
- * its data is on screen. A phone or a crop is taken at twice the density.
+ * its data is on screen.
  */
 async function open(browser: Browser, baseURL: string, who: Person, lang: Lang, address: string,
-  { viewport = DESKTOP, scale = 1 } = {}): Promise<Page> {
-  const context = await browser.newContext({ baseURL, viewport, deviceScaleFactor: scale });
+  { viewport = DESKTOP } = {}): Promise<Page> {
+  const context = await browser.newContext({ baseURL, viewport, deviceScaleFactor: SCALE });
   await context.addInitScript(language => localStorage.setItem('mlas.lang', language), lang);
   const page = await context.newPage();
   await logIn(page, who, lang);
@@ -412,9 +414,9 @@ async function recordDemo(browser: Browser, baseURL: string, lang: Lang, file: s
   expect(statSync(file).size, `${file} is small enough for the README`).toBeLessThanOrEqual(LIMIT.bytes);
 }
 
-/** A phone logged in as the person, in the language, with each touch shown. */
-async function phone(browser: Browser, baseURL: string, who: Person, lang: Lang): Promise<Page> {
-  const context = await browser.newContext({ baseURL, viewport: GIF.phone, deviceScaleFactor: GIF.scale, isMobile: true, hasTouch: true });
+/** A phone logged in as the person, in the language, with each touch shown: the GIF's, unless another size is given. */
+async function phone(browser: Browser, baseURL: string, who: Person, lang: Lang, viewport = GIF.phone): Promise<Page> {
+  const context = await browser.newContext({ baseURL, viewport, deviceScaleFactor: GIF.scale, isMobile: true, hasTouch: true });
   await context.addInitScript(language => localStorage.setItem('mlas.lang', language), lang);
   await context.addInitScript(showTouches);
   const page = await context.newPage();
@@ -555,9 +557,89 @@ async function paint<T>(browser: Browser, baseURL: string, size: { width: number
   // arg is plain data, which reaches the page as it is; the compiler cannot tell that of any T
   await canvas.evaluate(draw as (paper: HTMLElement, arg: unknown) => void, arg);
   await page.evaluate(() => document.fonts.ready);
+  await canvas.evaluate(paper => Promise.all([...paper.querySelectorAll('img')].map(image => image.decode())));
   await page.screenshot({ path: file });
   await page.close();
 }
+
+/**
+ * The card GitHub shows where a link to the repository is shared: the name, the README's first line, the stack, and an
+ * order on the trader's phone beside the phone of the approver who decides it. GitHub takes it from its settings page
+ * only (Settings → General → Social preview), so it is uploaded there by hand.
+ */
+const SOCIAL = {
+  file: path.join(IMAGES, 'social-preview.png'),
+  size: { width: 1280, height: 640 },
+  // a level 1 order, which one approval decides
+  order: { symbol: 'AKBNK', side: 'BUY', quantity: 150, price: 58.4 },
+  title: 'Multi-Level\nApproval System',
+  pitch: 'An approval gate for risky actions: a request runs only once enough of the right people have approved it in time. '
+    + 'A stock trading platform is its demo.',
+  stack: ['Java 25', 'Spring Boot', 'Spring Modulith', 'Kafka', 'PostgreSQL', 'Angular'],
+  labels: ['Trader', 'Approver'],
+  // a phone a little shorter than the GIF's, so that shown this wide, it fits the card with its decision buttons
+  phone: { width: 390, height: 700 },
+  shown: 300
+};
+
+test('Social preview', async ({ browser, baseURL, request }) => {
+  const order = await place(request, 'trader', SOCIAL.order);
+  const trader = await phone(browser, baseURL!, 'trader', 'en', SOCIAL.phone);
+  await trader.getByRole('region', { name: DEMO.en.pending })
+    .evaluate(region => scrollTo(0, region.getBoundingClientRect().top + scrollY - 12));
+  const approver = await phone(browser, baseURL!, 'approver5', 'en', SOCIAL.phone);
+  await approver.goto(`/approvals/${await requestOf(request, order)}`);
+  await expect(approver.locator('g-decision-panel').getByRole('button', { name: TEXT.en.approve, exact: true })).toBeVisible();
+
+  const shots: string[] = [];
+  for (const page of [trader, approver]) {
+    await settle(page);
+    await closeToasts(page);
+    shots.push(`data:image/png;base64,${(await page.screenshot({ animations: 'disabled' })).toString('base64')}`);
+    await page.context().close();
+  }
+  // the order does not stay waiting
+  await decide(request, 'approver5', order);
+  await expect.poll(() => status(request, order), { timeout: 20_000 }).toBe('EXECUTED');
+
+  await paint(browser, baseURL!, SOCIAL.size, (card, { title, pitch, stack, labels, shots, width }) => {
+    card.style.cssText += '; display: grid; grid-template-columns: 1fr auto; gap: 40px; padding: 0 56px 0 76px; box-sizing: border-box';
+    const text = document.createElement('div');
+    text.style.cssText = 'display: grid; gap: 26px; align-content: center; padding-bottom: 8px';
+    const name = document.createElement('div');
+    name.textContent = title;
+    name.style.cssText = 'font-size: 60px; line-height: 1.04; font-weight: 700; letter-spacing: -0.02em; white-space: pre-line';
+    const line = document.createElement('div');
+    line.textContent = pitch;
+    line.style.cssText = 'font-size: 22px; line-height: 1.45; color: var(--g-muted); text-wrap: pretty';
+    const tags = document.createElement('div');
+    tags.style.cssText = 'display: flex; flex-wrap: wrap; gap: 8px';
+    for (const item of stack) {
+      const tag = document.createElement('span');
+      tag.textContent = item;
+      tag.style.cssText = `font-size: 16px; font-weight: 600; padding: 6px 12px; border: 1px solid var(--g-rule); border-radius: 6px;
+        background: var(--g-leaf)`;
+      tags.append(tag);
+    }
+    text.append(name, line, tags);
+    const phones = document.createElement('div');
+    phones.style.cssText = 'display: flex; gap: 22px; align-self: center';
+    labels.forEach((label, i) => {
+      const phone = document.createElement('div');
+      phone.style.cssText = 'display: grid; gap: 10px; align-content: start';
+      const caption = document.createElement('div');
+      caption.textContent = label;
+      caption.style.cssText = 'font-size: 17px; font-weight: 600';
+      const screen = document.createElement('img');
+      screen.src = shots[i];
+      screen.style.cssText = `display: block; width: ${width}px; border: 1px solid var(--g-rule)`;
+      phone.append(caption, screen);
+      phones.append(phone);
+    });
+    card.append(text, phones);
+  }, { title: SOCIAL.title, pitch: SOCIAL.pitch, stack: SOCIAL.stack, labels: SOCIAL.labels, shots, width: SOCIAL.shown }, SOCIAL.file);
+  expect(statSync(SOCIAL.file).size, 'GitHub takes a social preview of less than 1 MB').toBeLessThan(1_000_000);
+});
 
 function hasFfmpeg(): boolean {
   try {

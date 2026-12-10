@@ -346,7 +346,7 @@ void on(ApprovalGranted event) {
 
 ## Screenshots
 
-Playwright takes these from the demo data, so they match the current UI: `cd e2e && npm run screenshots` with the stack running, within ten minutes of its start, since the request card is the level-5 sample. If ffmpeg is installed, the same command records the GIF at the top of this page. The [Turkish README](README.tr.md#ekran-görüntüleri) shows the Turkish interface.
+Playwright takes these from the demo data, so they match the current UI: `cd e2e && npm run screenshots` with the stack running, within ten minutes of its start, since the request card is the level-5 sample. If ffmpeg is installed, the same command records the GIF at the top of this page. It also draws the repository's social preview, `docs/images/social-preview.png`. The [Turkish README](README.tr.md#ekran-görüntüleri) shows the Turkish interface.
 
 | Login: the demo people, one click away | Approver: orders and the systems' requests in one queue |
 |---|---|
