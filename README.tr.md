@@ -24,6 +24,13 @@
 
 </div>
 
+## Bir bakışta
+
+- **2.731 test:** backend'de 1.193, entegrasyon testleri gerçek PostgreSQL ve Kafka ile; web uygulamasında 1.438; uçtan uca 100, gerçek bir tarayıcıda bütün yığına karşı. Hepsini GitHub Actions çalıştırır.
+- **Yük testi:** bir Apple M1 üzerinde 1 dk 45 sn'de 3.450 emir, hepsi gerçekleşti; 12.530 HTTP çağrısının hiçbiri başarısız olmadı. Emirden gerçekleşmeye 95. yüzdelik 316 ms ([Testler](#testler)).
+- **Hiçbir şey kaybolmaz, hiçbir şey sonradan değişmez:** olaylar transactional outbox üzerinden Kafka'ya gider; uygulama çökse de Kafka kapalı olsa da kaybolmaz. Her adım, veritabanının kimseye değiştirtmediği hash zincirli denetim kaydına yazılır.
+- **Güvenlik:** en riskli seviyelerde onay vermek ve her bypass için tek kullanımlık kod (TOTP), imzalı webhook'lar ve AES-GCM ile mühürlenen sırlar.
+
 ---
 
 ## Bu proje nedir?

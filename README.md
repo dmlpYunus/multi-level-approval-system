@@ -24,6 +24,13 @@
 
 </div>
 
+## At a glance
+
+- **2,731 tests:** 1,193 in the backend, its integration tests on real PostgreSQL and Kafka; 1,438 in the web app; 100 end to end, in a real browser against the whole stack. GitHub Actions runs them.
+- **Load test:** 3,450 orders in 1 min 45 s on an Apple M1, all executed, and none of the 12,530 requests failed. From an order to its execution, 316 ms at the 95th percentile ([Testing](#testing)).
+- **Nothing lost, nothing rewritten:** events go through a transactional outbox to Kafka, so neither a crash nor a Kafka outage loses one, and every step is written to a hash-chained audit trail that the database will not let anyone change.
+- **Security:** a one-time code (TOTP) for approving at the riskiest levels and for every bypass, signed webhooks, and secrets sealed with AES-GCM.
+
 ---
 
 ## What is this?
