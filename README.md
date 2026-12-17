@@ -210,98 +210,7 @@ The answer is `201 Created`, with the request's address in `Location`:
 
 The request is now in the queues of its three eligible approvers, with its title and details, and they are told by e-mail and SMS.
 
-| Field | Rule |
-|---|---|
-| `id` | The system's own id, unique among its requests: 1 to 100 letters, digits and `. _ : -`, the first a letter or a digit. |
-| `level` | Decided by the system's own rule: a level that has a rule, `0` to `5`. A higher level is answered `422`, and a negative one `400`. Level `0` is approved at once. |
-| `requestedBy` | The username of the person the request is for: an active user of any role, or the answer is `422`. That person cannot decide on it. |
-| `title` | What approvers read first: 1 to 120 characters. |
-| `details` | Labelled lines under the title, optional and kept in the order sent: at most 12, each label at most 40 and each value at most 200 characters. |
-
-- **The answer holds no level, no counts and no approvers**, and neither do the status call and the webhook below. A system may show them to the person it asked for, who must not learn how the vote is going.
-- **Sending again is safe.** The same `id` with the same content opens nothing new: the answer is `200` with the request found, so a call whose answer was lost can be sent again. The same `id` with other content is `409`. After a request expired, a new `id` asks again.
-
-### Ask where it stands, or cancel it
-
-```bash
-curl -s http://localhost:8080/api/requests/maintenance-2026-11-20 \
-  -H 'Authorization: Bearer mlas_demo_announcements_not_a_secret'
-```
-
-```json
-{"id":"maintenance-2026-11-20","requestId":"4cda2d06-0d80-4903-9705-7a7bc92e82fe","status":"PENDING_APPROVAL","decideBy":"2026-11-18T04:01:43.929250Z"}
-```
-
-Once the request is decided, `status` is `APPROVED`, `REJECTED`, `EXPIRED` or `CANCELLED`, and `decideBy` is gone. A system finds only its own requests: another system's id is `404`.
-
-```bash
-curl -s -X POST http://localhost:8080/api/requests/maintenance-2026-11-20/cancel \
-  -H 'Authorization: Bearer mlas_demo_announcements_not_a_secret'
-```
-
-This cancels a pending request on behalf of the person it is for. The answer is `204`, and `409` once the request is no longer pending or its deadline has passed.
-
-### Hear the outcome: the webhook
-
-A system connected with a webhook address is told how each of its requests ended. When one is approved, rejected, expired or cancelled, the gate POSTs to the address. Here a system connected with the code `deploy` hears that its request `release-42` was approved:
-
-```http
-POST /webhook HTTP/1.1
-Content-Type: application/json
-webhook-id: 8ccc32c1-34a4-48b9-9eec-537caf2a6348
-webhook-timestamp: 1794973921
-webhook-signature: v1,BPGqOjjcnJJr2DFnPeTmOEbWBZbyPfd6IaymIR3dcsw=
-
-{"event":"APPROVED","requestId":"8ccc32c1-34a4-48b9-9eec-537caf2a6348","type":"deploy","id":"release-42","occurredAt":"2026-11-18T03:52:01.738670Z"}
-```
-
-`event` is `APPROVED`, `REJECTED`, `EXPIRED` or `CANCELLED`, `requestId` the gate's id, `type` the system's code and `id` the system's own. The body never holds the reason, who decided, a bypass, the level or the counts.
-
-**Check the signature.** It is the [Standard Webhooks](https://www.standardwebhooks.com/) scheme: `webhook-signature` is `v1,` and the Base64 of the HMAC-SHA256 of `webhook-id.webhook-timestamp.body`. The key is the system's signing secret (`whsec_…`) without its `whsec_` prefix, Base64-decoded: an HMAC keyed with the secret's text does not match. A Standard Webhooks library verifies it given the whole secret. By hand, in Python:
-
-```python
-import base64, hashlib, hmac, time
-
-def verify(secret: str, headers, body: bytes, tolerance=5 * 60) -> bool:
-    msg_id = headers["webhook-id"]
-    timestamp = headers["webhook-timestamp"]
-    if abs(time.time() - int(timestamp)) > tolerance:  # too old or too new: perhaps replayed
-        return False
-    key = base64.b64decode(secret.removeprefix("whsec_"))  # the key is the Base64 after whsec_, decoded
-    signed = msg_id.encode() + b"." + timestamp.encode() + b"." + body
-    expected = "v1," + base64.b64encode(hmac.new(key, signed, hashlib.sha256).digest()).decode()
-    return any(hmac.compare_digest(expected, s) for s in headers["webhook-signature"].split())
-```
-
-Pass `body` as the bytes received, before any JSON parsing.
-
-**Answer with a 2xx status** to take the webhook. Anything else is a failed delivery: another status, a redirect included, no answer within 10 seconds, or an address that cannot be reached. A failed delivery is sent again after a minute, then twice as long each time, at least once an hour, until it is taken. A receiver that is down holds up no other delivery.
-
-**Delivery is at least once.** A webhook can arrive more than once. Its `webhook-id` is the gate's request id, the same on every attempt, so drop one you have seen. Each attempt has a timestamp of its own, and goes to the address, signed with the secret, that the system has when it is sent.
-
-**The address holds no secret.** The receiver knows the gate by the signature. A webhook address is shown on the list of systems and kept in the audit trail, so one with a user name or a password is refused, and a secret in its query string, which cannot be told from an ordinary parameter, would be shown and kept the same.
-
-The demo systems have no webhook address. To try one, connect a system of your own as the admin under Connected systems, with your receiver's address: its key and its webhook signing secret are shown that once, and the key works with the commands above. The backend runs in a container, so with Docker Desktop a receiver on your own machine is at `http://host.docker.internal:<port>/…`. The gate does not call a private address: `localhost`, a loopback, private, link-local or multicast address, or a name that resolves to one, which is refused when the system is saved or, for a name, when the webhook is sent. A name is checked when the webhook is sent, before it connects: a host whose DNS answer changes between the check and the connection is not caught. Set `WEBHOOK_ALLOW_PRIVATE=true` for receivers on your own machine or network, such as this one.
-
-### Read every event: Kafka
-
-Every event of the engine goes to the Kafka topic `approval-events`, keyed by the id of the request's subject:
-
-- `ApprovalRequested`, with the level, the eligible approvers' user ids, the quorum, the deadline, the title and the details;
-- `DecisionRecorded`, one approver's decision and reason;
-- `ApprovalGranted`, `ApprovalRejected`, `ApprovalExpired` and `ApprovalCancelled`, how it ended;
-- `ApprovalReminderDue`, at half and at 90% of the time, with the approvers who have not decided.
-
-The `__TypeId__` header names the event. The events about one subject share a key, and with it a partition; two systems may use the same id, so a consumer tells subjects apart by their type and id. Each event is published on its own after its commit, so the topic promises no order between events, not even between those about one subject: the decision that settles a request and the outcome it brings, for one, can arrive either way round.
-
-The topic is for the organisation's trusted internal services, such as a notification or a reporting service: it carries levels, approvers and reasons, which the requester must not see. A system that shows the outcome to its own users takes it from the webhook or the status call, which carry the outcome alone. To watch the topic:
-
-```bash
-docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:29092 \
-  --topic approval-events --from-beginning --formatter-property print.headers=true
-```
-
-A consumer on your machine reaches the broker at `localhost:9092` (`KAFKA_PORT`). [`KafkaExternalizationTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/approval/KafkaExternalizationTests.java) checks what reaches the topic.
+The rules of each field, the status call and cancelling, the signed webhook with how to check it, and the Kafka topic are in [`docs/integration.md`](docs/integration.md).
 
 ### Using the engine in another domain
 
@@ -533,7 +442,7 @@ The box is the Spring Boot backend. Solid arrows are calls, dotted arrows events
 
 ### Notifications
 
-Approvers and admins are told of what concerns them in the web app, by e-mail and by SMS. Traders and requesters follow their own in the web app, and get no e-mail and no SMS. A message goes only to someone whose account is open. The web app needs no setup; e-mail and SMS go out once they are set up, as below.
+Approvers and admins are told of what concerns them in the web app, by e-mail and by SMS. Traders and requesters follow their own in the web app, and get no e-mail and no SMS. A message goes only to someone whose account is open. The web app needs no setup; e-mail and SMS go out once they are set up.
 
 | Event | To | In the app | Browser | E-mail | SMS |
 |---|---|---|---|---|---|
@@ -549,43 +458,7 @@ Approvers and admins are told of what concerns them in the web app, by e-mail an
 | Order placed or settled | Its trader | The orders update | – | – | – |
 | Audit entry written | Every admin | The audit trail updates | – | – | – |
 
-A request that needs no approval (level 0) sends no message and raises no alert. A toast is a short notice on the screen, with a button that opens the request; on an alert to the admins, the button opens the pending requests, or the audit trail after a bypass. Browser notifications work only while the tab is open, and show only while it is out of sight; an approver turns them on from the user area of the top bar, and the browser then asks for permission.
-
-**What a message holds.** Only the request's type, its title, its deadline and a link that opens it in the web app (`APP_URL`): no approve button, no details, no requester, no level and no counts. The link is not signed, and it still requires login; in an alert to the admins it opens the page that deals with the alert. The alert of an admin's change is about no request: it holds the change, the name of the user or the system it was made to or the level's number, the name of the admin who made it, and a link to the audit trail, and never a password, a key or a code, nor the new address or number. E-mails are plain text. They are written in `NOTIFICATION_LANGUAGE` (`en` or `tr`), with the deadline in `NOTIFICATION_TIME_ZONE`.
-
-**The test mailbox and phone.** With the demo data, an approver or an admin has a mailbox and a phone in the top bar, each with a count of what is unread among the messages it shows. Each shows that person's own messages and no one else's (the newest 50), written as they would have been sent, in the language of the screen. They need no setup, and work alongside a real sender when there is one.
-
-**E-mail.** Set `MAIL_HOST` and `MAIL_FROM`, and the e-mails go out through that SMTP server; `MAIL_PORT` is 587 unless set. Port 465 uses TLS from the start. Any other port upgrades with STARTTLS when the server offers it, and requires it when `MAIL_USERNAME` is set: without a user name, a server that offers no STARTTLS gets the e-mail in clear text. With `MAIL_USERNAME`, the system logs in, and then only over TLS: a server that offers no STARTTLS is refused, so the password never goes in clear text. A server that uses TLS from the start on a port other than 465, such as 2465, is not supported. Without `MAIL_HOST`, no e-mail is sent. With SendGrid, for example, `MAIL_HOST` is `smtp.sendgrid.net`, `MAIL_USERNAME` is `apikey` and `MAIL_PASSWORD` is the API key.
-
-**SMS.** Set `SMS_WEBHOOK_URL`, and every SMS is `POST`ed there as JSON: `{"to": "+905551234567", "text": "…"}`. With `SMS_WEBHOOK_TOKEN`, the request carries `Authorization: Bearer <token>`, and the receiver knows the gate by that token. Over `http`, the token travels in clear text: use `https` unless the webhook is on the same machine or network. The backend logs a warning at startup when a token goes over `http` to a host that is not written as local: `localhost`, a loopback or private address, or a name without a dot. A 2xx answer counts as sent; any other answer, no answer within 10 seconds, or a redirect is a failure, and the answer's body is never read. A failure's log line and record name neither the address, which may carry the provider's key, nor the token, the number or the text.
-
-**A provider of your own.** Where a webhook does not fit, a bean of your own that implements `SmsSender` sends the SMS instead. Put the class in the `notification` module, beside `SmsSender`, in `backend/src/main/java/io/github/dmlpyunus/approvalsystem/notification/`. Marked `@Primary`, it takes the webhook's place; with no webhook set, it is the sender on its own. A `RuntimeException` says the message was not handed over, and the SMS is tried again.
-
-```java
-package io.github.dmlpyunus.approvalsystem.notification;
-
-import org.springframework.context.annotation.Primary;
-import org.springframework.stereotype.Component;
-
-@Component
-@Primary // takes the place of the webhook
-class ProviderSmsSender implements SmsSender {
-
-    @Override
-    public void send(String phoneNumber, String text) {
-        // call the provider here; throw when it does not take the message
-    }
-}
-```
-
-**Delivery.** One message goes to each recipient and channel. One that fails is tried again after 30 seconds, then after a minute, two, four and so on, up to ten minutes, until the next try would come after the message is of use: the request's deadline, or 24 hours after an alert to the admins was written. It is then given up. A message that was sent is not sent again, unless the outcome of its try was lost, as when the backend stops in the middle of a send: that try is made again after ten minutes, and the message may arrive twice. A message to someone whose account was closed in the meantime is dropped, not sent, and so is a new-request message or a reminder whose request was decided in the meantime, or that its recipient has decided on. A message whose first try comes only after the time it is of use, as after the backend was down, is dropped too: one after the request's deadline, or more than 24 hours after an alert to the admins was written. An alert to the admins goes out whatever became of the request. A provider that fails or hangs holds up neither a decision nor the other channel.
-
-**What is kept.** A message is a row of the `notification_message` table, sent or not, with its recipient's name and address and the request's type, title and deadline, or, for the alert of an admin's change, who made which change to what. A job deletes a row `NOTIFICATION_RETENTION` (default `90d`) after it was written, once it is settled: anything that no longer waits to be sent. A message that still waits to be sent is never deleted, however old. The test mailbox's and phone's messages are rows of the same table.
-
-Another channel, a chat for example, connects in one of two places:
-
-- **Kafka, from outside.** Every event of the approval engine is published to the `approval-events` topic ([Read every event: Kafka](#read-every-event-kafka)). `ApprovalRequested` carries the eligible approvers' user ids, the deadline, the title and the details; other events report each decision and how the request ended, and `ApprovalReminderDue`, when half and when 90% of the time has passed, carries the user ids of the approvers who have not decided. A chat service can subscribe to the topic and post its messages without a change to this application.
-- **A listener, inside.** A new channel is one more listener in the `notification` module, next to the ones that turn events into live updates (`LiveMessages`) and into e-mail and SMS messages (`MessagePlanner`).
+What a message holds, setting up e-mail and SMS, the test mailbox and phone, delivery and retries, what is kept, and connecting another channel are in [`docs/notifications.md`](docs/notifications.md).
 
 ### Audit trail
 
@@ -655,7 +528,7 @@ No entry holds a password, a key, the hash of a key or a secret. A reminder is n
 | The backend stops while an event is on its way to a listener | The event is marked failed about five minutes later and handed over again like any other. | [`EventResubmissionTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/EventResubmissionTests.java) |
 | A deployment keeps the development secrets | The backend refuses to start with the development `JWT_SECRET` or `ENCRYPTION_KEY` unless the demo data is on, and the message names the variable. | [`SigningKeyTest`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/identity/SigningKeyTest.java), [`SecretCipherTest`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/secrets/SecretCipherTest.java) |
 | The demo's public passwords and keys in real use | Without the demo data, a database that holds the demo accounts is refused at startup; with it, a database in real use is. | [`RealModeTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/identity/RealModeTests.java) |
-| Backing services reachable from the network | PostgreSQL, Kafka, the exchange simulator and the backend's own port are opened on 127.0.0.1 only. The web port (`WEB_PORT`) is open on every interface and forwards every `/api` path, so the whole API is reachable on the network over plain HTTP: real use puts HTTPS in front of it, as in [Real use](#real-use). | [`docker-compose.yml`](docker-compose.yml) |
+| Backing services reachable from the network | PostgreSQL, Kafka, the exchange simulator and the backend's own port are opened on 127.0.0.1 only. The web port (`WEB_PORT`) is open on every interface and forwards every `/api` path, so the whole API is reachable on the network over plain HTTP: real use puts HTTPS in front of it, as in [Real use](docs/configuration.md#real-use). | [`docker-compose.yml`](docker-compose.yml) |
 
 ---
 
@@ -770,6 +643,10 @@ multi-level-approval-system/
 ├── docs/
 │   ├── adr/                  Architecture Decision Records
 │   ├── business-rules.md
+│   ├── integration.md        Connecting a system: the request API, webhooks, Kafka
+│   ├── notifications.md      What is sent and how; setting up e-mail and SMS
+│   ├── configuration.md      Every variable, real use, recovering the only admin
+│   ├── *.tr.md               The three pages above, in Turkish
 │   └── images/               Screenshots and the GIF, English (Turkish in tr/)
 ├── .github/workflows/        CI: backend, web app, end to end
 ├── docker-compose.yml
@@ -780,69 +657,7 @@ multi-level-approval-system/
 
 ## Configuration
 
-All settings come from environment variables; `.env.example` lists them with their defaults. For these settings, a value that is not valid stops the backend from starting, with a message that names the variable:
-
-- `APP_URL`, `NOTIFICATION_LANGUAGE`, `NOTIFICATION_TIME_ZONE`, `NOTIFICATION_RETENTION` and `SMS_WEBHOOK_URL`;
-- `MAIL_PORT` and `MAIL_FROM`, when `MAIL_HOST` is set;
-- `ENCRYPTION_KEY`, and the development `JWT_SECRET` without the demo data;
-- the `ADMIN_*` variables, while the first admin is made from them.
-
-| Variable | Default | What it sets |
-|---|---|---|
-| `DEMO_DATA` | `true` | The demo users, systems, samples, codes on screen and test boxes. `true` or `false`; any other value stops the backend. `false` is real use: see below |
-| `JWT_SECRET` | a public development value | The HS256 key that signs access tokens, at least 32 bytes. The development value is refused without the demo data |
-| `TOKEN_LIFETIME` | `1h` | How long an access token lasts |
-| `ONE_TIME_PASSWORD_LIFETIME` | `72h` | How long a one-time password that an admin hands over works, from the moment it is given; the first admin's `ADMIN_PASSWORD` does not end. After it the person asks the admin for a new one |
-| `ENCRYPTION_KEY` | a public development value | The AES-256 key that seals the secrets in the database: 32 bytes in Base64 (`openssl rand -base64 32`). The development value is refused without the demo data |
-| `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PHONE` | unset | Without the demo data, the first admin, created while there is no active admin |
-| `APP_URL` | `http://localhost:${WEB_PORT}` in `docker-compose.yml`; `http://localhost:4200` for a backend run on the host | The address of the web app, which the links in e-mails and SMS open |
-| `NOTIFICATION_LANGUAGE` | `en` | `en` or `tr`: the language of e-mails and SMS |
-| `NOTIFICATION_TIME_ZONE` | `UTC` | A time zone id, such as `Europe/Istanbul`: the zone their deadlines are shown in |
-| `NOTIFICATION_RETENTION` | `90d` | A duration longer than zero, such as `90d` or `720h`: how long a message is kept after it was written, once it is settled (anything that no longer waits to be sent). A message that still waits to be sent is kept however old |
-| `MAIL_HOST` | unset | The SMTP server; no e-mail is sent while it is unset |
-| `MAIL_PORT` | `587` | `465` uses TLS from the start; any other port upgrades with STARTTLS when the server offers it, and requires it when `MAIL_USERNAME` is set |
-| `MAIL_USERNAME`, `MAIL_PASSWORD` | unset | The login; used only over TLS |
-| `MAIL_FROM` | unset | The address e-mails are sent from, such as `Approvals <approvals@example.com>`; needed with `MAIL_HOST` |
-| `SMS_WEBHOOK_URL` | unset | Where every SMS is `POST`ed; a sender of your own can replace it |
-| `SMS_WEBHOOK_TOKEN` | unset | Sent as `Authorization: Bearer <token>` when set |
-| `WEBHOOK_ALLOW_PRIVATE` | `false` | `true` lets the webhooks of connected systems go to private addresses, such as a receiver on your own machine or network. `false` refuses `localhost`, loopback, private, link-local and multicast addresses, and any name that resolves to one |
-| `WEB_PORT`, `BACKEND_PORT` | `4200`, `8080` | The host ports of the web app and the API in `docker-compose.yml` |
-| `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | `localhost`, `5432`, `approval`, `approval`, `approval` | PostgreSQL. `docker-compose.yml`'s backend always connects to its own `postgres` service, and `DB_PORT` is that service's host port |
-| `KAFKA_BOOTSTRAP_SERVERS`, `KAFKA_PORT` | `localhost:9092`, `9092` | Kafka, for a backend run on the host, and the host port Kafka is published on |
-| `EXCHANGE_HOST`, `EXCHANGE_PORT` | `localhost`, `9876` | The exchange simulator, for a backend run on the host, and its host port |
-| `EXCHANGE_FAIL_RATE` | `0` | The share of the simulator's answers it loses, 0 to 1, to show the backend trying again |
-| `PORT`, `FAIL_RATE`, `LATENCY_MS` | `9876`, `0`, `50` | The simulator's own settings, when you run it outside `docker-compose.yml`: its port, the share of answers it loses and its latency in milliseconds |
-
-### Real use
-
-Without the demo data (`DEMO_DATA=false`), nobody exists but the first admin, and nothing of the demo is there: no demo people, systems, samples, codes on screen or test boxes, and their endpoints answer `404`.
-
-- **An empty database.** Real use starts on an empty database. Without the demo data, a database that holds the demo accounts is refused at startup; with it, a database in real use is. A stack that ran the demo needs `docker compose down -v` first.
-- **Secrets of your own.** Set `JWT_SECRET` and `ENCRYPTION_KEY`: the backend refuses to start with the development values, and the message names the variable.
-- **HTTPS in front.** The web port (`WEB_PORT`) is open on every interface and forwards every `/api` path, so the whole API, with the passwords, tokens and codes sent to it, is reachable on the network over plain HTTP. Put a proxy that ends TLS in front of it and set `APP_URL` to its `https` address, which the links in e-mails and SMS open. To keep the port off the network, publish it on `127.0.0.1` only, by changing its line in `docker-compose.yml` to `"127.0.0.1:${WEB_PORT:-4200}:8080"`, and let the proxy on the same machine be the only way in.
-- **A database password of your own.** `DB_PASSWORD` is `approval` unless set, a value anyone who has read this page knows. Set it before the first start: the database takes it when it is created, so a stack that already ran needs `docker compose down -v` first.
-- **Kafka is inside the trust boundary.** Whoever can write to the `order-events` topic can have orders executed, since the executor trusts every `OrderApproved` record it reads there, and whoever can read `approval-events` sees levels, approvers and reasons. Real use puts SASL authentication and ACLs on Kafka and keeps its port off the network.
-- **The first admin.** While there is no active admin, the backend creates one from all five `ADMIN_*` variables, and does not start when one is missing or not valid. The username is lower-case letters, digits, dots, underscores and hyphens; the phone number is in international form, such as `+905551234567`. Once an active admin exists, the variables are not needed.
-- **The first login.** `ADMIN_PASSWORD` is a one-time password. At the first login, the admin chooses a password of their own, of at least 10 characters and at most 72 bytes, and links a phone: an authenticator app takes a QR code, or the key typed by hand, and its first code links it. Each person an admin adds gets a one-time password, shown to the admin once, which works for 72 hours (`ONE_TIME_PASSWORD_LIFETIME`), and does the same.
-- **Recovering the only admin.** The `ADMIN_*` variables act only when there is no active admin, and no other admin can reset the password of the only one. A command run on the server does: see [Recovering the only admin](#recovering-the-only-admin). Keeping a second admin is still the simpler way.
-- **Keep `ENCRYPTION_KEY`.** Changing it makes every sealed secret unreadable: codes can no longer be checked, so an approval that asks for one and a bypass answer `500`, and webhooks can no longer be signed. Keep the key with the database's backups: a backup restored under another key loses its codes and webhook secrets the same way.
-
-E-mail and SMS go out once `MAIL_*` and `SMS_*` are set, as in [Notifications](#notifications).
-
-### Recovering the only admin
-
-An admin who forgot their password gets a new one-time password from a command run on the server, in the folder of `docker-compose.yml`, while the stack's database is running. It works only with `DEMO_DATA=false`; give it the same environment and the same `-p` project name the stack was started with.
-
-```bash
-docker compose run --rm --no-deps backend --spring.profiles.active=recovery --app.recover-admin=<username>
-```
-
-Give the command whole: each of the two without the other is refused, with exit code `1` and a one-line reason, before the run does anything. The profile turns the web server, every job and the Kafka consumer off, so the run sends no message, opens no port and ends by itself.
-
-- **What it does.** It prints a new one-time password once, to standard output, which expires after `ONE_TIME_PASSWORD_LIFETIME` like any other; the old password stops working, the phone is unlinked and the admin's tokens end. At the next login the admin chooses a password of their own and links a phone again. An admin whose account is closed gets a password too, and stays closed until another admin opens it.
-- **The exit code.** `0` when the password was printed; `1` when the command refused, with a one-line reason on standard error: the demo data is on, or no admin has the username.
-- **The running backend** is not told. The admin's old token is refused at once on every call, and an open live stream of theirs ends by itself, at the latest when its token expires.
-- **The audit trail** records `ADMIN_RECOVERED`, with no actor.
+All settings come from environment variables; `.env.example` lists them with their defaults. Every variable, real use without the demo data, and recovering the only admin are in [`docs/configuration.md`](docs/configuration.md).
 
 ---
 
