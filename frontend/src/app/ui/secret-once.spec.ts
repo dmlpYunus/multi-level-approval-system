@@ -36,6 +36,7 @@ describe('SecretOnce', () => {
     TestBed.resetTestingModule();
     delete (navigator as { clipboard?: unknown }).clipboard;
     window.getSelection()?.removeAllRanges();
+    document.body.style.removeProperty('font-family');
   });
 
   const settle = () => new Promise(resolve => setTimeout(resolve));
@@ -91,11 +92,14 @@ describe('SecretOnce', () => {
 
     it('lets one click or tap select all of the value, and sets it in no face of its own, so that it is the page\'s and no monospace stack', () => {
       withClipboard();
+      // the face the app's stylesheet gives the page; a page with none would show the browser's own default
+      document.body.style.fontFamily = '"Libre Franklin", system-ui, sans-serif';
       const fixture = render();
 
       const style = getComputedStyle(value(el(fixture)));
 
       expect(style.userSelect).toBe('all');
+      expect(style.fontFamily).toBe(getComputedStyle(document.body).fontFamily);
       expect(style.fontFamily).not.toMatch(/mono|courier|consolas|menlo/i);
     });
 

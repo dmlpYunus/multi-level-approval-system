@@ -214,8 +214,13 @@ describe('RequestSpread', () => {
       expect(follows(stub, leaf)).toBe(true);
       // the leaf is no longer the fixed 340px column: it takes the width of the desk up to a readable line
       expect(getComputedStyle(spread).gridTemplateColumns).not.toContain('340px');
-      expect(getComputedStyle(spread).getPropertyValue('--g-measure').trim()).toMatch(/^\d+px$/);
-      expect(getComputedStyle(leaf.querySelector('.leaf-in')!).maxWidth).toBe('var(--g-measure)');
+      const measure = getComputedStyle(spread).getPropertyValue('--g-measure').trim();
+      expect(measure).toMatch(/^\d+px$/);
+      // the line is as wide as the measure the spread sets, and follows it when the measure changes
+      const line = leaf.querySelector('.leaf-in') as HTMLElement;
+      expect(getComputedStyle(line).maxWidth).toBe(measure);
+      spread.style.setProperty('--g-measure', '612px');
+      expect(getComputedStyle(line).maxWidth).toBe('612px');
       expect(leaf.querySelector('.leaf-in .counts')).not.toBeNull();
     });
 
