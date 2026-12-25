@@ -24,6 +24,13 @@
 
 </div>
 
+## Bir bakışta
+
+- **2.731 test:** backend'de 1.193, entegrasyon testleri gerçek PostgreSQL ve Kafka ile; web uygulamasında 1.438; uçtan uca 100, gerçek bir tarayıcıda bütün yığına karşı. Hepsini GitHub Actions çalıştırır.
+- **Yük testi:** bir Apple M1 üzerinde 1 dk 45 sn'de 3.450 emir, hepsi gerçekleşti; 12.530 HTTP çağrısının hiçbiri başarısız olmadı. Emirden gerçekleşmeye 95. yüzdelik 316 ms ([Testler](#testler)).
+- **Hiçbir şey kaybolmaz, hiçbir şey sonradan değişmez:** olaylar transactional outbox üzerinden Kafka'ya gider; uygulama çökse de Kafka kapalı olsa da kaybolmaz. Her adım, veritabanının kimseye değiştirtmediği hash zincirli denetim kaydına yazılır.
+- **Güvenlik:** en riskli seviyelerde onay vermek ve her bypass için tek kullanımlık kod (TOTP), imzalı webhook'lar ve AES-GCM ile mühürlenen sırlar.
+
 ---
 
 ## Bu proje nedir?
@@ -203,98 +210,7 @@ Yanıt `201 Created` olur; talebin adresi `Location` başlığındadır:
 
 Talep artık üç yetkili onaycısının listesinde, başlığı ve ayrıntılarıyla durur; onaycılara e-posta ve SMS ile haber verilir.
 
-| Alan | Kural |
-|---|---|
-| `id` | Sistemin kendi kimliği; sistemin talepleri arasında tekildir: harf, rakam ve `. _ : -` karakterlerinden 1 ile 100 arası, ilki harf ya da rakam. |
-| `level` | Sistemin kendi kuralıyla belirlenir: kuralı olan bir seviye, `0` ile `5` arası. Daha yüksek bir seviyenin yanıtı `422`, negatif bir seviyeninki `400` olur. Seviye `0` hemen onaylanır. |
-| `requestedBy` | Talebin kimin için olduğu: herhangi bir roldeki etkin bir kullanıcının kullanıcı adı; değilse yanıt `422` olur. Bu kişi talebe karar veremez. |
-| `title` | Onaycıların ilk okuduğu metin: 1 ile 120 karakter arası. |
-| `details` | Başlığın altındaki etiketli satırlar; isteğe bağlıdır ve gönderildiği sırayla saklanır: en çok 12 satır, her etiket en çok 40, her değer en çok 200 karakter. |
-
-- **Yanıtta seviye, onay sayıları ve onaycılar yoktur**; aşağıdaki durum çağrısında ve webhook'ta da yoktur. Sistem bu yanıtları, adına onay istediği kişiye gösterebilir; o kişi oylamanın gidişatını öğrenmemelidir.
-- **Yeniden göndermek güvenlidir.** Aynı içerikle aynı `id` yeni bir talep açmaz: yanıt `200` olur ve var olan talebi döndürür; böylece yanıtı kaybolan bir çağrı yeniden gönderilebilir. Aynı `id` başka bir içerikle `409` alır. Süresi dolan bir talepten sonra yeni bir `id` ile yeniden onay istenir.
-
-### Durumunu sorun ya da iptal edin
-
-```bash
-curl -s http://localhost:8080/api/requests/maintenance-2026-11-20 \
-  -H 'Authorization: Bearer mlas_demo_announcements_not_a_secret'
-```
-
-```json
-{"id":"maintenance-2026-11-20","requestId":"4cda2d06-0d80-4903-9705-7a7bc92e82fe","status":"PENDING_APPROVAL","decideBy":"2026-11-18T04:01:43.929250Z"}
-```
-
-Talep sonuçlandığında `status` değeri `APPROVED`, `REJECTED`, `EXPIRED` ya da `CANCELLED` olur ve `decideBy` kalkar. Bir sistem yalnızca kendi taleplerini bulur: başka bir sistemin kimliği `404` alır.
-
-```bash
-curl -s -X POST http://localhost:8080/api/requests/maintenance-2026-11-20/cancel \
-  -H 'Authorization: Bearer mlas_demo_announcements_not_a_secret'
-```
-
-Bu çağrı bekleyen bir talebi, talebin sahibi adına iptal eder. Yanıt `204` olur; talep artık beklemiyorsa ya da son tarihi geçmişse `409`.
-
-### Sonucu öğrenin: webhook
-
-Webhook adresiyle bağlanan bir sisteme, taleplerinin her birinin nasıl sonuçlandığı bildirilir. Bir talep onaylandığında, reddedildiğinde, süresi dolduğunda ya da iptal edildiğinde onay kapısı bu adrese POST yapar. Burada `deploy` koduyla bağlanmış bir sistem, `release-42` talebinin onaylandığını öğrenir:
-
-```http
-POST /webhook HTTP/1.1
-Content-Type: application/json
-webhook-id: 8ccc32c1-34a4-48b9-9eec-537caf2a6348
-webhook-timestamp: 1794973921
-webhook-signature: v1,BPGqOjjcnJJr2DFnPeTmOEbWBZbyPfd6IaymIR3dcsw=
-
-{"event":"APPROVED","requestId":"8ccc32c1-34a4-48b9-9eec-537caf2a6348","type":"deploy","id":"release-42","occurredAt":"2026-11-18T03:52:01.738670Z"}
-```
-
-`event` alanı `APPROVED`, `REJECTED`, `EXPIRED` ya da `CANCELLED` olur; `requestId` onay kapısının kimliği, `type` sistemin kodu, `id` ise sistemin kendi kimliğidir. Gövde hiçbir zaman gerekçeyi, kimin karar verdiğini, bypass'ı, seviyeyi ya da onay sayılarını taşımaz.
-
-**İmzayı doğrulayın.** İmza [Standard Webhooks](https://www.standardwebhooks.com/) şemasına uyar: `webhook-signature`, `v1,` ile `webhook-id.webhook-timestamp.body` dizesinin HMAC-SHA256 değerinin Base64 karşılığından oluşur. Anahtar, sistemin imza sırrının (`whsec_…`) `whsec_` öneki atılıp Base64'ten çözülmüş halidir: sırrın metniyle anahtarlanan bir HMAC eşleşmez. Bir Standard Webhooks kütüphanesi, sırrın tamamı verildiğinde imzayı doğrular. Elle, Python'da:
-
-```python
-import base64, hashlib, hmac, time
-
-def verify(secret: str, headers, body: bytes, tolerance=5 * 60) -> bool:
-    msg_id = headers["webhook-id"]
-    timestamp = headers["webhook-timestamp"]
-    if abs(time.time() - int(timestamp)) > tolerance:  # çok eski ya da çok yeni: yeniden oynatılmış olabilir
-        return False
-    key = base64.b64decode(secret.removeprefix("whsec_"))  # anahtar, whsec_ sonrasındaki Base64'ün çözülmüş hali
-    signed = msg_id.encode() + b"." + timestamp.encode() + b"." + body
-    expected = "v1," + base64.b64encode(hmac.new(key, signed, hashlib.sha256).digest()).decode()
-    return any(hmac.compare_digest(expected, s) for s in headers["webhook-signature"].split())
-```
-
-`body` olarak, JSON ayrıştırmasından önce, alınan baytları verin.
-
-**Webhook'u almak için 2xx bir durum koduyla yanıt verin.** Bunun dışındaki her şey başarısız bir teslimattır: başka bir durum kodu (yönlendirme dahil), 10 saniye içinde gelmeyen yanıt ya da ulaşılamayan bir adres. Başarısız bir teslimat bir dakika sonra, ardından her seferinde iki katı süre sonra, en az saatte bir, alınana kadar yeniden gönderilir. Çalışmayan bir alıcı başka hiçbir teslimatı bekletmez.
-
-**Teslimat en az bir kez yapılır.** Bir webhook birden çok kez gelebilir. `webhook-id` değeri onay kapısının talep kimliğidir ve her denemede aynıdır; daha önce gördüğünüz birini atın. Her denemenin kendi zaman damgası vardır; deneme, gönderildiği anda sistemin sahip olduğu adrese, o anki sırla imzalanarak gider.
-
-**Adres gizli bilgi taşımaz.** Alıcı onay kapısını imzadan tanır. Webhook adresi sistemler listesinde gösterilir ve denetim kaydında saklanır; bu yüzden kullanıcı adı ya da şifre içeren bir adres reddedilir. Sorgu dizesindeki (query string) bir gizli bilgi ise sıradan bir parametreden ayırt edilemez; o da aynı şekilde gösterilir ve saklanır.
-
-Demo sistemlerinin webhook adresi yoktur. Bir webhook denemek için yönetici olarak Bağlı sistemler altında, alıcınızın adresiyle kendi sisteminizi bağlayın: sistemin anahtarı ve webhook imza sırrı o bir kez gösterilir; anahtar yukarıdaki komutlarla çalışır. Backend bir container'da çalışır; bu yüzden Docker Desktop ile kendi makinenizdeki bir alıcının adresi `http://host.docker.internal:<port>/…` olur. Onay kapısı özel bir adrese çağrı yapmaz: `localhost`, loopback, özel ağ, link-local ya da multicast adresleri ve bunlardan birine çözümlenen adlar, sistem kaydedilirken ya da (ad ise) webhook gönderilirken reddedilir. Bir ad, webhook gönderilirken bağlantıdan önce denetlenir: DNS yanıtı denetim ile bağlantı arasında değişen bir ad yakalanmaz. Kendi makinenizdeki ya da ağınızdaki alıcılar için, bunun gibi, `WEBHOOK_ALLOW_PRIVATE=true` verin.
-
-### Her olayı okuyun: Kafka
-
-Motorun her olayı, talebin konusunun (subject) kimliğiyle anahtarlanarak `approval-events` Kafka topic'ine gider:
-
-- `ApprovalRequested`: seviye, yetkili onaycıların kullanıcı kimlikleri, gereken onay sayısı (quorum), son tarih, başlık ve ayrıntılarla;
-- `DecisionRecorded`: bir onaycının kararı ve gerekçesi;
-- `ApprovalGranted`, `ApprovalRejected`, `ApprovalExpired` ve `ApprovalCancelled`: talebin nasıl sonuçlandığı;
-- `ApprovalReminderDue`: sürenin yarısında ve %90'ında, karar vermemiş onaycılarla.
-
-`__TypeId__` başlığı olayın adını verir. Bir konuya dair olaylar aynı anahtarı, dolayısıyla aynı partition'ı paylaşır; iki sistem aynı kimliği kullanabilir, bu yüzden bir tüketici konuları türleri ve kimlikleriyle ayırt eder. Her olay commit'ten sonra kendi başına yayınlanır; bu yüzden topic olaylar arasında hiçbir sıra vaat etmez, tek bir konuya dair olanlar arasında bile: örneğin bir talebi sonuçlandıran karar ile getirdiği sonuç herhangi bir sırayla gelebilir.
-
-Topic, kuruluşun güvenilen iç servisleri içindir, örneğin bir bildirim ya da raporlama servisi: talep sahibinin görmemesi gereken seviyeleri, onaycıları ve gerekçeleri taşır. Sonucu kendi kullanıcılarına gösteren bir sistem onu, yalnızca sonucu taşıyan webhook'tan ya da durum çağrısından alır. Topic'i izlemek için:
-
-```bash
-docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:29092 \
-  --topic approval-events --from-beginning --formatter-property print.headers=true
-```
-
-Makinenizdeki bir tüketici broker'a `localhost:9092` (`KAFKA_PORT`) üzerinden ulaşır. Topic'e ne ulaştığını [`KafkaExternalizationTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/approval/KafkaExternalizationTests.java) denetler.
+Alanların kuralları, durum çağrısı ve iptal, imzalı webhook ile imzasının nasıl doğrulanacağı ve Kafka topic'i [`docs/integration.tr.md`](docs/integration.tr.md) dosyasındadır.
 
 ### Motoru başka bir alanda kullanmak
 
@@ -526,7 +442,7 @@ Kutu, Spring Boot backend'idir. Düz oklar çağrı, kesikli oklar olaydır. Bor
 
 ### Bildirimler
 
-Onaycılara ve yöneticilere, kendilerini ilgilendiren şeyler web uygulamasında, e-postayla ve SMS ile bildirilir. Yatırımcılar ve talep sahipleri kendilerini ilgilendirenleri web uygulamasında izler; onlara e-posta ya da SMS gitmez. İleti yalnızca hesabı açık olan kişiye gider. Web uygulaması kurulum gerektirmez; e-posta ve SMS aşağıdaki gibi kurulduklarında gönderilir.
+Onaycılara ve yöneticilere, kendilerini ilgilendiren şeyler web uygulamasında, e-postayla ve SMS ile bildirilir. Yatırımcılar ve talep sahipleri kendilerini ilgilendirenleri web uygulamasında izler; onlara e-posta ya da SMS gitmez. İleti yalnızca hesabı açık olan kişiye gider. Web uygulaması kurulum gerektirmez; e-posta ve SMS kurulduklarında gönderilir.
 
 | Olay | Kime | Uygulamada | Tarayıcı | E-posta | SMS |
 |---|---|---|---|---|---|
@@ -542,43 +458,7 @@ Onaycılara ve yöneticilere, kendilerini ilgilendiren şeyler web uygulamasınd
 | Emir verildi ya da sonuçlandı | Emri veren yatırımcı | Emirler güncellenir | – | – | – |
 | Denetim kaydına bir kayıt yazıldı | Her yönetici | Denetim kaydı güncellenir | – | – | – |
 
-Onay gerektirmeyen bir talep (seviye 0) ileti göndermez ve uyarı doğurmaz. Kısa bildirim, ekranda beliren ve talebi açan bir düğmesi olan kısa bir iletidir; yöneticilere giden bir uyarıda bu düğme bekleyen talepleri, bypass'tan sonra ise denetim kaydını açar. Tarayıcı bildirimleri yalnızca sekme açıkken çalışır ve yalnızca sekme görünür değilken gösterilir; onaycı bunları üst çubuğun kullanıcı alanından açar, tarayıcı da o zaman izin ister.
-
-**İletinin içeriği.** Yalnızca talebin türü, başlığı, son tarihi ve talebi web uygulamasında açan bir bağlantı (`APP_URL`): onay düğmesi, ayrıntı, talep sahibi, seviye ve onay sayısı yoktur. Bağlantı imzalı değildir ve açmak için yine giriş gerekir; yöneticilere giden bir uyarıda bağlantı, uyarıyla ilgilenen sayfayı açar. Bir yönetici değişikliğinin uyarısı bir talebe ilişkin değildir: değişikliği, değişikliğin yapıldığı kullanıcının ya da sistemin adını veya seviyenin numarasını, değişikliği yapan yöneticinin adını ve denetim kaydına bir bağlantı içerir; hiçbir zaman şifre, anahtar ya da kod, yeni adres ya da numara içermez. E-postalar düz metindir. İletiler `NOTIFICATION_LANGUAGE` dilinde (`en` ya da `tr`) yazılır, son tarih `NOTIFICATION_TIME_ZONE` saat diliminde gösterilir.
-
-**Test e-posta kutusu ve telefonu.** Demo verisiyle, onaycının ve yöneticinin üst çubuğunda bir e-posta kutusu ve bir telefon bulunur; ikisinde de gösterdikleri iletilerden okunmamış olanların sayısı görünür. Her biri yalnızca o kişinin kendi iletilerini gösterir, başkasınınkini değil (en yeni 50); iletiler gönderilecekleri biçimde, ekranın dilinde yazılır. Kurulum gerektirmezler; gerçek bir gönderici varsa onunla birlikte çalışırlar.
-
-**E-posta.** `MAIL_HOST` ve `MAIL_FROM` verildiğinde e-postalar o SMTP sunucusu üzerinden gider; `MAIL_PORT` verilmezse 587'dir. 465 numaralı port baştan TLS kullanır. Diğer portlar, sunucu destekliyorsa STARTTLS ile TLS'e geçer; `MAIL_USERNAME` verilmişse STARTTLS zorunludur: kullanıcı adı verilmemişse, STARTTLS desteklemeyen bir sunucuya e-posta açık metin olarak gider. `MAIL_USERNAME` verilirse sistem oturum açar ve bunu yalnızca TLS üzerinden yapar: STARTTLS desteklemeyen bir sunucu reddedilir; böylece şifre hiçbir zaman açık metin olarak gitmez. 465 dışında bir portta baştan TLS kullanan bir sunucu (örneğin 2465) desteklenmez. `MAIL_HOST` yoksa e-posta gönderilmez. Örneğin SendGrid ile `MAIL_HOST` değeri `smtp.sendgrid.net`, `MAIL_USERNAME` değeri `apikey`, `MAIL_PASSWORD` ise API anahtarıdır.
-
-**SMS.** `SMS_WEBHOOK_URL` verildiğinde her SMS oraya JSON olarak `POST` edilir: `{"to": "+905551234567", "text": "…"}`. `SMS_WEBHOOK_TOKEN` verilirse çağrı `Authorization: Bearer <token>` başlığını taşır ve alıcı onay kapısını bu token ile tanır. `http` üzerinden token açık metin olarak gider: webhook aynı makinede ya da ağda değilse `https` kullanın. Token `http` üzerinden yerel yazılmamış bir sunucuya gidecekse backend açılışta log'a bir uyarı yazar; yerel sayılanlar `localhost`, loopback ya da özel ağ adresleri ve nokta içermeyen adlardır. 2xx yanıt gönderildi sayılır; başka bir yanıt, 10 saniye içinde gelmeyen yanıt ya da yönlendirme başarısızlıktır ve yanıtın gövdesi hiç okunmaz. Başarısızlığın log satırı da kaydı da sağlayıcının anahtarını taşıyabilen adresi, token'ı, numarayı ve metni anmaz.
-
-**Kendi sağlayıcınız.** Webhook uymuyorsa, `SmsSender` arayüzünü uygulayan kendi bean'iniz SMS'i gönderir. Sınıfı `notification` modülüne, `SmsSender`'ın yanına, `backend/src/main/java/io/github/dmlpyunus/approvalsystem/notification/` klasörüne koyun. `@Primary` ile işaretlenirse webhook'un yerini alır; webhook tanımlı değilse tek gönderici olur. Fırlatılan bir `RuntimeException`, iletinin teslim edilmediğini söyler ve SMS yeniden denenir.
-
-```java
-package io.github.dmlpyunus.approvalsystem.notification;
-
-import org.springframework.context.annotation.Primary;
-import org.springframework.stereotype.Component;
-
-@Component
-@Primary // webhook'un yerini alır
-class ProviderSmsSender implements SmsSender {
-
-    @Override
-    public void send(String phoneNumber, String text) {
-        // sağlayıcıyı burada çağırın; ileti kabul edilmezse hata fırlatın
-    }
-}
-```
-
-**Teslimat.** Her alıcıya ve her kanala bir ileti gider. Başarısız olan ileti 30 saniye sonra yeniden denenir; ardından bir, iki, dört dakika sonra ve böyle devam ederek, aralık en çok on dakika olur. Bu, bir sonraki deneme iletinin işe yarayacağı son andan sonraya düşene kadar sürer: talebin son tarihi ya da yöneticilere giden bir uyarının yazılmasından 24 saat sonrası. O zaman vazgeçilir. Gönderilmiş ileti yeniden gönderilmez; yalnızca denemenin sonucu kaybolduysa, örneğin backend gönderimin ortasında durduysa, deneme on dakika sonra yeniden yapılır ve ileti iki kez ulaşabilir. Hesabı bu arada kapatılan birine giden ileti gönderilmez, atılır; bu arada karara bağlanan ya da alıcısının karar verdiği bir talebin yeni talep iletisi veya hatırlatması da atılır. İlk denemesi ancak iletinin işe yarayacağı sürenin dışında yapılabilen ileti, örneğin backend durmuşken süre dolduysa, o da atılır: talebin son tarihinden sonraki ileti ya da yöneticilere giden bir uyarının yazılmasından 24 saatten fazla sonrası. Yöneticilere giden bir uyarı ise talebe ne olduğundan bağımsız olarak gider. Hata veren ya da yanıt vermeyen bir sağlayıcı ne bir kararı ne de öteki kanalı bekletir.
-
-**Saklananlar.** Bir ileti, gönderilmiş olsun ya da olmasın, `notification_message` tablosunda bir satırdır; alıcısının adı ve adresi, talebin türü, başlığı ve son tarihiyle; bir yönetici değişikliğinin uyarısında ise değişikliği kimin, neye yaptığıyla. Bir iş, bir satırı yazıldıktan `NOTIFICATION_RETENTION` (varsayılan `90d`) sonra, ileti sonuçlanmışsa (artık gönderilmeyi beklemeyen her ileti) siler. Hâlâ gönderilmeyi bekleyen bir ileti ne kadar eski olursa olsun silinmez. Test e-posta kutusunun ve telefonunun iletileri de aynı tablonun satırlarıdır.
-
-Başka bir kanal, örneğin bir sohbet uygulaması, iki yerden birinden bağlanır:
-
-- **Dışarıdan, Kafka ile.** Onay motorunun her olayı `approval-events` topic'ine yayınlanır ([Her olayı okuyun: Kafka](#her-olayı-okuyun-kafka)). `ApprovalRequested` yetkili onaycıların kullanıcı kimliklerini, son tarihi, başlığı ve ayrıntıları taşır; diğer olaylar her kararı ve talebin nasıl sonuçlandığını bildirir; `ApprovalReminderDue` ise sürenin yarısı ve %90'ı geçtiğinde karar vermemiş onaycıların kullanıcı kimliklerini taşır. Bir sohbet servisi bu topic'e abone olup iletilerini, bu uygulamada hiçbir değişiklik gerekmeden gönderebilir.
-- **İçeriden, bir dinleyiciyle.** Yeni bir kanal, `notification` modülünde olayları canlı güncellemelere (`LiveMessages`) ve e-posta ile SMS iletilerine (`MessagePlanner`) çeviren dinleyicilerin yanına eklenen bir dinleyici daha demektir.
+Bir iletinin içerdikleri, e-posta ve SMS kurulumu, test e-posta kutusu ve telefonu, teslimat ve yeniden denemeler, saklananlar ve başka bir kanalın bağlanması [`docs/notifications.tr.md`](docs/notifications.tr.md) dosyasındadır.
 
 ### Denetim kaydı
 
@@ -648,7 +528,7 @@ Hiçbir kayıt bir şifre, bir anahtar, bir anahtarın hash'i ya da bir sır tut
 | Backend'in bir olayı dinleyicisine iletirken durması | Olay yaklaşık beş dakika sonra başarısız sayılır ve diğerleri gibi yeniden iletilir. | [`EventResubmissionTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/EventResubmissionTests.java) |
 | Bir kurulumun geliştirme sırlarıyla kalması | Demo verisi açık değilse backend, geliştirme `JWT_SECRET` ya da `ENCRYPTION_KEY` değeriyle başlamayı reddeder ve hata mesajı değişkenin adını verir. | [`SigningKeyTest`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/identity/SigningKeyTest.java), [`SecretCipherTest`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/secrets/SecretCipherTest.java) |
 | Demonun herkese açık şifreleri ve anahtarlarının gerçek kullanımda kalması | Demo verisi olmadan, demo hesaplarını tutan bir veritabanı açılışta reddedilir; demo verisiyle de gerçek kullanımdaki bir veritabanı reddedilir. | [`RealModeTests`](backend/src/test/java/io/github/dmlpyunus/approvalsystem/identity/RealModeTests.java) |
-| Arka plan servislerine ağdan erişilmesi | PostgreSQL, Kafka, borsa simülatörü ve backend'in kendi portu yalnızca 127.0.0.1'de açılır. Web portu (`WEB_PORT`) her arayüzde açıktır ve her `/api` yolunu iletir; bu yüzden API'nin tamamına ağdan düz HTTP ile erişilebilir: gerçek kullanım önüne HTTPS koyar, [Gerçek kullanım](#gerçek-kullanım) bölümündeki gibi. | [`docker-compose.yml`](docker-compose.yml) |
+| Arka plan servislerine ağdan erişilmesi | PostgreSQL, Kafka, borsa simülatörü ve backend'in kendi portu yalnızca 127.0.0.1'de açılır. Web portu (`WEB_PORT`) her arayüzde açıktır ve her `/api` yolunu iletir; bu yüzden API'nin tamamına ağdan düz HTTP ile erişilebilir: gerçek kullanım önüne HTTPS koyar, [Gerçek kullanım](docs/configuration.tr.md#gerçek-kullanım) bölümündeki gibi. | [`docker-compose.yml`](docker-compose.yml) |
 
 ---
 
@@ -763,6 +643,10 @@ multi-level-approval-system/
 ├── docs/
 │   ├── adr/                  Architecture Decision Record'lar
 │   ├── business-rules.md
+│   ├── integration.md        Bir sistemi bağlamak: talep API'si, webhook'lar, Kafka
+│   ├── notifications.md      Neyin nasıl gönderildiği; e-posta ve SMS kurulumu
+│   ├── configuration.md      Her değişken, gerçek kullanım, tek yöneticiyi kurtarmak
+│   ├── *.tr.md               Yukarıdaki üç sayfanın Türkçesi
 │   └── images/               Ekran görüntüleri ve GIF, İngilizce (Türkçesi tr/ içinde)
 ├── .github/workflows/        CI: backend, web uygulaması, uçtan uca
 ├── docker-compose.yml
@@ -773,69 +657,7 @@ multi-level-approval-system/
 
 ## Yapılandırma
 
-Tüm ayarlar ortam değişkenlerinden okunur; `.env.example` hepsini varsayılan değerleriyle listeler. Şu ayarlarda geçerli olmayan bir değer backend'in başlamasını engeller ve hata mesajı değişkenin adını verir:
-
-- `APP_URL`, `NOTIFICATION_LANGUAGE`, `NOTIFICATION_TIME_ZONE`, `NOTIFICATION_RETENTION` ve `SMS_WEBHOOK_URL`;
-- `MAIL_HOST` verildiğinde `MAIL_PORT` ve `MAIL_FROM`;
-- `ENCRYPTION_KEY` ve demo verisi olmadan geliştirme `JWT_SECRET` değeri;
-- ilk yönetici onlardan oluşturulurken `ADMIN_*` değişkenleri.
-
-| Değişken | Varsayılan | Neyi belirler |
-|---|---|---|
-| `DEMO_DATA` | `true` | Demo kullanıcıları, sistemleri, örnekleri, ekranda gösterilen kodlar ve test kutuları. `true` veya `false`; başka her değer backend'i durdurur. `false` gerçek kullanımdır: aşağıya bakın |
-| `JWT_SECRET` | herkese açık bir geliştirme değeri | Erişim token'larını imzalayan HS256 anahtarı, en az 32 bayt. Geliştirme değeri demo verisi olmadan reddedilir |
-| `TOKEN_LIFETIME` | `1h` | Bir erişim token'ının ne kadar geçerli olduğu |
-| `ONE_TIME_PASSWORD_LIFETIME` | `72h` | Bir yöneticinin teslim ettiği tek kullanımlık şifrenin, verildiği andan itibaren ne kadar geçerli olduğu; ilk yöneticinin `ADMIN_PASSWORD` değeri sona ermez. Süre dolunca kişi yöneticiden yeni bir şifre ister |
-| `ENCRYPTION_KEY` | herkese açık bir geliştirme değeri | Veritabanındaki sırları mühürleyen AES-256 anahtarı: Base64'te 32 bayt (`openssl rand -base64 32`). Geliştirme değeri demo verisi olmadan reddedilir |
-| `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PHONE` | verilmemiş | Demo verisi olmadan ilk yönetici; etkin bir yönetici yokken oluşturulur |
-| `APP_URL` | `docker-compose.yml`'de `http://localhost:${WEB_PORT}`; makinenizde çalışan backend'de `http://localhost:4200` | Web uygulamasının adresi; e-posta ve SMS'lerdeki bağlantılar bunu açar |
-| `NOTIFICATION_LANGUAGE` | `en` | `en` ya da `tr`: e-posta ve SMS'lerin dili |
-| `NOTIFICATION_TIME_ZONE` | `UTC` | `Europe/Istanbul` gibi bir saat dilimi kimliği: son tarihlerin gösterildiği dilim |
-| `NOTIFICATION_RETENTION` | `90d` | Sıfırdan büyük bir süre, örneğin `90d` ya da `720h`: bir iletinin yazıldığı andan itibaren ne kadar saklanacağı; yalnızca sonuçlanmış (artık gönderilmeyi beklemeyen) iletiler silinir. Hâlâ gönderilmeyi bekleyen ileti ne kadar eski olursa olsun saklanır |
-| `MAIL_HOST` | verilmemiş | SMTP sunucusu; verilmemişken e-posta gönderilmez |
-| `MAIL_PORT` | `587` | `465` baştan TLS kullanır; diğer portlar, sunucu destekliyorsa STARTTLS ile TLS'e geçer, `MAIL_USERNAME` verilmişse STARTTLS zorunludur |
-| `MAIL_USERNAME`, `MAIL_PASSWORD` | verilmemiş | Oturum bilgisi; yalnızca TLS üzerinden kullanılır |
-| `MAIL_FROM` | verilmemiş | E-postaların gönderildiği adres, örneğin `Approvals <approvals@example.com>`; `MAIL_HOST` ile birlikte gerekir |
-| `SMS_WEBHOOK_URL` | verilmemiş | Her SMS'in `POST` edildiği adres; yerine kendi göndericiniz geçebilir |
-| `SMS_WEBHOOK_TOKEN` | verilmemiş | Verilirse `Authorization: Bearer <token>` olarak gönderilir |
-| `WEBHOOK_ALLOW_PRIVATE` | `false` | `true`, bağlı sistemlerin webhook'larının özel adreslere, örneğin kendi makinenizdeki ya da ağınızdaki bir alıcıya gitmesine izin verir. `false`, `localhost`, loopback, özel ağ, link-local ve multicast adreslerini ve bunlardan birine çözümlenen her adı reddeder |
-| `WEB_PORT`, `BACKEND_PORT` | `4200`, `8080` | `docker-compose.yml`'de web uygulamasının ve API'nin ana makinedeki portları |
-| `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | `localhost`, `5432`, `approval`, `approval`, `approval` | PostgreSQL. `docker-compose.yml`'deki backend her zaman kendi `postgres` servisine bağlanır; `DB_PORT` o servisin ana makinedeki portudur |
-| `KAFKA_BOOTSTRAP_SERVERS`, `KAFKA_PORT` | `localhost:9092`, `9092` | Makinenizde çalışan bir backend için Kafka ve Kafka'nın ana makinede yayınlandığı port |
-| `EXCHANGE_HOST`, `EXCHANGE_PORT` | `localhost`, `9876` | Makinenizde çalışan bir backend için borsa simülatörü ve simülatörün ana makinedeki portu |
-| `EXCHANGE_FAIL_RATE` | `0` | Simülatörün kaybettiği yanıtların payı, 0 ile 1 arası; backend'in yeniden denemesini göstermek için |
-| `PORT`, `FAIL_RATE`, `LATENCY_MS` | `9876`, `0`, `50` | Simülatörü `docker-compose.yml` dışında çalıştırdığınızda kendi ayarları: portu, kaybettiği yanıtların payı ve milisaniye cinsinden gecikmesi |
-
-### Gerçek kullanım
-
-Demo verisi olmadan (`DEMO_DATA=false`) ilk yönetici dışında kimse yoktur ve demodan hiçbir şey bulunmaz: demo kişileri, sistemleri, örnekleri, ekranda gösterilen kodlar ve test kutuları yoktur; bunların endpoint'leri `404` döndürür.
-
-- **Boş bir veritabanı.** Gerçek kullanım boş bir veritabanıyla başlar. Demo verisi olmadan, demo hesaplarını tutan bir veritabanı açılışta reddedilir; demo verisiyle de gerçek kullanımdaki bir veritabanı reddedilir. Demoyu çalıştırmış bir yığın için önce `docker compose down -v` gerekir.
-- **Kendi sırlarınız.** `JWT_SECRET` ve `ENCRYPTION_KEY` değerlerini verin: backend geliştirme değerleriyle başlamayı reddeder ve hata mesajı değişkenin adını verir.
-- **Önde HTTPS.** Web portu (`WEB_PORT`) her arayüzde açıktır ve her `/api` yolunu iletir; bu yüzden API'nin tamamına ve ona gönderilen şifrelere, token'lara ve kodlara ağdan düz HTTP ile erişilebilir. Önüne TLS'i sonlandıran bir vekil sunucu koyun ve `APP_URL` değerini onun `https` adresi yapın; e-postalardaki ve SMS'lerdeki bağlantılar bu adresi açar. Portu ağdan uzak tutmak için yalnızca `127.0.0.1`'de yayınlayın: `docker-compose.yml`'deki satırını `"127.0.0.1:${WEB_PORT:-4200}:8080"` yapın ve tek giriş yolu aynı makinedeki vekil sunucu olsun.
-- **Kendi veritabanı şifreniz.** Verilmezse `DB_PASSWORD` değeri `approval`'dır; bu sayfayı okuyan herkes bunu bilir. İlk açılıştan önce verin: veritabanı şifreyi oluşturulurken alır, bu yüzden daha önce çalışmış bir yığın için önce `docker compose down -v` gerekir.
-- **Kafka güven sınırının içindedir.** `order-events` konusuna yazabilen herkes emirlerin yürütülmesini sağlayabilir, çünkü yürütücü orada okuduğu her `OrderApproved` kaydına güvenir; `approval-events` konusunu okuyabilen de seviyeleri, onaycıları ve gerekçeleri görür. Gerçek kullanım Kafka'ya SASL kimlik doğrulaması ve ACL koyar ve portunu ağdan uzak tutar.
-- **İlk yönetici.** Etkin bir yönetici yokken backend, beş `ADMIN_*` değişkeninin hepsinden bir yönetici oluşturur; biri eksik ya da geçersizse başlamaz. Kullanıcı adı küçük harf, rakam, nokta, alt çizgi ve tireden oluşur; telefon numarası `+905551234567` gibi uluslararası biçimdedir. Etkin bir yönetici olduktan sonra bu değişkenlere gerek kalmaz.
-- **İlk giriş.** `ADMIN_PASSWORD` tek kullanımlık bir şifredir. Yönetici ilk girişte en az 10 karakter, en çok 72 bayt uzunluğunda kendi şifresini belirler ve bir telefon bağlar: authenticator uygulaması bir QR kodunu ya da elle yazılan anahtarı alır, uygulamanın ilk kodu da telefonu bağlar. Yöneticinin eklediği her kişi, yöneticiye bir kez gösterilen ve 72 saat geçerli olan (`ONE_TIME_PASSWORD_LIFETIME`) tek kullanımlık bir şifre alır ve aynı adımları izler.
-- **Tek yöneticiyi kurtarmak.** `ADMIN_*` değişkenleri yalnızca etkin bir yönetici yokken işe yarar ve tek yöneticinin şifresini başka bir yönetici sıfırlayamaz. Sunucuda çalıştırılan bir komut sıfırlar: [Tek yöneticiyi kurtarmak](#tek-yöneticiyi-kurtarmak). İkinci bir yönetici hesabı bulundurmak yine de daha basit yoldur.
-- **`ENCRYPTION_KEY` değerini koruyun.** Değiştirmek her mühürlü sırrı okunamaz hale getirir: kodlar artık doğrulanamaz, bu yüzden kod isteyen bir onay ve bir bypass `500` döndürür; webhook'lar da artık imzalanamaz. Anahtarı veritabanının yedekleriyle birlikte saklayın: başka bir anahtar altında geri yüklenen bir yedek, kodlarını ve webhook sırlarını aynı şekilde kaybeder.
-
-E-posta ve SMS, `MAIL_*` ve `SMS_*` ayarlandığında [Bildirimler](#bildirimler) bölümündeki gibi gönderilir.
-
-### Tek yöneticiyi kurtarmak
-
-Şifresini unutan bir yönetici, sunucuda çalıştırılan bir komutla yeni bir tek kullanımlık şifre alır; komut `docker-compose.yml`'in klasöründe, yığının veritabanı çalışırken çalıştırılır. Yalnızca `DEMO_DATA=false` iken işe yarar; yığın hangi ortam ve hangi `-p` proje adıyla başlatıldıysa komuta da aynısını verin.
-
-```bash
-docker compose run --rm --no-deps backend --spring.profiles.active=recovery --app.recover-admin=<username>
-```
-
-Komutu eksiksiz yazın: ikisinden biri diğeri olmadan reddedilir; çıkış kodu `1` olur ve komut daha hiçbir şey yapmadan tek satırlık bir gerekçe verir. Profil web sunucusunu, her işi ve Kafka tüketicisini kapatır; bu yüzden komut ileti göndermez, port açmaz ve kendiliğinden biter.
-
-- **Ne yapar.** Yeni bir tek kullanımlık şifreyi standart çıktıya bir kez yazar; bu şifrenin süresi de diğerleri gibi `ONE_TIME_PASSWORD_LIFETIME` sonunda dolar. Eski şifre geçmez, telefonun bağlantısı kaldırılır ve yöneticinin token'ları biter. Yönetici bir sonraki girişte kendi şifresini belirler ve telefonu yeniden bağlar. Hesabı kapalı olan yönetici de şifre alır; başka bir yönetici açana kadar kapalı kalır.
-- **Çıkış kodu.** Şifre yazıldıysa `0`; komut reddettiyse `1` ve standart hataya tek satırlık gerekçe: demo verisi açık ya da bu kullanıcı adına sahip bir yönetici yok.
-- **Çalışan backend'e** haber verilmez. Yöneticinin eski token'ı her çağrıda hemen reddedilir; açık canlı akışı ise en geç token'ının süresi dolduğunda kendiliğinden biter.
-- **Denetim kaydına** işlemi yapan bir kişi yoktur; `ADMIN_RECOVERED` yazılır.
+Tüm ayarlar ortam değişkenlerinden okunur; `.env.example` hepsini varsayılan değerleriyle listeler. Her değişken, demo verisi olmadan gerçek kullanım ve tek yöneticiyi kurtarmak [`docs/configuration.tr.md`](docs/configuration.tr.md) dosyasındadır.
 
 ---
 
